@@ -140,13 +140,28 @@ const loadHistory = async () => {
   if (openHistoryEntryId() === entryId) historyVersions.value = versions
 }
 
+const scrollHistoryIntoView = async () => {
+  await nextTick()
+  listRef.value?.querySelector('.workflow-history-row')?.scrollIntoView({ block: 'nearest' })
+}
+
+const closeHistory = () => {
+  historyWorkflowId.value = null
+  historyVersions.value = []
+}
+
 const toggleHistory = (workflow: WorkflowSummary) => {
   const isOpen = historyWorkflowId.value === workflow.id
   historyWorkflowId.value = isOpen ? null : workflow.id
   historyVersions.value = []
 }
 
-watch(() => [historyWorkflowId.value, historyWorkflow.value?.publishedAt], loadHistory)
+watch([historyWorkflowId, () => historyWorkflow.value?.publishedAt], async ([openId], [previousOpenId]) => {
+  await loadHistory()
+  const justOpened = openId !== null && openId !== previousOpenId
+  if (justOpened) await scrollHistoryIntoView()
+})
+watch(() => active.value.id, closeHistory)
 
 const deleteConfirmRef = ref<HTMLButtonElement[]>([])
 
@@ -359,28 +374,6 @@ const submitDraft = async () => {
               </button>
             </template>
             <button
-              type="button"
-              class="secondary workflow-row-button"
-              :aria-label="`History of ${workflow.name}`"
-              :aria-expanded="historyWorkflowId === workflow.id && Boolean(workflow.storeEntryId)"
-              :title="historyTitle(workflow)"
-              :disabled="!workflow.storeEntryId"
-              @click="toggleHistory(workflow)"
-            >
-              History
-            </button>
-            <button
-              v-if="renamingWorkflowId !== workflow.id"
-              type="button"
-              class="secondary workflow-row-button"
-              :aria-label="`Rename ${workflow.name}`"
-              :title="workflow.locked ? 'Unlock this workflow to rename it' : 'Rename this workflow'"
-              :disabled="workflow.locked"
-              @click="startRename(workflow)"
-            >
-              Rename
-            </button>
-            <button
               v-if="pendingActionOf(workflow.id) === 'delete'"
               ref="deleteConfirmRef"
               type="button"
@@ -451,6 +444,27 @@ const submitDraft = async () => {
         @click="startDraft('clone')"
       >
         Clone
+      </button>
+      <button
+        type="button"
+        class="image-dropzone create-tile"
+        :aria-label="`Rename ${active.name}`"
+        :title="active.locked ? 'Unlock this workflow to rename it' : 'Rename this workflow'"
+        :disabled="active.locked"
+        @click="startRename(active)"
+      >
+        Rename
+      </button>
+      <button
+        type="button"
+        class="image-dropzone create-tile"
+        :aria-label="`History of ${active.name}`"
+        :aria-expanded="historyWorkflowId === active.id && Boolean(active.storeEntryId)"
+        :title="historyTitle(active)"
+        :disabled="!active.storeEntryId"
+        @click="toggleHistory(active)"
+      >
+        History
       </button>
     </div>
     <WorkflowStoreSection :project-path="projectPath" />

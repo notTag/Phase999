@@ -128,9 +128,10 @@ describe('WorkflowsSettings publish buttons', () => {
   it('disables History until a workflow is published (#205)', async () => {
     const fresh = workflowSummary({})
     const published = workflowSummary({ id: 'release', name: 'Release', storeEntryId: 'entry-1', publishedAt: '2026-01-02T00:00:00.000Z' })
-    const html = await renderWith(WorkflowsSettings, { workflows: [fresh, published] })
-    expect(html).toMatch(/aria-label="History of Development Workflow" aria-expanded="false" title="Publish this workflow to start its history" disabled/)
-    expect(html).toMatch(/aria-label="History of Release" aria-expanded="false" title="Show every published version of this workflow"(?! disabled)/)
+    const freshActiveHtml = await renderWith(WorkflowsSettings, { workflows: [fresh, published] })
+    const publishedActiveHtml = await renderWith(WorkflowsSettings, { workflows: [published, fresh] })
+    expect(freshActiveHtml).toMatch(/aria-label="History of Development Workflow" aria-expanded="false" title="Publish this workflow to start its history" disabled/)
+    expect(publishedActiveHtml).toMatch(/aria-label="History of Release" aria-expanded="false" title="Show every published version of this workflow"(?! disabled)/)
   })
 
   it('mentions the publish history in the store delete tooltip (#205)', async () => {
