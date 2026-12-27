@@ -1,8 +1,8 @@
 import { ATTACHMENT_INPUT_ACCEPT, assertSupportedAttachment, attachmentNameFor } from '@/shared/attachments'
-import type { IpcChannel, Project999Bridge } from '@/shared/bridgeApi'
+import type { IpcChannel, Phase999Bridge } from '@/shared/bridgeApi'
 import type { AgentRetryEvent, ScanProgress } from '@/shared/projectTypes'
 
-// window.project999 for the web build: each method posts the same payload
+// window.phase999 for the web build: each method posts the same payload
 // electron/preload.cts sends over IPC to the local server (electron/web/server.ts),
 // which runs it through the same handlers. Keep the two files line for line.
 
@@ -177,4 +177,4 @@ export const webBridge = {
   fetchProjectGithubIssues: (githubUrl, since) => invoke('project:fetch-github-issues', { githubUrl, since }),
   fetchTicketPullRequest: (githubUrl, branchName, pullRequestUrl) =>
     invoke('ticket:fetch-pull-request', { githubUrl, branchName, pullRequestUrl })
-} satisfies Project999Bridge
+} satisfies Phase999Bridge

@@ -1,13 +1,13 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, it, vi } from 'vitest'
 
-import type { Project999State, SwimLane } from '@/shared/projectTypes'
+import type { Phase999State, SwimLane } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 import { mockEntityWrites, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
 
-vi.mock('@/services/project999Api', async () => ({
-  project999Api: (await import('@/stores/projectsApiMock')).api
+vi.mock('@/services/phase999Api', async () => ({
+  phase999Api: (await import('@/stores/projectsApiMock')).api
 }))
 
 beforeEach(() => {
@@ -18,7 +18,7 @@ beforeEach(() => {
 it('stores the default lanes of a never-saved board before locking it', async () => {
   const calls: string[] = []
   const store = useProjectsStore()
-  const unsavedState: Project999State = { ...stateWithTicketIn('idea'), boards: {} }
+  const unsavedState: Phase999State = { ...stateWithTicketIn('idea'), boards: {} }
   store.state = unsavedState
   const shownLaneIds = store.board(PROJECT_PATH).lanes.map((lane) => lane.id)
   mockEntityWrites()

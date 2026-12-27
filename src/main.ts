@@ -12,8 +12,8 @@ import DashboardView from './views/DashboardView.vue'
 import './styles/index.css'
 
 // The web build has no preload; install the HTTP bridge before anything reads
-// window.project999. MODE is a build-time constant, so desktop builds drop it.
-if (import.meta.env.MODE === 'web') window.project999 = webBridge
+// window.phase999. MODE is a build-time constant, so desktop builds drop it.
+if (import.meta.env.MODE === 'web') window.phase999 = webBridge
 
 // Before mount so stored UI Demo values paint on the first frame.
 applyUiDemo()

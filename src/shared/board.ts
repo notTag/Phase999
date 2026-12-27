@@ -1,4 +1,4 @@
-import type { Project999State } from './projects.js'
+import type { Phase999State } from './projects.js'
 import type { NextLaneRule, SwimLane, Ticket } from './tickets.js'
 
 export const boardLaneById = (board: ProjectBoard, laneId: string): SwimLane | undefined =>
@@ -548,7 +548,7 @@ export const cloneTicketOnBoard = (
   return { ...board, tickets: [...board.tickets, clone] }
 }
 
-export const getBoard = (state: Project999State, projectPath: string): ProjectBoard =>
+export const getBoard = (state: Phase999State, projectPath: string): ProjectBoard =>
   normalizeBoard(state.boards?.[projectPath] ?? createDefaultBoard())
 
 // Deleting a lane never deletes work: its tickets move to the unassigned column,

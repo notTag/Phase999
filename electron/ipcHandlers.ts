@@ -29,7 +29,7 @@ import {
   isLeadOrchestratorSettingsPatch,
   isNewProjectRequest,
   isProjectPatch,
-  isProject999State,
+  isPhase999State,
   isStringArray,
   isSwimLane,
   isTicket,
@@ -155,7 +155,7 @@ const realPathOrSelf = (directory: string) => {
   }
 }
 
-export const APP_NAME = 'Project999'
+export const APP_NAME = 'Phase999'
 
 // ponytail: slow fixed poll for writes from other processes (a second app
 // instance, the sqlite3 CLI, another browser tab). The renderer also refreshes
@@ -618,7 +618,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'project-state:save': (state, { repository }) => {
-      if (!isProject999State(state)) throw new Error('Invalid project state payload.')
+      if (!isPhase999State(state)) throw new Error('Invalid project state payload.')
       return toPlainJson(repository.saveState({
         ...state,
         scanDirectories: state.scanDirectories.map(normalizePath),

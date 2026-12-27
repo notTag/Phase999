@@ -1,6 +1,6 @@
 # DB Query Log
 
-DB: ~/Library/Application Support/Project999/project999.sqlite
+DB: ~/Library/Application Support/Phase999/phase999.sqlite (before 0.15.0: ~/Library/Application Support/Project999/project999.sqlite)
 
 ## 2026-12-13 — ticket #248 (session a5728a59)
 ```sql

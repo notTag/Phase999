@@ -392,7 +392,7 @@ const runFromCommandLine = async () => {
   const portSetting = appVariable(process.env, 'WEB_PORT')
   const port = portSetting ? Number(portSetting) : DEFAULT_WEB_PORT
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    console.error(`PROJECT999_WEB_PORT must be a port number, got "${portSetting}".`)
+    console.error(`PHASE999_WEB_PORT must be a port number, got "${portSetting}".`)
     process.exit(1)
   }
   // out/main/electron/web/server.js → <repo>/out/web
@@ -403,7 +403,7 @@ const runFromCommandLine = async () => {
   } catch (error) {
     const isPortTaken = (error as NodeJS.ErrnoException).code === 'EADDRINUSE'
     const message = isPortTaken
-      ? `Port ${port} is already in use. Stop whatever is on it, or set PROJECT999_WEB_PORT.`
+      ? `Port ${port} is already in use. Stop whatever is on it, or set PHASE999_WEB_PORT.`
       : error instanceof Error ? error.message : String(error)
     console.error(message)
     process.exit(1)

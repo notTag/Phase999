@@ -6,7 +6,7 @@ import { computed, ref } from 'vue'
 import type { Ticket } from '@/shared/projectTypes'
 import TicketModal from './TicketModal.vue'
 import { NO_NEIGHBOURS } from './neighbourIds'
-import { project999Api } from '@/services/project999Api'
+import { phase999Api } from '@/services/phase999Api'
 
 const updateTicket = vi.fn(async () => undefined)
 const preferences = ref({ hiddenModalFields: [] as string[] })
@@ -264,7 +264,7 @@ describe('TicketModal header actions', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     preferences.value = { hiddenModalFields: [] }
-    vi.spyOn(project999Api, 'canFocusTerminalTab').mockReturnValue(true)
+    vi.spyOn(phase999Api, 'canFocusTerminalTab').mockReturnValue(true)
   })
 
   it('groups Run and Go to tab on the right and Delete ticket top left, once each, with no footer copies', () => {
@@ -306,7 +306,7 @@ describe('TicketModal header actions', () => {
   })
 
   it('shows a Go to tab failure inside the header, after its controls', async () => {
-    vi.spyOn(project999Api, 'focusTerminalTab').mockResolvedValue('missing' as never)
+    vi.spyOn(phase999Api, 'focusTerminalTab').mockResolvedValue('missing' as never)
     const modal = mountTicket(ticketWithTab)
     const goToTab = modal.findAll('.is-actions button').find((button) => button.text() === '↗ Go to tab')
     await goToTab!.trigger('click')

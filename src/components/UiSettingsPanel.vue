@@ -14,7 +14,7 @@ import {
   type UiDemoControl
 } from '@/uiDemo'
 
-import { project999Api } from '@/services/project999Api'
+import { phase999Api } from '@/services/phase999Api'
 
 import ApiKeysSettings from './ApiKeysSettings.vue'
 import InfoTip from './InfoTip.vue'
@@ -52,7 +52,7 @@ const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[
     label: 'App Settings',
     sections: [
       { id: 'machine', icon: '🖥', label: 'Machine' },
-      ...(project999Api.canManageApiKeys() ? [{ id: 'apiKeys' as const, icon: '🔑', label: 'API Keys' }] : [])
+      ...(phase999Api.canManageApiKeys() ? [{ id: 'apiKeys' as const, icon: '🔑', label: 'API Keys' }] : [])
     ]
   }
 ]

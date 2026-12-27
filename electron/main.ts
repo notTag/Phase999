@@ -391,7 +391,7 @@ const registerIpc = () => {
         height: 1200,
         webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false }
       })
-      const reportDirectory = mkdtempSync(path.join(os.tmpdir(), 'project999-report-'))
+      const reportDirectory = mkdtempSync(path.join(os.tmpdir(), 'phase999-report-'))
       const reportHtmlPath = path.join(reportDirectory, 'report.html')
       try {
         writeFileSync(reportHtmlPath, html, 'utf8')

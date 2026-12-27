@@ -27,7 +27,7 @@ import {
   type MetricWindows,
   type ProjectBoard,
   type ProjectRecord,
-  type Project999State,
+  type Phase999State,
   type ScanFailure,
   type SwimLane,
   type LaneVisit,
@@ -103,7 +103,7 @@ import {
 import { legacyUserDataPathBeside } from '../legacyNames.js'
 import { attachmentsRootOf } from '../ticketImages.js'
 
-export const DATABASE_FILE_NAME = 'project999.sqlite'
+export const DATABASE_FILE_NAME = 'phase999.sqlite'
 
 const LEAD_ORCHESTRATOR_COLUMNS: Record<keyof LeadOrchestratorSettings, string> = {
   orchestratorFilePath: 'lead_orchestrator_file_path',
@@ -170,7 +170,7 @@ const positionedLanes = (board: ProjectBoard): PositionedLane[] => {
   return [...unassigned, ...ordered]
 }
 
-const settingsOf = (state: Project999State): Record<string, string | undefined> => ({
+const settingsOf = (state: Phase999State): Record<string, string | undefined> => ({
   [SETTING_VERSION]: String(state.version),
   [SETTING_UPDATED_AT]: state.updatedAt,
   [SETTING_SCAN_FAILURES]: JSON.stringify(state.snapshot.failures ?? []),
@@ -306,7 +306,7 @@ export class StateRepository {
   // The state this instance last handed out. saveState writes only the rows
   // that differ from it, so rows another process changed in the meantime — a
   // second app window, the sqlite3 CLI — are left alone instead of clobbered.
-  private baseline: Project999State | undefined
+  private baseline: Phase999State | undefined
   // PRAGMA data_version as of the last read. It only moves when another
   // connection commits, so a mismatch means someone else wrote to the file.
   private dataVersionAtLastRead: number | undefined
@@ -602,7 +602,7 @@ export class StateRepository {
     return this.dataVersion() !== this.dataVersionAtLastRead
   }
 
-  getState(): Project999State {
+  getState(): Phase999State {
     // Taken before reading, so a commit landing mid-read shows up as a change
     // on the next check instead of being missed.
     this.dataVersionAtLastRead = this.dataVersion()
@@ -614,7 +614,7 @@ export class StateRepository {
       return this.saveState({ ...createSeedState(), userId: this.userId })
     }
 
-    const state: Project999State = {
+    const state: Phase999State = {
       userId: this.userId,
       users: this.readUsers(),
       version: Number(this.readSetting(SETTING_VERSION) ?? 1),
@@ -646,7 +646,7 @@ export class StateRepository {
   // ticket / lane / project edits use the per-entity methods below. Each save is
   // diffed against the baseline and only changed rows are written. Returns a
   // fresh read, so the renderer also picks up rows other writers changed.
-  saveState(state: Project999State): Project999State {
+  saveState(state: Phase999State): Phase999State {
     const normalized = { ...state, userId: this.userId, updatedAt: new Date().toISOString() }
     this.transaction(() => this.writeChanges(normalized, this.baseline))
     return this.getState()
@@ -855,7 +855,7 @@ export class StateRepository {
   }
 
   // The insert trigger only fills a NULL closed_at, so swaps never re-date one.
-  activateWorkflow(projectPath: string, workflowId: string): Project999State {
+  activateWorkflow(projectPath: string, workflowId: string): Phase999State {
     this.transaction(() => {
       const activeId = this.ensureActiveWorkflow(projectPath)
       if (workflowId === activeId) return
@@ -870,7 +870,7 @@ export class StateRepository {
     return this.getState()
   }
 
-  ensureWorkflow(projectPath: string): Project999State {
+  ensureWorkflow(projectPath: string): Phase999State {
     this.transaction(() => {
       this.storeDefaultLanesOfUnsavedBoard(projectPath)
       this.ensureActiveWorkflow(projectPath)
@@ -889,7 +889,7 @@ export class StateRepository {
     createDefaultBoard().lanes.forEach((lane, position) => this.upsertLaneRow(projectPath, lane, position))
   }
 
-  createEmptyWorkflow(projectPath: string, name: string): Project999State {
+  createEmptyWorkflow(projectPath: string, name: string): Phase999State {
     const trimmedName = requiredWorkflowName(name)
     this.transaction(() => {
       this.ensureActiveWorkflow(projectPath)
@@ -900,7 +900,7 @@ export class StateRepository {
     return this.getState()
   }
 
-  cloneWorkflow(projectPath: string, name: string, copyPrompts: CopyLanePrompts = noPromptCopies): Project999State {
+  cloneWorkflow(projectPath: string, name: string, copyPrompts: CopyLanePrompts = noPromptCopies): Phase999State {
     const trimmedName = requiredWorkflowName(name)
     this.transaction(() => {
       this.ensureActiveWorkflow(projectPath)
@@ -913,18 +913,18 @@ export class StateRepository {
     return this.getState()
   }
 
-  setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Project999State {
+  setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Phase999State {
     const column = kind === 'agent' ? 'global_agent_rules_json' : 'global_orchestrator_rules_json'
     this.run(`UPDATE projects SET ${column} = ? WHERE path = ?`, [JSON.stringify(rules), projectPath])
     return this.getState()
   }
 
-  setLeadOrchestratorPrompt(projectPath: string, prompt: string): Project999State {
+  setLeadOrchestratorPrompt(projectPath: string, prompt: string): Phase999State {
     this.run('UPDATE projects SET lead_orchestrator_prompt = ? WHERE path = ?', [prompt, projectPath])
     return this.getState()
   }
 
-  updateLeadOrchestratorSettings(projectPath: string, patch: LeadOrchestratorSettings): Project999State {
+  updateLeadOrchestratorSettings(projectPath: string, patch: LeadOrchestratorSettings): Phase999State {
     const settingKeys = Object.keys(LEAD_ORCHESTRATOR_COLUMNS) as (keyof LeadOrchestratorSettings)[]
     const patchedKeys = settingKeys.filter((key) => patch[key] !== undefined)
     if (patchedKeys.length === 0) return this.getState()
@@ -937,7 +937,7 @@ export class StateRepository {
     return this.getState()
   }
 
-  setDefaultWorkflow(projectPath: string, workflowId: string | null): Project999State {
+  setDefaultWorkflow(projectPath: string, workflowId: string | null): Phase999State {
     this.transaction(() => {
       if (workflowId !== null) {
         this.ensureActiveWorkflow(projectPath)
@@ -948,7 +948,7 @@ export class StateRepository {
     return this.getState()
   }
 
-  setWorkflowLocked(projectPath: string, workflowId: string, locked: boolean): Project999State {
+  setWorkflowLocked(projectPath: string, workflowId: string, locked: boolean): Phase999State {
     this.transaction(() => {
       this.ensureActiveWorkflow(projectPath)
       this.workflowRow(projectPath, workflowId)
@@ -957,7 +957,7 @@ export class StateRepository {
     return this.getState()
   }
 
-  deleteWorkflow(projectPath: string, workflowId: string): Project999State {
+  deleteWorkflow(projectPath: string, workflowId: string): Phase999State {
     this.transaction(() => {
       const activeId = this.ensureActiveWorkflow(projectPath)
       const doomedWorkflow = this.workflowRow(projectPath, workflowId)
@@ -977,7 +977,7 @@ export class StateRepository {
     return this.getState()
   }
 
-  renameWorkflow(projectPath: string, workflowId: string, name: string): Project999State {
+  renameWorkflow(projectPath: string, workflowId: string, name: string): Phase999State {
     const trimmedName = requiredWorkflowName(name)
     this.transaction(() => {
       this.ensureActiveWorkflow(projectPath)
@@ -1201,7 +1201,7 @@ export class StateRepository {
     return boardsByEntry
   }
 
-  publishLane(projectPath: string, laneId: string, promptFiles: Pick<WorkflowPromptFiles, 'read'>): Project999State {
+  publishLane(projectPath: string, laneId: string, promptFiles: Pick<WorkflowPromptFiles, 'read'>): Phase999State {
     if (laneId === UNASSIGNED_LANE_ID) throw new Error('The No status lane cannot be published.')
     this.transaction(() => {
       const laneRow = this.liveLaneRow(projectPath, laneId)
@@ -1217,7 +1217,7 @@ export class StateRepository {
     return this.getState()
   }
 
-  deleteLaneStoreEntry(entryId: string): Project999State {
+  deleteLaneStoreEntry(entryId: string): Phase999State {
     this.transaction(() => {
       this.run('DELETE FROM lane_store WHERE id = ?', [entryId])
       const linkedLanes = this.select('SELECT project_path, id FROM swim_lanes WHERE store_entry_id = ?', [entryId])
@@ -1232,7 +1232,7 @@ export class StateRepository {
     entryId: string,
     promptFiles: WorkflowPromptFiles,
     versionId?: string
-  ): Project999State {
+  ): Phase999State {
     this.transaction(() => {
       this.assertActiveWorkflowUnlocked(projectPath)
       const entry = this.laneStoreEntryRow(entryId)
@@ -1336,7 +1336,7 @@ export class StateRepository {
     })
   }
 
-  forceLaneUpdate(projectPath: string, laneId: string, promptFiles: WorkflowPromptFiles): Project999State {
+  forceLaneUpdate(projectPath: string, laneId: string, promptFiles: WorkflowPromptFiles): Phase999State {
     this.transaction(() => {
       this.assertActiveWorkflowUnlocked(projectPath)
       const laneRow = this.liveLaneRow(projectPath, laneId)
@@ -1560,7 +1560,7 @@ export class StateRepository {
     workflowId: string,
     promptFiles: Pick<WorkflowPromptFiles, 'read'>,
     mode: PublishMode = 'overwrite'
-  ): Project999State {
+  ): Phase999State {
     this.transaction(() => {
       this.ensureActiveWorkflow(projectPath)
       this.autoSaveActiveWorkflow(projectPath)
@@ -1601,7 +1601,7 @@ export class StateRepository {
     workflowId: string,
     versionId: string,
     promptFiles: WorkflowPromptFiles
-  ): Project999State {
+  ): Phase999State {
     this.transaction(() => {
       const activeId = this.ensureActiveWorkflow(projectPath)
       this.assertWorkflowUnlocked(projectPath, workflowId)
@@ -1631,7 +1631,7 @@ export class StateRepository {
     return this.getState()
   }
 
-  deleteWorkflowStoreEntry(entryId: string): Project999State {
+  deleteWorkflowStoreEntry(entryId: string): Phase999State {
     this.transaction(() => {
       this.run('DELETE FROM workflow_store WHERE id = ?', [entryId])
       this.run(
@@ -1647,7 +1647,7 @@ export class StateRepository {
     entryId: string,
     promptFiles: WorkflowPromptFiles,
     versionId?: string
-  ): Project999State {
+  ): Phase999State {
     this.transaction(() => {
       const entry = this.workflowStoreEntryRow(entryId)
       this.ensureActiveWorkflow(projectPath)
@@ -1744,7 +1744,7 @@ export class StateRepository {
     })
   }
 
-  forceWorkflowUpdate(projectPath: string, workflowId: string, promptFiles: WorkflowPromptFiles): Project999State {
+  forceWorkflowUpdate(projectPath: string, workflowId: string, promptFiles: WorkflowPromptFiles): Phase999State {
     this.transaction(() => {
       const activeId = this.ensureActiveWorkflow(projectPath)
       this.assertWorkflowUnlocked(projectPath, workflowId)
@@ -2240,7 +2240,7 @@ export class StateRepository {
 
   // Only projects this user is a member of are ever in the baseline, so another
   // member's projects can never be deleted or rewritten by this save.
-  private writeChanges(state: Project999State, baseline: Project999State | undefined) {
+  private writeChanges(state: Phase999State, baseline: Phase999State | undefined) {
     this.ensureUser()
 
     const baselineProjects = keyBy(baseline?.snapshot.projects ?? [], (project) => project.path)

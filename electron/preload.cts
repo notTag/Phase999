@@ -8,7 +8,7 @@ import type {
   LaneMarkdownKind,
   LaneWritePatch,
   LeadOrchestratorSettings,
-  Project999State,
+  Phase999State,
   ProjectWritePatch,
   RemoteTarget,
   SavedMachine,
@@ -19,7 +19,7 @@ import type {
   Ticket,
   TicketWritePatch
 } from '../src/shared/projectTypes.js'
-import type { IpcChannel, PageFindResult, Project999Bridge } from '../src/shared/bridgeApi.js'
+import type { IpcChannel, PageFindResult, Phase999Bridge } from '../src/shared/bridgeApi.js'
 import type { ReportRequest } from '../src/shared/metricsReport.js'
 import type { ApiKeyProvider } from '../src/shared/apiKeys.js'
 import type { ReleaseRun } from '../src/shared/release.js'
@@ -38,7 +38,7 @@ const invokePlain = async <T,>(channel: IpcChannel, payload?: unknown): Promise<
   return toPlainJson(result) as T
 }
 
-contextBridge.exposeInMainWorld('project999', {
+contextBridge.exposeInMainWorld('phase999', {
   findInPage: (text: string, forward = true, newSession = true) => ipcRenderer.invoke('page-find:search', text, forward, newSession),
   stopFindInPage: () => ipcRenderer.invoke('page-find:stop'),
   onFindResult: (callback: (result: PageFindResult) => void) => {
@@ -47,7 +47,7 @@ contextBridge.exposeInMainWorld('project999', {
     return () => ipcRenderer.removeListener('page-find:result', listener)
   },
   getProjectState: () => invokePlain('project-state:get'),
-  saveProjectState: (state: Project999State) => invokePlain('project-state:save', state),
+  saveProjectState: (state: Phase999State) => invokePlain('project-state:save', state),
   refreshProjectState: () => invokePlain('project-state:refresh'),
   createTicket: (projectPath: string, ticket: Omit<Ticket, 'number'>) => invokePlain('ticket:create', { projectPath, ticket }),
   updateTicket: (id: string, patch: TicketWritePatch) => invokePlain('ticket:update', { id, patch }),
@@ -206,4 +206,4 @@ contextBridge.exposeInMainWorld('project999', {
     return () => ipcRenderer.removeListener('release:progress', listener)
   },
   activeSpaceId: () => ipcRenderer.invoke('app:active-space')
-} satisfies Project999Bridge)
+} satisfies Phase999Bridge)

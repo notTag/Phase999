@@ -74,7 +74,7 @@ async function openAndSearch(text: string) {
 
 beforeEach(() => {
   vi.useFakeTimers()
-  window.project999 = createFakeChromiumFind() as unknown as typeof window.project999
+  window.phase999 = createFakeChromiumFind() as unknown as typeof window.phase999
   previouslyFocusedButton = document.createElement('button')
   document.body.append(previouslyFocusedButton)
   previouslyFocusedButton.focus()
@@ -172,7 +172,7 @@ describe('PageFind keyboard stepping', () => {
     pressKey(window, 'f', { metaKey: true })
     await settle()
     const field = findInput()!
-    window.project999!.findInPage = vi.fn(async () => {
+    window.phase999!.findInPage = vi.fn(async () => {
       deliverFakeResult({ activeMatchOrdinal: 1, matches: 2, finalUpdate: false })
     })
     typeInto(field, 'work')
@@ -220,7 +220,7 @@ describe('PageFind keyboard stepping', () => {
     typeInto(field, '')
     await settle()
 
-    expect(window.project999?.stopFindInPage).toHaveBeenCalled()
+    expect(window.phase999?.stopFindInPage).toHaveBeenCalled()
     expect(refocusCount).toBeGreaterThan(0)
     expect(document.activeElement).toBe(field)
     expect([field.selectionStart, field.selectionEnd]).toEqual([0, 0])
@@ -231,7 +231,7 @@ describe('PageFind keyboard stepping', () => {
     const field = findInput()!
     let refocusCount = 0
     field.addEventListener('focus', () => refocusCount++)
-    window.project999!.findInPage = vi.fn(async () => {
+    window.phase999!.findInPage = vi.fn(async () => {
       setTimeout(() => deliverFakeResult({ activeMatchOrdinal: 1, matches: 1, finalUpdate: true }), 5)
     })
 

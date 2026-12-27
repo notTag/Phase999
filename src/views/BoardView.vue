@@ -32,7 +32,7 @@ import type { MenuPoint } from '@/components/board/useFloatingMenu'
 import { NO_NEIGHBOURS, neighbourIds } from '@/components/board/neighbourIds'
 import { copyImagesToTicket, saveImageFiles } from '@/components/board/ticketImages'
 import { selectedSettingsSection, uiDemoPanelOpen } from '@/uiDemo'
-import { project999Api } from '@/services/project999Api'
+import { phase999Api } from '@/services/phase999Api'
 import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import { RELEASE_LANE_ID } from '@/shared/release'
@@ -548,7 +548,7 @@ watch(lanePendingDeletionId, async (laneId) => {
   pendingLanePromptFolder.value = null
   trashPendingLanePromptFolder.value = false
   if (!laneId) return
-  const status = await project999Api.lanePromptFolderStatus(projectPath.value, laneId).catch(() => null)
+  const status = await phase999Api.lanePromptFolderStatus(projectPath.value, laneId).catch(() => null)
   if (lanePendingDeletionId.value === laneId) pendingLanePromptFolder.value = status
 })
 
@@ -559,7 +559,7 @@ const promptFolderIsTrashable = computed(() => {
 
 const trashLanePromptFolder = async (laneProjectPath: string, lane: SwimLane, folder: string) => {
   try {
-    await project999Api.trashLanePromptFolder(laneProjectPath, lane.name)
+    await phase999Api.trashLanePromptFolder(laneProjectPath, lane.name)
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     store.error = `Lane deleted; couldn't remove ${folder}: ${reason}`

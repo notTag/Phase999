@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ReleaseCheck, ReleaseRun, ReleaseTicket } from '../src/shared/release.js'
-import type { Project999State, Ticket } from '../src/shared/projectTypes.js'
+import type { Phase999State, Ticket } from '../src/shared/projectTypes.js'
 import {
   createReleaseService,
   hasOpenQuestions,
@@ -226,7 +226,7 @@ describe('release service', { timeout: 30_000 }, () => {
       },
       resolveToken: async () => token,
       repository: {
-        getState: () => ({ boards: { [projectPath]: { lanes, tickets } } }) as unknown as Project999State,
+        getState: () => ({ boards: { [projectPath]: { lanes, tickets } } }) as unknown as Phase999State,
         moveReleasedTickets: (_path, ticketIds, version) => {
           const isInLane = (id: string) => tickets.some((candidate) => candidate.id === id && candidate.laneId === 'in-dev')
           if (!ticketIds.every(isInLane)) throw new Error('tickets left the lane')

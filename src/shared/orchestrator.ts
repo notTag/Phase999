@@ -478,10 +478,13 @@ const orchestratorPromptParts = (
 
 const replacedToken = (text: string, token: string, value: string): string => text.split(token).join(value)
 
-const LEGACY_QUOTED_DATABASE_PATH = '"$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite"'
+const LEGACY_QUOTED_DATABASE_PATHS = [
+  '"$HOME/Library/Application Support/Project999/project999.sqlite"',
+  '"$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite"'
+]
 
 const withDatabasePathToken = (savedPrompt: string): string =>
-  [quotedTrackerDatabasePath(), LEGACY_QUOTED_DATABASE_PATH].reduce(
+  [quotedTrackerDatabasePath(), ...LEGACY_QUOTED_DATABASE_PATHS].reduce(
     (prompt, quotedPath) => replacedToken(prompt, quotedPath, ORCHESTRATOR_PROMPT_TOKENS.databasePath),
     savedPrompt
   )

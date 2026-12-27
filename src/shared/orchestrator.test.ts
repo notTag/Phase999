@@ -605,16 +605,18 @@ describe('Auto Run orchestrator', () => {
     })
 
     it('points both DB queries at the database the app opened', () => {
-      const databasePath = '/tmp/x y/project999.sqlite'
+      const databasePath = '/tmp/x y/phase999.sqlite'
       const warpPrompt = orchestratorPrompt(inDev, entries, { ...context('warp', 'Warp'), databasePath })
       const queriesOnAppDatabase = warpPrompt.split(`sqlite3 -readonly ${shellQuote(databasePath)} '`).length - 1
       expect(queriesOnAppDatabase).toBe(2)
       expect(warpPrompt).not.toContain(TRACKER_DATABASE_PATH)
     })
 
-    it('points a saved prompt at the database the app opened, old literal path included', () => {
-      const databasePath = '/tmp/x y/project999.sqlite'
-      const pathBeforeRename = '$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite'
+    it.each([
+      '$HOME/Library/Application Support/Project999/project999.sqlite',
+      '$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite'
+    ])('points a saved prompt at the database the app opened, old literal path %s included', (pathBeforeRename) => {
+      const databasePath = '/tmp/x y/phase999.sqlite'
       const savedPrompt = `Watch {{tickets}} ({{ticket_numbers}}) with sqlite3 -readonly "${TRACKER_DATABASE_PATH}" or "${pathBeforeRename}" and {{database_path}}`
       const savedLane = { ...inDev, currentAgentOrchestratorPrompt: savedPrompt }
       const launched = orchestratorPrompt(savedLane, entries, { ...context('ghostty', 'Ghostty'), databasePath })

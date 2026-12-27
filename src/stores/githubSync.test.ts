@@ -6,7 +6,7 @@ import {
   getBoard,
   GITHUB_OUTAGE_MESSAGE,
   type ProjectRecord,
-  type Project999State,
+  type Phase999State,
   type Ticket
 } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
@@ -17,8 +17,8 @@ import {
   stateWithTicketIn
 } from '@/stores/projectsStoreHarness'
 
-vi.mock('@/services/project999Api', async () => ({
-  project999Api: (await import('@/stores/projectsApiMock')).api
+vi.mock('@/services/phase999Api', async () => ({
+  phase999Api: (await import('@/stores/projectsApiMock')).api
 }))
 
 const outageError = new Error(
@@ -117,7 +117,7 @@ describe('autoPullGithubIssues', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    api.saveProjectState.mockImplementation(async (state: Project999State) => state)
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     mockEntityWrites()
   })
 
