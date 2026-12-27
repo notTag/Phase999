@@ -4612,3 +4612,30 @@ App check on an isolated copy, deleted afterwards:
 SELECT path FROM projects;
 SELECT * FROM user_paths;
 ```
+
+## 2026-12-27 — ticket #328 (session 250cdc6e)
+```sql
+SELECT id, lane_id, title, description, branch_name FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=328;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT worktree_path, checklist_json, labels_json, full_auto, move_to_lane_id FROM tickets WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3';
+SELECT description FROM tickets WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3';
+SELECT labels_json, count(*) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND labels_json IS NOT NULL AND labels_json NOT IN ('','[]') GROUP BY labels_json ORDER BY 2 DESC LIMIT 10;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.txt') AS TEXT), labels_json='["ui"]', lane_id='prd', move_to_lane_id=NULL, updated_at='2026-12-27T08:15:24.000Z' WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3';
+PRAGMA integrity_check;
+SELECT lane_id, labels_json, typeof(description) FROM tickets WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3';
+```
+
+## 2026-12-27 — ticket #328 PRD (session d38b491d)
+```sql
+SELECT id, lane_id, move_to_lane_id, length(description), substr(description,1,80) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=328;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id IN ('prd','85cbe823-60ff-4ab2-9268-6e025800da00','in-development');
+SELECT worktree_path, branch_name, full_auto, move_on_complete FROM tickets WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3';
+SELECT description FROM tickets WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3' AND lane_id='prd';
+BEGIN; UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.txt') AS TEXT), lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3' AND lane_id='prd'; COMMIT;
+PRAGMA integrity_check;
+SELECT lane_id, move_to_lane_id, typeof(description), length(description) FROM tickets WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3';
+```
