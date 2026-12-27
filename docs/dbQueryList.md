@@ -4166,3 +4166,18 @@ SELECT DISTINCT labels_json FROM tickets WHERE project_path='/Users/nicktag/Code
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/t319-description.md') AS TEXT), labels_json='["bug","ui","settings","navigation"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='b26c45bd-5ce7-4c98-890e-c1e6ac23a892' AND lane_id='idea' RETURNING number, lane_id, labels_json, branch_name, worktree_path;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — Ticket #319 · Product Requirements Document
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `85cbe823-60ff-4ab2-9268-6e025800da00` is Design.
+
+```sql
+.schema tickets
+SELECT * FROM tickets WHERE id='b26c45bd-5ce7-4c98-890e-c1e6ac23a892';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, substr(description,1,2500), external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND description LIKE '%docs/prd/%' ORDER BY number DESC LIMIT 2;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/t319-prd.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='b26c45bd-5ce7-4c98-890e-c1e6ac23a892' AND lane_id='prd' RETURNING number, typeof(description), length(description);
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='b26c45bd-5ce7-4c98-890e-c1e6ac23a892' AND lane_id='prd';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='b26c45bd-5ce7-4c98-890e-c1e6ac23a892' AND lane_id='prd' RETURNING number, lane_id, branch_name, worktree_path;
+PRAGMA integrity_check;
+```
