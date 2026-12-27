@@ -4623,3 +4623,30 @@ BEGIN; UPDATE tickets SET description = CAST(readfile('<scratchpad>/desc.md') AS
 PRAGMA integrity_check;
 SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='522808f6-6544-4e4e-8671-01809c945b0a';
 ```
+
+## 2026-12-27T08:20:08.000Z — Ticket #329 · Product Requirements Document (session a1b28877)
+`<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `522808f6-6544-4e4e-8671-01809c945b0a`.
+
+```sql
+PRAGMA table_info(tickets);
+SELECT lane_id, move_to_lane_id, branch, worktree, length(description), typeof(description), updated_at FROM tickets WHERE id='<ticket>'; -- failed: no column "branch"
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id, branch_name, worktree_path, length(description), typeof(description), updated_at FROM tickets WHERE id='<ticket>';
+SELECT description FROM tickets WHERE id='<ticket>'; -- twice
+SELECT DISTINCT pull_request_state FROM tickets;
+SELECT images_json FROM tickets WHERE images_json IS NOT NULL LIMIT 1;
+SELECT next_lane_rules_json FROM tickets WHERE id='<ticket>';
+SELECT number, instr(description,'# PRD'), length(description), instr(description,'docs/prd/') FROM tickets WHERE project_path LIKE '%ProjectTracker/electron-app' AND number BETWEEN 312 AND 328;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET move_to_lane_id='in-development', description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, move_to_lane_id, typeof(description), length(description);
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, branch_name, worktree_path;
+PRAGMA integrity_check;
+```
+
+Repository-loading spike, on a `.backup` copy deleted afterwards:
+
+```sql
+select version from schema_meta; -- before and after
+-- StateRepository constructor (migrations) + updateTicket('<ticket>', { labels: ['spike'] })
+select typeof(labels_json),labels_json from tickets where number=329 and project_path like '%electron-app';
+```
