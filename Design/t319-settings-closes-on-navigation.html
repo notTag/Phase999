@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<!-- #319 Design 1: Settings closes on navigation, both directions, on the app's real CSS. No new visuals. Open from the repo so ../src/styles resolves. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#319 Settings closes on navigation</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Mock scaffolding only: nothing here is proposed app CSS */
+  body { width: 1600px; min-height: 0; padding: 24px 32px; background: #1d2b30; color: #fff; }
+  .flow { display: grid; grid-template-columns: 742px 1fr 742px; align-items: center; margin-bottom: 22px; }
+  .flow > .arrow { text-align: center; font-size: 30px; }
+  .frame-name { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
+  .viewport { position: relative; width: 742px; height: 418px; overflow: hidden; border-radius: 8px; }
+  .screen { width: 1280px; height: 720px; overflow: hidden; transform: scale(0.58); transform-origin: 0 0; color: var(--color-text); background: var(--color-surface); }
+  .screen .app-shell { width: 1240px; max-width: none; margin: 0 auto; }
+  .screen .board-shell { height: 672px; }
+  .screen .ui-demo-panel { left: 296px; top: 120px; width: 688px; height: 520px; }
+  .pressed { outline: 4px solid #DC322F; outline-offset: 3px; }
+  .notes { margin: 0; padding-left: 20px; columns: 2; column-gap: 48px; font-size: 15px; }
+  .notes li { margin-bottom: 7px; break-inside: avoid; }
+</style>
+</head>
+<body>
+<script>
+  const button = (label, pressed) => `<button class="secondary ${pressed ? 'pressed' : ''}">${label}</button>`
+
+  const BOARD_SECTIONS = [['👁', 'Display'], ['📊', 'Metrics'], ['▶', 'Auto-Run'], ['🧭', 'Lead Orchestrator'], ['🔀', 'Workflows']]
+  const UI_SECTIONS = [['🎨', 'UI Settings']]
+  const APP_SECTIONS = [['🖥', 'Machine']]
+
+  const sidebarGroup = (heading, sections, selected) => `<div class="settings-sidebar-group">
+    <span class="eyebrow settings-sidebar-group-heading">${heading}</span>
+    ${sections.map(([icon, label]) => `<button class="settings-sidebar-item ${label === selected ? 'selected' : ''}"><span class="settings-sidebar-icon">${icon}</span>${label}</button>`).join('')}
+  </div>`
+
+  const settingsPanel = ({ hasBoard, selected, body }) => `<section class="ui-demo-panel">
+    <header class="ui-demo-titlebar"><span class="label-with-tip"><strong>⚙ Settings</strong></span>${button('✕')}</header>
+    <div class="settings-layout">
+      <nav class="settings-sidebar">
+        ${hasBoard ? sidebarGroup('Board Settings', BOARD_SECTIONS, selected) : ''}
+        ${sidebarGroup('UI Settings', UI_SECTIONS, selected)}
+        ${sidebarGroup('App Settings', APP_SECTIONS, selected)}
+      </nav>
+      <div class="ui-demo-body">${body}</div>
+    </div>
+  </section>`
+
+  const displayBody = `<span class="eyebrow">Ticket dashboard</span><div class="card-field-list">
+    ${['Ticket filter box', 'Swim lane filter', 'No status toggle', 'GitHub Issues toggle'].map((label) => `<label><input type="checkbox" checked><span>${label}</span></label>`).join('')}</div>`
+  const uiBody = ['Modal radius', 'Button radius', 'Modal opacity'].map((label) => `<label class="ui-demo-row"><span>${label}</span><input type="range"><input type="number" value="8"></label>`).join('')
+
+  const LANES = [
+    ['Idea', ['#3 Write onboarding copy', '#4 Dark mode toggle']],
+    ['PRD', ['#5 Spec: search filters']],
+    ['In Development', ['#1 Add login form', '#2 Fix flaky checkout test']],
+    ['In PR', ['#6 Upgrade build tooling']]
+  ]
+  const ticket = (title) => `<article class="ticket"><input type="checkbox" class="ticket-select"><h3>${title}</h3></article>`
+  const lane = ([name, tickets]) => `<div class="lane-column" style="--lane-width:290px"><section class="lane">
+    <header class="lane-heading"><h2>${name}</h2><span class="lane-count">${tickets.length}</span><button class="icon-button">⚙</button></header>
+    ${tickets.map(ticket).join('')}
+  </section></div>`
+
+  const board = ({ settings, pressed }) => `
+    <header class="titlebar">
+      <div class="titlebar-lead"><div class="titlebar-actions">${button('← Projects', pressed)}</div><span class="titlebar-title">acme-web</span><div class="titlebar-actions">${button('⌁ Open')}</div></div>
+      <div class="titlebar-actions">${button('+ Ticket')}${button('+ Swim lane')}${button('⚙ Settings')}</div>
+    </header>
+    ${settings ? settingsPanel({ hasBoard: true, selected: 'Display', body: displayBody }) : ''}
+    <main class="app-shell board-shell"><section class="board">${LANES.map(lane).join('')}</section></main>`
+
+  const METRICS = [['Total', 3], ['Visible', 3], ['Active', 1], ['Ongoing', 1], ['Completed', 0], ['High Priority', 1], ['Third Party', 0], ['Hidden', 0]]
+  const projectCard = (name, pressed) => `<article class="project-card"><div class="project-heading">
+    <div><h2>${name}</h2><code>~/Code/${name}</code></div>
+    <div class="project-heading-actions"><button class="icon-button ${pressed ? 'pressed' : ''}">▤</button><button class="icon-button">⌁</button></div>
+  </div><div class="project-meta"><span>first-party</span><span>active</span><span>git</span></div></article>`
+
+  const dashboard = ({ settings, pressed }) => `
+    <header class="titlebar"><span class="titlebar-title">Project999</span>
+      <div class="titlebar-actions">${button('+ New project')}${button('Add')}${button('Dirs')}<button>Scan</button>${button('⚙ Settings')}</div>
+    </header>
+    ${settings ? settingsPanel({ hasBoard: false, selected: 'UI Settings', body: uiBody }) : ''}
+    <main class="app-shell">
+      <section class="metrics">${METRICS.map(([label, count]) => `<button class="metric"><span>${label}</span><strong>${count}</strong></button>`).join('')}</section>
+      <section class="project-list">${projectCard('data-pipeline')}${projectCard('acme-web', pressed)}${projectCard('mobile-app')}</section>
+    </main>`
+
+  const frame = (name, screen) => `<div><p class="frame-name">${name}</p><div class="viewport"><div class="screen">${screen}</div></div></div>`
+  const flow = (before, after) => `<div class="flow">${before}<div class="arrow">→</div>${after}</div>`
+
+  document.body.innerHTML = `
+    ${flow(
+      frame('1a. Board, Settings open: press ← Projects once', board({ settings: true, pressed: true })),
+      frame('1b. Dashboard, Settings closed on its first frame', dashboard({})))}
+    ${flow(
+      frame('2a. Dashboard, Settings open: open a project', dashboard({ settings: true, pressed: true })),
+      frame('2b. Board, Settings closed on its first frame', board({})))}
+    <ul class="notes">
+      <li>No new visuals: same panel, buttons and labels.</li>
+      <li>No confirmation. Settings save as you edit, so nothing is lost.</li>
+      <li>No close animation. The panel leaves with the screen it belongs to.</li>
+      <li>Browser back and forward (web build) close it too.</li>
+      <li>First Esc on a board closes Settings only. The second Esc leaves.</li>
+      <li>⚙ Settings reopens on the last section picked. Board-only sections show UI Settings on the dashboard.</li>
+    </ul>`
+</script>
+</body>
+</html>

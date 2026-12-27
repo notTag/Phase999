@@ -4181,3 +4181,18 @@ UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updat
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='b26c45bd-5ce7-4c98-890e-c1e6ac23a892' AND lane_id='prd' RETURNING number, lane_id, branch_name, worktree_path;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — Ticket #319 · Design
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `85cbe823-60ff-4ab2-9268-6e025800da00` is Design.
+
+```sql
+.schema tickets
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_to_lane_id,images_json,agent_run_json,checklist_json FROM tickets WHERE id='b26c45bd-5ce7-4c98-890e-c1e6ac23a892';
+SELECT number,substr(images_json,1,600) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design 1%' ORDER BY number DESC LIMIT 2;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_array('<attachments>/b26c45bd-5ce7-4c98-890e-c1e6ac23a892/1f8e1cb8-1d7a-4ad9-8eec-57cef1fb403f/Design 1.png'), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='b26c45bd-5ce7-4c98-890e-c1e6ac23a892' AND (images_json IS NULL OR images_json IN ('','[]')) RETURNING number, lane_id, images_json;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='b26c45bd-5ce7-4c98-890e-c1e6ac23a892' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
