@@ -100,8 +100,11 @@ describe('migrateLegacyUserData', () => {
     expectAttachmentsInNewFolder()
   })
 
-  it('repairs attachments after an old snapshot is restored', () => {
+  it.each(['Project999', 'Project Tracker'])('repairs attachments after a snapshot from %s is restored', (appName) => {
     const snapshotPath = path.join(applicationSupport, 'old-snapshot.sqlite')
+    legacyWriter
+      .prepare('UPDATE tickets SET images_json = replace(images_json, ?, ?)')
+      .run('/Project999/attachments/', `/${appName}/attachments/`)
     legacyWriter.prepare('VACUUM INTO ?').run(snapshotPath)
     migrateLegacyUserData(newPath, true)
     copyFileSync(snapshotPath, newDatabasePath)

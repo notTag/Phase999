@@ -625,6 +625,15 @@ describe('Auto Run orchestrator', () => {
       expect(launched).not.toContain(TRACKER_DATABASE_PATH)
     })
 
+    it('points saved lead and ticket prompts at the database the app opened', () => {
+      const databasePath = '/tmp/x y/phase999.sqlite'
+      const savedPrompt = 'Read sqlite3 "$HOME/Library/Application Support/Project999/project999.sqlite"'
+      const promptContext = { ...context('ghostty', 'Ghostty'), databasePath }
+      const expected = `Read sqlite3 ${shellQuote(databasePath)}`
+      expect(leadOrchestratorPrompt(promptContext, { leadOrchestratorPrompt: savedPrompt })).toContain(expected)
+      expect(ticketAgentPrompt(ticket(12, 'First'), { ...inDev, agentPrompt: savedPrompt }, { databasePath })).toContain(expected)
+    })
+
     it('leaves the no-write rule out of a saved prompt that dropped it', () => {
       const userEdited = { ...inDev, currentAgentOrchestratorPrompt: 'Watch {{tickets}} and create tickets as needed.' }
       const launched = orchestratorPrompt(userEdited, entries, context('ghostty', 'Ghostty'))

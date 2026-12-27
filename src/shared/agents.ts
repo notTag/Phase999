@@ -306,6 +306,20 @@ export const normalizeSemanticVersion = (input: string): string | undefined | nu
 export const quotedTrackerDatabasePath = (databasePath?: string): string =>
   databasePath ? shellQuote(databasePath) : `"${TRACKER_DATABASE_PATH}"`
 
+const LEGACY_QUOTED_DATABASE_PATHS = [
+  '"$HOME/Library/Application Support/Project999/project999.sqlite"',
+  '"$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite"'
+]
+
+export const withDatabasePathReplaced = (savedPrompt: string, replacement: string): string =>
+  [quotedTrackerDatabasePath(), ...LEGACY_QUOTED_DATABASE_PATHS].reduce(
+    (prompt, quotedPath) => prompt.split(quotedPath).join(replacement),
+    savedPrompt
+  )
+
+export const withLiveDatabasePath = (savedPrompt: string, databasePath?: string): string =>
+  withDatabasePathReplaced(savedPrompt, quotedTrackerDatabasePath(databasePath))
+
 const nextLaneRulesInstruction = (
   ticket: Ticket,
   lane: SwimLane,
@@ -413,7 +427,8 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const nextLaneId = effectiveNextLaneId(ticket, lane)
   const nextLaneValues = nextLaneTokenValues(nextLaneId, context.lanes)
   const promptWithGlobalRules = withGlobalRules(context.globalAgentRules, lane.agentPrompt)
-  const lanePrompt = fillTokens(promptWithGlobalRules, NEXT_LANE_TOKENS, nextLaneValues)
+  const promptWithLiveDatabase = withLiveDatabasePath(promptWithGlobalRules, context.databasePath)
+  const lanePrompt = fillTokens(promptWithLiveDatabase, NEXT_LANE_TOKENS, nextLaneValues)
   const agentFileContext = context.agentFileContext
   const isOldAgentCopy = agentFileContext !== undefined && isAppWrittenAgentCopy(agentFileContext.content, lane)
   const filledAgentFileContext = filledMarkdownContext(agentFileContext, NEXT_LANE_TOKENS, nextLaneValues)

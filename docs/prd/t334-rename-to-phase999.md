@@ -71,7 +71,7 @@ A last build of the Project999 code with the old `appId`, so the installed 0.14.
 - **After migration**: if `~/Library/Application Support/Phase999/phase999.sqlite` exists, show state B instead; the app quits after it and never opens a read-only board.
 
 ### 6. Release order
-1. Publish Phase999 **0.15.0** (rename branch) with `gh release edit v0.15.0 --draft=false --latest=false`. If it became latest, every installed 0.14.0 would download it and fail before the bridge exists.
+1. Publish Phase999 **0.15.0** (rename branch) with `gh release edit v0.15.0 --draft=false --latest=false`. If it became latest, every installed 0.14.0 would download it and fail before the bridge exists. Don't use the app's Release button for 0.15.0: it always marks the release as latest.
 2. Publish Project999 **0.14.1** (bridge) after it, marked latest, so installed Project999 apps update to the bridge and not to Phase999. Its link points at the `v0.15.0` tag, not `releases/latest`.
 3. Phase999 apps see 0.14.1 as older and ignore it; the next Phase999 release becomes latest again.
 

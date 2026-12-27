@@ -101,7 +101,7 @@ import {
   snapshotIfStale,
   SNAPSHOTS_DIRECTORY_NAME
 } from './snapshots.js'
-import { legacyUserDataPathBeside } from '../legacyNames.js'
+import { formerUserDataPathsBeside } from '../legacyNames.js'
 import { attachmentsRootOf } from '../ticketImages.js'
 
 export const DATABASE_FILE_NAME = 'phase999.sqlite'
@@ -476,13 +476,15 @@ export class StateRepository {
   }
 
   private moveLegacyAttachmentPaths(userDataPath: string) {
-    const legacyPrefix = attachmentPathJsonPrefix(legacyUserDataPathBeside(userDataPath))
     const currentPrefix = attachmentPathJsonPrefix(userDataPath)
-    this.run('UPDATE tickets SET images_json = replace(images_json, ?, ?) WHERE instr(images_json, ?) > 0', [
-      legacyPrefix,
-      currentPrefix,
-      legacyPrefix
-    ])
+    for (const formerUserDataPath of formerUserDataPathsBeside(userDataPath)) {
+      const formerPrefix = attachmentPathJsonPrefix(formerUserDataPath)
+      this.run('UPDATE tickets SET images_json = replace(images_json, ?, ?) WHERE instr(images_json, ?) > 0', [
+        formerPrefix,
+        currentPrefix,
+        formerPrefix
+      ])
+    }
   }
 
   // Runs before recordSchemaVersion bumps the stored version. Flagging a lane
