@@ -4625,3 +4625,21 @@ SELECT description FROM tickets WHERE id='<ticket>';
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.txt') AS TEXT), lane_id='prd', move_to_lane_id=NULL, updated_at='<ts>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #327 · Product Requirements Document
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `eb1c604b-eebb-4911-ac25-a6755083488a`; `<design>` is `85cbe823-60ff-4ab2-9268-6e025800da00`.
+
+```sql
+PRAGMA table_info(tickets);
+SELECT id, lane_id, move_to_lane_id, length(description), substr(description,1,80) FROM tickets WHERE project_path='<repo>' AND number=327;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, substr(description, instr(description,'PRD'), 700) FROM tickets WHERE project_path='<repo>' AND description LIKE '%PRD%' ORDER BY updated_at DESC LIMIT 1;
+SELECT description FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, substr(description, instr(description,'Product Requirements'), 400) FROM tickets WHERE project_path='<repo>' AND description LIKE '%Product Requirements%' ORDER BY updated_at DESC LIMIT 2;
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN;
+UPDATE tickets SET move_to_lane_id='<design>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/prd.txt') AS TEXT), lane_id='<design>', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, typeof(description), length(description);
+COMMIT;
+PRAGMA integrity_check;
+```
