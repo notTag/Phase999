@@ -5603,3 +5603,13 @@ UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url =
 SELECT lane_id, pull_request_url, pull_request_state, updated_at FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — ticket #330 · Merge Request Review (session 7cb77055)
+Live database: `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`, `<ticket>` = `0b7b29c2-2bab-4e5e-8dc6-b3072a619039`.
+```sql
+SELECT agent_run_json, lane_id, github_pr_url FROM tickets WHERE project_path = '<repo>' AND number = 330; -- failed: no such column
+SELECT agent_run_json, lane_id, move_to_lane_id FROM tickets WHERE project_path = '<repo>' AND number = 330;
+SELECT group_concat(name, ',') FROM pragma_table_info('tickets');
+SELECT pull_request_url FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+```

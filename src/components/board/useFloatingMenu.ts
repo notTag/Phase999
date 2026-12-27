@@ -28,7 +28,7 @@ export const hideThenFocusNeighbour = async (
   neighbour?.focus()
 }
 
-export const useFloatingMenu =(menuElement: Ref<HTMLElement | null>, position: MenuPoint, close: () => void) => {
+export const useFloatingMenu = (menuElement: Ref<HTMLElement | null>, position: MenuPoint, close: () => void) => {
   const placement = ref<MenuPoint>({ ...position })
 
   const placeInViewport = () => {
