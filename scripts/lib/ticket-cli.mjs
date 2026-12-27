@@ -4,10 +4,12 @@ import { isAbsolute, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { StateRepository } from '../../electron/storage/stateRepository.ts'
+import { attachmentsRootOf, resolveAttachmentPath } from '../../electron/ticketImages.ts'
 import { effectiveNextLaneId, UNASSIGNED_LANE_ID, UNASSIGNED_LANE_NAME } from '../../src/shared/board.ts'
 import { PULL_REQUEST_STATES } from '../../src/shared/github.ts'
+import { conditionalNextLaneRules } from '../../src/shared/moveRules.ts'
 import { isWebUrl, parseLabels } from '../../src/shared/tickets.ts'
-import { LIVE_USER_DATA } from './live-data.mjs'
+import { appVariable, LIVE_USER_DATA } from './live-data.mjs'
 import { mainCheckoutPath } from './project-path.mjs'
 
 export const USAGE = `Usage: pt <command> [--project <path>] [--user-data <dir>]
@@ -42,7 +44,7 @@ const readTextFile = (filePath) => {
   return readFileSync(absolutePath, 'utf8')
 }
 
-const readImagePaths = (filePath) => {
+const readImagePaths = (filePath, attachmentsRoot) => {
   const fileText = readTextFile(filePath)
   let imagePaths
   try {
@@ -55,6 +57,8 @@ const readImagePaths = (filePath) => {
   if (!isPathList) throw new Error(`${filePath} must hold a JSON array of absolute paths.`)
   const missingPath = imagePaths.find((imagePath) => !existsSync(imagePath))
   if (missingPath) throw new Error(`No image at ${missingPath}`)
+  const outsidePath = imagePaths.find((imagePath) => !resolveAttachmentPath(attachmentsRoot, imagePath))
+  if (outsidePath) throw new Error(`The app only shows images inside ${attachmentsRoot}, not ${outsidePath}`)
   return imagePaths
 }
 
@@ -76,7 +80,7 @@ const resolveLaneId = (lanes, laneReference) => {
   throw new Error(`${problem} lane "${laneReference}". Lanes: ${laneList}`)
 }
 
-const openBoard = (repository, projectPath) => {
+const openBoard = (repository, projectPath, attachmentsRoot) => {
   repository.readProject(projectPath)
   const positionedLanes = repository.lanesOf(projectPath)
   const lanes = lanesWithUnassigned(positionedLanes)
@@ -112,13 +116,14 @@ const openBoard = (repository, projectPath) => {
 
   const moveTicket = (ticket, { to, from }, patch) => {
     const toLaneId = laneIdOf(required(to, '--to <lane>'))
-    const expectedLaneId = from === undefined ? undefined : laneIdOf(from)
+    const isCurrentLane = from === ticket.laneId
+    const expectedLaneId = from === undefined || isCurrentLane ? from : laneIdOf(from)
     const moved = repository.moveTicket(ticket.id, { toLaneId, fromLaneId: expectedLaneId, patch })
     return { ...summaryOf(moved.ticket), from: moved.fromLaneId, to: toLaneId }
   }
 
   const hasSavedLanes = positionedLanes.length > 0
-  return { repository, projectPath, lanes, hasSavedLanes, laneIdOf, findTicket, summaryOf, moveTicket }
+  return { repository, projectPath, attachmentsRoot, lanes, hasSavedLanes, laneIdOf, findTicket, summaryOf, moveTicket }
 }
 
 const getTicket = (board, { fields }, numberToken) => {
@@ -147,7 +152,7 @@ const fieldPatchOf = (board, options) => {
   if (options.branch !== undefined) patch.branchName = options.branch.trim() || null
   if (options.worktree !== undefined) patch.worktreePath = options.worktree.trim() || null
   if (options.labels !== undefined) patch.labels = labelsOrNull(options.labels)
-  if (options['images-file'] !== undefined) patch.images = readImagePaths(options['images-file'])
+  if (options['images-file'] !== undefined) patch.images = readImagePaths(options['images-file'], board.attachmentsRoot)
   if (options['next-lane'] !== undefined) {
     patch.moveToLaneId = options['next-lane'] ? board.laneIdOf(options['next-lane']) : null
   }
@@ -168,8 +173,10 @@ const updateTicket = (board, options, numberToken) => {
   const fieldPatch = fieldPatchOf(board, options)
   const addedText = appendFile === undefined ? undefined : readTextFile(appendFile)
   const patchFromCurrent = (current) => {
-    if (addedText === undefined) return fieldPatch
-    return { ...fieldPatch, description: appendedDescription(current.description, addedText) }
+    const patch = { ...fieldPatch }
+    if (addedText !== undefined) patch.description = appendedDescription(current.description, addedText)
+    if (options['next-lane'] !== undefined) patch.nextLaneRules = conditionalNextLaneRules(current)
+    return patch
   }
 
   if (options.to !== undefined) return board.moveTicket(ticket, options, patchFromCurrent)
@@ -191,8 +198,9 @@ const setPullRequest = (board, options, numberToken) => {
     const isSamePullRequest = current.pullRequestUrl === url
     const knownState = isSamePullRequest ? current.pullRequestState : null
     const pullRequestState = state ?? knownState
-    const keepsMergedAt = isSamePullRequest && pullRequestState === 'merged'
-    const pullRequestMergedAt = keepsMergedAt ? current.pullRequestMergedAt : null
+    const knownMergedAt = isSamePullRequest ? current.pullRequestMergedAt : null
+    const mergedAt = knownMergedAt ?? new Date().toISOString()
+    const pullRequestMergedAt = pullRequestState === 'merged' ? mergedAt : null
     return { pullRequestUrl: url, pullRequestState, pullRequestMergedAt }
   })
   return board.summaryOf(updated)
@@ -215,7 +223,7 @@ const getAgentRun = (board, options, numberToken) => {
 
 const createTicket = (board, options) => {
   if (!board.hasSavedLanes) {
-    throw new Error(`Project ${board.projectPath} has no saved lanes yet. Open its board in the app first.`)
+    throw new Error(`Project ${board.projectPath} has no saved lanes yet. Add its first ticket in the app.`)
   }
   const title = required(options.title, '--title <t>')
   const laneId = options.lane === undefined ? UNASSIGNED_LANE_ID : board.laneIdOf(options.lane)
@@ -272,13 +280,18 @@ const parseCommand = ([group = '', action = '', ...rest]) => {
 const folderOption = (value, optionName, defaultFolder) =>
   value === undefined ? defaultFolder() : resolve(required(value, optionName))
 
+const runningAppFolder = () => {
+  const isolatedFolder = appVariable(process.env, 'USER_DATA')
+  return isolatedFolder ? resolve(isolatedFolder) : LIVE_USER_DATA
+}
+
 export const runTicketCommand = (commandArguments) => {
   const { command, options, numberToken } = parseCommand(commandArguments)
   const projectPath = folderOption(options.project, '--project <path>', mainCheckoutPath)
-  const userDataPath = folderOption(options['user-data'], '--user-data <dir>', () => LIVE_USER_DATA)
+  const userDataPath = folderOption(options['user-data'], '--user-data <dir>', runningAppFolder)
   const repository = new StateRepository(userDataPath, undefined, { runsMigrations: false })
   try {
-    const board = openBoard(repository, projectPath)
+    const board = openBoard(repository, projectPath, attachmentsRootOf(userDataPath))
     return command.run(board, options, numberToken)
   } finally {
     repository.close()

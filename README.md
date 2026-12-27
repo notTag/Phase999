@@ -204,14 +204,14 @@ Either of these sets works instead (both `dist` and `release` accept them):
 | `lanes list` | Lane ids, names and positions in board order |
 | `ticket move <n> --to <lane> [--from <lane>]` | Move a ticket. With `--from`, fails if it has left that lane |
 | `ticket update <n> [fields] [--to <lane> [--from <lane>]]` | Fields: `--description-file` or `--append-description-file`, `--branch`, `--worktree`, `--labels a,b`, `--images-file`, `--next-lane`. Fields and move are written together or not at all |
-| `ticket pr <n> --url <url> [--state open\|draft\|merged\|closed]` | Set the PR link. A new URL without `--state` clears the old state |
+| `ticket pr <n> --url <url> [--state open\|draft\|merged\|closed]` | Set the PR link. A new URL without `--state` clears the old state. `merged` stamps the merge date if none is stored |
 | `ticket agent-run <n> [--path a.b]` | The ticket's agent run, or one value in it |
 | `ticket create --title <t> [--lane <lane>] [--description-file f] [--labels a,b]` | Create a ticket, in `unassigned` by default |
 
-- `--project <path>` defaults to the main checkout of the current repo, `--user-data <dir>` to the live app's folder. Under `bun run`, relative paths start at the package root.
+- `--project <path>` defaults to the main checkout of the current repo, `--user-data <dir>` to `PROJECT999_USER_DATA` when set (a test instance's agents write to that instance), else the live app's folder. Under `bun run`, relative paths start at the package root.
 - `<lane>` is an id, or a name in any case. Ids win.
 - Success prints JSON and exits 0. Failure prints one line on stderr, exits 1 and writes nothing.
-- An empty string clears `--branch`, `--worktree`, `--labels` and `--next-lane`. `--labels` and `--images-file` (a JSON array of absolute paths) replace the whole list.
+- An empty string clears `--branch`, `--worktree`, `--labels` and `--next-lane`. `--labels` and `--images-file` (a JSON array of absolute paths inside the app's `attachments` folder) replace the whole list. Clearing `--next-lane` keeps rules that have a condition.
 - It never migrates the database. A schema older than the checkout is refused; a newer one can be read but not written.
 
 ### Test instances

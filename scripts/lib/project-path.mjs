@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { dirname } from 'node:path'
 
-// The tracker keys projects by main checkout, so worktrees resolve to it too.
 export const mainCheckoutPath = () => {
   const gitArgs = ['rev-parse', '--path-format=absolute', '--git-common-dir']
   let gitCommonDir

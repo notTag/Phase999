@@ -4674,3 +4674,21 @@ New statements in `StateRepository`:
 SELECT * FROM swim_lanes WHERE project_path = ? ORDER BY position;
 SELECT id FROM tickets WHERE project_path = ? AND number = ?;
 ```
+
+## 2026-12-27T08:36:00.000Z — Ticket #329 · Merge Request Review (session 2576ef28)
+Test writes ran through `scripts/pt.mjs` on a `test-app` copy, deleted afterwards.
+
+```sql
+-- live DB, read-only:
+SELECT id, lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), updated_at FROM tickets WHERE project_path='<main-checkout-path>' AND number=329; -- at start and before merging
+SELECT id,name FROM swim_lanes WHERE project_path='<main-checkout-path>' ORDER BY position;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<main-checkout-path>' AND number IN (311,312,313,323);
+-- on the test copy:
+select path from projects where path like '%test-board%';
+select project_path,id,name from swim_lanes where project_path like '%test-board%';
+PRAGMA integrity_check;
+select typeof(description) from tickets where project_path like '%test-board' and number=2;
+-- live DB, after merging:
+-- node scripts/pt.mjs ticket pr 329 --url <pr-url> --state merged
+-- node scripts/pt.mjs ticket move 329 --to in-dev --from in-pr
+```

@@ -15,7 +15,6 @@ Called from `electron/main.ts`, `electron/ipcHandlers.ts` (shared by IPC and the
 | `closedTicketMetrics(projectPaths, windows)` | `metrics:get` |
 | `completedWorkOf(projectPath)` | `metrics:report` |
 | `moveReleasedTickets(projectPath, ticketIds, version)` | `release:run`, on the startup repository instead of a window's, so every window sees the write as an outside change. All-or-nothing: rolls back unless every ticket is still in `in-dev` for that project |
-
 | `createTicket(projectPath, ticket)` | `ticket:create`, `pt ticket create`. Assigns the number inside the write |
 | `updateTicket(id, patch)` | `ticket:update`, `pt ticket update`, `pt ticket pr`. `patch` can be a function of the current ticket, run inside the write |
 | `moveTicket(id, { toLaneId, fromLaneId?, patch? })` | `pt ticket move`, `pt ticket update --to`. Lane guard, field patch and landing in one write. Lands like a Full auto completion move (`ticketLandedInLane` in `src/shared/moveRules.ts`) |

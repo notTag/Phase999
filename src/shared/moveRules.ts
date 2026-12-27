@@ -155,7 +155,7 @@ const withoutStaleConfirmations = (ticket: Ticket, previousTicket: Ticket | unde
   return { ...ticket, readyLaneId: undefined }
 }
 
-const nextLaneRulesAfterLanding = (ticket: Ticket) =>
+export const conditionalNextLaneRules = (ticket: Ticket) =>
   unconditionalNextLaneId(ticket.nextLaneRules) ? undefined : ticket.nextLaneRules
 
 export const ticketLandedInLane = (ticket: Ticket, laneId: string, at: string): Ticket => ({
@@ -163,7 +163,7 @@ export const ticketLandedInLane = (ticket: Ticket, laneId: string, at: string): 
   updatedAt: at,
   laneId,
   moveToLaneId: undefined,
-  nextLaneRules: nextLaneRulesAfterLanding(ticket),
+  nextLaneRules: conditionalNextLaneRules(ticket),
   readyLaneId: undefined
 })
 

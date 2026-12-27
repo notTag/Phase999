@@ -32,7 +32,7 @@ Run as `bun run pt <command>` in this repo, or `node <main checkout>/scripts/pt.
 
 Global options:
 - `--project <path>`: defaults to the main checkout of the caller's repo (`mainCheckoutPath` in `set-ticket-version.mjs`; move it to `scripts/lib/`)
-- `--user-data <dir>`: defaults to the live app's folder. This replaces the precedent's `--db`, because `StateRepository` takes a folder
+- `--user-data <dir>`: defaults to `PROJECT999_USER_DATA` when set, else the live app's folder. This replaces the precedent's `--db`, because `StateRepository` takes a folder
 
 Contract:
 - Success: JSON on stdout, exit 0. Writes print the ticket summary, moves add `from` and `to`
@@ -43,11 +43,11 @@ Contract:
 
 Rules:
 - **Move**: read and write in one `BEGIN IMMEDIATE`. With `--from`, fail if the ticket has left that lane. Without it, move from wherever the ticket is. Moving to the current lane fails
-- **Landing**: same field changes as the app's completion move. Export and reuse `nextLaneRulesAfterLanding`; don't copy it
+- **Landing**: same field changes as the app's completion move. Export and reuse `conditionalNextLaneRules`; don't copy it
 - **`--next-lane` with `--to`**: rejected, since the move clears it
 - **PR**: a different `--url` without `--state` clears the old state and merged date, so a reopened ticket doesn't show the previous PR as merged
 - **Clearing**: an empty string clears `--branch`, `--worktree`, `--labels` and `--next-lane`. `--labels` replaces the whole list
-- **Images**: `--images-file` is a JSON array of absolute paths that must exist. Copying files into attachments stays with the caller
+- **Images**: `--images-file` is a JSON array of absolute paths that must exist inside the app's `attachments` folder, because the app shows nothing from outside it. Copying files into attachments stays with the caller
 - **Create**: `--lane` defaults to `unassigned`. The ticket inherits the lane's Full auto, as in the app
 
 ## Technical notes (checked 2026-12-27)

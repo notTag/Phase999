@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -174,6 +174,11 @@ describe('ticket move', () => {
     expect(pt('ticket', 'move', '1', '--to', 'unassigned')).toMatchObject({ laneId: 'unassigned', laneName: 'No status' })
   })
 
+  it('moves a ticket out of a lane the board no longer has', () => {
+    query("UPDATE tickets SET lane_id = ? WHERE id = 'a1'", 'parked')
+    expect(pt('ticket', 'move', '1', '--to', 'prd', '--from', 'parked')).toMatchObject({ from: 'parked', to: 'prd' })
+  })
+
   it('writes nothing on a guard miss, a no-op move, or a lane it cannot resolve', () => {
     expectRefusal(['ticket', 'move', '1', '--to', 'in-dev', '--from', 'dev'], 'is in lane "prd", not "dev"')
     expectRefusal(['ticket', 'move', '1', '--to', 'prd'], 'already in lane')
@@ -204,12 +209,24 @@ describe('ticket update', () => {
     expect(ticketRow('a1')).toMatchObject({ labels_json: null, branch_name: null, move_to_lane_id: null })
   })
 
+  it('clears an unconditional next lane but keeps conditional rules', () => {
+    pt('ticket', 'update', '1', '--next-lane', '')
+    expect(pt('ticket', 'get', '1', '--fields', 'nextLaneRules,moveToLaneId')).toEqual({ nextLaneRules: null, moveToLaneId: null })
+    const conditionalRules = [{ rule: 'has UI', laneId: 'dev' }]
+    query("UPDATE tickets SET next_lane_rules_json = ? WHERE id = 'a1'", JSON.stringify(conditionalRules))
+    pt('ticket', 'update', '1', '--next-lane', '')
+    expect(pt('ticket', 'get', '1', '--fields', 'nextLaneRules').nextLaneRules).toEqual(conditionalRules)
+  })
+
   it('sets the next lane by name', () => {
     expect(pt('ticket', 'update', '2', '--next-lane', 'Release').nextLaneId).toBe('in-dev')
   })
 
-  it('stores existing absolute image paths only', () => {
-    const image = textFile('shot.png', '')
+  it('stores existing attachment paths only', () => {
+    mkdirSync(path.join(userDataPath, 'attachments'))
+    const image = textFile('attachments/shot.png', '')
+    const outsideImage = textFile('outside.png', '')
+    expectRefusal(['ticket', 'update', '1', '--images-file', textFile('outside.json', JSON.stringify([outsideImage]))], 'only shows images inside')
     pt('ticket', 'update', '1', '--images-file', textFile('images.json', JSON.stringify([image])))
     expect(JSON.parse(ticketRow('a1').images_json)).toEqual([image])
     expectRefusal(['ticket', 'update', '1', '--images-file', textFile('gone.json', '["/no/such.png"]')], 'No image at')
@@ -236,6 +253,12 @@ describe('ticket pr', () => {
     pt('ticket', 'pr', '1', '--url', 'https://github.com/o/r/pull/2')
     expect(ticketRow('a1')).toMatchObject({ pull_request_state: null, pull_request_merged_at: null })
     expect(pt('ticket', 'pr', '1', '--url', 'https://github.com/o/r/pull/2', '--state', 'open').pullRequestState).toBe('open')
+  })
+
+  it('dates a merge it is told about', () => {
+    pt('ticket', 'pr', '2', '--url', 'https://github.com/o/r/pull/2', '--state', 'open')
+    pt('ticket', 'pr', '2', '--url', 'https://github.com/o/r/pull/2', '--state', 'merged')
+    expect(ticketRow('a2').pull_request_merged_at).toMatch(/^\d{4}-\d\d-\d\dT/)
   })
 
   it('refuses an unknown state and a non-web URL', () => {
@@ -285,6 +308,12 @@ describe('database safety', () => {
 })
 
 describe('the script', () => {
+  it('uses the database of the app instance it was started from', async () => {
+    const env = { ...process.env, PROJECT999_USER_DATA: userDataPath }
+    const { stdout } = await execFileAsync('node', [PT_SCRIPT, 'ticket', 'get', '1', '--project', PROJECT], { env })
+    expect(JSON.parse(stdout).id).toBe('a1')
+  }, 20_000)
+
   it('prints JSON on success and one line on stderr with exit 1 on failure', async () => {
     const { stdout, stderr } = await spawnPt('ticket', 'get', '1')
     expect(JSON.parse(stdout).id).toBe('a1')
