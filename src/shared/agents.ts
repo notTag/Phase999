@@ -56,11 +56,11 @@ export const DEFAULT_AGENT: Agent = {
     'sonnet',
     'haiku',
     'claude-fable-5-2',
-    'claude-opus-5-5',
-    'claude-sonnet-5-5',
+    'claude-opus-5-6',
+    'claude-sonnet-5-6',
     'claude-haiku-5-5'
   ],
-  defaultModel: 'claude-opus-5-5',
+  defaultModel: 'claude-opus-5-6',
   sessionNameArgs: ['--name'],
   sessionArgs: ['--session-id', SESSION_ID_TOKEN],
   resumeArgs: ['--resume', SESSION_ID_TOKEN],
@@ -89,8 +89,6 @@ const CODEX_AGENT: Agent = {
     'gpt-6-astra',
     'gpt-6-sol',
     'gpt-6-luna',
-    'gpt-5.6-sol',
-    'gpt-5.6-terra',
     'gpt-5.6-luna'
   ]
 }
@@ -108,7 +106,7 @@ const HERMES_AGENT: Agent = {
   autoApprovePromptArgs: ['chat', '--yolo', '--oneshot', '-q'],
   modelArgs: ['-m'],
   providerArgs: ['--provider'],
-  models: ['anthropic/claude-opus-5-5', 'anthropic/claude-sonnet-5-5', 'openai-codex/gpt-6.3-astra', 'gemini/gemini-4-neon']
+  models: ['anthropic/claude-opus-5-6', 'anthropic/claude-sonnet-5-6', 'openai-codex/gpt-6.3-astra', 'gemini/gemini-4-neon']
 }
 
 // `opencode run` is the non-interactive mode. The TUI reads its first positional
@@ -126,16 +124,17 @@ const OPENCODE_AGENT: Agent = {
   // ponytail: opencode's ids depend on which providers are configured
   // (`opencode models`), so this is a starting set, not the full list.
   models: [
-    'anthropic/claude-opus-5-5',
-    'anthropic/claude-sonnet-5-5',
+    'anthropic/claude-opus-5-6',
+    'anthropic/claude-sonnet-5-6',
     'anthropic/claude-haiku-5-5',
     'openai/gpt-6.3-astra',
     'openai/gpt-6.2-sol',
     'openai/gpt-6.2-astra',
     'openai/gpt-6.1-sol',
     'openai/gpt-6.1-terra',
-    'openai/gpt-5.6-sol',
+    'google/gemini-4-carbon',
     'google/gemini-4-neon',
+    'google/gemini-helium',
     'opencode/big-pickle'
   ]
 }

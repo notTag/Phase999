@@ -5255,3 +5255,28 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63' AND lane_id='prd' RETURNING number,lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #337 · In Development → Merge Request Review
+Read the ticket and board lanes, probed the Auto Run dialog on an isolated copy of the DB, then saved the PR link and moved the ticket.
+
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,branch_name,worktree_path,pull_request_url,checklist_json FROM tickets WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63' AND lane_id='in-development' RETURNING number,lane_id,pull_request_url;
+PRAGMA integrity_check;
+```
+
+Isolated copy only (`bun run test-app`):
+
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board';
+.schema tickets
+.schema swim_lanes
+SELECT id,name,auto_run_model FROM swim_lanes WHERE project_path='<board>';
+SELECT substr(value,1,300) FROM user_settings WHERE key LIKE '%etect%';
+SELECT DISTINCT key FROM user_settings;
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at) VALUES('t337-probe','<board>','idea',1,'Probe','','2026-12-27T00:00:00.000Z');
+SELECT id,lane_id FROM tickets WHERE project_path='<board>';
+INSERT INTO swim_lanes(id,project_path,name,agent_prompt,agent_file_path,position) VALUES('idea','<board>','Idea','Reply ok.','',0);
+```
