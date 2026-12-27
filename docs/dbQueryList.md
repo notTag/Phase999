@@ -4664,3 +4664,16 @@ PRAGMA integrity_check;
 ```
 
 The screenshot came from `bun run test-app` on an isolated copy, deleted afterwards.
+
+## 2026-12-27 — Ticket #331 · In Development
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `ee3eb829-09cd-4859-8e86-534d73476072`.
+
+```sql
+SELECT position,id,name,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,move_on_complete,checklist_json,external_links_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+The fix was checked with `bun run test-app` on an isolated copy, deleted afterwards. That script runs its own queries on the copy: backup, scan-path rewrite and ticket Space lookup.

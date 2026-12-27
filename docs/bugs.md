@@ -7,6 +7,13 @@
 - A lane id alone does not name a workflow, because clones share lane ids (#308, both causes and the review finding below). A window that has not refreshed can write to the wrong workflow. Mitigation: #313, send the workflow id with every lane write and refuse stale ones.
 - Workflows on one board share prompt files (by lane name) and machine choices (by lane id), so a change made through one shows up in another (#308 clones, #321 review: both get around the workflow lock). Mitigation: #323, decide whether each belongs to the workflow or the board.
 
+## #331 — Settings opens almost as large as the window (fixed 2026-12-27)
+
+- Symptom: ⚙ Settings covered nearly the whole window, with no margin, when its size had been saved in a larger window.
+- Cause: on open, the saved size was clamped to the full window, which skipped the 32px margin the CSS default keeps.
+- Fix: the saved size is reused only when it fits the window minus 32px per axis. Otherwise the panel opens at the default 688×520 and the saved size stays in `localStorage` for a larger window.
+- Tests: `src/components/UiSettingsPanel.test.ts`
+
 ## #319 — Settings stays open after leaving a screen (2026-12-26)
 
 - Symptom: "← Projects" with Settings open showed the dashboard with Settings still open. Opening a project from the dashboard did the same on the board.
