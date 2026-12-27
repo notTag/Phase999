@@ -17,6 +17,7 @@ import {
 import { phase999Api } from '@/services/phase999Api'
 
 import ApiKeysSettings from './ApiKeysSettings.vue'
+import HardwareAccelerationSetting from './HardwareAccelerationSetting.vue'
 import InfoTip from './InfoTip.vue'
 import MachineSettings from './machines/MachineSettings.vue'
 
@@ -273,7 +274,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
     >
       <span class="label-with-tip">
         <strong>⚙ Settings</strong>
-        <InfoTip text="Changes save automatically as you edit, on this machine only. Reset restores the defaults." />
+        <InfoTip text="Changes save automatically as you edit, on this machine only. Reset appearance restores the defaults for the controls under Appearance." />
       </span>
       <button class="secondary" title="Close (Esc)" aria-label="Close Settings" @click="uiDemoPanelOpen = false">
         ✕
@@ -312,6 +313,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
         <MachineSettings v-else-if="activeSection === 'machine'" />
         <ApiKeysSettings v-else-if="activeSection === 'apiKeys'" />
         <template v-else>
+          <HardwareAccelerationSetting v-if="phase999Api.canSetHardwareAcceleration()" />
+          <p class="eyebrow">Appearance</p>
           <label v-for="control in visibleControls" :key="control.key" class="ui-demo-row">
             <span>{{ control.label }}</span>
             <template v-if="control.kind === 'range'">
@@ -340,7 +343,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
               </option>
             </select>
           </label>
-          <button class="secondary" @click="resetUiDemo(visibleControls)">Reset</button>
+          <button class="secondary" @click="resetUiDemo(visibleControls)">Reset appearance</button>
         </template>
       </div>
     </div>

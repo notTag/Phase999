@@ -38,6 +38,7 @@ import type {
 } from './projectTypes.js'
 import type { ReportRequest, ReportResult } from './metricsReport.js'
 import type { ApiKeyProvider, ApiKeyStatus } from './apiKeys.js'
+import type { HardwareAccelerationStatus } from './launchSettings.js'
 import type { ModelDetection } from './agents.js'
 import type { ReleaseCheck, ReleaseRun, ReleaseStatus } from './release.js'
 
@@ -153,6 +154,9 @@ export interface Phase999Bridge {
   apiKeyStatuses?(): Promise<ApiKeyStatus[]>
   setApiKey?(provider: ApiKeyProvider, key: string): Promise<ApiKeyStatus[]>
   clearApiKey?(provider: ApiKeyProvider): Promise<ApiKeyStatus[]>
+  hardwareAccelerationStatus?(): Promise<HardwareAccelerationStatus>
+  setHardwareAcceleration?(enabled: boolean): Promise<HardwareAccelerationStatus>
+  relaunchApp?(): Promise<void>
   releaseStatus?(projectPath: string): Promise<ReleaseStatus>
   checkRelease?(projectPath: string): Promise<ReleaseCheck>
   runRelease?(projectPath: string, checkId: string): Promise<void>

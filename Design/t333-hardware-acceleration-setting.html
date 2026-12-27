@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<!-- #333: "Use hardware acceleration" in Settings → UI Settings, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#333 Hardware acceleration setting</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS: panels.css */
+  .hardware-acceleration {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 8px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-text-muted) 45%, transparent);
+  }
+  .hardware-acceleration p { margin: 0; }
+  .hardware-acceleration label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-self: start;
+    min-height: 28px;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  .hardware-acceleration label:has(input:disabled) { cursor: default; }
+  .hardware-acceleration input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--color-accent);
+    cursor: inherit;
+  }
+  .hardware-acceleration-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    min-height: 44px;
+    padding: 6px 6px 6px 10px;
+    border-radius: 8px;
+    background: var(--color-surface);
+    font-size: 0.875rem;
+  }
+  .hardware-acceleration-note button { min-height: 32px; padding: 0 12px; }
+  .hardware-acceleration-note code { overflow-wrap: anywhere; }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1488px; padding: 24px; }
+  .frames { display: grid; grid-template-columns: 688px 688px; gap: 32px 64px; align-items: start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #657b83; }
+  .ui-demo-panel { position: relative; min-width: 0; min-height: 0; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const BOARD_ROWS = [
+    ['Swimlane radius', 8, 24], ['Ticket card radius', 6, 24], ['Modal radius', 8, 24], ['Button radius', 8, 24],
+    ['Modal opacity %', 100, 100], ['Swimlane opacity %', 100, 100], ['Ticket card opacity %', 100, 100],
+    ['Swimlane hover grow %', 5, 25], ['Ticket hover grow %', 5, 25]
+  ]
+  const DASHBOARD_ROWS = BOARD_ROWS.filter(([label]) => ['Modal radius', 'Button radius', 'Modal opacity %'].includes(label))
+
+  const RESTART_NOTE = (button) => `<div class="hardware-acceleration-note" role="status"><span>Restart Phase999 to apply</span>${button}</div>`
+  const RESTART_BUTTON = '<button type="button" class="secondary">Restart now</button>'
+  const OVERRIDE_NOTE = (name) => `<div class="hardware-acceleration-note" id="override-note"><span>Off for this launch: <code>${name}</code> is set. Reopen the app without it to change this.</span></div>`
+  const SAVE_ERROR = '<p class="field-hint field-error" role="alert">Couldn\'t save: EACCES: permission denied, launch-settings.json. The setting wasn\'t changed. Try again.</p>'
+
+  const FRAMES = [
+    { name: '1 · Board, default (on)', checked: true, board: true },
+    { name: '2 · Board, turned off, restart pending', board: true, below: RESTART_NOTE(RESTART_BUTTON) },
+    { name: '3 · Dashboard, dark, restart pending', dark: true, below: RESTART_NOTE(RESTART_BUTTON) },
+    { name: '4 · Dashboard, forced off by the environment variable', disabled: true, below: OVERRIDE_NOTE('PHASE999_DISABLE_GPU') },
+    { name: '5 · Save failed: box back to the saved value', checked: true, below: SAVE_ERROR },
+    { name: '6 · bun run dev: note without the button', below: RESTART_NOTE('') },
+    { name: '7 · Narrowest panel (480px), restart pending', width: 480, below: RESTART_NOTE(RESTART_BUTTON) },
+    { name: '8 · Narrowest panel (480px), dark, forced off by the flag', width: 480, dark: true, disabled: true, below: OVERRIDE_NOTE('--disable-gpu') }
+  ]
+
+  const sidebarGroup = (heading, items) => `<div class="settings-sidebar-group"><span class="eyebrow settings-sidebar-group-heading">${heading}</span>${items
+    .map(([icon, label]) => `<button class="settings-sidebar-item${label === 'UI Settings' ? ' selected' : ''}"><span class="settings-sidebar-icon">${icon}</span>${label}</button>`).join('')}</div>`
+  const sidebar = (board) => `<nav class="settings-sidebar">${board ? sidebarGroup('Board Settings', [['👁', 'Display'], ['📊', 'Metrics'], ['▶', 'Auto-Run'], ['🧭', 'Lead Orchestrator'], ['🔀', 'Workflows']]) : ''}${sidebarGroup('UI Settings', [['🎨', 'UI Settings']])}${sidebarGroup('App Settings', [['🖥', 'Machine'], ['🔑', 'API Keys']])}</nav>`
+  const row = ([label, value, max]) => `<label class="ui-demo-row"><span>${label}</span><input type="range" max="${max}" value="${value}"><input type="number" value="${value}"></label>`
+
+  const frame = ({ name, checked, disabled, board, dark, width = 688, below = '' }) => `<div class="frame${dark ? ' dark' : ''}"><p class="frame-name">${name}</p>
+    <section class="ui-demo-panel" style="width:${width}px;height:${board ? '520px' : 'auto'}">
+      <header class="ui-demo-titlebar"><span class="label-with-tip"><strong>⚙ Settings</strong><span class="info-tip"><button type="button" class="info-tip-button">ⓘ</button></span></span><button class="secondary">✕</button></header>
+      <div class="settings-layout">${sidebar(board)}<div class="ui-demo-body">
+        <section class="hardware-acceleration" aria-labelledby="rendering-heading">
+          <p class="eyebrow" id="rendering-heading">Rendering</p>
+          <label><input type="checkbox"${checked ? ' checked' : ''}${disabled ? ' disabled' : ''}>Use hardware acceleration</label>
+          <p class="field-hint">Turn it off if text looks scrambled. Applies to every board and window.</p>
+          ${below}
+        </section>
+        <p class="eyebrow">Appearance</p>
+        ${(board ? BOARD_ROWS : DASHBOARD_ROWS).map(row).join('')}
+        <button class="secondary">Reset appearance</button>
+      </div></div>
+    </section></div>`
+
+  document.querySelector('.frames').innerHTML = FRAMES.map(frame).join('')
+</script>
+</body>
+</html>

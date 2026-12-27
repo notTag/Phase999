@@ -424,6 +424,22 @@ export const phase999Api = {
     return Boolean(window.phase999?.apiKeyStatuses)
   },
 
+  canSetHardwareAcceleration() {
+    return Boolean(window.phase999?.hardwareAccelerationStatus)
+  },
+
+  hardwareAccelerationStatus() {
+    return bridge().hardwareAccelerationStatus!()
+  },
+
+  setHardwareAcceleration(enabled: boolean) {
+    return bridge().setHardwareAcceleration!(enabled)
+  },
+
+  relaunchApp() {
+    return bridge().relaunchApp!()
+  },
+
   detectedModels() {
     return window.phase999?.detectedModels?.()
   },

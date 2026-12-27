@@ -344,6 +344,15 @@ There are two exceptions to the normalized schema, documented in `electron/stora
 - `tickets.lane_id` isn't a foreign key. Tickets can sit in the virtual unassigned column, which only gets a `swim_lanes` row when you configure its prompt.
 - Labels, checklists and agent runs are stored in JSON columns rather than separate tables.
 
+### Scrambled text
+
+Some Apple Silicon GPUs scramble the app's text. Uncheck **Settings → UI Settings → Use hardware acceleration** and restart. If the app is too garbled to use, quit it and force acceleration off for one launch with either command:
+
+```bash
+open -a Phase999 --args --disable-gpu
+PROJECT999_DISABLE_GPU=1 /Applications/Project999.app/Contents/MacOS/Project999
+```
+
 ### Known limits
 
 - Ordinary edits (tickets, lanes, project notes / priority) send only the entity that changed, one IPC call each. Scans, GitHub data refreshes, scan-directory / hidden / third-party edits (including setting a project's status) and board preferences still send the whole state, which the main process diffs against the state it last handed out so it writes only what changed.
