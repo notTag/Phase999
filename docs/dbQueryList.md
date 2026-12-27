@@ -5217,4 +5217,13 @@ UPDATE swim_lanes SET full_auto=0;
 UPDATE tickets SET lane_id='idea' WHERE project_path='<repo>' AND number=327;
 UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','gone-tab') WHERE project_path='<repo>' AND number=329;
 SELECT count(*) FROM tickets WHERE full_auto=1;
+SELECT path FROM projects WHERE path LIKE '%test-board';
+SELECT DISTINCT user_id FROM user_settings WHERE key='board_preferences';
+SELECT number, json_extract(agent_run_json,'$.tabTitle'), json_extract(agent_run_json,'$.mode'), json_extract(agent_run_json,'$.status') FROM tickets WHERE project_path='<repo>' AND number IN (336,334,332,326,329,335,327);
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT count(*) FROM tickets WHERE project_path='<repo>';
+UPDATE projects SET lead_orchestrator_prompt='- Reply ok and stop. Do not run any tools.', lead_orchestrator_poll_active=0, lead_orchestrator_agent_id='claude-code', lead_orchestrator_model='haiku' WHERE path='<board>';
+UPDATE user_settings SET value=json_set(value,'$."<board>"',json_set(coalesce(json_extract(value,'$."<board>"'),'{}'),'$.autoRunDefaults',json('{"terminalId":"ghostty"}'))) WHERE key='board_preferences';
+SELECT json_extract(value,'$."<board>".autoRunDefaults') FROM user_settings WHERE key='board_preferences';
+SELECT lead_orchestrator_model FROM projects WHERE path='<board>';
 ```

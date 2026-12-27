@@ -105,6 +105,7 @@ const goToTab = async (session: OpenSession, event: MouseEvent) => {
 }
 
 const runLead = async () => {
+  if (leadStarting.value) return
   leadStarting.value = true
   leadStartError.value = null
   try {

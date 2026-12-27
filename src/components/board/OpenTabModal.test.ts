@@ -153,6 +153,17 @@ describe('OpenTabModal', () => {
     expect(section(modal, 0).text()).toContain('Running')
   })
 
+  it('starts once on a double click', async () => {
+    startLeadOrchestrator.mockResolvedValue(leadTabSession)
+    const modal = await mountModal()
+    const button = runButton(modal).element as HTMLButtonElement
+    button.click()
+    button.click()
+    await flushPromises()
+    expect(startLeadOrchestrator).toHaveBeenCalledOnce()
+    expect(section(modal, 0).find('[role="alert"]').exists()).toBe(false)
+  })
+
   it('shows why a start failed and offers Run again', async () => {
     startLeadOrchestrator.mockRejectedValue(new Error('claude was not found'))
     const modal = await mountModal()
