@@ -98,11 +98,11 @@ Overlay toasts in the top-right corner, just below the title strip, in both view
 - A ticket modal text field you're editing keeps your typed text through any refresh or outside write until you leave it, then saves it; your text wins over an outside write to the same field. Fields you're not editing still update live.
 - Refreshes wait behind any pending saves so they don't conflict with them.
 
-### 1.9 Auto-update — `electron/autoUpdate.ts`
+### 1.9 Phase999 notice — `electron/phase999Notice.ts`
 
-- Packaged builds only. On launch, electron-updater checks GitHub releases for `notTag/ProjectTrackerElectronApp`.
-- An update downloads in the background and is installed when you quit. macOS shows a notification when it's ready.
-- A failed check (offline, no release published) is logged and otherwise ignored, so the app still launches.
+- No update checks. The app is now Phase999, whose bundle id macOS rejects as an update.
+- Every launch shows a native dialog before the database opens. *Download Phase999* opens the v0.15.0 release page, then the board; *Later* opens the board.
+- Once `Phase999/phase999.sqlite` exists beside the data folder, the dialog says the data has moved and the app quits after it.
 - Publishing a release (`bun run release`): `scripts/ensure-release-draft.mjs` creates or reuses the draft for `v<version>` before electron-builder uploads, so the dmg, zip, zip `.blockmap` and `latest-mac.yml` land on one release. Artifact names have no spaces, so the `.blockmap` name matches the zip.
 
 ### 1.10 Hover tooltips — `src/components/TitleTooltip.vue`, `src/components/InfoTip.vue`

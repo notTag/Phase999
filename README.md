@@ -119,12 +119,15 @@ taken the server exits with a message instead of picking one.
 
 ## Releasing
 
-The packaged app updates itself from
-[GitHub Releases](https://github.com/notTag/ProjectTrackerElectronApp/releases)
-using `electron-updater`. On launch it checks for a newer release, downloads it
-in the background, and installs it when you quit. The check is skipped in
-development, and a failed check (offline, no release yet, bad signature) is
-logged and ignored, so it never blocks the app from starting.
+0.14.1 is the last Project999 release. The app is now Phase999, with a new
+bundle id that macOS won't install as an update, so 0.14.1 stops checking for
+updates. It shows a notice at launch that links to the
+[Phase999 release](https://github.com/notTag/ProjectTrackerElectronApp/releases/tag/v0.15.0),
+and quits after the notice once Phase999 has copied the data
+(`electron/phase999Notice.ts`). Installed 0.14.0 apps still update to it.
+
+Publish Phase999 0.15.0 first, not marked latest. Then publish 0.14.1 and mark it
+latest, so 0.14.0 apps are offered the bridge and not Phase999.
 
 To publish an update for people who already have the app installed:
 
