@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<!-- #326 Design: regrouped ticket modal header and footer, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#326 Ticket modal updates</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* CHANGED: ticket-modal.css. Number is first, so its left edge lines up with the title field below. */
+  .ticket-modal-actions-header .eyebrow { margin: 0 4px 0 0; }
+
+  /* CHANGED: modal.css. The actions group right-aligns itself, so the status no longer pushes. */
+  .modal-actions .agent-run-status { margin-right: 0; }
+
+  /* NEW: replaces the .ticket-modal-actions-header button.ticket-delete rules. */
+  .modal-actions .ticket-delete {
+    padding: 0;
+    border: 1px solid var(--color-destructive);
+    color: var(--color-destructive);
+  }
+  .modal-actions .ticket-delete:not(:disabled):hover {
+    background: color-mix(in srgb, var(--color-destructive) 14%, transparent);
+    box-shadow: none;
+  }
+  /* CHANGED: ticket-modal.css. Takes the free space, so Delete stays left when the actions wrap.
+     180px fits the longer date; 52px = Delete (40px) + the footer gap (12px), so the label never drops under Delete. */
+  .modal p.ticket-timestamps {
+    flex: 1 1 0;
+    min-width: min(180px, 100% - 52px);
+    margin: 0;
+    font-size: 0.75rem;
+  }
+  /* Breaks between the two dates, never inside one. */
+  .ticket-timestamps span { display: inline-block; }
+</style>
+<style>
+  /* Mock layout only */
+  .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-border: #DDD6C1; --color-destructive: #DC322F; --color-hover: #D3CBB880;
+    --agent-status-green: #22c55e; --agent-status-amber: #f59e0b;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-text-on-accent: #FFFFFF;
+    --color-accent: #2AA198; --color-border: #2b3c41; --color-destructive: #DC322F; --color-hover: #073642cc;
+    --agent-status-green: #22c55e; --agent-status-amber: #f59e0b;
+    color-scheme: dark;
+  }
+  body { width: 1704px; margin: 0; padding: 24px; box-sizing: border-box; background: #fff; }
+  main { display: grid; grid-template-columns: 808px 808px; gap: 24px 40px; align-items: start; }
+  .wide { grid-column: 1 / -1; }
+  .row { display: flex; gap: 24px; align-items: flex-start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #333; }
+  .stage { padding: 24px; color: var(--color-text); background: color-mix(in srgb, var(--color-surface) 58%, #000); }
+  .stage.graph { padding: 0; }
+  .stage .graph-ticket-panel { position: static; display: block; width: auto; }
+</style>
+</head>
+<body>
+<script>
+const icon = (paths) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
+const EXPAND = icon('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>')
+const COPY = icon('<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>')
+const FIELDS = icon('<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>')
+const TRASH = icon('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>')
+
+const header = ({ graph, live, fullAuto, hidesFullAuto }) => `
+  <div class="ticket-modal-header ticket-modal-actions-header">
+    <div class="ticket-modal-header-group">
+      <p class="eyebrow">#326</p>
+      ${graph ? '' : `<button class="icon-button" aria-label="Expand">${EXPAND}</button>`}
+      <button class="icon-button" aria-label="Clone ticket">${COPY}</button>
+      <div class="filter-menu"><button class="icon-button" aria-label="Ticket fields">${FIELDS}</button></div>
+    </div>
+    <div class="ticket-modal-header-group is-actions">
+      ${hidesFullAuto ? '' : `<button class="full-auto-toggle" aria-pressed="${Boolean(fullAuto)}">Full auto: ${fullAuto ? 'On' : 'Off'}</button>`}
+      <button ${live ? 'disabled' : ''}>▶ Run</button>
+      ${live ? '<button class="secondary">↗ Go to tab</button>' : ''}
+    </div>
+  </div>`
+
+const footer = ({ live, resume, neverUpdated }) => `
+  <div class="modal-actions">
+    <button class="icon-button secondary ticket-delete" title="Delete ticket" aria-label="Delete ticket">${TRASH}</button>
+    <p class="ticket-timestamps"><span>Created Dec 27, 2026${neverUpdated ? '' : ' ·'}</span>${neverUpdated ? '' : ' <span>Updated Dec 27, 2026, 12:20 PM</span>'}</p>
+    <div class="ticket-modal-header-group is-actions">
+      ${live ? `<button class="secondary danger kill-agent">■ Kill agent</button>
+        <span class="agent-run-status" role="status">Agent running · terminal</span>` : ''}
+      <button class="secondary">Cancel</button>
+      <button class="secondary ticket-done">Done</button>
+      ${resume ? '<button class="secondary">⏯ Resume</button>' : ''}
+    </div>
+  </div>`
+
+const completion = ({ fullAuto }) => `<details class="modal-section" open><summary class="eyebrow">Agent completion</summary>
+  <div class="modal-section-body"><p class="field-group-caption">When it's done</p>
+  <label>Next lane<select><option>In Development</option></select></label>
+  ${fullAuto ? '<p class="field-hint next-lane-hint">Full auto is on: moves to <b>In Development</b> when the checklist completes.</p>' : ''}
+  </div></details>`
+
+const collapsed = (name) => `<details class="modal-section"><summary class="eyebrow">${name}</summary></details>`
+
+const modal = (options) => `<section class="modal ticket-modal" style="width:${options.width ? `${options.width}px` : '100%'}">
+  ${header(options)}
+  <input class="ticket-title-input" value="Ticket modal updates">
+  ${collapsed('Details')}${collapsed('Git')}
+  ${options.completion ? completion(options) : ''}
+  ${footer(options)}
+</section>`
+
+const frame = (name, options) => `<div class="${options.dark ? 'dark' : 'light'}"><p class="frame-name">${name}</p>
+  <div class="stage ${options.graph ? 'graph' : ''}">
+  <div class="${options.graph ? 'graph-ticket-panel' : ''}" style="${options.graph ? `width:${options.graph}px` : ''}">${modal(options)}</div></div></div>`
+
+document.body.innerHTML = `<main>
+  ${frame('1 · Full auto off: no hint under the next lane', { width: 760, completion: true })}
+  ${frame('2 · Full auto on: hint unchanged', { width: 760, completion: true, fullAuto: true })}
+  ${frame('3 · Live agent: still one row, the dates stack', { width: 760, live: true, fullAuto: true })}
+  ${frame('4 · Dark, resumable', { width: 760, dark: true, resume: true })}
+  ${frame('5 · Never updated, Full auto hidden in Ticket fields', { width: 760, neverUpdated: true, hidesFullAuto: true })}
+  ${frame('6 · Live agent and Resume at 760px: actions wrap, Delete stays left', { width: 760, live: true, resume: true })}
+  <div class="row">${frame('7 · Graph panel, 440px', { graph: 440 })}${frame('8 · 280px', { graph: 280 })}</div>
+  ${frame('9 · Graph panel, 440px, live agent and Resume', { graph: 440, live: true, resume: true, fullAuto: true })}
+  <div class="wide">${frame('10 · Expanded, live agent and Resume', { width: 1608, live: true, resume: true })}</div>
+</main>`
+</script>
+</body>
+</html>

@@ -4639,3 +4639,18 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='<design>', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #326 · Design
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `7ba7aaf0-b743-4ad4-ac68-ef6d0c58cfa9`; `<design>` is `85cbe823-60ff-4ab2-9268-6e025800da00`. `design.md` held the Design section now at the end of the ticket description.
+
+```sql
+SELECT lane_id,move_to_lane_id,full_auto,images_json,checklist_json,next_lane_rules_json FROM tickets WHERE id='<ticket>';
+SELECT position,id,name,substr(next_lane_rules_json,1,500) FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, substr(description, instr(description,'## Design'||char(10)),2500) FROM tickets WHERE project_path='<repo>' AND number IN (318,319);
+SELECT name,next_lane_id,full_auto FROM swim_lanes WHERE project_path='<repo>' AND id IN ('prd','<design>');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(COALESCE(NULLIF(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/e3f94acb-0786-4aaf-a3c3-a98e5522d041/Design 1.png'), description=rtrim(description,char(10)) || char(10) || CAST(readfile('<scratchpad>/design.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id, images_json, typeof(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
