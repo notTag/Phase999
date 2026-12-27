@@ -15,7 +15,7 @@ export const MAIN_CHECKOUT_PORT = 5173
 export const WORKTREE_PORT_BASE = 5200
 // 5200–5899: clear of the main checkout's 5173 and the web server's 5174.
 export const WORKTREE_PORT_SPAN = 700
-export const PORT_OVERRIDE_VAR = 'PROJECT999_DEV_PORT'
+export const PORT_OVERRIDE_VAR = 'PHASE999_DEV_PORT'
 const DEV_HOST = '127.0.0.1'
 
 export const devPortForCheckout = (checkoutPaths) => {

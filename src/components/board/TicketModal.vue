@@ -11,7 +11,7 @@ import MachineSelect from '@/components/machines/MachineSelect.vue'
 import RemotePathField from '@/components/machines/RemotePathField.vue'
 import CopyIcon from '@/components/icons/CopyIcon.vue'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
-import { project999Api } from '@/services/project999Api'
+import { phase999Api } from '@/services/phase999Api'
 import { useMachinesStore } from '@/stores/machines'
 import {
   addChecklistItem,
@@ -355,7 +355,7 @@ const editTicketLinks = (ticket: Ticket, change: (links?: string[]) => string[])
   }))
 }
 
-const ticketImageUrl = (imagePath: string) => project999Api.ticketImageUrl(imagePath)
+const ticketImageUrl = (imagePath: string) => phase999Api.ticketImageUrl(imagePath)
 
 // A later success must not wipe an error another image action raised meanwhile.
 const showImageResult = async (saving: Promise<string | null>, unsupportedError: string | null = null) => {
@@ -365,7 +365,7 @@ const showImageResult = async (saving: Promise<string | null>, unsupportedError:
 }
 
 const pickTicketImages = (ticket: Ticket) =>
-  showImageResult(attachImages(projectPath.value, ticket, [project999Api.pickTicketImages(ticket.id)]))
+  showImageResult(attachImages(projectPath.value, ticket, [phase999Api.pickTicketImages(ticket.id)]))
 
 const pasteTicketImages = (ticket: Ticket, event: ClipboardEvent) => {
   if (isTextFieldPaste(event)) return
@@ -386,14 +386,14 @@ const removeTicketImage = async (ticket: Ticket, imagePath: string) => {
   imageError.value = null
   try {
     await editTicketImages(projectPath.value, ticket, (images) => images.filter((existingPath) => existingPath !== imagePath))
-    await project999Api.removeTicketImage(ticket.id, imagePath)
+    await phase999Api.removeTicketImage(ticket.id, imagePath)
   } catch (error) {
     imageError.value = ipcErrorMessage(error)
   }
 }
 
 const openTicketImage = (imagePath: string) =>
-  project999Api.openTicketImage(imagePath).catch((error) => {
+  phase999Api.openTicketImage(imagePath).catch((error) => {
     imageError.value = ipcErrorMessage(error)
   })
 
@@ -443,7 +443,7 @@ const TAB_GONE_OR_RENAMED_NOTICE = "Couldn't find that tab. It may be closed, or
 const tabMissNotice = (terminalId: string) => (terminalId === 'iterm2' ? TAB_GONE_OR_RENAMED_NOTICE : TAB_GONE_NOTICE)
 const goingToTab = ref(false)
 const goToTabError = ref<string | null>(null)
-const showsGoToTab = computed(() => project999Api.canFocusTerminalTab() && canGoToAgentTab(props.ticket))
+const showsGoToTab = computed(() => phase999Api.canFocusTerminalTab() && canGoToAgentTab(props.ticket))
 const goToTabTooltip = computed(() =>
   props.ticket.agentRun?.terminalId === 'warp'
     ? "Open Warp — Warp can't focus a specific tab"
@@ -455,7 +455,7 @@ const goToAgentTab = async ({ agentRun }: Ticket) => {
   goingToTab.value = true
   goToTabError.value = null
   try {
-    const focusResult = await project999Api.focusTerminalTab(agentRun.terminalId, agentRun.tabTitle)
+    const focusResult = await phase999Api.focusTerminalTab(agentRun.terminalId, agentRun.tabTitle)
     if (focusResult !== 'focused') goToTabError.value = tabMissNotice(agentRun.terminalId)
   } catch (error) {
     goToTabError.value = ipcErrorMessage(error)

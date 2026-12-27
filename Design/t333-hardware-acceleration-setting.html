@@ -71,7 +71,7 @@
   ]
   const DASHBOARD_ROWS = BOARD_ROWS.filter(([label]) => ['Modal radius', 'Button radius', 'Modal opacity %'].includes(label))
 
-  const RESTART_NOTE = (button) => `<div class="hardware-acceleration-note" role="status"><span>Restart Project999 to apply</span>${button}</div>`
+  const RESTART_NOTE = (button) => `<div class="hardware-acceleration-note" role="status"><span>Restart Phase999 to apply</span>${button}</div>`
   const RESTART_BUTTON = '<button type="button" class="secondary">Restart now</button>'
   const OVERRIDE_NOTE = (name) => `<div class="hardware-acceleration-note" id="override-note"><span>Off for this launch: <code>${name}</code> is set. Reopen the app without it to change this.</span></div>`
   const SAVE_ERROR = '<p class="field-hint field-error" role="alert">Couldn\'t save: EACCES: permission denied, launch-settings.json. The setting wasn\'t changed. Try again.</p>'
@@ -80,7 +80,7 @@
     { name: '1 · Board, default (on)', checked: true, board: true },
     { name: '2 · Board, turned off, restart pending', board: true, below: RESTART_NOTE(RESTART_BUTTON) },
     { name: '3 · Dashboard, dark, restart pending', dark: true, below: RESTART_NOTE(RESTART_BUTTON) },
-    { name: '4 · Dashboard, forced off by the environment variable', disabled: true, below: OVERRIDE_NOTE('PROJECT999_DISABLE_GPU') },
+    { name: '4 · Dashboard, forced off by the environment variable', disabled: true, below: OVERRIDE_NOTE('PHASE999_DISABLE_GPU') },
     { name: '5 · Save failed: box back to the saved value', checked: true, below: SAVE_ERROR },
     { name: '6 · bun run dev: note without the button', below: RESTART_NOTE('') },
     { name: '7 · Narrowest panel (480px), restart pending', width: 480, below: RESTART_NOTE(RESTART_BUTTON) },

@@ -106,12 +106,12 @@ describe('appEnvironment', () => {
   afterEach(() => vi.unstubAllEnvs())
 
   it('passes on neither inherited origin Space name', () => {
-    vi.stubEnv('PROJECT999_ORIGIN_SPACE', '4')
-    vi.stubEnv('PROJECT_TRACKER_ORIGIN_SPACE', '5')
+    vi.stubEnv('PHASE999_ORIGIN_SPACE', '4')
+    vi.stubEnv('PROJECT999_ORIGIN_SPACE', '5')
     const env = appEnvironment({ dev: false, userData: '/s/userdata', space: null })
+    expect(env).not.toHaveProperty('PHASE999_ORIGIN_SPACE')
     expect(env).not.toHaveProperty('PROJECT999_ORIGIN_SPACE')
-    expect(env).not.toHaveProperty('PROJECT_TRACKER_ORIGIN_SPACE')
-    expect(env.PROJECT999_USER_DATA).toBe('/s/userdata')
+    expect(env.PHASE999_USER_DATA).toBe('/s/userdata')
   })
 })
 

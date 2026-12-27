@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -70,7 +70,7 @@ let databasePath
 
 beforeEach(() => {
   userDataPath = mkdtempSync(path.join(tmpdir(), 'pt-test-'))
-  databasePath = path.join(userDataPath, 'project999.sqlite')
+  databasePath = path.join(userDataPath, 'phase999.sqlite')
   seedDatabase(userDataPath)
 })
 
@@ -301,6 +301,12 @@ describe('database safety', () => {
     expect(existsSync(missingFolder)).toBe(false)
   })
 
+  it('opens a database that still has its old name', () => {
+    renameSync(databasePath, path.join(userDataPath, 'project999.sqlite'))
+    expect(pt('ticket', 'get', '1').id).toBe('a1')
+    expect(existsSync(databasePath)).toBe(false)
+  })
+
   it('refuses a project the tracker does not know', () => {
     const unknownArguments = ['lanes', 'list', '--project', '/unknown', '--user-data', userDataPath]
     expect(() => runTicketCommand(unknownArguments)).toThrow('Project /unknown does not exist')
@@ -309,7 +315,7 @@ describe('database safety', () => {
 
 describe('the script', () => {
   it('uses the database of the app instance it was started from', async () => {
-    const env = { ...process.env, PROJECT999_USER_DATA: userDataPath }
+    const env = { ...process.env, PHASE999_USER_DATA: userDataPath }
     const { stdout } = await execFileAsync('node', [PT_SCRIPT, 'ticket', 'get', '1', '--project', PROJECT], { env })
     expect(JSON.parse(stdout).id).toBe('a1')
   }, 20_000)

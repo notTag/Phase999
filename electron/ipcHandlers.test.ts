@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { createSeedState, type MachineSettings, type Project999State, type SwimLane } from '../src/shared/projectTypes.js'
+import { createSeedState, type MachineSettings, type Phase999State, type SwimLane } from '../src/shared/projectTypes.js'
 import { createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { runningAgentsByProject } from './metrics.js'
 import { prepareRemoteRun } from './sshHosts.js'
@@ -62,7 +62,7 @@ const setUp = (sourceLanes: SwimLane[] = [reviewLane]) => {
     homeDirectory: root,
     attachmentsRoot: path.join(root, 'attachments'),
     startedAt: new Date().toISOString(),
-    databasePath: path.join(root, 'project999.sqlite'),
+    databasePath: path.join(root, 'phase999.sqlite'),
     tabExitMarkerDirectory: path.join(root, 'tab-exits'),
     pickDirectory: async () => null,
     writeClipboard: () => undefined,
@@ -880,7 +880,7 @@ describe('project:update-lead-orchestrator-settings', () => {
     const { call, sourcePath, targetPath } = setUp()
     const patch = { orchestratorPollMinutes: 7, orchestratorAgentId: 'codex' }
 
-    const state = (await call('project:update-lead-orchestrator-settings', { projectPath: sourcePath, patch })) as Project999State
+    const state = (await call('project:update-lead-orchestrator-settings', { projectPath: sourcePath, patch })) as Phase999State
 
     expect(state.boards?.[sourcePath].leadOrchestratorSettings).toMatchObject(patch)
     expect(state.boards?.[targetPath].leadOrchestratorSettings).toMatchObject({ orchestratorPollMinutes: 2 })

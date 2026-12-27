@@ -1,6 +1,6 @@
-# Project999 (Electron)
+# Phase999 (Electron)
 
-Project999 is a macOS desktop app for keeping track of projects on your machine. Point it at the folders where you keep your work, then use the dashboard to check priorities and status or open a project's ticket board. Your data stays in a local SQLite database.
+Phase999 is a macOS desktop app for keeping track of projects on your machine. Point it at the folders where you keep your work, then use the dashboard to check priorities and status or open a project's ticket board. Your data stays in a local SQLite database.
 
 ## Features
 
@@ -47,7 +47,7 @@ Each checkout gets its own port, the same one every run, so two worktrees can ru
 
 - Main checkout: `5173`
 - Linked worktree: a port from `5200` to `5899`, picked from a hash of the worktree path
-- Override: `PROJECT999_DEV_PORT=5199 bun run dev`
+- Override: `PHASE999_DEV_PORT=5199 bun run dev`
 
 If the port is taken, `bun run dev` stops with an error instead of moving to another port. Quitting the app (Cmd+Q or closing the last window) or pressing Ctrl+C stops both Vite and Electron and frees the port.
 
@@ -74,7 +74,7 @@ APPLE_KEYCHAIN_PROFILE=notary bun run dist
 
 `dist` needs notarization credentials (see [Notarization credentials](#notarization-credentials))
 and stops before building without them. A build that is signed but not
-notarized opens on your Mac but shows "Project999 is damaged" on any other.
+notarized opens on your Mac but shows "Phase999 is damaged" on any other.
 After the `.app` is notarized, the `.dmg` is also submitted to `notarytool` and
 stapled, so it opens offline on a machine that has never seen it.
 
@@ -103,12 +103,12 @@ bun run web
 
 This builds the renderer in web mode into `out/web/`, compiles `electron/`, and
 starts `electron/web/server.ts`. Open the URL it prints, `http://127.0.0.1:5174`
-by default. Set `PROJECT999_WEB_PORT` to use another port; if the port is
+by default. Set `PHASE999_WEB_PORT` to use another port; if the port is
 taken the server exits with a message instead of picking one.
 
 - Local only. The server listens on `127.0.0.1` and refuses requests whose `Host`
   or `Origin` isn't its own, because it can launch terminals and agents.
-- Same database as the desktop app (`PROJECT999_USER_DATA` overrides it, same
+- Same database as the desktop app (`PHASE999_USER_DATA` overrides it, same
   as the desktop app). Both can run at the same time; each browser tab and the
   desktop app see each other's writes within about 10 seconds.
 - Runs on Node 22, not Bun: `node:sqlite` doesn't load under Bun.
@@ -138,6 +138,12 @@ To publish an update for people who already have the app installed:
    ```
 
 3. Open the draft release on GitHub and publish it. The updater ignores drafts.
+
+0.15.0, the first Phase999 release, is the exception. Publish it with
+`gh release edit v0.15.0 --draft=false --latest=false`, then publish the last
+Project999 release, 0.14.1, marked latest. Otherwise Project999 0.14.0 apps
+download Phase999 and fail to install it. Don't use the app's Release button for
+0.15.0: it always marks the release as latest.
 
 `bun run release` uploads the `.dmg`, `.zip`, the zip's `.blockmap` and the
 `latest-mac.yml` update manifest to one draft release. It creates that draft
@@ -188,7 +194,7 @@ Either of these sets works instead (both `dist` and `release` accept them):
 | `bun run start:dev` | Run the built app with Electron's development host |
 | `bun run test-app [--ticket <id or #number>] [--port <n>] [--dev]` | Launch an isolated test instance (see [Test instances](#test-instances)) |
 | `bun run web` | Build the web mode and serve it at `http://127.0.0.1:5174` |
-| `bun run start:prod` | Open the packaged `Project999.app` from `dist/` |
+| `bun run start:prod` | Open the packaged `Phase999.app` from `dist/` |
 | `bun run dist` | Build a signed, notarized `.dmg` and `.zip` in `dist/` |
 | `bun run release` | Build and upload a GitHub release for automatic updates |
 | `bun run set-version <version> <ticket>...` | Stamp one SemVer on tickets (`12 14 15,16`; quote a `#` prefix: `'#14'`) in this repo's board; `--project <path>` / `--db <path>` override the defaults (relative = package root) |
@@ -208,7 +214,7 @@ Either of these sets works instead (both `dist` and `release` accept them):
 | `ticket agent-run <n> [--path a.b]` | The ticket's agent run, or one value in it |
 | `ticket create --title <t> [--lane <lane>] [--description-file f] [--labels a,b]` | Create a ticket, in `unassigned` by default |
 
-- `--project <path>` defaults to the main checkout of the current repo, `--user-data <dir>` to `PROJECT999_USER_DATA` when set (a test instance's agents write to that instance), else the live app's folder. Under `bun run`, relative paths start at the package root.
+- `--project <path>` defaults to the main checkout of the current repo, `--user-data <dir>` to `PHASE999_USER_DATA` when set (a test instance's agents write to that instance), else the live app's folder. Under `bun run`, relative paths start at the package root.
 - `<lane>` is an id, or a name in any case. Ids win.
 - Success prints JSON and exits 0. Failure prints one line on stderr, exits 1 and writes nothing.
 - An empty string clears `--branch`, `--worktree`, `--labels` and `--next-lane`. `--labels` and `--images-file` (a JSON array of absolute paths inside the app's `attachments` folder) replace the whole list. Clearing `--next-lane` keeps rules that have a condition.
@@ -223,7 +229,7 @@ Either of these sets works instead (both `dist` and `release` accept them):
 - Prints one line and returns: `TEST_APP port=<port> pid=<pid> userData=<path> scratch=<path> space=<id|none>`. Stop it with `kill <pid>`, then delete `scratch`.
 - Refuses to start, in the launcher and in the app, when its `userData` would be the live folder.
 
-Window placement (macOS): the instance never takes focus. `--ticket <id>` reads the Mission Control Space that ticket's run started on (`agent_run_json.spaceId`) and shows the window only on that Space. It stays hidden while you are on another Space, and shows up as soon as you switch back. A hidden window still renders, so CDP driving works. With no Space (manual launch, a run that predates this, other platforms), the window shows at once on the current Space. `PROJECT999_ORIGIN_SPACE=<id>` sets the Space directly.
+Window placement (macOS): the instance never takes focus. `--ticket <id>` reads the Mission Control Space that ticket's run started on (`agent_run_json.spaceId`) and shows the window only on that Space. It stays hidden while you are on another Space, and shows up as soon as you switch back. A hidden window still renders, so CDP driving works. With no Space (manual launch, a run that predates this, other platforms), the window shows at once on the current Space. `PHASE999_ORIGIN_SPACE=<id>` sets the Space directly.
 
 ## Project structure
 
@@ -258,7 +264,7 @@ The app is written in TypeScript. Electron's main process handles database acces
 |---------|---------|------------------|
 | **Main** (`electron/`) | Node.js, ES2022/NodeNext ESM | SQLite, filesystem scanning, GitHub API, window lifecycle. Channel handlers live in `ipcHandlers.ts`, shared with the web server |
 | **Preload** (`electron/preload.cts`) | sandboxed bridge | Exposes the renderer's API through `contextBridge`. Compiled to CommonJS (`.cts`) because sandboxed preloads cannot load ESM |
-| **Renderer** (`src/`) | Chromium, sandboxed | Vue 3 UI. No filesystem or database access; everything goes through `window.project999` IPC |
+| **Renderer** (`src/`) | Chromium, sandboxed | Vue 3 UI. No filesystem or database access; everything goes through `window.phase999` IPC |
 
 ```mermaid
 flowchart LR
@@ -266,7 +272,7 @@ flowchart LR
         M["main.ts<br/>ipcMain.handle"] --> OS["storage/ · scanner/<br/>worktrees · terminal · updates"]
     end
     subgraph WIN["BrowserWindow (sandboxed)"]
-        P["Preload<br/>window.project999"] --> R["Renderer (src/)<br/>Vue + Pinia"]
+        P["Preload<br/>window.phase999"] --> R["Renderer (src/)<br/>Vue + Pinia"]
     end
     OS <--> FS[("SQLite · filesystem<br/>git · terminal app")]
     R -- "calls exposed fn" --> P
@@ -286,30 +292,32 @@ The main process opens the database file directly with `node:sqlite`, which is b
 The app saves its data outside the repository, in Electron's `userData` directory:
 
 ```
-~/Library/Application Support/Project999/project999.sqlite
+~/Library/Application Support/Phase999/phase999.sqlite
 ```
 
-### Coming from Project Tracker
+### Coming from Project999
 
-The app was called Project Tracker before. The first launch of the packaged Project999 copies `~/Library/Application Support/Project Tracker/` into the new folder, once. If the copy fails, a dialog says why and no empty board opens.
+The app was called Project999 before, with a different bundle id, so auto-update can't bring it over: download Phase999 from the [releases page](https://github.com/notTag/ProjectTrackerElectronApp/releases) once. The first launch of the packaged Phase999 copies `~/Library/Application Support/Project999/` into the new folder, once. If the copy fails, a dialog says why and no empty board opens.
 
-- Quit the old app and let running agents finish first. The copy refuses to run while anything has the old database open.
-- The old folder stays as a rollback copy. Its `project-tracker.sqlite` becomes read-only, so an agent still using the old path fails instead of writing to a database nobody reads.
+- Quit Project999 and let running agents finish first. The copy refuses to run while anything has the old database open.
+- The old folder stays as a rollback copy. Its `project999.sqlite` becomes read-only, so an agent still using the old path fails instead of writing to a database nobody reads. Once Phase999 shows your tickets, you can delete Project999.app.
+- macOS asks again for permission to control your terminal, and for Accessibility if you granted it.
 - Saved API keys can't be decrypted under the new name. Enter them again in Settings.
-- `bun run dev`, `start:dev` and `web` refuse to start until the packaged app has done the copy, unless `PROJECT999_USER_DATA` is set.
-- `PROJECT_TRACKER_*` environment variables still work for one release; `PROJECT999_*` wins when both are set.
-- A folder set through `PROJECT999_USER_DATA` is never migrated. If it still holds `project-tracker.sqlite`, the app says so and quits; rename the file to `project999.sqlite`.
-- To roll back: quit, run `chmod u+w` on the old `project-tracker.sqlite`, reinstall the old build. Changes made in Project999 don't carry back.
+- `bun run dev`, `start:dev` and `web` refuse to start until the packaged app has done the copy, unless `PHASE999_USER_DATA` is set.
+- `PROJECT999_*` environment variables still work for one release; `PHASE999_*` wins when both are set.
+- A folder set through `PHASE999_USER_DATA` is never migrated. If it still holds `project999.sqlite`, the app says so and quits; rename the file to `phase999.sqlite`.
+- Data still under the older Project Tracker name isn't copied. Launch Project999 once first.
+- To roll back: quit Phase999, move its data folder aside, run `chmod u+w` on the old `project999.sqlite`, and reopen Project999. Changes made in Phase999 don't carry back.
 
 ### Backups
 
-Snapshots go to `~/Library/Application Support/Project999/snapshots/`. The app takes one on launch, at most once every 24 hours, and keeps the newest 7. `File → Back Up Database Now` takes one on demand, and `File → Show Backups in Finder` opens the folder. Each snapshot is made with `VACUUM INTO`, so it includes commits still in the WAL file and is a single self-contained file.
+Snapshots go to `~/Library/Application Support/Phase999/snapshots/`. The app takes one on launch, at most once every 24 hours, and keeps the newest 7. `File → Back Up Database Now` takes one on demand, and `File → Show Backups in Finder` opens the folder. Each snapshot is made with `VACUUM INTO`, so it includes commits still in the WAL file and is a single self-contained file.
 
 To restore one:
 
 1. Quit the app, and stop any agents writing to the database.
-2. Copy the chosen snapshot over `project999.sqlite`.
-3. Delete `project999.sqlite-wal` and `project999.sqlite-shm` if they exist.
+2. Copy the chosen snapshot over `phase999.sqlite`.
+3. Delete `phase999.sqlite-wal` and `phase999.sqlite-shm` if they exist.
 4. Relaunch the app.
 
 When you write file contents into a text column from the `sqlite3` CLI, wrap them as `CAST(readfile('<path>') AS TEXT)`. A bare `readfile()` returns a BLOB, which SQLite stores as-is. The app decodes BLOBs as UTF-8 when it reads them, but other tools may not.
@@ -342,8 +350,8 @@ There are two exceptions to the normalized schema, documented in `electron/stora
 Some Apple Silicon GPUs scramble the app's text. Uncheck **Settings → UI Settings → Use hardware acceleration** and restart. If the app is too garbled to use, quit it and force acceleration off for one launch with either command:
 
 ```bash
-open -a Project999 --args --disable-gpu
-PROJECT999_DISABLE_GPU=1 /Applications/Project999.app/Contents/MacOS/Project999
+open -a Phase999 --args --disable-gpu
+PHASE999_DISABLE_GPU=1 /Applications/Phase999.app/Contents/MacOS/Phase999
 ```
 
 ### Known limits
@@ -354,7 +362,7 @@ PROJECT999_DISABLE_GPU=1 /Applications/Project999.app/Contents/MacOS/Project999
 - When two writers edit the same ticket field, or the same lane, project or setting, the last write wins.
 - `node:sqlite` is still experimental in Node 22 and logs an `ExperimentalWarning` at startup.
 - If the database file is corrupt or can't be read, the app shows an error dialog naming the file and then quits. It never moves or deletes the file.
-- Set `PROJECT999_USER_DATA=<dir>` to run the app against a different `userData` folder, for example a throwaway one for testing.
+- Set `PHASE999_USER_DATA=<dir>` to run the app against a different `userData` folder, for example a throwaway one for testing.
 
 [docs/storage-seam.md](docs/storage-seam.md) describes what `StateRepository` exposes and what its callers assume, for anyone replacing it with a server-backed store.
 
@@ -370,7 +378,7 @@ PROJECT999_DISABLE_GPU=1 /Applications/Project999.app/Contents/MacOS/Project999
 
 **Dev server won't start**
 
-`Port <port> is taken` means another process holds this checkout's dev port. Find it with `lsof -nP -iTCP:<port> -sTCP:LISTEN`, or pick another port with `PROJECT999_DEV_PORT=<port> bun run dev`.
+`Port <port> is taken` means another process holds this checkout's dev port. Find it with `lsof -nP -iTCP:<port> -sTCP:LISTEN`, or pick another port with `PHASE999_DEV_PORT=<port> bun run dev`.
 
 **`bun run start:dev` shows a blank window**
 
@@ -382,4 +390,4 @@ Use `bun run dist` followed by `bun run start:prod`. `start:dev` runs Electron's
 
 **Database from an older version**
 
-Databases written by older versions (sql.js) open in place. The first launch on the new engine copies the file to `project999.pre-wal-backup.sqlite` in the same folder before switching it to WAL mode.
+Databases written by older versions (sql.js) open in place. The first launch on the new engine copies the file to `phase999.pre-wal-backup.sqlite` in the same folder before switching it to WAL mode.

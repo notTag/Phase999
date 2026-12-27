@@ -50,8 +50,8 @@ describe('launch settings', () => {
   })
 
   it.each([
-    ['PROJECT999_DISABLE_GPU', { PROJECT999_DISABLE_GPU: '1' }, []],
-    ['--disable-gpu', {}, ['Project999', '--disable-gpu']]
+    ['PHASE999_DISABLE_GPU', { PHASE999_DISABLE_GPU: '1' }, []],
+    ['--disable-gpu', {}, ['Phase999', '--disable-gpu']]
   ])('%s forces it off and leaves the file alone', (override, env, argv) => {
     writeLaunchSettings(userDataPath, { hardwareAcceleration: true })
     const fileBefore = readFileSync(settingsPath, 'utf8')
@@ -64,7 +64,7 @@ describe('launch settings', () => {
   })
 
   it('ignores an override variable set to 0', () => {
-    expect(readLaunchSettings(userDataPath, { PROJECT999_DISABLE_GPU: '0' }, [])).toEqual(allOn)
+    expect(readLaunchSettings(userDataPath, { PHASE999_DISABLE_GPU: '0' }, [])).toEqual(allOn)
   })
 
   it('throws when the value cannot be saved', () => {

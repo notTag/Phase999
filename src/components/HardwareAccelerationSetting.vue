@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 
-import { project999Api } from '@/services/project999Api'
+import { phase999Api } from '@/services/phase999Api'
 import { ipcErrorMessage } from '@/shared/ipcError'
 import type { HardwareAccelerationStatus } from '@/shared/launchSettings'
 
@@ -23,7 +23,7 @@ const save = async (event: Event) => {
   const checkbox = event.target as HTMLInputElement
   actionError.value = null
   try {
-    status.value = await project999Api.setHardwareAcceleration(checkbox.checked)
+    status.value = await phase999Api.setHardwareAcceleration(checkbox.checked)
   } catch (error) {
     checkbox.checked = isChecked.value
     actionError.value = `Couldn't save: ${ipcErrorMessage(error)}. The setting wasn't changed. Try again.`
@@ -34,7 +34,7 @@ const restart = async () => {
   restarting.value = true
   actionError.value = null
   try {
-    await project999Api.relaunchApp()
+    await phase999Api.relaunchApp()
   } catch (error) {
     restarting.value = false
     actionError.value = `Couldn't restart: ${ipcErrorMessage(error)}`
@@ -42,7 +42,7 @@ const restart = async () => {
 }
 
 onMounted(async () => {
-  status.value = await project999Api.hardwareAccelerationStatus()
+  status.value = await phase999Api.hardwareAccelerationStatus()
 })
 </script>
 
@@ -67,7 +67,7 @@ onMounted(async () => {
       <span>Off for this launch: <code>{{ override }}</code> is set. Reopen the app without it to change this.</span>
     </div>
     <div v-else-if="needsRestart" class="hardware-acceleration-note" role="status">
-      <span>Restart Project999 to apply</span>
+      <span>Restart Phase999 to apply</span>
       <button v-if="status?.canRelaunch" type="button" class="secondary" :disabled="restarting" @click="restart">
         {{ restarting ? 'Restarting…' : 'Restart now' }}
       </button>

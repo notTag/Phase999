@@ -14,7 +14,7 @@ const stubBridge = (initial: Partial<HardwareAccelerationStatus> = {}) => {
     setHardwareAcceleration: vi.fn(async (saved: boolean) => (status = { ...status, saved })),
     relaunchApp: vi.fn(async () => {})
   }
-  Object.assign(window, { project999: bridge })
+  Object.assign(window, { phase999: bridge })
   return bridge
 }
 
@@ -36,7 +36,7 @@ const buttonNamed = (panel: Panel, name: string) => panel.findAll('button').find
 
 describe('hardware acceleration setting', () => {
   afterEach(() => {
-    Reflect.deleteProperty(window, 'project999')
+    Reflect.deleteProperty(window, 'phase999')
     selectedSettingsSection.value = 'display'
   })
 
@@ -55,7 +55,7 @@ describe('hardware acceleration setting', () => {
       expect(panel.find('[role="status"]').exists()).toBe(false)
 
       await toggle(panel, false)
-      expect(panel.get('[role="status"]').text()).toContain('Restart Project999 to apply')
+      expect(panel.get('[role="status"]').text()).toContain('Restart Phase999 to apply')
       panel.unmount()
 
       const reopened = await openUiSettings(slots)
@@ -78,7 +78,7 @@ describe('hardware acceleration setting', () => {
   it('leaves out the restart button when the app cannot relaunch itself', async () => {
     stubBridge({ saved: false, canRelaunch: false })
     const panel = await openUiSettings()
-    expect(panel.get('[role="status"]').text()).toBe('Restart Project999 to apply')
+    expect(panel.get('[role="status"]').text()).toBe('Restart Phase999 to apply')
     expect(buttonNamed(panel, 'Restart now')).toBeUndefined()
   })
 

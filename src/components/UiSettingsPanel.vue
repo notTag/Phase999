@@ -14,7 +14,7 @@ import {
   type UiDemoControl
 } from '@/uiDemo'
 
-import { project999Api } from '@/services/project999Api'
+import { phase999Api } from '@/services/phase999Api'
 
 import ApiKeysSettings from './ApiKeysSettings.vue'
 import HardwareAccelerationSetting from './HardwareAccelerationSetting.vue'
@@ -54,7 +54,7 @@ const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[
     label: 'App Settings',
     sections: [
       { id: 'machine', icon: '🖥', label: 'Machine' },
-      ...(project999Api.canManageApiKeys() ? [{ id: 'apiKeys' as const, icon: '🔑', label: 'API Keys' }] : [])
+      ...(phase999Api.canManageApiKeys() ? [{ id: 'apiKeys' as const, icon: '🔑', label: 'API Keys' }] : [])
     ]
   }
 ]
@@ -313,7 +313,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
         <MachineSettings v-else-if="activeSection === 'machine'" />
         <ApiKeysSettings v-else-if="activeSection === 'apiKeys'" />
         <template v-else>
-          <HardwareAccelerationSetting v-if="project999Api.canSetHardwareAcceleration()" />
+          <HardwareAccelerationSetting v-if="phase999Api.canSetHardwareAcceleration()" />
           <p class="eyebrow">Appearance</p>
           <label v-for="control in visibleControls" :key="control.key" class="ui-demo-row">
             <span>{{ control.label }}</span>

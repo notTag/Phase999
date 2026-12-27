@@ -5,7 +5,7 @@ import { appVariable } from './legacyNames.js'
 
 export const LAUNCH_SETTINGS_FILE_NAME = 'launch-settings.json'
 
-const DISABLE_GPU_VARIABLE = 'PROJECT999_DISABLE_GPU'
+const DISABLE_GPU_VARIABLE = 'PHASE999_DISABLE_GPU'
 const DISABLE_GPU_FLAG = '--disable-gpu'
 
 interface StoredLaunchSettings {

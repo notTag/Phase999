@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { isAbsolute, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { StateRepository } from '../../electron/storage/stateRepository.ts'
@@ -9,7 +9,7 @@ import { effectiveNextLaneId, UNASSIGNED_LANE_ID, UNASSIGNED_LANE_NAME } from '.
 import { PULL_REQUEST_STATES } from '../../src/shared/github.ts'
 import { conditionalNextLaneRules } from '../../src/shared/moveRules.ts'
 import { isWebUrl, parseLabels } from '../../src/shared/tickets.ts'
-import { appVariable, LIVE_USER_DATA } from './live-data.mjs'
+import { appVariable, DATABASE_FILE_NAME, existingDatabase, LEGACY_DATABASE_FILE_NAME, LIVE_DB } from './live-data.mjs'
 import { mainCheckoutPath } from './project-path.mjs'
 
 export const USAGE = `Usage: pt <command> [--project <path>] [--user-data <dir>]
@@ -282,14 +282,21 @@ const folderOption = (value, optionName, defaultFolder) =>
 
 const runningAppFolder = () => {
   const isolatedFolder = appVariable(process.env, 'USER_DATA')
-  return isolatedFolder ? resolve(isolatedFolder) : LIVE_USER_DATA
+  return isolatedFolder ? resolve(isolatedFolder) : dirname(LIVE_DB)
+}
+
+const databaseFileNameIn = (userDataPath) => {
+  const databasePath = join(userDataPath, DATABASE_FILE_NAME)
+  const legacyDatabasePath = join(userDataPath, LEGACY_DATABASE_FILE_NAME)
+  return basename(existingDatabase(databasePath, legacyDatabasePath))
 }
 
 export const runTicketCommand = (commandArguments) => {
   const { command, options, numberToken } = parseCommand(commandArguments)
   const projectPath = folderOption(options.project, '--project <path>', mainCheckoutPath)
   const userDataPath = folderOption(options['user-data'], '--user-data <dir>', runningAppFolder)
-  const repository = new StateRepository(userDataPath, undefined, { runsMigrations: false })
+  const databaseFileName = databaseFileNameIn(userDataPath)
+  const repository = new StateRepository(userDataPath, undefined, { runsMigrations: false, databaseFileName })
   try {
     const board = openBoard(repository, projectPath, attachmentsRootOf(userDataPath))
     return command.run(board, options, numberToken)

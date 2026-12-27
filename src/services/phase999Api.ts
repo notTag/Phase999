@@ -15,7 +15,7 @@ import type {
   LaneStoreVersion,
   NewProjectRequest,
   ProjectRecord,
-  Project999State,
+  Phase999State,
   ProjectWritePatch,
   RemoteTarget,
   SavedMachine,
@@ -40,7 +40,7 @@ type TicketPatch = Partial<Omit<Ticket, 'id' | 'number' | 'createdAt'>>
 type LanePatch = Partial<Omit<SwimLane, 'id'>>
 
 const outdatedBridgeError = (method: string) =>
-  new Error(`App bridge is out of date (missing "${method}") — restart Project999.`)
+  new Error(`App bridge is out of date (missing "${method}") — restart Phase999.`)
 
 const failOnMissingMethods = <Bridge extends object>(installedBridge: Bridge): Bridge =>
   new Proxy(installedBridge, {
@@ -54,16 +54,16 @@ const failOnMissingMethods = <Bridge extends object>(installedBridge: Bridge): B
 
 // Installed by the Electron preload, or by src/main.ts in the web build.
 const bridge = () => {
-  if (!window.project999) throw new Error('Project999 bridge is not installed.')
-  return failOnMissingMethods(window.project999)
+  if (!window.phase999) throw new Error('Phase999 bridge is not installed.')
+  return failOnMissingMethods(window.phase999)
 }
 
-export const project999Api = {
+export const phase999Api = {
   getProjectState() {
     return bridge().getProjectState()
   },
 
-  saveProjectState(state: Project999State) {
+  saveProjectState(state: Phase999State) {
     return bridge().saveProjectState(toPlainJson(state))
   },
 
@@ -105,15 +105,15 @@ export const project999Api = {
     return bridge().trashLanePromptFolder(projectPath, laneName)
   },
 
-  activateWorkflow(projectPath: string, workflowId: string): Promise<Project999State> {
+  activateWorkflow(projectPath: string, workflowId: string): Promise<Phase999State> {
     return bridge().activateWorkflow(projectPath, workflowId)
   },
 
-  createEmptyWorkflow(projectPath: string, name: string): Promise<Project999State> {
+  createEmptyWorkflow(projectPath: string, name: string): Promise<Phase999State> {
     return bridge().createEmptyWorkflow(projectPath, name)
   },
 
-  cloneWorkflow(projectPath: string, name: string): Promise<Project999State> {
+  cloneWorkflow(projectPath: string, name: string): Promise<Phase999State> {
     return bridge().cloneWorkflow(projectPath, name)
   },
 
@@ -125,11 +125,11 @@ export const project999Api = {
     return bridge().listLaneStore()
   },
 
-  publishLane(projectPath: string, laneId: string): Promise<Project999State> {
+  publishLane(projectPath: string, laneId: string): Promise<Phase999State> {
     return bridge().publishLane(projectPath, laneId)
   },
 
-  deleteLaneStoreEntry(entryId: string): Promise<Project999State> {
+  deleteLaneStoreEntry(entryId: string): Promise<Phase999State> {
     return bridge().deleteLaneStoreEntry(entryId)
   },
 
@@ -137,15 +137,15 @@ export const project999Api = {
     return bridge().laneStoreHistory(entryId)
   },
 
-  restoreLaneStoreVersion(projectPath: string, entryId: string, versionId: string): Promise<Project999State> {
+  restoreLaneStoreVersion(projectPath: string, entryId: string, versionId: string): Promise<Phase999State> {
     return bridge().restoreLaneStoreVersion(projectPath, entryId, versionId)
   },
 
-  getLaneUpdate(projectPath: string, laneId: string): Promise<Project999State> {
+  getLaneUpdate(projectPath: string, laneId: string): Promise<Phase999State> {
     return bridge().getLaneUpdate(projectPath, laneId)
   },
 
-  addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<Project999State> {
+  addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<Phase999State> {
     return bridge().addLaneFromStore(projectPath, entryId, versionId)
   },
 
@@ -153,15 +153,15 @@ export const project999Api = {
     return bridge().listWorkflowStore()
   },
 
-  publishWorkflow(projectPath: string, workflowId: string, mode: PublishMode): Promise<Project999State> {
+  publishWorkflow(projectPath: string, workflowId: string, mode: PublishMode): Promise<Phase999State> {
     return bridge().publishWorkflow(projectPath, workflowId, mode)
   },
 
-  deleteWorkflowStoreEntry(entryId: string): Promise<Project999State> {
+  deleteWorkflowStoreEntry(entryId: string): Promise<Phase999State> {
     return bridge().deleteWorkflowStoreEntry(entryId)
   },
 
-  addWorkflowFromStore(projectPath: string, entryId: string, versionId?: string): Promise<Project999State> {
+  addWorkflowFromStore(projectPath: string, entryId: string, versionId?: string): Promise<Phase999State> {
     return bridge().addWorkflowFromStore(projectPath, entryId, versionId)
   },
 
@@ -169,43 +169,43 @@ export const project999Api = {
     return bridge().listWorkflowStoreHistory(entryId)
   },
 
-  restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string): Promise<Project999State> {
+  restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string): Promise<Phase999State> {
     return bridge().restoreWorkflowStoreVersion(projectPath, workflowId, versionId)
   },
 
-  getWorkflowUpdate(projectPath: string, workflowId: string): Promise<Project999State> {
+  getWorkflowUpdate(projectPath: string, workflowId: string): Promise<Phase999State> {
     return bridge().getWorkflowUpdate(projectPath, workflowId)
   },
 
-  deleteWorkflow(projectPath: string, workflowId: string): Promise<Project999State> {
+  deleteWorkflow(projectPath: string, workflowId: string): Promise<Phase999State> {
     return bridge().deleteWorkflow(projectPath, workflowId)
   },
 
-  ensureWorkflow(projectPath: string): Promise<Project999State> {
+  ensureWorkflow(projectPath: string): Promise<Phase999State> {
     return bridge().ensureWorkflow(projectPath)
   },
 
-  setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<Project999State> {
+  setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<Phase999State> {
     return bridge().setDefaultWorkflow(projectPath, workflowId)
   },
 
-  setWorkflowLocked(projectPath: string, workflowId: string, locked: boolean): Promise<Project999State> {
+  setWorkflowLocked(projectPath: string, workflowId: string, locked: boolean): Promise<Phase999State> {
     return bridge().setWorkflowLocked(projectPath, workflowId, locked)
   },
 
-  setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<Project999State> {
+  setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<Phase999State> {
     return bridge().setGlobalRules(projectPath, kind, rules)
   },
 
-  setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<Project999State> {
+  setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<Phase999State> {
     return bridge().setLeadOrchestratorPrompt(projectPath, prompt)
   },
 
-  updateLeadOrchestratorSettings(projectPath: string, patch: LeadOrchestratorSettings): Promise<Project999State> {
+  updateLeadOrchestratorSettings(projectPath: string, patch: LeadOrchestratorSettings): Promise<Phase999State> {
     return bridge().updateLeadOrchestratorSettings(projectPath, patch)
   },
 
-  renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<Project999State> {
+  renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<Phase999State> {
     return bridge().renameWorkflow(projectPath, workflowId, name)
   },
 
@@ -213,7 +213,7 @@ export const project999Api = {
     return bridge().updateProject(path, toPlainJson(patch))
   },
 
-  refreshProjectState(): Promise<Project999State | null> {
+  refreshProjectState(): Promise<Phase999State | null> {
     return bridge().refreshProjectState()
   },
 
@@ -354,7 +354,7 @@ export const project999Api = {
     return bridge().terminalTabsAlive(targetId, titles)
   },
   canFocusTerminalTab(): boolean {
-    return Boolean(window.project999?.focusTerminalTab)
+    return Boolean(window.phase999?.focusTerminalTab)
   },
   focusTerminalTab(targetId: string, title: string) {
     return bridge().focusTerminalTab!(targetId, title)
@@ -381,11 +381,11 @@ export const project999Api = {
   },
 
   async activeSpaceId(): Promise<number | null> {
-    return (await window.project999?.activeSpaceId?.()) ?? null
+    return (await window.phase999?.activeSpaceId?.()) ?? null
   },
 
   canGenerateMetricsReport() {
-    return Boolean(window.project999?.generateMetricsReport)
+    return Boolean(window.phase999?.generateMetricsReport)
   },
 
   generateMetricsReport(request: ReportRequest) {
@@ -401,7 +401,7 @@ export const project999Api = {
   },
 
   canRelease() {
-    return Boolean(window.project999?.releaseStatus)
+    return Boolean(window.phase999?.releaseStatus)
   },
 
   releaseStatus(projectPath: string) {
@@ -421,11 +421,11 @@ export const project999Api = {
   },
 
   canManageApiKeys() {
-    return Boolean(window.project999?.apiKeyStatuses)
+    return Boolean(window.phase999?.apiKeyStatuses)
   },
 
   canSetHardwareAcceleration() {
-    return Boolean(window.project999?.hardwareAccelerationStatus)
+    return Boolean(window.phase999?.hardwareAccelerationStatus)
   },
 
   hardwareAccelerationStatus() {
@@ -441,7 +441,7 @@ export const project999Api = {
   },
 
   detectedModels() {
-    return window.project999?.detectedModels?.()
+    return window.phase999?.detectedModels?.()
   },
 
   refreshModels() {

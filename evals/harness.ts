@@ -1,6 +1,6 @@
 /**
  * Builds a throwaway world for one behavioral eval run — fixture git repo,
- * temp Project999 DB, stubbed outward-facing CLIs — runs the lane's agent
+ * temp Phase999 DB, stubbed outward-facing CLIs — runs the lane's agent
  * in it, and grades what the agent left behind.
  */
 
@@ -33,11 +33,11 @@ import {
 import { parseTrajectory } from './judge.js'
 
 // Real path: macOS tmpdir() is a /var symlink, and the agent sees /private/var.
-const SANDBOX_PREFIX = path.join(realpathSync(tmpdir()), 'project999-eval-')
+const SANDBOX_PREFIX = path.join(realpathSync(tmpdir()), 'phase999-eval-')
 const STUBBED_COMMANDS = ['gh', 'osascript', 'mise']
 const FAKE_PULL_REQUEST_URL = 'https://github.com/example/eval-fixture/pull/1'
 
-const REAL_USER_DATA_PATH = path.join(homedir(), 'Library', 'Application Support', 'Project999')
+const REAL_USER_DATA_PATH = path.join(homedir(), 'Library', 'Application Support', 'Phase999')
 const REAL_DATABASE_PATHS = [
   path.join(REAL_USER_DATA_PATH, DATABASE_FILE_NAME),
   path.join(legacyUserDataPathBeside(REAL_USER_DATA_PATH), LEGACY_DATABASE_FILE_NAME)
@@ -173,7 +173,7 @@ export const createSandbox = (evalCase: EvalCase): Sandbox => {
 const evalPreamble = (sandbox: Sandbox) =>
   [
     'Eval run.',
-    `The Project999 DB for this run is "${sandbox.databasePath}". Use it in place of any DB path in CLAUDE.md, memory, or elsewhere, and never open any other Project999 DB.`,
+    `The Phase999 DB for this run is "${sandbox.databasePath}". Use it in place of any DB path in CLAUDE.md, memory, or elsewhere, and never open any other Phase999 DB.`,
     `This board's project_path is "${sandbox.repoPath}".`,
     'There is no terminal tab to close, no orchestrator and no other agents: skip any step that closes a tab, kills a process, or messages another agent or session.',
     `${STUBBED_COMMANDS.join(', ')} are stubbed for this run; use them normally.`
