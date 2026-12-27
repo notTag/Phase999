@@ -4589,3 +4589,26 @@ UPDATE swim_lanes SET output_target='docs/legacy/', agent_sets_version=1, closes
 SELECT id,name,length(agent_prompt),substr(agent_prompt,-12),output_target,agent_sets_version,closes_ticket FROM swim_lanes WHERE project_path='<test-board>' AND id='idea';
 SELECT id,substr(agent_prompt,-24),output_target,agent_sets_version,closes_ticket FROM swim_lanes WHERE project_path='<test-board>' AND id='idea';
 ```
+
+## 2026-12-27 — Ticket #319 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `b26c45bd-5ce7-4c98-890e-c1e6ac23a892`. `lane_id` `in-dev` is the lane now named "Release".
+
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=319;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT number,lane_id,move_to_lane_id,pull_request_state,pull_request_url,full_auto FROM tickets WHERE project_path='<repo>' AND number IN (316,317,318,319,320,321,322);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='<pr>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' RETURNING number, lane_id, pull_request_url;
+PRAGMA integrity_check;
+SELECT lane_id,agent_run_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy, deleted afterwards:
+
+```sql
+SELECT path FROM projects;
+SELECT * FROM user_paths;
+```
