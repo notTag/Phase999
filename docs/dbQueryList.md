@@ -4636,3 +4636,22 @@ UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, updated_at='2026-12-27T0
 SELECT lane_id, labels_json, typeof(description), length(description) FROM tickets WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — ticket #335, PRD lane (session de8d7c64)
+```sql
+.schema tickets
+SELECT id,number,title,lane_id,move_to_lane_id,updated_at FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (329,335);
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,branch_name,worktree_path,agent_run_json,pull_request_url,description FROM tickets WHERE id='522808f6-6544-4e4e-8671-01809c945b0a';
+SELECT 'lanes with sqlite3 in prompts', count(*), count(distinct project_path) FROM swim_lanes WHERE agent_prompt LIKE '%sqlite3%' OR agent_orchestrator_prompt LIKE '%sqlite3%'; -- failed: no such column
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/prd-section.md') AS TEXT), move_to_lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42' AND lane_id='prd' AND instr(description,'# PRD')=0 RETURNING number,lane_id,move_to_lane_id,typeof(description),length(description);
+PRAGMA integrity_check;
+```
+
+Run right after this entry was committed, because the move starts the next agent in this worktree:
+
+```sql
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42' AND lane_id='prd' RETURNING number,lane_id,move_to_lane_id,branch_name,worktree_path;
+PRAGMA integrity_check;
+```
