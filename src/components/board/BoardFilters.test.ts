@@ -27,6 +27,7 @@ const mountFilters = (preferences: Partial<BoardPreferences>, options: { attachT
   }
   vi.spyOn(store, 'saveBoardPreferences').mockImplementation(async (projectPath, nextPreferences) => {
     store.state = { ...store.state, boardPreferences: { [projectPath]: nextPreferences } }
+    return true
   })
   return mount(BoardFilters, {
     props: {
@@ -147,6 +148,25 @@ describe('BoardFilters right-click menu', () => {
 
     expect(savedPreferences().hiddenFilterControls).toEqual([control])
     expect(savedPreferences().hiddenLaneIds).toEqual([])
+  })
+
+  it('keeps the filter when saving the hidden control fails', async () => {
+    const wrapper = mountAllShown({})
+    vi.spyOn(useProjectsStore(), 'saveBoardPreferences').mockResolvedValue(false)
+
+    await hideFromMenu(wrapper, 'mine')
+
+    expect(wrapper.emitted('filterControlHidden')).toBeUndefined()
+  })
+
+  it('does not open while a modal blocks context menus', async () => {
+    const wrapper = mountAllShown({})
+    await wrapper.setProps({ contextMenuBlocked: true })
+
+    await filterControl(wrapper, 'mine').trigger('contextmenu', { clientX: 5, clientY: 5 })
+
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+    expect(wrapper.emitted('contextMenu')).toBeUndefined()
   })
 
   it('removes a picked lane chip and leaves its column shown', async () => {

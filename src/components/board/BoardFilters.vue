@@ -26,6 +26,7 @@ const props = defineProps<{
   visibleTicketCount: number
   filtersActive: boolean
   boardView: 'lanes' | 'graph'
+  contextMenuBlocked?: boolean
 }>()
 const emit = defineEmits<{ clear: []; switchView: [view: 'lanes' | 'graph']; openWorkflows: []; contextMenu: []; filterControlHidden: [control: BoardFilterControl] }>()
 const query = defineModel<string>('query', { required: true })
@@ -73,9 +74,9 @@ const controlLabel = (control: BoardFilterControl) =>
 const chipKey = (laneId: string) => `chip:${laneId}`
 const isBuiltInChip = (laneId: string) => builtInChipLanes.value.some((lane) => lane.id === laneId)
 
-const hideControl = (control: BoardFilterControl) => {
-  emit('filterControlHidden', control)
-  return savePreferences(toggleFilterControl(preferences.value, control))
+const hideControl = async (control: BoardFilterControl) => {
+  const saved = await savePreferences(toggleFilterControl(preferences.value, control))
+  if (saved) emit('filterControlHidden', control)
 }
 
 const hideChip = (laneId: string) =>
@@ -117,6 +118,7 @@ watch(contextMenuTarget, (target) => {
 })
 
 const openContextMenu = (key: string, position: MenuPoint) => {
+  if (props.contextMenuBlocked) return
   laneFilterMenuOpen.value = false
   contextMenu.value = { key, position }
   emit('contextMenu')

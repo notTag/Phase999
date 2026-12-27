@@ -854,6 +854,7 @@ const launchTerminalAutoRun = async (
       :visible-ticket-count="visibleTickets.length"
       :filters-active="filtersActive"
       :board-view="boardView"
+      :context-menu-blocked="anyModalOpen"
       @context-menu="closeMenus"
       @filter-control-hidden="clearFilterOf"
       @clear="clearFilters"

@@ -14,17 +14,21 @@ export const focusNeighbourItem = (items: HTMLElement[], step: 1 | -1) => {
   items[nextIndex]?.focus()
 }
 
+const isFocusable = (item: HTMLElement) => item.tabIndex >= 0
+
 export const hideThenFocusNeighbour = async (
-  focusableItems: () => HTMLElement[],
+  listItems: () => HTMLElement[],
   isHiddenItem: (item: HTMLElement) => boolean,
   hide: () => unknown
 ) => {
-  const hiddenIndex = focusableItems().findIndex(isHiddenItem)
+  const hiddenIndex = listItems().findIndex(isHiddenItem)
   await hide()
   await nextTick()
   if (hiddenIndex < 0) return
-  const remainingItems = focusableItems()
-  const neighbour = remainingItems[hiddenIndex] ?? remainingItems[hiddenIndex - 1]
+  const remainingItems = listItems()
+  const nextFocusable = remainingItems.slice(hiddenIndex).find(isFocusable)
+  const previousFocusable = remainingItems.slice(0, hiddenIndex).reverse().find(isFocusable)
+  const neighbour = nextFocusable ?? previousFocusable
   neighbour?.focus()
 }
 
