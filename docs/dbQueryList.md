@@ -5597,3 +5597,18 @@ SELECT count(*) FROM workflows WHERE project_path LIKE '%zz-persona%';
 SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%zz-persona%';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #327 · In Development
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `eb1c604b-eebb-4911-ac25-a6755083488a`.
+
+```sql
+-- READ: ticket row before the lane move
+SELECT id, lane_id, title, move_to_lane_id FROM tickets WHERE project_path = '<repo>' AND number = 327;
+-- READ: board lanes, to find the Merge Request lane id
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+-- UPDATE: In Development → Merge Request Review (in-pr)
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, updated_at = '2026-12-27T23:45:25.000Z' WHERE id = '<ticket>';
+-- READ: confirm the move
+SELECT lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
