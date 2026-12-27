@@ -77,6 +77,18 @@ The modal carries settings that duplicate others. A specific output can be writt
 - Copying Output text into agent prompts
 - Letting the lane eye menu override a board-wide hidden field
 
+## Design
+Mock: `Design/t318-lane-modal-cleanup.html` (on the app's real CSS). Attached to the ticket as "Design 1". Stitch timed out with no screen.
+
+- **Agent:** Agent prompt, then Agent markdown file. Nothing takes Output's place
+- **Auto Run:** ends with Next Lane rules, then the refresh hint as the last line
+- **"Counts as closed" shown again:** same place and wording as today, between Next Lane rules and the refresh hint
+- **Eye menu:** 15 fields. "Counts as closed" is last, disabled, with "Hidden for the whole board" under it
+- **Display → Swim lane Settings:** the same 15 fields; "Counts as closed" is last and unticked
+- **No new CSS:** header, spacing and field order don't change
+
+Checked as mock markup in the repo's Electron at 560px, light and dark; not in the running app. Not checked: expanded width, high-contrast themes.
+
 ## Open questions
 None
 

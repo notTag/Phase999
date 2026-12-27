@@ -4192,3 +4192,17 @@ UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_
 SELECT lane_id,move_to_lane_id,typeof(description),length(description),branch_name,worktree_path FROM tickets WHERE id='80136881-cd31-4b73-991c-1609bee62dec';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #318 · Design → In Development
+Live database `~/Library/Application Support/Project999/project999.sqlite`. Stitch generation (project 11619235795664756494) timed out with no screen; Design 1 is an HTML mock, `Design/t318-lane-modal-cleanup.html`.
+
+```sql
+SELECT id,name,position,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_to_lane_id,move_on_complete,images_json,checklist_json FROM tickets WHERE id='80136881-cd31-4b73-991c-1609bee62dec';
+SELECT number,images_json FROM tickets WHERE images_json LIKE '%Design 1%' LIMIT 3;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/80136881-cd31-4b73-991c-1609bee62dec/<uuid>/Design 1.png'), description=description || char(10,10) || CAST(readfile('<scratchpad>/design-section.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='80136881-cd31-4b73-991c-1609bee62dec' RETURNING number, lane_id, images_json, typeof(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='80136881-cd31-4b73-991c-1609bee62dec' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
