@@ -4612,3 +4612,26 @@ App check on an isolated copy, deleted afterwards:
 SELECT path FROM projects;
 SELECT * FROM user_paths;
 ```
+
+## 2026-12-27 — ticket #332 (session 3251f8ca)
+```sql
+SELECT * FROM tickets WHERE id='3af0386a-0843-4f08-b75e-c79a9a0b8ca9';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), branch_name='t332-bundling-chunks-too', worktree_path='<repo>/.worktrees/t332', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='3af0386a-0843-4f08-b75e-c79a9a0b8ca9' RETURNING number, lane_id, length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='3af0386a-0843-4f08-b75e-c79a9a0b8ca9' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-27 — ticket #332 PRD (session e41cb22d)
+```sql
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id='3af0386a-0843-4f08-b75e-c79a9a0b8ca9';
+SELECT number, length(description), substr(description, instr(description,'PRD')-60, 260) FROM tickets WHERE project_path='<repo>' AND number IN (317,318,319,320);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/append.md') AS TEXT), move_to_lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='3af0386a-0843-4f08-b75e-c79a9a0b8ca9' AND lane_id='prd' RETURNING number, lane_id, move_to_lane_id, length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='3af0386a-0843-4f08-b75e-c79a9a0b8ca9' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
