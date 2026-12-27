@@ -4677,3 +4677,32 @@ PRAGMA integrity_check;
 ```
 
 The fix was checked with `bun run test-app` on an isolated copy, deleted afterwards. That script runs its own queries on the copy: backup, scan-path rewrite and ticket Space lookup.
+
+## 2026-12-27 — Ticket #331 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `ee3eb829-09cd-4859-8e86-534d73476072`.
+
+```sql
+SELECT id,lane_id,agent_run_json FROM tickets WHERE project_path='<repo>' AND number=331;
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('swim_lanes');
+SELECT name FROM pragma_table_info('tickets');
+SELECT number,lane_id,move_to_lane_id,move_on_complete,pull_request_url,pull_request_state,worktree_path,ready_lane_id,move_rules,next_lane_rules_json FROM tickets WHERE project_path='<repo>' AND number BETWEEN 312 AND 331 ORDER BY number;
+SELECT id,name,next_lane_id,closes_ticket,waits_for_pull_request_merge,full_auto,next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' AND position>=8 ORDER BY position;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%clamp%' OR title LIKE '%resiz%' OR title LIKE '%size%' OR title LIKE '%viewport%' OR title LIKE '%off-screen%') ORDER BY number;
+SELECT * FROM tickets WHERE project_path='<repo>' AND number=323;
+SELECT max(number) FROM tickets WHERE project_path='<repo>';
+.schema tickets
+SELECT number,title,substr(description,1,200) FROM tickets WHERE project_path='<repo>' AND number>331;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/356', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' RETURNING number, pull_request_url;
+PRAGMA integrity_check;
+SELECT agent_run_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy from `bun run test-app`, deleted afterwards:
+
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+```
