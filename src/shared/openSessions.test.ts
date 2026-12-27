@@ -57,6 +57,12 @@ describe('laneSessions', () => {
     ])
   })
 
+  it('falls back to the default machine only for a lane without its own', () => {
+    const board = boardWith({ lanes: [lane('idea', 'Idea', { orchestratorHost: 'local' }), lane('dev', 'Dev')] })
+    const sessions = laneSessions(board, PATH, [tabOf('Idea'), tabOf('Dev')], NO_RUNS, 'mini')
+    expect(sessions.map(({ name, machineRef }) => [name, machineRef])).toEqual([['Dev', 'mini'], ['Idea', undefined]])
+  })
+
   it('includes lanes of other workflows after the active one', () => {
     const board = boardWith({
       activeWorkflowId: 'main',

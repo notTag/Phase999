@@ -499,6 +499,13 @@ const agentRunDirectory = async (repository: StateRepository, projectPath: strin
 // are. A failed launch rejects to its caller without stalling the queue.
 let warpLaunchQueue: Promise<unknown> = Promise.resolve()
 
+const isTerminalRunning = async (targetId: string): Promise<boolean> => {
+  const terminal = TERMINAL_TARGETS.find((target) => target.id === targetId)
+  if (!terminal) return false
+  const answer = await run('osascript', appRunningOsascriptArgs(terminal.appName)).catch(() => 'unanswered')
+  return answer !== 'false'
+}
+
 export const createIpcHandlers = (dependencies: HandlerDependencies): Record<IpcChannel, IpcHandler> => {
   const { tabExitMarkerDirectory } = dependencies
   const listConfigHosts = dependencies.listSshConfigHosts ?? defaultConfigHostLister
@@ -1315,10 +1322,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
     // Read-only: lists tab titles, never launches or touches a terminal.
     'terminal:tabs-alive': async (payload) => {
-      const { targetId, titles } = (payload ?? {}) as { targetId?: unknown; titles?: unknown }
+      const { targetId, titles, requiresListing } = (payload ?? {}) as { targetId?: unknown; titles?: unknown; requiresListing?: unknown }
       if (typeof targetId !== 'string' || !isStringArray(titles)) throw new Error('Invalid tab check.')
       const listArgs = process.platform === 'darwin' ? tabTitlesOsascriptArgs(targetId) : undefined
       const listing = listArgs ? await run('osascript', listArgs).catch(() => undefined) : undefined
+      const listingFailed = listArgs !== undefined && listing === undefined
+      if (requiresListing === true && listingFailed && (await isTerminalRunning(targetId))) {
+        throw new Error('The terminal did not list its tabs.')
+      }
       const openTitles = listing === undefined ? undefined : listing.split('\n').filter(Boolean)
       const titleLiveness = tabLiveness(openTitles, titles, missingTitleMeansGone(targetId))
       return withExitMarkers(tabExitMarkerDirectory, titles.map(usableTabTitle), titleLiveness)

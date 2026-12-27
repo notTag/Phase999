@@ -350,8 +350,8 @@ export const phase999Api = {
     return bridge().getDatabasePath()
   },
 
-  terminalTabsAlive(targetId: string, titles: string[]) {
-    return bridge().terminalTabsAlive(targetId, titles)
+  terminalTabsAlive(targetId: string, titles: string[], requiresListing = false) {
+    return bridge().terminalTabsAlive(targetId, titles, requiresListing)
   },
   canFocusTerminalTab(): boolean {
     return Boolean(window.phase999?.focusTerminalTab)

@@ -285,14 +285,14 @@ Answers "which agents are running on this project, and where?" and takes you to 
 
 - **Lead orchestrator**, always one row:
   - Running in a tab: "Running", click to go to it. Headless: "Running" with a "headless" pill and its machine when remote, no action
-  - "Not running" with **Run**: starts only the Lead, with the agent and model from Settings → Lead Orchestrator (else the board's Auto-Run orchestrator, else its ticket agent), in the board's Auto-Run terminal and orchestrator machine. No lane's overrides apply. The button reads "Starting…" until the launch is confirmed. The running check is repeated just before launch, so there is never a second Lead. A failure shows as "Couldn't start the Lead: <reason>" with Run back. Run is disabled, with the reason as text, when Auto-Run is Headless and the agent can't be messaged
+  - "Not running" with **Run**: starts only the Lead, with the agent and model from Settings → Lead Orchestrator (else the board's Auto-Run orchestrator, else its ticket agent), in the board's Auto-Run terminal and orchestrator machine. No lane's overrides apply. The button reads "Starting…" until the launch is confirmed. The running check is repeated just before launch, so there is never a second Lead. A failure shows as "Couldn't start the Lead: <reason>" with Run back, or as a board error when the modal was closed meanwhile. Run is disabled, with the reason as text, when Auto-Run is Headless and the agent can't be messaged
   - "Couldn't check" when its machine doesn't answer: no Run, because one may already be running there
 - **Lane orchestrators**: only lanes with an open tab or a live headless run, the furthest lane first, the active workflow's lanes before other workflows'. Lanes that share a name share a tab title, so they show as one row
 - **Ticket tabs**: tickets whose latest run's tab is still open, even if the run has finished, or whose headless run is running. `#number`, title, pills, current lane. The most recently moved ticket is first (when it entered its current lane, whoever moved it); ties go to the highest number
 - Clicking a row brings that tab to the front and closes the modal. If the tab is gone, the modal stays open with Go to tab's message in red under the row
-- Remote sessions show their machine's name, except a Lead running in a tab, whose machine isn't recorded
+- Remote sessions show their machine's name, except a Lead running in a tab, whose machine isn't recorded. A lane orchestrator's tab shows the lane's orchestrator machine, else the board's Auto-Run one
 - An empty list says "None active". A failed check says "Couldn't check. Reopen this window to try again.", next to any rows that were found
-- Each terminal is asked once for all titles. Warp can't list its tabs, so sessions there never appear
+- Each terminal is asked once for all titles. A terminal that is running but doesn't list its tabs counts as a failed check, and Run stays unavailable. Warp can't list its tabs, so sessions there never appear: a Lead started in Warp shows as "Not running" the next time, and Run would start another
 
 (`OpenTabModal.vue`, `leadLaunch.ts`, `src/shared/openSessions.ts`, `src/stores/openSessions.ts`)
 

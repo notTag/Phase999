@@ -1,6 +1,7 @@
 import { laneSessions, sessionTabTitles, ticketSessions, type OpenSession } from '@/shared/openSessions'
-import { leadOrchestratorTabTitle, type HeadlessOrchestratorRun } from '@/shared/projectTypes'
-import { isOrchestratorAlive, openTabsAmong, runningLeadSession } from '@/stores/agentRuns'
+import { LEAD_ORCHESTRATOR_RUN_KEY, leadOrchestratorTabTitle, type HeadlessOrchestratorRun } from '@/shared/projectTypes'
+import { checkTabsAmong, isOrchestratorAlive, runningLeadSession } from '@/stores/agentRuns'
+import { useMachinesStore } from '@/stores/machines'
 import type { ProjectsStore } from '@/stores/projects'
 
 export interface SessionList {
@@ -18,7 +19,8 @@ const aliveHeadlessLaneRuns = async (store: ProjectsStore, path: string) => {
   const runsByLaneId = store.boardPreferences(path).headlessOrchestrators ?? {}
   const aliveRunByLaneId = new Map<string, HeadlessOrchestratorRun>()
   let hasFailedCheck = false
-  const checks = Object.entries(runsByLaneId).map(async ([laneId, run]) => {
+  const laneRuns = Object.entries(runsByLaneId).filter(([laneId]) => laneId !== LEAD_ORCHESTRATOR_RUN_KEY)
+  const checks = laneRuns.map(async ([laneId, run]) => {
     try {
       const isAlive = await isOrchestratorAlive(path, run)
       if (isAlive) aliveRunByLaneId.set(laneId, run)
@@ -30,17 +32,26 @@ const aliveHeadlessLaneRuns = async (store: ProjectsStore, path: string) => {
   return { aliveRunByLaneId, hasFailedCheck }
 }
 
+const defaultOrchestratorMachine = (store: ProjectsStore, path: string): string | undefined => {
+  const machineRef = store.boardPreferences(path).autoRunDefaults?.orchestratorMachine
+  return machineRef && useMachinesStore().isKnown(machineRef) ? machineRef : undefined
+}
+
 export const checkOpenSessions = (store: ProjectsStore, path: string): OpenSessionsCheck => {
   const board = store.board(path)
   const titles = [leadOrchestratorTabTitle(path), ...sessionTabTitles(board, path)]
-  const openTabs = openTabsAmong(titles)
+  const tabCheck = checkTabsAmong(titles)
   const lanes = async (): Promise<SessionList> => {
-    const [tabs, { aliveRunByLaneId, hasFailedCheck }] = await Promise.all([openTabs, aliveHeadlessLaneRuns(store, path)])
-    return { sessions: laneSessions(board, path, tabs, aliveRunByLaneId), isIncomplete: hasFailedCheck }
+    const [tabs, headless] = await Promise.all([tabCheck, aliveHeadlessLaneRuns(store, path)])
+    const defaultMachineRef = defaultOrchestratorMachine(store, path)
+    return {
+      sessions: laneSessions(board, path, tabs.openTabs, headless.aliveRunByLaneId, defaultMachineRef),
+      isIncomplete: tabs.hasFailedCheck || headless.hasFailedCheck
+    }
   }
   const tickets = async (): Promise<SessionList> => {
-    const tabs = await openTabs
-    return { sessions: ticketSessions(board, tabs), isIncomplete: false }
+    const { openTabs, hasFailedCheck } = await tabCheck
+    return { sessions: ticketSessions(board, openTabs), isIncomplete: hasFailedCheck }
   }
-  return { lead: runningLeadSession(store, path, openTabs), lanes: lanes(), tickets: tickets() }
+  return { lead: runningLeadSession(store, path, tabCheck), lanes: lanes(), tickets: tickets() }
 }

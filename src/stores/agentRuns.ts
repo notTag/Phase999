@@ -638,14 +638,25 @@ const headlessLeadOrchestratorStart = async (
   return { note: '', failure: `Lead orchestrator did not start: ${run.output}` }
 }
 
-export const openTabsAmong = async (titles: string[]): Promise<OpenTab[]> => {
+export interface TabCheck {
+  openTabs: OpenTab[]
+  hasFailedCheck: boolean
+}
+
+export const checkTabsAmong = async (titles: string[]): Promise<TabCheck> => {
+  let hasFailedCheck = false
   const tabsByTerminal = TERMINAL_TARGETS.map(async ({ id: terminalId }) => {
-    const liveness = await phase999Api.terminalTabsAlive(terminalId, titles)
-    const openTitles = titles.filter((_title, index) => liveness?.[index] === 'alive')
-    return openTitles.map((title) => ({ terminalId, title }))
+    try {
+      const liveness = await phase999Api.terminalTabsAlive(terminalId, titles, true)
+      const openTitles = titles.filter((_title, index) => liveness?.[index] === 'alive')
+      return openTitles.map((title) => ({ terminalId, title }))
+    } catch {
+      hasFailedCheck = true
+      return []
+    }
   })
-  const openTabs = await Promise.all(tabsByTerminal)
-  return openTabs.flat()
+  const openTabs = (await Promise.all(tabsByTerminal)).flat()
+  return { openTabs, hasFailedCheck }
 }
 
 const leadSessionIn = (place: Pick<OpenSession, 'tab' | 'machineRef'>): OpenSession => ({
@@ -657,14 +668,17 @@ const leadSessionIn = (place: Pick<OpenSession, 'tab' | 'machineRef'>): OpenSess
 export async function runningLeadSession(
   store: ProjectsStore,
   path: string,
-  openTabs: Promise<OpenTab[]> = openTabsAmong([leadOrchestratorTabTitle(path)])
+  tabCheck: Promise<TabCheck> = checkTabsAmong([leadOrchestratorTabTitle(path)])
 ): Promise<OpenSession | undefined> {
   const leadTitle = leadOrchestratorTabTitle(path)
-  const tab = (await openTabs).find((openTab) => openTab.title === leadTitle)
+  const { openTabs, hasFailedCheck } = await tabCheck
+  const tab = openTabs.find((openTab) => openTab.title === leadTitle)
   if (tab) return leadSessionIn({ tab })
   const headlessRun = store.headlessOrchestratorRun(path, LEAD_ORCHESTRATOR_RUN_KEY)
   const isHeadlessAlive = await isOrchestratorAlive(path, headlessRun)
-  return isHeadlessAlive ? leadSessionIn({ machineRef: headlessRun?.host }) : undefined
+  if (isHeadlessAlive) return leadSessionIn({ machineRef: headlessRun?.host })
+  if (hasFailedCheck) throw new Error('a terminal did not list its tabs, so one may already be running.')
+  return undefined
 }
 
 export async function isLeadOrchestratorRunning(store: ProjectsStore, path: string): Promise<boolean> {

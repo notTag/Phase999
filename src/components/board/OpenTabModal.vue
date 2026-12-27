@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useId } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { ipcErrorMessage } from '@/shared/ipcError'
 import type { OpenSession } from '@/shared/openSessions'
 import { LEAD_ORCHESTRATOR_RUN_KEY, isRemoteMachine } from '@/shared/projectTypes'
@@ -62,7 +62,8 @@ const sections = computed(() => [
 const showsLeadAction = computed(() => leadStatus.value === 'stopped' || leadStatus.value === 'unchecked')
 
 const leadUncheckedNote = computed(() => {
-  const leadHost = store.headlessOrchestratorRun(projectPath.value, LEAD_ORCHESTRATOR_RUN_KEY)?.host
+  const leadRun = store.headlessOrchestratorRun(projectPath.value, LEAD_ORCHESTRATOR_RUN_KEY)
+  const leadHost = leadRun?.status === 'running' ? leadRun.host : undefined
   const silentMachine = leadHost && isRemoteMachine(leadHost) ? machines.labelOf(leadHost) : 'This Mac'
   return `${silentMachine} didn't answer, so the Lead may already be running there. Reopen this window to check again.`
 })
@@ -87,6 +88,9 @@ onMounted(() => {
   void checkSessions()
 })
 
+let isClosed = false
+onBeforeUnmount(() => (isClosed = true))
+
 const goToTab = async (session: OpenSession, event: MouseEvent) => {
   if (!session.tab || focusingKey.value) return
   const row = event.currentTarget as HTMLButtonElement
@@ -106,7 +110,9 @@ const runLead = async () => {
   try {
     showLead(await startLead())
   } catch (error) {
-    leadStartError.value = `Couldn't start the Lead: ${ipcErrorMessage(error)}`
+    const startError = `Couldn't start the Lead: ${ipcErrorMessage(error)}`
+    leadStartError.value = startError
+    if (isClosed) store.error = startError
   } finally {
     leadStarting.value = false
   }

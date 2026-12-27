@@ -19,10 +19,11 @@ const startLeadOrchestrator = vi.fn()
 const store = {
   refresh: async () => undefined,
   board: () => ({ leadOrchestratorSettings: leadSettings.value }),
-  headlessOrchestratorRun: () => ({ host: 'mac-mini' }),
+  headlessOrchestratorRun: () => ({ host: 'mac-mini', status: 'running' }),
   readLeadMarkdownContext: async () => undefined,
   lanesWithAgentFileText: async () => [],
-  startLeadOrchestrator
+  startLeadOrchestrator,
+  error: null as string | null
 }
 
 vi.mock('./boardContext', () => ({
@@ -159,6 +160,18 @@ describe('OpenTabModal', () => {
     await flushPromises()
     expect(section(modal, 0).get('[role="alert"]').text()).toBe("Couldn't start the Lead: claude was not found")
     expect(runButton(modal).attributes('disabled')).toBeUndefined()
+  })
+
+  it('reports a failed start on the board when the modal was closed meanwhile', async () => {
+    let failStart = (_error: Error) => undefined as void
+    startLeadOrchestrator.mockReturnValue(new Promise((_resolve, reject) => (failStart = reject)))
+    const modal = await mountModal()
+    await runButton(modal).trigger('click')
+    await flushPromises()
+    modal.unmount()
+    failStart(new Error('box did not answer'))
+    await flushPromises()
+    expect(store.error).toBe("Couldn't start the Lead: box did not answer")
   })
 
   it('disables Run, with the reason, when a headless agent cannot be messaged', async () => {

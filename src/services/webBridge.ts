@@ -167,7 +167,7 @@ export const webBridge = {
   onAgentRetry: (callback) => subscribe('agent-retry', (notice) => callback(notice as AgentRetryEvent)),
   appStartedAt: () => invoke('app:started-at'),
   getDatabasePath: () => invoke('app:database-path'),
-  terminalTabsAlive: (targetId, titles) => invoke('terminal:tabs-alive', { targetId, titles }),
+  terminalTabsAlive: (targetId, titles, requiresListing) => invoke('terminal:tabs-alive', { targetId, titles, requiresListing }),
   readProjectReadme: (projectPath) => invoke('project:read-readme', projectPath),
   readLaneMarkdownContext: (kind, projectPath, laneName, filePath) =>
     invoke('lane:read-markdown-context', { kind, projectPath, laneName, filePath }),

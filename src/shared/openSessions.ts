@@ -42,7 +42,12 @@ export const lanesFurthestFirst = (board: ProjectBoard): WorkflowLane[] => {
   return [...laneById.values()]
 }
 
-const laneTabSessions = (board: ProjectBoard, projectPath: string, openTabs: OpenTab[]): Map<string, OpenSession> => {
+const laneTabSessions = (
+  board: ProjectBoard,
+  projectPath: string,
+  openTabs: OpenTab[],
+  defaultMachineRef: string | undefined
+): Map<string, OpenSession> => {
   const listedTitles = new Set<string>()
   const sessionByLaneId = new Map<string, OpenSession>()
   for (const lane of lanesFurthestFirst(board)) {
@@ -50,7 +55,7 @@ const laneTabSessions = (board: ProjectBoard, projectPath: string, openTabs: Ope
     const tab = openTabs.find((openTab) => openTab.title === title)
     if (!tab || listedTitles.has(title)) continue
     listedTitles.add(title)
-    const machineRef = remoteMachineRef(lane.orchestratorHost)
+    const machineRef = remoteMachineRef(lane.orchestratorHost || defaultMachineRef)
     sessionByLaneId.set(lane.id, { key: `tab:${lane.id}`, name: lane.name, tab, machineRef })
   }
   return sessionByLaneId
@@ -60,9 +65,10 @@ export const laneSessions = (
   board: ProjectBoard,
   projectPath: string,
   openTabs: OpenTab[],
-  aliveRunByLaneId: Map<string, HeadlessOrchestratorRun>
+  aliveRunByLaneId: Map<string, HeadlessOrchestratorRun>,
+  defaultMachineRef?: string
 ): OpenSession[] => {
-  const tabSessionByLaneId = laneTabSessions(board, projectPath, openTabs)
+  const tabSessionByLaneId = laneTabSessions(board, projectPath, openTabs, defaultMachineRef)
   return lanesFurthestFirst(board).flatMap((lane) => {
     const tabSession = tabSessionByLaneId.get(lane.id)
     const aliveRun = aliveRunByLaneId.get(lane.id)

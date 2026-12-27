@@ -82,6 +82,29 @@ describe('checkOpenSessions', () => {
     expect(await check.lanes).toMatchObject({ sessions: [{ name: 'In Development' }], isIncomplete: true })
   })
 
+  it('keeps the lane check complete when only the Lead machine is silent', async () => {
+    api.runningBackgroundAgents.mockRejectedValue(new Error('timed out'))
+    const store = useProjectsStore()
+    await store.saveHeadlessOrchestratorRun(PROJECT_PATH, LEAD_ORCHESTRATOR_RUN_KEY, runOf('box'))
+
+    const check = checkOpenSessions(store, PROJECT_PATH)
+
+    await expect(check.lead).rejects.toThrow('timed out')
+    expect(await check.lanes).toEqual({ sessions: [], isIncomplete: false })
+  })
+
+  it('never reports a stopped Lead or an empty list when a terminal does not list its tabs', async () => {
+    api.terminalTabsAlive.mockRejectedValue(new Error('not listed'))
+    const store = useProjectsStore()
+    const check = checkOpenSessions(store, PROJECT_PATH)
+
+    await expect(check.lead).rejects.toThrow('did not list its tabs')
+    expect(await check.lanes).toEqual({ sessions: [], isIncomplete: true })
+    expect(await check.tickets).toEqual({ sessions: [], isIncomplete: true })
+    await expect(store.startLeadOrchestrator(PROJECT_PATH, tabLaunch)).rejects.toThrow('did not list its tabs')
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+  })
+
   it('shows an open Lead tab without asking a silent machine', async () => {
     openTabsIn('ghostty', [LEAD_TITLE])
     api.runningBackgroundAgents.mockRejectedValue(new Error('timed out'))

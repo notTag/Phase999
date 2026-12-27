@@ -268,7 +268,7 @@ export interface Phase999Bridge {
   onAgentRetry(callback: (notice: AgentRetryEvent) => void): () => void
   appStartedAt(): Promise<string>
   getDatabasePath(): Promise<string>
-  terminalTabsAlive(targetId: string, titles: string[]): Promise<TabLiveness[]>
+  terminalTabsAlive(targetId: string, titles: string[], requiresListing?: boolean): Promise<TabLiveness[]>
   readProjectReadme(path: string): Promise<{ content: string | null; fileName: string | null }>
   readLaneMarkdownContext(
     kind: LaneMarkdownKind,

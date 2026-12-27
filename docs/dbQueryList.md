@@ -5194,3 +5194,27 @@ UPDATE projects SET lead_orchestrator_prompt='- Reply ok and stop. Do not run an
 UPDATE user_settings SET value=json_set(value,'$."<board>"',json_set(coalesce(json_extract(value,'$."<board>"'),'{}'),'$.autoRunDefaults',json('{"terminalId":"ghostty"}'))) WHERE key='board_preferences';
 SELECT json_extract(value,'$."<board>"') FROM user_settings WHERE key='board_preferences';
 ```
+
+## 2026-12-27 — ticket #336 · Merge Request Review (session 66a21215)
+No new app queries.
+
+Live database, `<repo>` and `<ticket>` as above.
+```sql
+SELECT agent_run_json, lane_id, move_to_lane_id FROM tickets WHERE id='<ticket>';
+SELECT position,id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id,name,next_lane_id,next_lane_rules_json,closes_ticket FROM swim_lanes WHERE project_path='<repo>' AND position>=9;
+SELECT pull_request_url,full_auto,move_on_complete,move_to_lane_id FROM tickets WHERE id='<ticket>';
+SELECT agent_run_json FROM tickets WHERE project_path='<repo>' AND number=336;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+On an isolated copy (`bun run test-app`), deleted afterwards:
+```sql
+UPDATE tickets SET full_auto=0, move_on_complete=0;
+UPDATE swim_lanes SET full_auto=0;
+UPDATE tickets SET lane_id='idea' WHERE project_path='<repo>' AND number=327;
+UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','gone-tab') WHERE project_path='<repo>' AND number=329;
+SELECT count(*) FROM tickets WHERE full_auto=1;
+```
