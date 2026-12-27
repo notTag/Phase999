@@ -5612,3 +5612,27 @@ UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, updated_at = '2026
 SELECT lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #327 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `eb1c604b-eebb-4911-ac25-a6755083488a`. The app run used an isolated copy (`bun run test-app`), not this database.
+
+```sql
+-- READ: ownership check, ticket run + columns
+SELECT agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 327;
+PRAGMA table_info(tickets);
+SELECT pull_request_url, lane_id FROM tickets WHERE id = '<ticket>';
+-- UPDATE: GitHub PR link field
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/371', updated_at = '<now>' WHERE id = '<ticket>' RETURNING pull_request_url;
+PRAGMA integrity_check;
+-- READ: bug pattern review, look for existing contrast/theme tickets and next number
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND (title LIKE '%contrast%' OR title LIKE '%theme%' OR title LIKE '%hover%') ORDER BY number DESC LIMIT 15;
+SELECT max(number) FROM tickets WHERE project_path = '<repo>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position LIMIT 3;
+-- INSERT: mitigation ticket #349 (lane_id first written as 'backlog', fixed below)
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, labels_json, checklist_json) SELECT lower(hex(randomblob(16))), '<repo>', 'backlog', max(number)+1, 'Theme tokens have no contrast check across all themes', CAST(readfile('<scratchpad>/desc.txt') AS TEXT), '<now>', '<now>', '["bug"]', '[]' FROM tickets WHERE project_path = '<repo>' RETURNING number, lane_id, typeof(description);
+PRAGMA integrity_check;
+-- UPDATE: #349 into the real backlog lane id
+UPDATE tickets SET lane_id = 'af61e99e-30c1-407c-a215-d9b479ab84f9', updated_at = '<now>' WHERE project_path = '<repo>' AND number = 349 AND lane_id = 'backlog' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

@@ -104,6 +104,10 @@ button.workflow-label:focus-visible {
   background: var(--color-row-hover);
 }
 
+.workflow-row:hover .theme-option.new-workflow:not(.selected) {
+  background-image: linear-gradient(var(--color-row-hover), var(--color-row-hover));
+}
+
 .workflows-list .theme-option.selected:is(.new-workflow, :hover) {
   background: var(--color-accent);
 }
