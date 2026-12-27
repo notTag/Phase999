@@ -5227,3 +5227,84 @@ UPDATE user_settings SET value=json_set(value,'$."<board>"',json_set(coalesce(js
 SELECT json_extract(value,'$."<board>".autoRunDefaults') FROM user_settings WHERE key='board_preferences';
 SELECT lead_orchestrator_model FROM projects WHERE path='<board>';
 ```
+
+## 2026-12-27 — Ticket #337 · Idea → PRD
+Read the ticket and board lanes, sampled a PRD-lane ticket for format, wrote the description and labels, and moved the ticket.
+
+```sql
+SELECT * FROM tickets WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, substr(description,1,900), labels_json FROM tickets WHERE project_path='<repo>' AND lane_id='prd' AND description<>'' ORDER BY updated_at DESC LIMIT 1;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t337-desc.md') AS TEXT), labels_json='["chore","agents"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63' AND lane_id='idea' RETURNING number, lane_id, length(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+```
+
+## 2026-12-27 — Ticket #337 · PRD → In Development
+Read the ticket and board lanes, appended the PRD to the description, set the Next Lane, and moved the ticket.
+
+```sql
+.schema tickets
+.schema swim_lanes
+SELECT * FROM tickets WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT CAST(description AS TEXT) FROM tickets WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), move_to_lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63' AND lane_id='prd' RETURNING number,length(description),move_to_lane_id,branch_name,worktree_path;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63' AND lane_id='prd' RETURNING number,lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-27 — Ticket #337 · In Development → Merge Request Review
+Read the ticket and board lanes, probed the Auto Run dialog on an isolated copy of the DB, then saved the PR link and moved the ticket.
+
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,branch_name,worktree_path,pull_request_url,checklist_json FROM tickets WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63' AND lane_id='in-development' RETURNING number,lane_id,pull_request_url;
+PRAGMA integrity_check;
+```
+
+Isolated copy only (`bun run test-app`):
+
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board';
+.schema tickets
+.schema swim_lanes
+SELECT id,name,auto_run_model FROM swim_lanes WHERE project_path='<board>';
+SELECT substr(value,1,300) FROM user_settings WHERE key LIKE '%etect%';
+SELECT DISTINCT key FROM user_settings;
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at) VALUES('t337-probe','<board>','idea',1,'Probe','','2026-12-27T00:00:00.000Z');
+SELECT id,lane_id FROM tickets WHERE project_path='<board>';
+INSERT INTO swim_lanes(id,project_path,name,agent_prompt,agent_file_path,position) VALUES('idea','<board>','Idea','Reply ok.','',0);
+```
+
+## 2026-12-27 — Ticket #337 · Merge Request Review → Release
+Recorded the ticket's run for the ownership check, checked which lane earlier tickets moved to, re-read the run before merging, and moved the ticket after the merge.
+
+```sql
+.schema tickets
+.schema swim_lanes
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=337;
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';
+SELECT t.number,v.lane_id,v.entered_at FROM ticket_lane_visits v JOIN tickets t ON t.id=v.ticket_id WHERE t.project_path='<repo>' AND t.number IN (331,332,333,336) ORDER BY v.entered_at DESC LIMIT 14;
+SELECT move_to_lane_id,move_on_complete,full_auto,move_rules,next_lane_rules_json,pull_request_url FROM tickets WHERE project_path='<repo>' AND number=337;
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='<repo>' AND number=337;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63' AND lane_id='in-pr' RETURNING number,lane_id;
+PRAGMA integrity_check;
+```
+
+Isolated copy only (`bun run test-app`):
+
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT l.id,l.name,l.auto_run_model FROM swim_lanes l WHERE project_path LIKE '%test-board%';
+SELECT number,lane_id FROM tickets WHERE number=337;
+INSERT INTO swim_lanes(id,project_path,name,agent_prompt,agent_file_path,position) VALUES('idea','<board>','Idea','Reply ok.','',0);
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at) VALUES('t337-probe','<board>','idea',1,'Probe','','2026-12-27T00:00:00.000Z');
+SELECT value FROM user_settings WHERE key='board_preferences' AND value LIKE '%test-board%';
+```
