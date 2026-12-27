@@ -1,0 +1,299 @@
+import { randomUUID } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { isAbsolute, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+
+import { StateRepository } from '../../electron/storage/stateRepository.ts'
+import { attachmentsRootOf, resolveAttachmentPath } from '../../electron/ticketImages.ts'
+import { effectiveNextLaneId, UNASSIGNED_LANE_ID, UNASSIGNED_LANE_NAME } from '../../src/shared/board.ts'
+import { PULL_REQUEST_STATES } from '../../src/shared/github.ts'
+import { conditionalNextLaneRules } from '../../src/shared/moveRules.ts'
+import { isWebUrl, parseLabels } from '../../src/shared/tickets.ts'
+import { appVariable, LIVE_USER_DATA } from './live-data.mjs'
+import { mainCheckoutPath } from './project-path.mjs'
+
+export const USAGE = `Usage: pt <command> [--project <path>] [--user-data <dir>]
+  ticket get <n> [--fields a,b]
+  lanes list
+  ticket move <n> --to <lane> [--from <lane>]
+  ticket update <n> [--description-file f | --append-description-file f] [--branch b] [--worktree p]
+                    [--labels a,b] [--images-file f] [--next-lane <lane>] [--to <lane> [--from <lane>]]
+  ticket pr <n> --url <url> [--state ${PULL_REQUEST_STATES.join('|')}]
+  ticket agent-run <n> [--path a.b]
+  ticket create --title <t> [--lane <lane>] [--description-file f] [--labels a,b]
+A lane is an id or a name. An empty string clears --branch, --worktree, --labels and --next-lane.`
+
+const GLOBAL_OPTIONS = ['project', 'user-data']
+
+const required = (value, optionName) => {
+  if (!value?.trim()) throw new Error(`Missing ${optionName}.`)
+  return value.trim()
+}
+
+const parseTicketNumber = (token = '') => {
+  const digits = token.replace(/^#/, '')
+  const number = Number(digits)
+  const isTicketNumber = /^[1-9]\d*$/.test(digits) && Number.isSafeInteger(number)
+  if (!isTicketNumber) throw new Error(`Not a ticket number: "${token}"`)
+  return number
+}
+
+const readTextFile = (filePath) => {
+  const absolutePath = resolve(filePath)
+  if (!existsSync(absolutePath)) throw new Error(`No file at ${absolutePath}`)
+  return readFileSync(absolutePath, 'utf8')
+}
+
+const readImagePaths = (filePath, attachmentsRoot) => {
+  const fileText = readTextFile(filePath)
+  let imagePaths
+  try {
+    imagePaths = JSON.parse(fileText)
+  } catch {
+    throw new Error(`${filePath} is not valid JSON.`)
+  }
+  const isAbsolutePath = (entry) => typeof entry === 'string' && isAbsolute(entry)
+  const isPathList = Array.isArray(imagePaths) && imagePaths.every(isAbsolutePath)
+  if (!isPathList) throw new Error(`${filePath} must hold a JSON array of absolute paths.`)
+  const missingPath = imagePaths.find((imagePath) => !existsSync(imagePath))
+  if (missingPath) throw new Error(`No image at ${missingPath}`)
+  const outsidePath = imagePaths.find((imagePath) => !resolveAttachmentPath(attachmentsRoot, imagePath))
+  if (outsidePath) throw new Error(`The app only shows images inside ${attachmentsRoot}, not ${outsidePath}`)
+  return imagePaths
+}
+
+const lanesWithUnassigned = (positionedLanes) => {
+  const lanes = positionedLanes.map(({ lane, position }) => ({ id: lane.id, name: lane.name, position }))
+  const hasUnassigned = lanes.some((lane) => lane.id === UNASSIGNED_LANE_ID)
+  const unassignedLane = { id: UNASSIGNED_LANE_ID, name: UNASSIGNED_LANE_NAME, position: -1 }
+  return hasUnassigned ? lanes : [unassignedLane, ...lanes]
+}
+
+const resolveLaneId = (lanes, laneReference) => {
+  const laneWithId = lanes.find((lane) => lane.id === laneReference)
+  if (laneWithId) return laneWithId.id
+  const wantedName = laneReference.trim().toLowerCase()
+  const lanesWithName = lanes.filter((lane) => lane.name.trim().toLowerCase() === wantedName)
+  if (lanesWithName.length === 1) return lanesWithName[0].id
+  const problem = lanesWithName.length > 1 ? 'Ambiguous' : 'Unknown'
+  const laneList = lanes.map(({ id, name }) => `${id} (${name})`).join(', ')
+  throw new Error(`${problem} lane "${laneReference}". Lanes: ${laneList}`)
+}
+
+const openBoard = (repository, projectPath, attachmentsRoot) => {
+  repository.readProject(projectPath)
+  const positionedLanes = repository.lanesOf(projectPath)
+  const lanes = lanesWithUnassigned(positionedLanes)
+  const laneById = new Map(positionedLanes.map(({ lane }) => [lane.id, lane]))
+  const laneIdOf = (laneReference) => resolveLaneId(lanes, laneReference)
+  const laneNameOf = (laneId) => lanes.find((lane) => lane.id === laneId)?.name ?? null
+
+  const findTicket = (numberToken) => {
+    const number = parseTicketNumber(numberToken)
+    const ticket = repository.ticketNumbered(projectPath, number)
+    if (!ticket) throw new Error(`No ticket #${number} in project ${projectPath}`)
+    return ticket
+  }
+
+  const summaryOf = (ticket) => {
+    const nextLaneId = effectiveNextLaneId(ticket, laneById.get(ticket.laneId)) ?? null
+    return {
+      number: ticket.number,
+      id: ticket.id,
+      title: ticket.title,
+      laneId: ticket.laneId,
+      laneName: laneNameOf(ticket.laneId),
+      nextLaneId,
+      nextLaneName: laneNameOf(nextLaneId),
+      branchName: ticket.branchName ?? null,
+      worktreePath: ticket.worktreePath ?? null,
+      pullRequestUrl: ticket.pullRequestUrl ?? null,
+      pullRequestState: ticket.pullRequestState ?? null,
+      fullAuto: ticket.fullAuto,
+      updatedAt: ticket.updatedAt ?? null
+    }
+  }
+
+  const moveTicket = (ticket, { to, from }, patch) => {
+    const toLaneId = laneIdOf(required(to, '--to <lane>'))
+    const isCurrentLane = from === ticket.laneId
+    const expectedLaneId = from === undefined || isCurrentLane ? from : laneIdOf(from)
+    const moved = repository.moveTicket(ticket.id, { toLaneId, fromLaneId: expectedLaneId, patch })
+    return { ...summaryOf(moved.ticket), from: moved.fromLaneId, to: toLaneId }
+  }
+
+  const hasSavedLanes = positionedLanes.length > 0
+  return { repository, projectPath, attachmentsRoot, lanes, hasSavedLanes, laneIdOf, findTicket, summaryOf, moveTicket }
+}
+
+const getTicket = (board, { fields }, numberToken) => {
+  const ticket = board.findTicket(numberToken)
+  if (fields === undefined) return board.summaryOf(ticket)
+  const validNames = Object.keys(ticket)
+  const requestedNames = parseLabels(required(fields, '--fields <a,b>'))
+  const unknownNames = requestedNames.filter((name) => !validNames.includes(name))
+  if (unknownNames.length > 0) {
+    throw new Error(`Unknown field ${unknownNames.join(', ')}. Valid fields: ${validNames.join(', ')}`)
+  }
+  return Object.fromEntries(requestedNames.map((name) => [name, ticket[name] ?? null]))
+}
+
+const appendedDescription = (currentDescription, addedText) =>
+  currentDescription.trim() ? `${currentDescription.trimEnd()}\n\n${addedText}` : addedText
+
+const labelsOrNull = (labelsText) => {
+  const labels = parseLabels(labelsText)
+  return labels.length > 0 ? labels : null
+}
+
+const fieldPatchOf = (board, options) => {
+  const patch = {}
+  if (options['description-file'] !== undefined) patch.description = readTextFile(options['description-file'])
+  if (options.branch !== undefined) patch.branchName = options.branch.trim() || null
+  if (options.worktree !== undefined) patch.worktreePath = options.worktree.trim() || null
+  if (options.labels !== undefined) patch.labels = labelsOrNull(options.labels)
+  if (options['images-file'] !== undefined) patch.images = readImagePaths(options['images-file'], board.attachmentsRoot)
+  if (options['next-lane'] !== undefined) {
+    patch.moveToLaneId = options['next-lane'] ? board.laneIdOf(options['next-lane']) : null
+  }
+  return patch
+}
+
+const updateTicket = (board, options, numberToken) => {
+  const appendFile = options['append-description-file']
+  if (options['description-file'] !== undefined && appendFile !== undefined) {
+    throw new Error('Pass --description-file or --append-description-file, not both.')
+  }
+  if (options['next-lane'] !== undefined && options.to !== undefined) {
+    throw new Error('--next-lane cannot be combined with --to: the move clears it.')
+  }
+  if (options.from !== undefined && options.to === undefined) throw new Error('--from needs --to.')
+
+  const ticket = board.findTicket(numberToken)
+  const fieldPatch = fieldPatchOf(board, options)
+  const addedText = appendFile === undefined ? undefined : readTextFile(appendFile)
+  const patchFromCurrent = (current) => {
+    const patch = { ...fieldPatch }
+    if (addedText !== undefined) patch.description = appendedDescription(current.description, addedText)
+    if (options['next-lane'] !== undefined) patch.nextLaneRules = conditionalNextLaneRules(current)
+    return patch
+  }
+
+  if (options.to !== undefined) return board.moveTicket(ticket, options, patchFromCurrent)
+  const hasFieldEdits = Object.keys(fieldPatch).length > 0 || addedText !== undefined
+  if (!hasFieldEdits) throw new Error('Nothing to update.')
+  const updated = board.repository.updateTicket(ticket.id, patchFromCurrent)
+  return board.summaryOf(updated)
+}
+
+const setPullRequest = (board, options, numberToken) => {
+  const url = required(options.url, '--url <url>')
+  if (!isWebUrl(url)) throw new Error(`Not an http(s) URL: "${url}"`)
+  const { state } = options
+  if (state !== undefined && !PULL_REQUEST_STATES.includes(state)) {
+    throw new Error(`Unknown state "${state}". Valid states: ${PULL_REQUEST_STATES.join(', ')}`)
+  }
+  const ticket = board.findTicket(numberToken)
+  const updated = board.repository.updateTicket(ticket.id, (current) => {
+    const isSamePullRequest = current.pullRequestUrl === url
+    const knownState = isSamePullRequest ? current.pullRequestState : null
+    const pullRequestState = state ?? knownState
+    const knownMergedAt = isSamePullRequest ? current.pullRequestMergedAt : null
+    const mergedAt = knownMergedAt ?? new Date().toISOString()
+    const pullRequestMergedAt = pullRequestState === 'merged' ? mergedAt : null
+    return { pullRequestUrl: url, pullRequestState, pullRequestMergedAt }
+  })
+  return board.summaryOf(updated)
+}
+
+const valueAtPath = (root, dottedPath) =>
+  dottedPath.split('.').reduce((value, key) => {
+    const isContainer = typeof value === 'object' && value !== null
+    if (isContainer && Object.hasOwn(value, key)) return value[key]
+    const availableKeys = isContainer ? Object.keys(value).join(', ') : 'none'
+    throw new Error(`No "${key}" at --path ${dottedPath}. Keys there: ${availableKeys}`)
+  }, root)
+
+const getAgentRun = (board, options, numberToken) => {
+  const ticket = board.findTicket(numberToken)
+  if (!ticket.agentRun) throw new Error(`Ticket #${ticket.number} has no agent run.`)
+  if (options.path === undefined) return ticket.agentRun
+  return valueAtPath(ticket.agentRun, required(options.path, '--path <a.b>'))
+}
+
+const createTicket = (board, options) => {
+  if (!board.hasSavedLanes) {
+    throw new Error(`Project ${board.projectPath} has no saved lanes yet. Add its first ticket in the app.`)
+  }
+  const title = required(options.title, '--title <t>')
+  const laneId = options.lane === undefined ? UNASSIGNED_LANE_ID : board.laneIdOf(options.lane)
+  const descriptionFile = options['description-file']
+  const description = descriptionFile === undefined ? '' : readTextFile(descriptionFile)
+  const labels = labelsOrNull(options.labels ?? '') ?? undefined
+  const createdAt = new Date().toISOString()
+  const ticket = { id: randomUUID(), laneId, title, description, labels, createdAt }
+  const created = board.repository.createTicket(board.projectPath, ticket)
+  return board.summaryOf(created)
+}
+
+const UPDATE_OPTIONS = [
+  'description-file',
+  'append-description-file',
+  'branch',
+  'worktree',
+  'labels',
+  'images-file',
+  'next-lane',
+  'to',
+  'from'
+]
+
+const COMMANDS = {
+  'lanes list': { options: [], run: (board) => board.lanes },
+  'ticket get': { options: ['fields'], takesTicket: true, run: getTicket },
+  'ticket move': {
+    options: ['to', 'from'],
+    takesTicket: true,
+    run: (board, options, numberToken) => board.moveTicket(board.findTicket(numberToken), options)
+  },
+  'ticket update': { options: UPDATE_OPTIONS, takesTicket: true, run: updateTicket },
+  'ticket pr': { options: ['url', 'state'], takesTicket: true, run: setPullRequest },
+  'ticket agent-run': { options: ['path'], takesTicket: true, run: getAgentRun },
+  'ticket create': { options: ['title', 'lane', 'description-file', 'labels'], run: createTicket }
+}
+
+const parseCommand = ([group = '', action = '', ...rest]) => {
+  const commandName = `${group} ${action}`.trim()
+  if (!Object.hasOwn(COMMANDS, commandName)) {
+    const commandNames = Object.keys(COMMANDS).join(', ')
+    throw new Error(`Unknown command "${commandName}". Commands: ${commandNames}. See --help.`)
+  }
+  const command = COMMANDS[commandName]
+  const optionNames = [...GLOBAL_OPTIONS, ...command.options]
+  const optionSpecs = Object.fromEntries(optionNames.map((name) => [name, { type: 'string' }]))
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: optionSpecs })
+  const [unexpectedArgument] = positionals.slice(command.takesTicket ? 1 : 0)
+  if (unexpectedArgument !== undefined) throw new Error(`Unexpected argument "${unexpectedArgument}".`)
+  return { command, options: values, numberToken: positionals[0] }
+}
+
+const folderOption = (value, optionName, defaultFolder) =>
+  value === undefined ? defaultFolder() : resolve(required(value, optionName))
+
+const runningAppFolder = () => {
+  const isolatedFolder = appVariable(process.env, 'USER_DATA')
+  return isolatedFolder ? resolve(isolatedFolder) : LIVE_USER_DATA
+}
+
+export const runTicketCommand = (commandArguments) => {
+  const { command, options, numberToken } = parseCommand(commandArguments)
+  const projectPath = folderOption(options.project, '--project <path>', mainCheckoutPath)
+  const userDataPath = folderOption(options['user-data'], '--user-data <dir>', runningAppFolder)
+  const repository = new StateRepository(userDataPath, undefined, { runsMigrations: false })
+  try {
+    const board = openBoard(repository, projectPath, attachmentsRootOf(userDataPath))
+    return command.run(board, options, numberToken)
+  } finally {
+    repository.close()
+  }
+}
