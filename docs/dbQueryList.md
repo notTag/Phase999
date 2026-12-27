@@ -4612,3 +4612,14 @@ App check on an isolated copy, deleted afterwards:
 SELECT path FROM projects;
 SELECT * FROM user_paths;
 ```
+
+## 2026-12-27 — ticket #334 (session bec07bd6)
+```sql
+SELECT * FROM tickets WHERE id='4584b1f3-21a4-4119-88b9-777e6f4f9020';
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t334-desc.md') AS TEXT), labels_json='["chore","release"]', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='4584b1f3-21a4-4119-88b9-777e6f4f9020' RETURNING number, length(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='4584b1f3-21a4-4119-88b9-777e6f4f9020' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
