@@ -4613,6 +4613,48 @@ SELECT path FROM projects;
 SELECT * FROM user_paths;
 ```
 
+## 2026-12-27 — ticket #335 (session 211232a5)
+```sql
+.schema tickets
+SELECT * FROM tickets WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,lane_id,title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND (title LIKE '%query%' OR title LIKE '%audit%' OR description LIKE '%dbQueryList%');
+SELECT number,lane_id,substr(description,1,1)||'' FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='prd' LIMIT 5;
+SELECT substr(prompt,1,1500) FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='idea'; -- failed: no such column
+SELECT id,lane_id,description,branch_name,worktree_path FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=329;
+SELECT t.number FROM tickets t JOIN ticket_lane_visits v ON v.ticket_id=t.id WHERE t.project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND v.lane_id='idea' AND v.left_at IS NOT NULL ORDER BY v.left_at DESC LIMIT 3;
+SELECT number, labels_json, version, description FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=324;
+SELECT labels_json, count(*) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND labels_json NOT IN ('','[]') GROUP BY 1 ORDER BY 2 DESC LIMIT 8;
+SELECT name FROM sqlite_master WHERE type IN ('table','trigger') ORDER BY type,name;
+.schema swim_lanes_closed_at_on_flag
+.schema project_paths
+.schema user_paths
+SELECT description FROM tickets WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["feature","backend","agents"]', updated_at='2026-12-27T08:16:06.000Z' WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42';
+UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, updated_at='2026-12-27T08:16:06.000Z' WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42';
+SELECT lane_id, labels_json, typeof(description), length(description) FROM tickets WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42';
+PRAGMA integrity_check;
+```
+
+## 2026-12-27 — ticket #335, PRD lane (session de8d7c64)
+```sql
+.schema tickets
+SELECT id,number,title,lane_id,move_to_lane_id,updated_at FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (329,335);
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,branch_name,worktree_path,agent_run_json,pull_request_url,description FROM tickets WHERE id='522808f6-6544-4e4e-8671-01809c945b0a';
+SELECT 'lanes with sqlite3 in prompts', count(*), count(distinct project_path) FROM swim_lanes WHERE agent_prompt LIKE '%sqlite3%' OR agent_orchestrator_prompt LIKE '%sqlite3%'; -- failed: no such column
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/prd-section.md') AS TEXT), move_to_lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42' AND lane_id='prd' AND instr(description,'# PRD')=0 RETURNING number,lane_id,move_to_lane_id,typeof(description),length(description);
+PRAGMA integrity_check;
+```
+
+Run right after this entry was committed, because the move starts the next agent in this worktree:
+
+```sql
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42' AND lane_id='prd' RETURNING number,lane_id,move_to_lane_id,branch_name,worktree_path;
+```
+
 ## 2026-12-27 — ticket #325 Idea (session 5c49448c)
 ```sql
 SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
@@ -5388,6 +5430,35 @@ COMMIT;
 PRAGMA integrity_check;
 ```
 
+## 2026-12-27 — Ticket #335 In Development lane (session cbb7d161)
+Live database `~/Library/Application Support/Project999/project999.sqlite`. Read the board and saved prompts for the query audit, filed slices 2–6 and two audit findings as #338–#344, and wrote the pattern review into #335.
+
+```sql
+SELECT version FROM schema_meta;
+SELECT id,name,position,full_auto,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id,lane_id,title,move_to_lane_id,next_lane_rules_json,full_auto,checklist_json,json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE project_path='<repo>' AND number IN (335,329);
+SELECT number,lane_id,title,labels_json FROM tickets WHERE project_path='<repo>' AND number>=325 ORDER BY number;
+SELECT project_path,id,name,length(agent_prompt),instr(agent_prompt,'sqlite')>0,instr(orchestrator_prompt,'sqlite')>0,instr(current_agent_orchestrator_prompt,'sqlite')>0 FROM swim_lanes WHERE agent_prompt LIKE '%sqlite%' OR orchestrator_prompt LIKE '%sqlite%' OR current_agent_orchestrator_prompt LIKE '%sqlite%';
+SELECT path, instr(lead_orchestrator_prompt,'sqlite')>0 FROM projects WHERE lead_orchestrator_prompt IS NOT NULL;
+SELECT key,length(value),instr(value,'sqlite')>0 FROM user_settings WHERE key LIKE '%prompt%';
+SELECT value FROM user_settings WHERE key='default_agent_orchestrator_prompt';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND lane_id<>'in-production' ORDER BY number;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%test-app%' OR title LIKE '%seed%' OR title LIKE '%dbQuery%' OR title LIKE '%sqlite%' OR title LIKE '%API%' OR description LIKE '%seed-tickets%');
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+
+Through the ticket CLI:
+
+```
+pt ticket get 335
+pt ticket get 335 --fields description
+pt ticket create --title <t> --lane backlog --description-file <f> --labels <l>   (7 times: #338–#344)
+pt ticket update 335 --description-file <f>
+pt ticket pr 335 --url <url> --state open
+pt ticket move 335 --to in-pr --from in-development
+```
+
 ## 2026-12-27 — Ticket #333 · hide the setting when forced off (session 4ba3fea9)
 No live database writes. `<copy>` is a scratch copy made by `bun run test-app` and deleted after testing.
 
@@ -5411,6 +5482,34 @@ SELECT lanes_json FROM workflow_store WHERE name = ?;  -- read-only diff vs repo
 -- isolated test-app copy (phase999.sqlite)
 SELECT path FROM projects WHERE path LIKE '%pt-test-app%';
 -- via app IPC on the copy: deleteWorkflowStoreEntry x2, then publish.mjs publish + verify
+```
+
+## 2026-12-27 — ticket #335 Merge Request Review (session d58d1523)
+Live database, read-only apart from the final move:
+
+```sql
+SELECT id,lane_id,move_to_lane_id,branch,agent_run_json FROM tickets WHERE project_path='<repo>' AND number=335; -- failed: no such column: branch
+SELECT id,lane_id,move_to_lane_id,next_lane_rules_json,branch_name,worktree_path,pull_request_url,pull_request_state,agent_run_json,checklist_json FROM tickets WHERE project_path='<repo>' AND number=335;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (329,338,339,340,341,342,343,344);
+SELECT id,name,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,agent_run_json FROM tickets WHERE project_path='<repo>' AND number=335; -- again just before merging
+```
+
+Correcting the #338 description after the code review:
+
+```sql
+SELECT number,description FROM tickets WHERE project_path='<repo>' AND number IN (338,339,340);
+.backup '<scratchpad>/db-backup.sqlite'
+-- write: pt ticket update 338 --description-file <f>
+PRAGMA integrity_check;
+SELECT number,lane_id,typeof(description),instr(description,?) FROM tickets WHERE number=338 AND project_path='<repo>';
+```
+
+Through the ticket CLI, after the merge:
+
+```
+pt ticket pr 335 --url <url> --state merged
+pt ticket move 335 --to in-dev --from in-pr
 ```
 
 ## 2026-12-27 — ticket #325 Merge Request Review, post-merge (session 8eb26574)
