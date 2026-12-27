@@ -4642,3 +4642,25 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='<design>', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #331 · Design
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `ee3eb829-09cd-4859-8e86-534d73476072`; `<design>` is `85cbe823-60ff-4ab2-9268-6e025800da00`.
+
+```sql
+.schema tickets
+.schema swim_lanes
+SELECT * FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id='<ticket>';
+PRAGMA table_info(swim_lanes);
+SELECT position,id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,move_rules,next_lane_rules_json,full_auto,images_json,checklist_json,external_links_json,labels_json FROM tickets WHERE id='<ticket>';
+SELECT number, substr(images_json,1,700) FROM tickets WHERE project_path='<repo>' AND images_json LIKE '%Design 1%' ORDER BY number DESC LIMIT 2;
+SELECT next_lane_id, full_auto, next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' AND id='<design>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(COALESCE(NULLIF(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/a20bae5c-023d-4c01-bfd0-b2643899bc50/Design 1.png'), description=description || CAST(readfile('<scratchpad>/append.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id, images_json, typeof(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+The screenshot came from `bun run test-app` on an isolated copy, deleted afterwards.
