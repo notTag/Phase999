@@ -4972,3 +4972,29 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — ticket #334 · In Development (session 57377208)
+Live database: `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` and `<ticket>` as above.
+```sql
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,full_auto,pull_request_url,checklist_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+Packaged-app checks on an isolated copy (`.backup` of the live DB), deleted afterwards:
+
+```sql
+UPDATE tickets SET images_json=replace(images_json,'<live attachments>/','<copy attachments>/');
+UPDATE tickets SET agent_run_json=NULL, full_auto=0, move_on_complete=0, move_to_lane_id=NULL;
+UPDATE swim_lanes SET full_auto=0, auto_run_json=NULL, orchestrator_poll_active=0;
+DELETE FROM user_paths WHERE kind='scan';
+INSERT INTO user_paths(user_id,kind,path) SELECT id,'scan','<scratchpad>/projects' FROM users;
+SELECT count(*), sum(images_json LIKE '%/Phase999/attachments/%'), sum(images_json LIKE '%/Project999/attachments/%') FROM tickets;
+UPDATE tickets SET title='x' WHERE number=1; -- old database, fails: read-only
+SELECT json_extract(images_json,'$[0]') FROM tickets WHERE number=334;
+UPDATE tickets SET title='second-launch-marker' WHERE number=334;
+SELECT count(*), sum(title='second-launch-marker') FROM tickets;
+PRAGMA integrity_check;
+```
