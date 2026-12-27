@@ -5613,3 +5613,13 @@ SELECT count(*) FROM workflows WHERE project_path LIKE '%zz-persona%';
 SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%zz-persona%';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — ticket #328 Merge Request Review (session 521d6fa9)
+```sql
+SELECT agent_run_json, lane_id, pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=328;  -- failed: no pr_url column
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=328;
+PRAGMA table_info(tickets);
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT pull_request_url, move_to_lane_id FROM tickets WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3';
+-- bun run test-app: .backup of the live DB into its scratch userdata, app run against the copy
+```
