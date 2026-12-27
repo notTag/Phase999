@@ -4612,3 +4612,14 @@ App check on an isolated copy, deleted afterwards:
 SELECT path FROM projects;
 SELECT * FROM user_paths;
 ```
+
+## 2026-12-27T08:16:47.000Z — ticket #329 (Idea agent, session c0cd9a76)
+```sql
+SELECT id, lane_id, title, description, branch_name FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=329;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT group_concat(name) FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%pull%' OR name LIKE '%agent%' OR name LIKE '%worktree%';
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN; UPDATE tickets SET description = CAST(readfile('<scratchpad>/desc.md') AS TEXT), branch_name='t329-review-the-dbquerylist', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t329', lane_id='prd', move_to_lane_id=NULL, updated_at='2026-12-27T08:16:47.000Z' WHERE id='522808f6-6544-4e4e-8671-01809c945b0a' AND lane_id='idea'; SELECT changes(); COMMIT;
+PRAGMA integrity_check;
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='522808f6-6544-4e4e-8671-01809c945b0a';
+```
