@@ -544,6 +544,10 @@ export const useProjectsStore = defineStore('projects', {
       return this.writeWorkflow(projectPath, () => project999Api.setDefaultWorkflow(projectPath, workflowId))
     },
 
+    async setWorkflowLocked(projectPath: string, workflowId: string, locked: boolean) {
+      return this.writeWorkflow(projectPath, () => project999Api.setWorkflowLocked(projectPath, workflowId, locked))
+    },
+
     async setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]) {
       return this.writeWorkflow(projectPath, () => project999Api.setGlobalRules(projectPath, kind, rules))
     },

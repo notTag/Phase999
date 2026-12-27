@@ -175,6 +175,7 @@ CREATE TABLE IF NOT EXISTS workflows (
   store_entry_id TEXT,
   synced_at TEXT,
   synced_fingerprint TEXT,
+  locked INTEGER NOT NULL DEFAULT 0,
   display_number TEXT,
   PRIMARY KEY (project_path, id)
 );
@@ -310,6 +311,7 @@ export const ADDED_COLUMNS = [
   { table: 'workflows', column: 'store_entry_id', definition: 'TEXT' },
   { table: 'workflows', column: 'synced_at', definition: 'TEXT' },
   { table: 'workflows', column: 'synced_fingerprint', definition: 'TEXT' },
+  { table: 'workflows', column: 'locked', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'workflows', column: 'display_number', definition: 'TEXT' },
   { table: 'swim_lanes', column: 'store_entry_id', definition: 'TEXT' },
   { table: 'swim_lanes', column: 'synced_at', definition: 'TEXT' },

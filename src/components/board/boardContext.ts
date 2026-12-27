@@ -7,6 +7,7 @@ import { useModelsStore } from '@/stores/models'
 import type { OpenInTarget } from '@/shared/openInTargets'
 import { autoRunAgentFor, autoRunTerminalFor, knownAutoRunDefaults } from '@/shared/autoRun'
 import {
+  activeWorkflow,
   availableAgents,
   boardLaneById,
   boardLaneColumns,
@@ -18,6 +19,7 @@ import {
   type BoardFilterControl,
   GITHUB_IMPORT_LANE_ID,
   UNASSIGNED_LANE_ID,
+  workflowLockedReason,
   type Agent,
   type SwimLane,
   type Ticket,
@@ -38,6 +40,7 @@ export const useBoardContext = () => {
   const project = computed(() => store.projects.find((entry) => entry.path === projectPath.value))
   const projectName = computed(() => store.projectName(projectPath.value))
   const board = computed(() => store.board(projectPath.value))
+  const activeWorkflowLockedReason = computed(() => workflowLockedReason(activeWorkflow(board.value)))
 
   // The unassigned column is prepended for rendering but kept out of board.lanes,
   // so it carries its own agent prompt without ever becoming deletable.
@@ -75,6 +78,7 @@ export const useBoardContext = () => {
     board.value.tickets.filter((ticket) => ticket.laneId === laneId).length
 
   const editLane = (lane: SwimLane, patch: Partial<Omit<SwimLane, 'id'>>) => {
+    if (activeWorkflowLockedReason.value) return
     void store.updateLane(projectPath.value, lane.id, patch)
   }
 
@@ -119,6 +123,7 @@ export const useBoardContext = () => {
     projectName,
     project,
     board,
+    activeWorkflowLockedReason,
     laneColumns,
     optionalChipLanes,
     users,

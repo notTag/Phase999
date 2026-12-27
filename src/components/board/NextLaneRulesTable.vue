@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import InfoTip from '@/components/InfoTip.vue'
+import { lockedControl, lockedText } from '@/components/lockedAttributes'
 import { meaningfulNextLaneRules, nextLaneRuleErrors, type NextLaneRule, type SwimLane } from '@/shared/projectTypes'
 
 const props = defineProps<{
@@ -9,6 +10,7 @@ const props = defineProps<{
   requiresRuleText?: boolean
   hasOtherwise?: boolean
   otherwiseLaneId?: string
+  lockedReason?: string
 }>()
 const emit = defineEmits<{
   'update:rules': [rules: NextLaneRule[] | undefined]
@@ -92,9 +94,10 @@ function addRow() {
           :aria-label="`Rule ${index + 1}`"
           :aria-invalid="Boolean(rowErrors[index])"
           placeholder="e.g. it's a bug"
+          v-bind="lockedText(lockedReason)"
           @change="onRuleChange(index, $event)"
         />
-        <select :value="row.laneId" :aria-label="`Next Lane for rule ${index + 1}`" @change="onLaneChange(index, $event)">
+        <select :value="row.laneId" :aria-label="`Next Lane for rule ${index + 1}`" v-bind="lockedControl(lockedReason)" @change="onLaneChange(index, $event)">
           <option value="">None</option>
           <option v-for="lane in lanes" :key="lane.id" :value="lane.id">{{ lane.name }}</option>
         </select>
@@ -103,15 +106,16 @@ function addRow() {
           class="secondary graph-rule-delete"
           :aria-label="`Delete rule ${index + 1}`"
           title="Delete rule"
+          v-bind="lockedControl(lockedReason)"
           @click="deleteRow(index)"
         >×</button>
       </div>
       <span v-if="rowErrors[index]" class="field-hint field-error">{{ rowErrors[index] }}</span>
     </template>
-    <button type="button" class="secondary graph-rule-add" @click="addRow">+ Add rule</button>
+    <button type="button" class="secondary graph-rule-add" v-bind="lockedControl(lockedReason)" @click="addRow">+ Add rule</button>
     <div v-if="hasOtherwise" class="graph-rule next-lane-rule next-lane-otherwise">
       <span>Otherwise</span>
-      <select :value="otherwiseLaneId ?? ''" aria-label="Otherwise, Next Lane" @change="onOtherwiseChange">
+      <select :value="otherwiseLaneId ?? ''" aria-label="Otherwise, Next Lane" v-bind="lockedControl(lockedReason)" @change="onOtherwiseChange">
         <option value="">None</option>
         <option v-for="lane in lanes" :key="lane.id" :value="lane.id">{{ lane.name }}</option>
       </select>

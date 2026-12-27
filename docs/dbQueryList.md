@@ -4320,6 +4320,63 @@ SELECT path FROM projects WHERE path LIKE '%test-board%';
 SELECT id,name,project_path FROM workflows WHERE project_path LIKE '%test-board%';
 ```
 
+## 2026-12-26 — Ticket #321 · Idea
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+SELECT * FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, lane_id, labels_json, checklist_json, substr(description,1,1500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id IN ('prd','b7f35555-ec12-4ded-8094-3a24b30a8510') ORDER BY updated_at DESC LIMIT 2;
+SELECT number, lane_id, labels_json, substr(description,1,1200) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (316,320,319);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t321-desc.md') AS TEXT), labels_json='["ui","workflows","settings"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='idea' RETURNING number, lane_id, typeof(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #321 · Product Requirements Document
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+PRAGMA table_info(tickets);
+SELECT * FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, lane_id, images_json, substr(description,-500) FROM tickets WHERE number IN (316,317) AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT description FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='prd' RETURNING number, typeof(description), length(description), branch_name, worktree_path;
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #321 · Design
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `append.md` held the Design section now at the end of the ticket description.
+
+```sql
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_to_lane_id,images_json,checklist_json,length(description) FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+SELECT number,lane_id,images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design %' ORDER BY number DESC LIMIT 4;
+PRAGMA table_info(swim_lanes);
+SELECT number, substr(description, instr(description,'## Design'||char(10))) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (316,317);
+SELECT full_auto,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT full_auto,move_on_complete,move_to_lane_id,next_lane_rules_json,external_links_json FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+SELECT id,name,position FROM workflows WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_array('/Users/nicktag/Library/Application Support/Project999/attachments/63da84f1-fd07-419f-9515-817a4d4e3da7/efb14053-5c2d-4b36-b552-11b77f6aeb93/Design 1.png'), description=description || CAST(readfile('<scratchpad>/append.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' AND coalesce(images_json,'') IN ('','[]') RETURNING number, images_json, typeof(description), length(description);
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #321 · In Development
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,lane_id,move_to_lane_id,pull_request_url,checklist_json FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
 ## 2026-12-27 — Ticket #320 · Merge Request Review
 Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04`. `lane_id` `in-dev` is the lane now named "Release".
 
@@ -4346,4 +4403,30 @@ SELECT count(*),group_concat(name) FROM swim_lanes WHERE project_path='<test-boa
 SELECT id,name,display_number,json_array_length(lanes_json) FROM workflows WHERE project_path='<test-board>';
 SELECT name,display_number FROM workflows ORDER BY display_number;
 PRAGMA integrity_check;
+```
+
+## 2026-12-27 — Ticket #321 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `63da84f1-fd07-419f-9515-817a4d4e3da7`; `<backlog>` is `af61e99e-30c1-407c-a215-d9b479ab84f9`. `lane_id` `in-dev` is the lane now named "Release".
+
+```sql
+SELECT lane_id,move_to_lane_id,agent_run_json FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT pull_request_url,pull_request_state FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (number IN (311,312,313) OR title LIKE '%prompt file%' OR title LIKE '%shared%');
+SELECT max(number) FROM tickets WHERE project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/353', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, labels_json, checklist_json, full_auto) SELECT <uuid>, '<repo>', '<backlog>', max(number)+1, 'Workflows share prompt files and machine choices, so the lock does not cover them', CAST(readfile('<scratchpad>/backlog.md') AS TEXT), <now>, <now>, '["bug","workflows"]', '[]', 0 FROM tickets WHERE project_path='<repo>'; -- #323
+SELECT number,lane_id,title,typeof(description),pull_request_url FROM tickets WHERE project_path='<repo>' AND (number=321 OR title LIKE 'Workflows share prompt files%');
+SELECT agent_run_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy, deleted afterwards:
+
+```sql
+UPDATE workflows SET locked=1 WHERE id='default' AND project_path LIKE '%/projects/test-board';
+UPDATE workflows SET locked=1 WHERE name='Hotfix Flow' AND project_path LIKE '%/projects/test-board';
 ```

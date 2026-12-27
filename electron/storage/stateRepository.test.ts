@@ -123,6 +123,18 @@ const seededRepository = (userDataPath: string) => {
   return { repository, projectPath: saved.snapshot.projects[0].path }
 }
 
+const blankPrompts: LanePrompts = { agent: '', orchestrator: '' }
+
+const memoryPromptFiles = (promptsByLaneName: Map<string, LanePrompts>): WorkflowPromptFiles => ({
+  read: (lanes) => {
+    const promptsByLaneId = lanes.map((lane) => [lane.id, promptsByLaneName.get(lane.name) ?? blankPrompts])
+    return Object.fromEntries(promptsByLaneId)
+  },
+  write: (lanes, prompts) => {
+    for (const lane of lanes) promptsByLaneName.set(lane.name, prompts[lane.id] ?? blankPrompts)
+  }
+})
+
 const LEGACY_DEFAULT_COLUMN = 'default_agent_orchestrator_prompt'
 
 type LegacySavedDefault = { laneId: string; currentPrompt: string; savedDefault: string }
@@ -965,14 +977,55 @@ describe('row-level writes', () => {
     const ticketLaneOf = (userDataPath: string, projectPath: string, ticketId: string) =>
       reopenedBoard(userDataPath, projectPath).tickets.find((ticket) => ticket.id === ticketId)?.laneId
 
-    it('refuses the default workflow and an unknown id', () => {
-      const userDataPath = freshUserDataPath()
-      const { repository, projectPath } = opsBoard(userDataPath)
+    const workflowIdsOf = (userDataPath: string, projectPath: string) =>
+      reopenedBoard(userDataPath, projectPath).workflows?.map((workflow) => workflow.id)
 
-      expect(() => repository.deleteWorkflow(projectPath, 'default')).toThrow("Development Workflow can't be deleted.")
+    it('refuses an unknown id and the last workflow', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+
       expect(() => repository.deleteWorkflow(projectPath, 'ghost')).toThrow('Workflow ghost does not exist.')
-      const workflowIds = reopenedBoard(userDataPath, projectPath).workflows?.map((workflow) => workflow.id)
-      expect(workflowIds).toContain('default')
+      repository.deleteWorkflow(projectPath, 'default')
+      expect(() => repository.deleteWorkflow(projectPath, opsId)).toThrow('A board needs at least one workflow.')
+      expect(workflowIdsOf(userDataPath, projectPath)).toEqual([opsId])
+    })
+
+    it('keeps Development Workflow deleted after reopening, cloning and switching', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      repository.deleteWorkflow(projectPath, 'default')
+
+      const reopened = new StateRepository(userDataPath)
+      const cloned = cloneAndSwitch(reopened, projectPath, 'Copy')
+      const copyId = workflowIdNamed(cloned, projectPath, 'Copy')
+      reopened.activateWorkflow(projectPath, opsId)
+
+      expect(workflowIdsOf(userDataPath, projectPath)).toEqual([opsId, copyId])
+    })
+
+    it('switches to the starred workflow when the active one is deleted', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      const copyId = workflowIdNamed(repository.cloneWorkflow(projectPath, 'Copy'), projectPath, 'Copy')
+      repository.setDefaultWorkflow(projectPath, copyId)
+
+      const board = repository.deleteWorkflow(projectPath, opsId).boards?.[projectPath]
+
+      expect(board?.activeWorkflowId).toBe(copyId)
+      expect(board?.lanes.map((lane) => lane.id)).toContain('ops-queue')
+    })
+
+    it('switches to the first remaining workflow when the active one is also the starred one', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      repository.cloneWorkflow(projectPath, 'Copy')
+      repository.activateWorkflow(projectPath, 'default')
+      repository.setDefaultWorkflow(projectPath, 'default')
+
+      const board = repository.deleteWorkflow(projectPath, 'default').boards?.[projectPath]
+
+      expect(board?.activeWorkflowId).toBe(opsId)
+      expect(board?.defaultWorkflowId).toBeUndefined()
     })
 
     it('sets and clears the default workflow, refusing an unknown id', () => {
@@ -1130,6 +1183,111 @@ describe('row-level writes', () => {
       repository.deleteWorkflow(projectPath, opsId)
 
       expect(ticketLaneOf(userDataPath, projectPath, 'ops-ticket')).toBe('ops-queue')
+    })
+  })
+
+  describe('workflow lock', () => {
+    const LOCKED_MESSAGE = '"Development Workflow" is locked. Unlock it in Settings → Workflows first.'
+    const noPromptFiles = memoryPromptFiles(new Map())
+    const lockedBoard = () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath } = seededRepository(userDataPath)
+      repository.setWorkflowLocked(projectPath, 'default', true)
+      return { userDataPath, repository, projectPath, lanesBefore: reopenedBoard(userDataPath, projectPath).lanes }
+    }
+    const isLocked = (state: Project999State, projectPath: string, workflowId: string) =>
+      Boolean(state.boards?.[projectPath].workflows?.find((workflow) => workflow.id === workflowId)?.locked)
+
+    it('survives reopening and unlocks again', () => {
+      const { userDataPath, repository, projectPath } = lockedBoard()
+      expect(isLocked(new StateRepository(userDataPath).getState(), projectPath, 'default')).toBe(true)
+      expect(isLocked(repository.setWorkflowLocked(projectPath, 'default', false), projectPath, 'default')).toBe(false)
+      expect(() => repository.setWorkflowLocked(projectPath, 'ghost', true)).toThrow('Workflow ghost does not exist.')
+    })
+
+    it('adds the column to an older database with every workflow unlocked', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath } = seededRepository(userDataPath)
+      cloneAndSwitch(repository, projectPath, 'Ops')
+      const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+      olderDatabase.exec('ALTER TABLE workflows DROP COLUMN locked')
+      olderDatabase.close()
+
+      const workflows = reopenedBoard(userDataPath, projectPath).workflows ?? []
+      expect(workflows.map((workflow) => Boolean(workflow.locked))).toEqual([false, false])
+    })
+
+    type LockedWrite = (repository: StateRepository, projectPath: string) => unknown
+    const refusedWrites: [string, LockedWrite][] = [
+      ['renameWorkflow', (repository, projectPath) => repository.renameWorkflow(projectPath, 'default', 'New name')],
+      ['createSwimLane', (repository, projectPath) => repository.createSwimLane(projectPath, { id: 'qa', name: 'QA', agentPrompt: '', agentFilePath: '' })],
+      ['updateSwimLane', (repository, projectPath) => repository.updateSwimLane(projectPath, 'prd', { name: 'Spec' })],
+      ['updateWorkflowLane', (repository, projectPath) => repository.updateWorkflowLane(projectPath, 'default', 'prd', { name: 'Spec' })],
+      ['reorderSwimLanes', (repository, projectPath) => repository.reorderSwimLanes(projectPath, ['prd', 'idea'])],
+      ['deleteSwimLane', (repository, projectPath) => repository.deleteSwimLane(projectPath, 'prd')],
+      ['addLaneFromStore', (repository, projectPath) => repository.addLaneFromStore(projectPath, 'entry', noPromptFiles)],
+      ['forceLaneUpdate', (repository, projectPath) => repository.forceLaneUpdate(projectPath, 'prd', noPromptFiles)],
+      ['forceWorkflowUpdate', (repository, projectPath) => repository.forceWorkflowUpdate(projectPath, 'default', noPromptFiles)],
+      ['restoreWorkflowStoreVersion', (repository, projectPath) => repository.restoreWorkflowStoreVersion(projectPath, 'default', 'v1', noPromptFiles)]
+    ]
+    it.each(refusedWrites)('refuses %s and leaves the lanes alone', (_name, write) => {
+      const { userDataPath, repository, projectPath, lanesBefore } = lockedBoard()
+      expect(() => write(repository, projectPath)).toThrow(LOCKED_MESSAGE)
+      expect(reopenedBoard(userDataPath, projectPath).lanes).toEqual(lanesBefore)
+    })
+
+    it('refuses to delete a locked workflow while others remain', () => {
+      const { repository, projectPath } = lockedBoard()
+      repository.cloneWorkflow(projectPath, 'Ops')
+      expect(() => repository.deleteWorkflow(projectPath, 'default')).toThrow(LOCKED_MESSAGE)
+    })
+
+    it('refuses text saved into a locked workflow that is off the board, and allows the active one', () => {
+      const { repository, projectPath } = lockedBoard()
+      cloneAndSwitch(repository, projectPath, 'Ops')
+      expect(() => repository.updateWorkflowLane(projectPath, 'default', 'prd', { agentPrompt: 'typed' })).toThrow(LOCKED_MESSAGE)
+      expect(repository.updateSwimLane(projectPath, 'prd', { agentPrompt: 'typed' })?.agentPrompt).toBe('typed')
+    })
+
+    it('keeps switching, starring, cloning and publishing open, with the clone unlocked', () => {
+      const { repository, projectPath } = lockedBoard()
+      const cloned = repository.cloneWorkflow(projectPath, 'Ops')
+      const opsId = workflowIdNamed(cloned, projectPath, 'Ops')
+      expect(isLocked(cloned, projectPath, opsId)).toBe(false)
+      const created = repository.createEmptyWorkflow(projectPath, 'Empty')
+      expect(isLocked(created, projectPath, workflowIdNamed(created, projectPath, 'Empty'))).toBe(false)
+      expect(repository.setDefaultWorkflow(projectPath, 'default').boards?.[projectPath].defaultWorkflowId).toBe('default')
+      repository.publishLane(projectPath, 'prd', noPromptFiles)
+      const published = repository.publishWorkflow(projectPath, 'default', noPromptFiles)
+      expect(published.boards?.[projectPath].workflows?.[0].storeEntryId).toBeTruthy()
+      repository.activateWorkflow(projectPath, opsId)
+      expect(repository.activateWorkflow(projectPath, 'default').boards?.[projectPath].activeWorkflowId).toBe('default')
+    })
+
+    it('creates, moves, edits and deletes tickets on a locked board', () => {
+      const { userDataPath, repository, projectPath } = lockedBoard()
+      repository.createTicket(projectPath, { id: 'ticket-c', laneId: 'idea', title: 'C', description: '', createdAt: '2026-01-03T00:00:00.000Z' })
+      repository.updateTicket('ticket-c', { laneId: 'prd', title: 'Moved' })
+      repository.deleteTicket('ticket-a')
+      const tickets = reopenedBoard(userDataPath, projectPath).tickets
+      expect(tickets.find((ticket) => ticket.id === 'ticket-c')).toMatchObject({ laneId: 'prd', title: 'Moved' })
+      expect(tickets.map((ticket) => ticket.id)).not.toContain('ticket-a')
+    })
+
+    it('saves tickets from a whole-state save and drops its lane changes', () => {
+      const { userDataPath, repository, projectPath, lanesBefore } = lockedBoard()
+      const state = repository.getState()
+      const board = state.boards![projectPath]
+      const editedBoard = {
+        ...board,
+        lanes: board.lanes.slice(1).map((lane) => ({ ...lane, name: 'Renamed' })),
+        tickets: board.tickets.map((ticket) => ({ ...ticket, title: 'Edited' }))
+      }
+      repository.saveState({ ...state, boards: { ...state.boards, [projectPath]: editedBoard } })
+
+      const reopened = reopenedBoard(userDataPath, projectPath)
+      expect(reopened.lanes).toEqual(lanesBefore)
+      expect(new Set(reopened.tickets.map((ticket) => ticket.title))).toEqual(new Set(['Edited']))
     })
   })
 
@@ -1392,18 +1550,6 @@ const laneRowsOf = (rows: DumpedRows, projectPath: string) => rows.filter((row) 
 const laneRowsExcept = (rows: DumpedRows, projectPath: string, laneId: string) =>
   rows.filter((row) => !(row.project_path === projectPath && row.id === laneId))
 
-const blankPrompts: LanePrompts = { agent: '', orchestrator: '' }
-
-const memoryPromptFiles = (promptsByLaneName: Map<string, LanePrompts>): WorkflowPromptFiles => ({
-  read: (lanes) => {
-    const promptsByLaneId = lanes.map((lane) => [lane.id, promptsByLaneName.get(lane.name) ?? blankPrompts])
-    return Object.fromEntries(promptsByLaneId)
-  },
-  write: (lanes, prompts) => {
-    for (const lane of lanes) promptsByLaneName.set(lane.name, prompts[lane.id] ?? blankPrompts)
-  }
-})
-
 const pullLaneUpdates = (repository: StateRepository, projectPath: string, promptFiles: WorkflowPromptFiles) => {
   for (const laneId of repository.outdatedLinkedLaneIds(projectPath)) repository.pullLaneUpdate(projectPath, laneId, promptFiles)
 }
@@ -1611,6 +1757,20 @@ describe('swimlane store (#146, #206)', () => {
     expect(repository.lane(otherPath, 'prd')).toMatchObject({ outputTarget: 'docs/v2/', autoRunHost: 'mini' })
     expect(otherPrompts.get('PRD')).toEqual({ agent: '# Agent v2', orchestrator: '' })
     expect(repository.getState().boards?.[otherPath]?.laneStoreLinks?.prd?.updatePending).toBe(false)
+  })
+
+  it('skips a linked lane while its workflow is locked', () => {
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles } = publishedBoards(freshUserDataPath())
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    const added = repository.addLaneFromStore(otherPath, onlyEntry(repository).id, otherFiles)
+    repository.setWorkflowLocked(otherPath, added.boards![otherPath].activeWorkflowId ?? 'default', true)
+
+    advanceClock()
+    repository.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/v2/' })
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    pullLaneUpdates(repository, otherPath, otherFiles)
+
+    expect(repository.lane(otherPath, 'prd')?.outputTarget).toBe('docs/prd/')
   })
 
   it('leaves a lane with unpublished edits alone, marks it pending and refuses its republish until Get update', () => {
@@ -2928,6 +3088,38 @@ describe('workflow store (#204)', () => {
     const updated = repository.forceWorkflowUpdate(otherPath, otherReleaseId, otherFiles)
     expect(otherPrompts.get('PRD')?.agent).toBe('# PRD agent v2')
     expect(summaryOf(updated, otherPath, 'Release Flow')?.updatePending).toBe(false)
+  })
+
+  it('skips a locked workflow on the automatic pull, still updates an unlocked one, and catches up once unlocked', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherFiles } = sharedBoards(userDataPath)
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T00:00:00.000Z') })
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    repository.renameWorkflow(sourcePath, 'default', 'Main Flow')
+    repository.publishWorkflow(sourcePath, 'default', sourceFiles)
+    for (const entry of repository.listWorkflowStore()) repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
+    const linked = repository.getState().boards![otherPath].workflows!.filter((workflow) => workflow.storeEntryId)
+    const lockedId = linked.find((workflow) => workflow.name === 'Release Flow')!.id
+    const unlockedId = linked.find((workflow) => workflow.name !== 'Release Flow')!.id
+    expect(linked.map((workflow) => Boolean(workflow.locked))).toEqual([false, false])
+    repository.setWorkflowLocked(otherPath, lockedId, true)
+
+    vi.setSystemTime(new Date('2026-12-02T00:00:00.000Z'))
+    repository.updateWorkflowLane(sourcePath, releaseId, 'prd', { agentPrompt: 'v2' })
+    repository.updateWorkflowLane(sourcePath, 'default', 'prd', { agentPrompt: 'v2' })
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    repository.publishWorkflow(sourcePath, 'default', sourceFiles)
+    repository.pullWorkflowUpdates(otherPath, otherFiles)
+
+    const pendingOf = (workflowId: string) =>
+      repository.getState().boards![otherPath].workflows!.find((workflow) => workflow.id === workflowId)?.updatePending
+    expect(pendingOf(lockedId)).toBe(true)
+    expect(pendingOf(unlockedId)).toBe(false)
+    expect(repository.boardsWithWorkflowUpdates()).toEqual([])
+
+    repository.setWorkflowLocked(otherPath, lockedId, false)
+    repository.pullWorkflowUpdates(otherPath, otherFiles)
+    expect(pendingOf(lockedId)).toBe(false)
   })
 
   it('lets any linked board republish the same entry, and the publisher pulls it into its active workflow', () => {

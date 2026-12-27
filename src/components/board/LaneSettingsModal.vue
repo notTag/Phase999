@@ -7,6 +7,8 @@ import InfoTip from '@/components/InfoTip.vue'
 import OrchestratorPollStepper from './OrchestratorPollStepper.vue'
 import { contextFileError, markdownFileTip } from './markdownFileField'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
+import LockIcon from '@/components/icons/LockIcon.vue'
+import { lockedControl, lockedText } from '@/components/lockedAttributes'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
 import FullAutoToggle from './FullAutoToggle.vue'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
@@ -19,6 +21,7 @@ import {
   autoRunUsesWorktrees,
   boardGlobalRules,
   boardLaneById,
+  boardWorkflows,
   findAgent,
   isRemoteMachine,
   orchestratorPollActive,
@@ -58,6 +61,7 @@ const {
   store,
   projectPath,
   board,
+  activeWorkflowLockedReason,
   agents,
   preferences,
   savePreferences,
@@ -238,12 +242,18 @@ const saveHeldEdit = async (field: LaneTextField, held: HeldLaneEdit) => {
   }
 }
 
+const heldWorkflowIsLocked = (held: HeldLaneEdit) => {
+  const isShownBoard = held.projectPath === projectPath.value
+  const heldWorkflow = boardWorkflows(board.value).find((workflow) => workflow.id === held.workflowId)
+  return isShownBoard && Boolean(heldWorkflow?.locked)
+}
+
 const commitHeldEdits = () => {
   for (const field of LANE_TEXT_FIELDS) {
     const held = heldEdits[field]
     if (!held) continue
     delete heldEdits[field]
-    void saveHeldEdit(field, held)
+    if (!heldWorkflowIsLocked(held)) void saveHeldEdit(field, held)
   }
 }
 
@@ -254,6 +264,13 @@ watch(shownLaneKey, () => {
   resetDraftsToSavedText()
 })
 onBeforeUnmount(commitHeldEdits)
+const lockStateKey = computed(() => (activeWorkflowLockedReason.value ? 'locked' : 'unlocked'))
+watch(activeWorkflowLockedReason, (lockedReason) => {
+  if (!lockedReason) return
+  getUpdateConfirm.cancel()
+  commitHeldEdits()
+  resetDraftsToSavedText()
+})
 
 const laneStoreStatus = ref<LaneStoreStatus>(idleLaneStoreStatus())
 const laneStoreLink = computed(() => board.value.laneStoreLinks?.[props.lane.id])
@@ -273,7 +290,7 @@ const confirmLaneUpdate = (event: MouseEvent, lane: SwimLane) => {
 const isUnassignedLane = computed(() => props.lane.id === UNASSIGNED_LANE_ID)
 const hasHeaderStatus = computed(() => {
   const { error, savedMessage } = laneStoreStatus.value
-  return isUnassignedLane.value || Boolean(error || savedMessage)
+  return isUnassignedLane.value || Boolean(activeWorkflowLockedReason.value || error || savedMessage)
 })
 
 const publishButton = computed(() => lanePublishButton(laneStoreLink.value, hasHeldEdits.value))
@@ -372,13 +389,14 @@ defineExpose({
       :target-id="stepTargets.previousId"
       @step="emit('step', $event)"
     />
-    <section v-edge-resize="'lane'" class="modal lane-modal resizable" :class="{ expanded: laneModalExpanded }">
+    <section :key="lockStateKey" v-edge-resize="'lane'" class="modal lane-modal resizable" :class="{ expanded: laneModalExpanded }">
       <div class="ticket-modal-header">
         <p class="eyebrow">Swim lane</p>
         <FullAutoToggle
           v-if="showsLaneField('fullAuto', lane.id)"
           :pressed="Boolean(lane.fullAuto)"
           :explanation="LANE_FULL_AUTO_EXPLANATION"
+          v-bind="lockedControl(activeWorkflowLockedReason)"
           @toggle="editLane(lane, { fullAuto: !lane.fullAuto })"
         />
         <div ref="laneFieldsMenuRef" class="filter-menu">
@@ -418,6 +436,7 @@ defineExpose({
             <button
               class="secondary danger lane-delete"
               :title="`Delete ${lane.name} — its tickets move to ${UNASSIGNED_LANE_NAME}`"
+              v-bind="lockedControl(activeWorkflowLockedReason)"
               @click="emit('delete', lane)"
             >
               Delete lane
@@ -437,6 +456,7 @@ defineExpose({
                 class="secondary danger lane-get-update"
                 :aria-label="`Confirm get update for ${lane.name}`"
                 title="Replace this lane's settings and prompts with the store version. Local edits are lost."
+                v-bind="lockedControl(activeWorkflowLockedReason)"
                 @click="confirmLaneUpdate($event, lane)"
                 @vue:mounted="focusMountedButton"
                 @keydown="ignoreHeldKey"
@@ -450,6 +470,7 @@ defineExpose({
                 class="secondary danger lane-get-update"
                 :aria-label="`Get update for ${lane.name}`"
                 title="Replace this lane's settings and prompts with the store version. Local edits are lost."
+                v-bind="lockedControl(activeWorkflowLockedReason)"
                 @click="getUpdateConfirm.start(lane.id, 'update')"
               >
                 Get update
@@ -459,6 +480,9 @@ defineExpose({
           <button @click="emit('close')">Done</button>
         </div>
         <div v-if="hasHeaderStatus" class="lane-modal-status">
+          <span v-if="activeWorkflowLockedReason" class="lane-modal-locked">
+            <LockIcon locked :size="14" />{{ activeWorkflowLockedReason }}
+          </span>
           <span v-if="isUnassignedLane" class="field-hint">This column always exists — it holds tickets with no status.</span>
           <span v-if="laneStoreStatus.error" class="field-hint field-error">{{ laneStoreStatus.error }}</span>
           <span v-else-if="laneStoreStatus.savedMessage" class="field-hint">{{ laneStoreStatus.savedMessage }}</span>
@@ -467,6 +491,7 @@ defineExpose({
       <input
         class="ticket-title-input"
         :value="lane.name"
+        v-bind="lockedText(activeWorkflowLockedReason)"
         @change="editLane(lane, { name: ($event.target as HTMLInputElement).value })"
       />
 
@@ -491,6 +516,7 @@ defineExpose({
                 :key="shownLaneKey"
                 :prompt="laneTextDraft.agent"
                 label="Agent prompt"
+                :locked-reason="activeWorkflowLockedReason"
                 :global-rules="boardGlobalRules(board, 'agent')"
                 v-bind="rulesEditorHandlers('agent')"
                 @save-global="store.setGlobalRules(projectPath, 'agent', $event)"
@@ -505,6 +531,7 @@ defineExpose({
               aria-labelledby="lane-agent-prompt-label"
               class="agent-prompt"
               :value="laneTextDraft.agent"
+              v-bind="lockedText(activeWorkflowLockedReason)"
               placeholder="Instructions for the agent that handles tickets in this lane — format, required sections, clarifying questions to ask..."
               @input="onLaneTextInput(lane, 'agent', $event)"
               @change="commitHeldEdits"
@@ -524,6 +551,7 @@ defineExpose({
               aria-labelledby="lane-agent-file-label"
               class="agent-file-path"
               :value="laneTextDraft.agentFile"
+              v-bind="lockedText(activeWorkflowLockedReason)"
               placeholder="/Users/you/Projects/thing/docs/agent-prompt.md"
               @input="onLaneTextInput(lane, 'agentFile', $event)"
               @change="commitHeldEdits"
@@ -538,6 +566,7 @@ defineExpose({
             <textarea
               class="agent-prompt"
               :value="lane.outputTarget ?? ''"
+              v-bind="lockedText(activeWorkflowLockedReason)"
               placeholder="A file, a directory, or where it goes — e.g. a new folder inside the project directory"
               @change="editLane(lane, { outputTarget: ($event.target as HTMLTextAreaElement).value })"
             />
@@ -578,6 +607,7 @@ defineExpose({
                 :key="shownLaneKey"
                 :prompt="laneTextDraft.orchestrator"
                 label="Orchestrator prompt"
+                :locked-reason="activeWorkflowLockedReason"
                 :global-rules="boardGlobalRules(board, 'orchestrator')"
                 v-bind="rulesEditorHandlers('orchestrator')"
                 @save-global="store.setGlobalRules(projectPath, 'orchestrator', $event)"
@@ -592,6 +622,7 @@ defineExpose({
               aria-labelledby="lane-orchestrator-prompt-label"
               class="agent-prompt orchestrator-prompt"
               :value="laneTextDraft.orchestrator"
+              v-bind="lockedText(activeWorkflowLockedReason)"
               spellcheck="false"
               @input="onLaneTextInput(lane, 'orchestrator', $event)"
               @change="commitHeldEdits"
@@ -616,6 +647,7 @@ defineExpose({
               type="button"
               title="Every lane without its own prompt uses this, in every project"
               @mousedown.prevent
+              v-bind="lockedControl(activeWorkflowLockedReason)"
               @click="saveOrchestratorPromptAsAppDefault(lane)"
             >
               Save as app default
@@ -625,6 +657,7 @@ defineExpose({
               class="secondary lane-prompt-restore-app-default"
               type="button"
               @mousedown.prevent
+              v-bind="lockedControl(activeWorkflowLockedReason)"
               @click="restoreAppOrchestratorPrompt(lane)"
             >
               Restore app default
@@ -641,6 +674,7 @@ defineExpose({
               aria-labelledby="lane-orchestrator-file-label"
               class="agent-file-path"
               :value="laneTextDraft.orchestratorFile"
+              v-bind="lockedText(activeWorkflowLockedReason)"
               placeholder="/Users/you/Projects/thing/docs/orchestrator.md"
               @input="onLaneTextInput(lane, 'orchestratorFile', $event)"
               @change="commitHeldEdits"
@@ -657,6 +691,7 @@ defineExpose({
               id-prefix="orchestrator"
               poller="orchestrator"
               :tooltip="orchestratorPollTooltip(lane)"
+              :locked-reason="activeWorkflowLockedReason"
               @step="stepOrchestratorPoll(lane.id, $event)"
               @set-minutes="editLane(lane, { orchestratorPollMinutes: $event })"
             />
@@ -664,6 +699,7 @@ defineExpose({
               Agent
               <select
                 :value="lane.orchestratorAgentId ?? ''"
+                v-bind="lockedControl(activeWorkflowLockedReason)"
                 @change="
                   editLane(lane, {
                     orchestratorAgentId: ($event.target as HTMLSelectElement).value || undefined,
@@ -681,6 +717,7 @@ defineExpose({
                 :model-value="lane.orchestratorModel ?? ''"
                 :agent="lane.orchestratorAgentId ? findAgent(agents, lane.orchestratorAgentId) : autoRunAgent(lane)"
                 :placeholder="lane.orchestratorAgentId ? 'CLI default' : 'Same as ticket model'"
+                v-bind="lockedControl(activeWorkflowLockedReason)"
                 @update:model-value="editLaneOrchestratorModel(lane, $event)"
               />
             </label>
@@ -701,6 +738,7 @@ defineExpose({
               Agent
               <select
                 :value="autoRunAgent(lane).id"
+                v-bind="lockedControl(activeWorkflowLockedReason)"
                 @change="changeLaneAutoRunAgent(lane, ($event.target as HTMLSelectElement).value)"
               >
                 <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
@@ -710,6 +748,7 @@ defineExpose({
               Shell
               <select
                 :value="autoRunTerminal(lane).id"
+                v-bind="lockedControl(activeWorkflowLockedReason)"
                 @change="editLane(lane, { autoRunTerminalId: ($event.target as HTMLSelectElement).value })"
               >
                 <option v-for="terminal in TERMINAL_TARGETS" :key="terminal.id" :value="terminal.id">
@@ -724,6 +763,7 @@ defineExpose({
               :model-value="lane.autoRunModel ?? ''"
               :agent="autoRunAgent(lane)"
               placeholder="CLI default"
+              v-bind="lockedControl(activeWorkflowLockedReason)"
               @update:model-value="editLaneAutoRunModel(lane, $event)"
             />
           </label>
@@ -733,6 +773,7 @@ defineExpose({
               <MachineSelect
                 :model-value="lane.autoRunHost ?? ''"
                 inherit-label="Ticket's last machine"
+                v-bind="lockedControl(activeWorkflowLockedReason)"
                 @update:model-value="editLane(lane, { autoRunHost: $event })"
               />
             </label>
@@ -746,6 +787,7 @@ defineExpose({
             <input
               type="checkbox"
               :checked="autoRunUsesWorktrees(lane)"
+              v-bind="lockedControl(activeWorkflowLockedReason)"
               @change="editLane(lane, { autoRunWorktrees: ($event.target as HTMLInputElement).checked })"
             />
             Worktree and branch per ticket
@@ -758,6 +800,7 @@ defineExpose({
             :rules="lane.nextLaneRules"
             :lanes="nextLaneOptionsFor(lane.id)"
             :otherwise-lane-id="lane.nextLaneId"
+            :locked-reason="activeWorkflowLockedReason"
             @update:rules="editLane(lane, { nextLaneRules: $event })"
             @update:otherwise-lane-id="editLane(lane, { nextLaneId: $event })"
           />
@@ -766,6 +809,7 @@ defineExpose({
               <input
                 type="checkbox"
                 :checked="Boolean(lane.agentSetsVersion)"
+                v-bind="lockedControl(activeWorkflowLockedReason)"
                 @change="editLane(lane, { agentSetsVersion: ($event.target as HTMLInputElement).checked })"
               />
               Agent sets semantic version
@@ -776,6 +820,7 @@ defineExpose({
             <input
               type="checkbox"
               :checked="Boolean(lane.closesTicket)"
+              v-bind="lockedControl(activeWorkflowLockedReason)"
               @change="editLane(lane, { closesTicket: ($event.target as HTMLInputElement).checked })"
             />
             Counts as closed: tickets entering this lane count as closed in Metrics

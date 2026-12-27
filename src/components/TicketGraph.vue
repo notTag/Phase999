@@ -16,10 +16,13 @@ import {
 } from '@/shared/projectTypes'
 import { graphPanelStyle } from '@/modalWidth'
 import GraphPanelResizeHandle from '@/components/GraphPanelResizeHandle.vue'
+import { lockedControl } from '@/components/lockedAttributes'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import { useBoardContext } from '@/components/board/boardContext'
 
 type LaneGraphPatch = Partial<Pick<SwimLane, 'agentPrompt' | 'currentAgentOrchestratorPrompt' | 'orchestratorPrompt' | 'nextLaneId' | 'graphPosition'>>
+
+const { store, projectPath, board, activeWorkflowLockedReason, autoRunTerminal, orchestratorContextFor } = useBoardContext()
 
 const props = defineProps<{ projectName: string; lanes: SwimLane[]; boardLanes: SwimLane[]; tickets: Ticket[]; ticketOpen: boolean }>()
 const emit = defineEmits<{ selection: []; editLane: [lane: SwimLane, patch: LaneGraphPatch]; addLane: [position: GraphPosition] }>()
@@ -130,7 +133,7 @@ let nodeDrag: { lane: SwimLane; pointerStart: GraphPosition; nodeStart: GraphPos
 let suppressNextClick = false
 
 function startNodeDrag(lane: SwimLane, event: PointerEvent) {
-  if (event.button !== 0) return
+  if (event.button !== 0 || activeWorkflowLockedReason.value) return
   nodeDrag = { lane, pointerStart: canvasPoint(event), nodeStart: positionOf(lane.id), moved: false }
 }
 
@@ -172,6 +175,10 @@ function cancelGestures() {
   connection.value = null
 }
 
+watch(activeWorkflowLockedReason, (lockedReason) => {
+  if (lockedReason) cancelGestures()
+})
+
 function clickNode(laneId: string) {
   if (suppressNextClick) {
     suppressNextClick = false
@@ -188,7 +195,7 @@ const connectionPath = computed(() => {
 })
 
 function startConnection(laneId: string, side: 'left' | 'right', event: PointerEvent) {
-  if (event.button !== 0) return
+  if (event.button !== 0 || activeWorkflowLockedReason.value) return
   const start = side === 'right' ? rightDot(laneId) : leftDot(laneId)
   connection.value = { fromLaneId: laneId, start, startDirection: side === 'right' ? 1 : -1, pointer: canvasPoint(event) }
 }
@@ -226,7 +233,7 @@ function deleteEdge(fromLaneId: string) {
 function onKeyDown(event: KeyboardEvent) {
   const isDeleteKey = event.key === 'Delete' || event.key === 'Backspace'
   const fromLaneId = selectedEdgeFromId.value
-  if (!isDeleteKey || !fromLaneId) return
+  if (!isDeleteKey || !fromLaneId || activeWorkflowLockedReason.value) return
   const target = event.target as HTMLElement | null
   const isTyping = target?.closest('input, textarea, select, [contenteditable="true"]')
   if (isTyping) return
@@ -269,7 +276,6 @@ const selectedLaneDetails = computed(() => {
   return { nextLaneName: laneLabel(nextLaneId), hasNextLane: Boolean(nextLaneId), incoming }
 })
 
-const { store, projectPath, board, autoRunTerminal, orchestratorContextFor } = useBoardContext()
 const agentFileName = (lane: SwimLane) => lane.agentFilePath.trim().split('/').pop()
 
 interface LanePromptSection {
@@ -319,7 +325,7 @@ function selectLane(id: string | null) {
 <template>
   <section class="ticket-graph" aria-label="Lane graph">
     <div class="graph-scroll">
-      <div ref="canvasElement" class="graph-canvas" :class="{ connecting: connection }" :style="{ height: `${canvasSize.height}px`, width: `${canvasSize.width}px` }" @click.self="selectedEdgeFromId = null">
+      <div ref="canvasElement" class="graph-canvas" :class="{ connecting: connection, locked: activeWorkflowLockedReason }" :style="{ height: `${canvasSize.height}px`, width: `${canvasSize.width}px` }" @click.self="selectedEdgeFromId = null">
         <svg class="graph-edges" :width="canvasSize.width" :height="canvasSize.height" aria-hidden="true">
           <defs><marker id="ticket-graph-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" /></marker></defs>
           <path v-if="entryEdge" class="graph-edge graph-edge-entry" :d="entryEdge" />
@@ -336,6 +342,7 @@ function selectLane(id: string | null) {
             :style="{ left: `${edge.middle.x}px`, top: `${edge.middle.y}px` }"
             aria-label="Clear Next Lane"
             title="Clear Next Lane (Delete)"
+            v-bind="lockedControl(activeWorkflowLockedReason)"
             @click="deleteEdge(edge.from)"
           >×</button>
         </template>
@@ -358,7 +365,7 @@ function selectLane(id: string | null) {
             class="graph-dot"
             :class="`graph-dot-${side}`"
             :data-dot-lane-id="state.lane.id"
-            :title="`Drag to set ${state.lane.name}'s Next Lane`"
+            :title="activeWorkflowLockedReason || `Drag to set ${state.lane.name}'s Next Lane`"
             @pointerdown.stop.prevent="startConnection(state.lane.id, side, $event)"
           />
         </div>
@@ -379,10 +386,11 @@ function selectLane(id: string | null) {
           <h3 class="graph-details-heading">{{ section.title }}</h3>
           <p v-if="section.additionalContextFile" class="field-hint">Additional context: {{ section.additionalContextFile }}</p>
           <PromptRulesEditor
-            :key="selectedLane.id"
+            :key="`${selectedLane.id}:${activeWorkflowLockedReason}`"
             :prompt="section.prompt"
             :label="section.title"
             :global-rules="boardGlobalRules(board, section.kind)"
+            :locked-reason="activeWorkflowLockedReason"
             @save="saveLanePrompt(selectedLane, section, $event)"
             @save-global="store.setGlobalRules(projectPath, section.kind, $event)"
           />
@@ -394,7 +402,7 @@ function selectLane(id: string | null) {
       </template>
       <template v-else>
         <p>{{ lanes.length }} swim lanes</p>
-        <button class="secondary graph-add-lane" @click="requestAddLane">+ Add swim lane</button>
+        <button class="secondary graph-add-lane" v-bind="lockedControl(activeWorkflowLockedReason)" @click="requestAddLane">+ Add swim lane</button>
         <button v-for="lane in lanes" :key="lane.id" class="graph-list-item secondary" @click="selectLane(lane.id)">{{ lane.name }} <span>{{ laneTicketCount(lane.id) }}</span></button>
         <h3 class="graph-details-heading">Transitions</h3>
         <p v-for="line in transitionLines" :key="line.key" class="graph-transition">{{ line.text }}</p>

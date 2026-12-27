@@ -603,6 +603,16 @@ describe('lane markdown files (#175)', () => {
     expect(existsSync(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'))).toBe(false)
   })
 
+  it('leaves a lane of a locked workflow unchanged and writes no files', () => {
+    const { call, repository, sourcePath } = setUp()
+    call('workflow:setLocked', { projectPath: sourcePath, workflowId: 'default', locked: true })
+    const laneBefore = repository.lane(sourcePath, 'review')
+
+    expect(call('lane:ensure-markdown-files', { projectPath: sourcePath, laneId: 'review' })).toEqual(laneBefore)
+    expect(existsSync(path.join(sourcePath, 'SwimlaneAgentPrompt'))).toBe(false)
+    expect(() => call('workflow:setLocked', { projectPath: sourcePath, workflowId: 'default' })).toThrow('Invalid workflow lock payload.')
+  })
+
   it('refuses a project outside the scan directories and skips an unknown lane', () => {
     const { call, sourcePath } = setUp()
     expect(() => call('lane:ensure-markdown-files', { projectPath: '/etc', laneId: 'review' })).toThrow('outside configured scan directories')

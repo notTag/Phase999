@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { flushPromises, shallowMount } from '@vue/test-utils'
+import { flushPromises, mount, shallowMount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
-import { orchestratorPromptContext, UNASSIGNED_LANE_ID, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
+import { activeWorkflow, orchestratorPromptContext, UNASSIGNED_LANE_ID, workflowLockedReason, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
 import { lanePromptView } from '@/modalWidth'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import LaneSettingsModal from './LaneSettingsModal.vue'
@@ -27,6 +27,7 @@ vi.mock('./boardContext', () => ({
     store: new Proxy({ getLaneUpdate, publishLane, saveDefaultOrchestratorPrompt, updateWorkflowLane }, { get: (target, key) => (key in target ? target[key as keyof typeof target] : async () => undefined) }),
     projectPath: shownProjectPath,
     board: shownBoard,
+    activeWorkflowLockedReason: computed(() => workflowLockedReason(activeWorkflow(shownBoard.value))),
     agents: computed(() => []),
     preferences,
     savePreferences: vi.fn(),
@@ -407,5 +408,59 @@ describe('LaneSettingsModal text held across a workflow switch (#308)', () => {
     await wrapper.get('#lane-agent-file').trigger('change')
     wrapper.unmount()
     expect(updateWorkflowLane.mock.calls).toEqual([['/project', 'default', lane.id, { agentFilePath: 'typed' }]])
+  })
+})
+
+describe('LaneSettingsModal on a locked workflow', () => {
+  const lockBoard = (locked: boolean) => {
+    const workflows = [{ id: 'default', name: 'Dev', lanes: [], locked }]
+    shownBoard.value = { ...emptyBoard, workflows, activeWorkflowId: 'default' }
+  }
+  const PROMPT_VIEWS = { agent: 'text', orchestrator: 'text' } as const
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    updateWorkflowLane.mockClear()
+    preferences.value = { hiddenLaneModalFields: [], hiddenLaneModalFieldsByLane: {} }
+    Object.assign(lanePromptView, PROMPT_VIEWS)
+  })
+  afterEach(() => {
+    shownBoard.value = emptyBoard
+  })
+
+  it('makes every text field read-only, disables every lane control and says why', () => {
+    lockBoard(true)
+    const modal = mount(LaneSettingsModal, { props: { lane: laneWith(false), neighbours: NO_NEIGHBOURS } })
+    expect(modal.get('.lane-modal-locked').text()).toBe('Dev is locked')
+
+    const editableFields = modal.findAll('.lane-modal :is(input:not([type=checkbox]), textarea)').filter((field) => {
+      const element = field.element as HTMLInputElement
+      return !element.readOnly && !element.disabled
+    })
+    const enabledChoices = modal
+      .findAll('.lane-modal :is(select, input[type=checkbox])')
+      .filter((field) => !(field.element as HTMLSelectElement).disabled)
+    expect(editableFields.map((field) => field.html())).toEqual([])
+    expect(enabledChoices.map((field) => field.html())).toEqual([])
+    expect(modal.get('.lane-delete').attributes()).toMatchObject({ disabled: '', title: 'Dev is locked' })
+    expect(modal.get('.full-auto-toggle').attributes()).toMatchObject({ disabled: '', title: 'Dev is locked' })
+  })
+
+  it('drops text being typed when the workflow locks from another window', async () => {
+    lockBoard(false)
+    const modal = mountLane(laneWith(false))
+    const field = modal.get<HTMLTextAreaElement>('#lane-agent-prompt')
+    field.element.value = 'typed'
+    await field.trigger('input')
+    const savedName = modal.props('lane').name
+    modal.get<HTMLInputElement>('.ticket-title-input').element.value = 'typed name'
+
+    lockBoard(true)
+    await modal.vm.$nextTick()
+
+    expect(modal.get<HTMLTextAreaElement>('#lane-agent-prompt').element.value).toBe('')
+    expect(modal.get<HTMLInputElement>('.ticket-title-input').element.value).toBe(savedName)
+    modal.unmount()
+    expect(updateWorkflowLane).not.toHaveBeenCalled()
   })
 })

@@ -58,6 +58,16 @@ describe("syncGithubIssuesToBoard", () => {
     expect(imported.every((ticket) => ticket.laneId === GITHUB_IMPORT_LANE_ID)).toBe(true)
   })
 
+  it('files issues in No status when a locked workflow has no import lane', () => {
+    const lockedWorkflow = { id: 'default', name: 'Dev', lanes: [], locked: true }
+    const lockedBoard = { ...boardWithTickets(), workflows: [lockedWorkflow], activeWorkflowId: 'default' }
+    const { board, added } = syncGithubIssuesToBoard(lockedBoard, { open: issues, closed: [] })
+    const importedLaneIds = board.tickets.filter((ticket) => ticket.externalId).map((ticket) => ticket.laneId)
+    expect(added).toBe(2)
+    expect(board.lanes).toEqual(lockedBoard.lanes)
+    expect(importedLaneIds).toEqual([UNASSIGNED_LANE_ID, UNASSIGNED_LANE_ID])
+  })
+
   it('reuses the existing import lane on later pulls', () => {
     const first = syncGithubIssuesToBoard(boardWithTickets(), { open: issues, closed: [] })
     const second = syncGithubIssuesToBoard(first.board, { open: issues, closed: [] })

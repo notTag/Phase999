@@ -3,7 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 
 import { formatDateTime, projectFolderName } from '@/components/board/boardFormat'
 import { useRowConfirm } from '@/components/rowConfirm'
-import { workflowBlockedTitle, type WorkflowStoreVersion, type WorkflowSummary } from '@/shared/projectTypes'
+import { workflowBlockedTitle, workflowLockedReason, type WorkflowStoreVersion, type WorkflowSummary } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 
 const props = defineProps<{ projectPath: string; workflow: WorkflowSummary; versions: WorkflowStoreVersion[] }>()
@@ -24,6 +24,7 @@ const boardNameOf = (boardPath: string) => {
 }
 
 const restoreBlockedReason = computed(() => {
+  if (props.workflow.locked) return workflowLockedReason(props.workflow)
   if (agentsRunning.value) return workflowBlockedTitle('Restore', runningItems.value)
   if (props.workflow.updatePending) return 'Get the update first'
   return ''

@@ -101,6 +101,8 @@ contextBridge.exposeInMainWorld('project999', {
   ensureWorkflow: (projectPath: string) => invokePlain('workflow:ensure', { projectPath }),
   setDefaultWorkflow: (projectPath: string, workflowId: string | null) =>
     invokePlain('workflow:setDefault', { projectPath, workflowId }),
+  setWorkflowLocked: (projectPath: string, workflowId: string, locked: boolean) =>
+    invokePlain('workflow:setLocked', { projectPath, workflowId, locked }),
   setGlobalRules: (projectPath: string, kind: LaneMarkdownKind, rules: string[]) =>
     invokePlain('project:set-global-rules', { projectPath, kind, rules }),
   setLeadOrchestratorPrompt: (projectPath: string, prompt: string) =>

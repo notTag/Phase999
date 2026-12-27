@@ -1,16 +1,18 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
-import { computed } from 'vue'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { computed, ref } from 'vue'
 import { orchestratorPromptContext, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
 import TicketGraph from './TicketGraph.vue'
 
 const emptyBoard = { lanes: [], tickets: [] }
 const appDefaultPrompt = '- Watch {{tickets}}'
+const lockedReason = ref('')
 
 vi.mock('@/components/board/boardContext', () => ({
   useBoardContext: () => ({
     board: computed(() => emptyBoard),
+    activeWorkflowLockedReason: lockedReason,
     autoRunTerminal: () => ({ id: 'terminal', label: 'Terminal' }),
     orchestratorContextFor: (terminal: { id: string; label: string }) =>
       orchestratorPromptContext(emptyBoard as ProjectBoard, '/project', terminal, appDefaultPrompt, '/project.sqlite')
@@ -67,5 +69,33 @@ describe('TicketGraph orchestrator prompt', () => {
   it('warns when the prompt has no ticket token, like Lane Settings', async () => {
     const wrapper = await mountWithLaneSelected(laneWith({ currentAgentOrchestratorPrompt: '- Just vibes' }))
     expect(orchestratorSection(wrapper).text()).toContain("Missing {{tickets}}, {{ticket_numbers}}: the orchestrator won't know which tickets to watch.")
+  })
+})
+
+describe('TicketGraph on a locked workflow', () => {
+  afterEach(() => {
+    lockedReason.value = ''
+  })
+  const lanes = [laneWith({ nextLaneId: 'qa' }), laneWith({ id: 'qa', name: 'QA' })]
+  const mountGraph = () =>
+    mount(TicketGraph, { props: { projectName: 'Project', lanes, boardLanes: lanes, tickets: [], ticketOpen: false } })
+  const removeArrowByKey = async (graph: ReturnType<typeof mountGraph>) => {
+    await graph.get('.graph-edge-hit').trigger('click')
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
+  }
+
+  it('removes an arrow only while unlocked', async () => {
+    const graph = mountGraph()
+    await removeArrowByKey(graph)
+    expect(graph.emitted('editLane')).toHaveLength(1)
+    graph.unmount()
+
+    lockedReason.value = 'Dev is locked'
+    const lockedGraph = mountGraph()
+    await removeArrowByKey(lockedGraph)
+    expect(lockedGraph.emitted('editLane')).toBeUndefined()
+    expect(lockedGraph.get('.graph-edge-delete').attributes()).toMatchObject({ disabled: '', title: 'Dev is locked' })
+    expect(lockedGraph.get('.graph-add-lane').attributes('disabled')).toBeDefined()
+    expect(lockedGraph.get('.graph-dot').attributes('title')).toBe('Dev is locked')
   })
 })
