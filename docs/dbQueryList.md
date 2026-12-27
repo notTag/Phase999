@@ -4705,4 +4705,83 @@ App check on an isolated copy from `bun run test-app`, deleted afterwards:
 
 ```sql
 SELECT path FROM projects WHERE path LIKE '%test-board%';
+
+## 2026-12-27T08:16:47.000Z — ticket #329 (Idea agent, session c0cd9a76)
+```sql
+SELECT id, lane_id, title, description, branch_name FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=329;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT group_concat(name) FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%pull%' OR name LIKE '%agent%' OR name LIKE '%worktree%';
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN; UPDATE tickets SET description = CAST(readfile('<scratchpad>/desc.md') AS TEXT), branch_name='t329-review-the-dbquerylist', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t329', lane_id='prd', move_to_lane_id=NULL, updated_at='2026-12-27T08:16:47.000Z' WHERE id='522808f6-6544-4e4e-8671-01809c945b0a' AND lane_id='idea'; SELECT changes(); COMMIT;
+PRAGMA integrity_check;
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='522808f6-6544-4e4e-8671-01809c945b0a';
+```
+
+## 2026-12-27T08:20:08.000Z — Ticket #329 · Product Requirements Document (session a1b28877)
+`<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `522808f6-6544-4e4e-8671-01809c945b0a`.
+
+```sql
+PRAGMA table_info(tickets);
+SELECT lane_id, move_to_lane_id, branch, worktree, length(description), typeof(description), updated_at FROM tickets WHERE id='<ticket>'; -- failed: no column "branch"
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id, branch_name, worktree_path, length(description), typeof(description), updated_at FROM tickets WHERE id='<ticket>';
+SELECT description FROM tickets WHERE id='<ticket>'; -- twice
+SELECT DISTINCT pull_request_state FROM tickets;
+SELECT images_json FROM tickets WHERE images_json IS NOT NULL LIMIT 1;
+SELECT next_lane_rules_json FROM tickets WHERE id='<ticket>';
+SELECT number, instr(description,'# PRD'), length(description), instr(description,'docs/prd/') FROM tickets WHERE project_path LIKE '%ProjectTracker/electron-app' AND number BETWEEN 312 AND 328;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET move_to_lane_id='in-development', description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, move_to_lane_id, typeof(description), length(description);
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, branch_name, worktree_path;
+PRAGMA integrity_check;
+```
+
+Repository-loading spike, on a `.backup` copy deleted afterwards:
+
+```sql
+select version from schema_meta; -- before and after
+-- StateRepository constructor (migrations) + updateTicket('<ticket>', { labels: ['spike'] })
+select typeof(labels_json),labels_json from tickets where number=329 and project_path like '%electron-app';
+```
+
+## 2026-12-27T08:29:11.000Z — Ticket #329 · In Development (session 71b31f6a)
+`<ticket>` is `522808f6-6544-4e4e-8671-01809c945b0a`. All writes before the final ones ran through `scripts/pt.mjs` on `.backup` copies, deleted afterwards.
+
+```sql
+.backup '<scratchpad>/ud/project999.sqlite'
+-- on the copy, after pt ticket update / pr / move / create:
+PRAGMA integrity_check;
+SELECT version FROM schema_meta;
+SELECT typeof(description), instr(description,'Appended by the CLI')>0, labels_json, move_to_lane_id FROM tickets WHERE id='<ticket>';
+SELECT lane_id, left_at IS NULL FROM ticket_lane_visits WHERE ticket_id='<ticket>' ORDER BY id DESC LIMIT 2;
+-- live DB:
+.backup '<scratchpad>/db-backup.sqlite'
+-- bun run pt ticket pr 329 --url <pr-url> --state open
+-- bun run pt ticket move 329 --to in-pr --from in-development
+PRAGMA integrity_check;
+```
+
+New statements in `StateRepository`:
+
+```sql
+SELECT * FROM swim_lanes WHERE project_path = ? ORDER BY position;
+SELECT id FROM tickets WHERE project_path = ? AND number = ?;
+```
+
+## 2026-12-27T08:36:00.000Z — Ticket #329 · Merge Request Review (session 2576ef28)
+Test writes ran through `scripts/pt.mjs` on a `test-app` copy, deleted afterwards.
+
+```sql
+-- live DB, read-only:
+SELECT id, lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), updated_at FROM tickets WHERE project_path='<main-checkout-path>' AND number=329; -- at start and before merging
+SELECT id,name FROM swim_lanes WHERE project_path='<main-checkout-path>' ORDER BY position;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<main-checkout-path>' AND number IN (311,312,313,323);
+-- on the test copy:
+select path from projects where path like '%test-board%';
+select project_path,id,name from swim_lanes where project_path like '%test-board%';
+PRAGMA integrity_check;
+select typeof(description) from tickets where project_path like '%test-board' and number=2;
+-- live DB, after merging:
+-- node scripts/pt.mjs ticket pr 329 --url <pr-url> --state merged
+-- node scripts/pt.mjs ticket move 329 --to in-dev --from in-pr
 ```
