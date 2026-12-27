@@ -4666,6 +4666,7 @@ PRAGMA foreign_key_check;
 SELECT count(*) FROM tickets;
 SELECT count(*) FROM swim_lanes;
 SELECT path FROM projects;
+```
 
 ## 2026-12-27 — Ticket #331 · Idea
 Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `ee3eb829-09cd-4859-8e86-534d73476072`.
@@ -4759,7 +4760,6 @@ App check on an isolated copy from `bun run test-app`, deleted afterwards:
 
 ```sql
 SELECT path FROM projects WHERE path LIKE '%test-board%';
-```
 ```
 
 ## 2026-12-27 — ticket #332 Merge Request Review (session e371eec0)
