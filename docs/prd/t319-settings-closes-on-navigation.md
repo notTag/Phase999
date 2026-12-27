@@ -21,11 +21,11 @@ Cause: `uiDemoPanelOpen` (`src/uiDemo.ts:153`) is one module-level ref read by b
 - ⚙ button, ✕ and the Workflows shortcut that opens Settings are unchanged within a screen.
 
 ## Acceptance criteria
-- [ ] Board, Settings open → "← Projects": dashboard shows, Settings closed.
-- [ ] Dashboard, Settings open → open a project: board shows, Settings closed.
-- [ ] The reset lives in one place that every route change passes through, with no per-button resets.
-- [ ] Opening and closing within one screen works as before, and the last selected section is kept.
-- [ ] A unit test opens Settings, navigates with a real router, and expects it closed with the section kept.
+- [x] Board, Settings open → "← Projects": dashboard shows, Settings closed.
+- [x] Dashboard, Settings open → open a project: board shows, Settings closed.
+- [x] The reset lives in one place that every route change passes through, with no per-button resets.
+- [x] Opening and closing within one screen works as before, and the last selected section is kept.
+- [x] A unit test opens Settings, navigates with a real router, and expects it closed with the section kept.
 
 ## Implementation notes
 - Register one `router.afterEach` hook that sets `uiDemoPanelOpen.value = false`.

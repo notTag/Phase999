@@ -1,4 +1,5 @@
 import { reactive, ref } from 'vue'
+import type { Router } from 'vue-router'
 
 type ControlScope = 'app' | 'board'
 
@@ -149,11 +150,15 @@ const readStored = (): StoredUiDemo => {
 const initialStored = readStored()
 
 export const uiDemoValues = reactive<UiDemoValues>(normalizeUiDemoValues(initialStored.values))
-// Module scope so the panel's open state survives BoardView remounts within a session.
 export const uiDemoPanelOpen = ref(false)
 export type SettingsSection = 'metrics' | 'display' | 'autoRun' | 'leadOrchestrator' | 'workflows' | 'ui' | 'machine' | 'apiKeys'
 // ponytail: app-session only, never saved; reopening shows the last-picked section.
 export const selectedSettingsSection = ref<SettingsSection>('display')
+
+export const closeSettingsOnNavigation = (router: Router) =>
+  router.afterEach(() => {
+    uiDemoPanelOpen.value = false
+  })
 
 export const applyUiDemo = (values: UiDemoValues = uiDemoValues) => {
   const rootStyle = document.documentElement.style
