@@ -5069,7 +5069,7 @@ Live database: `~/Library/Application Support/Project999/project999.sqlite`. `<r
 SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 SELECT lane_id,move_to_lane_id,full_auto,pull_request_url,checklist_json FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr>', description=description || CAST(readfile('<scratchpad>/note.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
 
