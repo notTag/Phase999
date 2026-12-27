@@ -348,3 +348,42 @@ describe('WorkflowsSettings numbers', () => {
     expect(ensureWorkflow).toHaveBeenCalledExactlyOnceWith('/other/board')
   })
 })
+
+describe('WorkflowsSettings rename and history tiles', () => {
+  const publishedDev = { ...devFlow, storeEntryId: 'entry-dev', publishedAt: '2026-12-01T00:00:00.000Z' }
+  const publishedRelease = { ...releaseFlow, storeEntryId: 'entry-release', publishedAt: '2026-12-02T00:00:00.000Z' }
+
+  const activate = async (settings: ReturnType<typeof mountSettings>['settings'], activeWorkflowId: string) => {
+    const store = useProjectsStore()
+    const workflowBoard = { ...store.board(projectPath), workflows: [publishedDev, publishedRelease], activeWorkflowId }
+    store.state = { ...store.state, boards: { [projectPath]: workflowBoard } }
+    await settings.vm.$nextTick()
+  }
+
+  it('act on the active workflow only, and switching workflow closes History', async () => {
+    const { settings } = mountSettings()
+    const listHistory = vi.spyOn(useProjectsStore(), 'listWorkflowStoreHistory').mockResolvedValue([])
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    await activate(settings, publishedDev.id)
+
+    const tileLabels = settings.findAll('.create-tile').map((tile) => tile.text())
+    expect(tileLabels).toEqual(['Create', 'Republish', 'Clone', 'Rename', 'History'])
+    expect(settings.find('[aria-label="Rename Release Flow"]').exists()).toBe(false)
+    expect(settings.find('[aria-label="History of Release Flow"]').exists()).toBe(false)
+
+    await settings.get('[aria-label="History of dev flow"]').trigger('click')
+    expect(listHistory).toHaveBeenCalledWith('entry-dev')
+    expect(settings.get('[aria-label="History of dev flow"]').attributes('aria-expanded')).toBe('true')
+    expect(settings.find('[aria-label="dev flow publish history"]').exists()).toBe(true)
+    await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledOnce())
+
+    await activate(settings, publishedRelease.id)
+    expect(settings.find('.workflow-history-row').exists()).toBe(false)
+    expect(settings.find('[aria-label="Rename dev flow"]').exists()).toBe(false)
+    expect(settings.get('[aria-label="History of Release Flow"]').attributes('aria-expanded')).toBe('false')
+
+    const renameInput = await startRenaming(settings, 'Release Flow')
+    expect((renameInput.element as HTMLInputElement).value).toBe('Release Flow')
+    scrollIntoView.mockRestore()
+  })
+})
