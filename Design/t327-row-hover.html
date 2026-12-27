@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<!-- #327: Workflows settings row hover, on the app's real CSS. Open from the repo so ../src/styles resolves.
+     Hover paints only the name area: after the star, up to the action buttons. Star and buttons stay unpainted.
+     ?check&theme=<id> shows one live panel with real mouse hover. Theme ids: see THEMES. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#327 Row hover</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS. The sheet can't hover, so .is-hover stands in for :hover: drop it when copying. */
+
+  /* base.css: a neutral wash, white on dark themes and black on light ones, so it shows on any surface.
+     13% clears Bear's 1.32 contrast in all 17 themes (lowest: Solarized Light 1.33, Red and HC Light 1.34). */
+  :root { --color-row-hover: rgb(0 0 0 / 13%); }
+  [data-theme-type='dark'] { --color-row-hover: rgb(255 255 255 / 13%); }
+
+  /* board.css: drop `.workflow-row:hover { background }` and the transparent override on the name.
+     Hovering anywhere on the row paints the name button, which already stretches up to the buttons. */
+  .workflow-row:is(:hover, .is-hover) .theme-option:not(.selected) { background: var(--color-row-hover); }
+
+  /* panels.css: drop `.swimlane-store-row:hover { background }`; the name span carries the padding and the paint.
+     Same rule covers Published Workflows, Swimlane Store and both version history lists. */
+  .swimlane-store-row { padding: 2px 4px; }
+  .swimlane-store-name { padding: 4px 8px; border-radius: 6px; }
+  .swimlane-store-row:is(:hover, .is-hover) .swimlane-store-name { background: var(--color-row-hover); }
+</style>
+<style>
+  /* Mock layout only */
+  .workflow-row:hover { background: transparent; }
+  .swimlane-store-row:hover { background: transparent; }
+  .default-workflow-star { width: 1em; height: 1em; flex: none; vertical-align: -0.125em; fill: none; stroke: var(--color-text-muted); stroke-width: 2; stroke-linejoin: round; }
+  .default-workflow-star.filled { fill: var(--color-accent-yellow); stroke: var(--color-accent-yellow); }
+  .themed { color: var(--color-text); }
+  .ui-demo-panel { position: relative; min-width: 0; }
+  body.sheet { width: 1472px; padding: 24px; background: #fff; }
+  .sheet main { display: grid; grid-template-columns: 688px 688px; gap: 28px 48px; align-items: start; }
+  .sheet .ui-demo-panel { height: auto; min-height: 0; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #333; }
+</style>
+</head>
+<body>
+<script>
+// Values copied from @nick_tag_tech/themes 0.1.2: the six themes with the weakest hover today, plus Bear (the reference).
+const THEMES = {
+  'theme-plus': { name: 'Theme+', type: 'dark', vars: '--color-surface:#282c34;--color-surface-raised:#21252b;--color-surface-overlay:#2c313c;--color-text:#abb2bf;--color-text-muted:#7f848e;--color-text-on-accent:#ffffff;--color-accent:#61afef;--color-accent-yellow:#d18f52;--color-destructive:#e06c75;--color-border:#3e4452;--color-header-bg:#21252b;--color-hover:#2c313a' },
+  'gruvbox': { name: 'Gruvbox', type: 'dark', vars: '--color-surface:#282828;--color-surface-raised:#1d2021;--color-surface-overlay:#3c3836;--color-text:#ebdbb2;--color-text-muted:#a89984;--color-text-on-accent:#282828;--color-accent:#d79921;--color-accent-yellow:#fabd2f;--color-destructive:#fb4934;--color-border:#504945;--color-header-bg:#1d2021;--color-hover:#3c383680' },
+  'solarized-light': { name: 'Solarized Light', type: 'light', vars: '--color-surface:#FDF6E3;--color-surface-raised:#EEE8D5;--color-surface-overlay:#DDD6C1;--color-text:#657B83;--color-text-muted:#93A1A1;--color-text-on-accent:#FFFFFF;--color-accent:#AC9D57;--color-accent-yellow:#B58900;--color-destructive:#DC322F;--color-border:#DDD6C1;--color-header-bg:#EEE8D5;--color-hover:#D3CBB880' },
+  'red': { name: 'Red', type: 'dark', vars: '--color-surface:#390000;--color-surface-raised:#330000;--color-surface-overlay:#580000;--color-text:#F8F8F8;--color-text-muted:#b89e9e;--color-text-on-accent:#FFFFFF;--color-accent:#ff6666;--color-accent-yellow:#ffcc66;--color-destructive:#ffeaea;--color-border:#5e2020;--color-header-bg:#770000;--color-hover:#5e202080' },
+  'hc-dark': { name: 'HC Dark', type: 'dark', vars: '--color-surface:#000000;--color-surface-raised:#0a0a0a;--color-surface-overlay:#0a0a0a;--color-text:#FFFFFF;--color-text-muted:#CCCCCC;--color-text-on-accent:#FFFFFF;--color-accent:#FFA500;--color-accent-yellow:#FFD700;--color-destructive:#FF0000;--color-border:#6FC3DF;--color-header-bg:#0a0a0a;--color-hover:#264F7880' },
+  'bear': { name: 'Bear', type: 'dark', vars: '--color-surface:#1f2023;--color-surface-raised:#191a1d;--color-surface-overlay:#282b31;--color-text:#bcb28d;--color-text-muted:#707c74;--color-text-on-accent:#1f2023;--color-accent:#e6844f;--color-accent-yellow:#e6844f;--color-destructive:#e03c8a;--color-border:#2f3033;--color-header-bg:#1f2023;--color-hover:#3a3e47' }
+}
+
+const star = (filled) => `<button class="default-star-toggle" aria-label="Default"><svg class="default-workflow-star ${filled ? 'filled' : ''}" viewBox="0 0 24 24"><path d="M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95z"/></svg></button>`
+const rowButton = (label, danger) => `<button class="secondary ${danger ? 'danger' : ''} workflow-row-button">${label}</button>`
+
+const WORKFLOWS = [
+  { name: 'Development Workflow', tickets: 42, isDefault: true },
+  { name: 'Release Workflow', tickets: 6, updatePending: true },
+  { name: 'Bug Triage', tickets: 3 },
+  { name: 'Docs Workflow' }
+]
+
+const nameButton = (workflow, isActive) => `
+  <button class="theme-option ${isActive ? 'selected' : ''}">
+    <span class="theme-name">${workflow.name}</span>
+    ${workflow.tickets ? `<span class="workflow-ticket-count">${workflow.tickets}</span>` : ''}
+    ${isActive ? '<span class="theme-check">✓</span>' : ''}
+  </button>`
+
+const workflowRow = (workflow, state) => `<li class="workflow-row ${state.hover === workflow.name ? 'is-hover' : ''}">
+    ${star(workflow.isDefault)}
+    ${nameButton(workflow, workflow.name === state.active)}
+    ${workflow.updatePending ? rowButton('Get update', true) : ''}
+    ${workflow.isDefault ? '' : rowButton('Delete', true)}
+  </li>${workflow.name === state.active && state.history ? historyRow(state.hoverVersion) : ''}`
+
+const versionRow = (version, isCurrent, isHovered) => `
+  <li class="swimlane-store-row ${isHovered ? 'is-hover' : ''}">
+    <span class="swimlane-store-name">v${version} <span class="field-hint swimlane-store-origin">Dec ${20 + version}, 2026, 2:20 PM · acme-web</span>
+      ${isCurrent ? '<span class="field-hint workflow-history-current">Current</span>' : ''}</span>
+    ${isCurrent ? '' : rowButton('Restore')}${rowButton('Copy to board')}
+  </li>`
+
+const historyRow = (hoverVersion) => `<li class="workflow-history-row"><ul class="swimlane-store-list workflow-history">
+  ${[3, 2, 1].map((version) => versionRow(version, version === 3, version === hoverVersion)).join('')}</ul></li>`
+
+const storeRow = (name, summary, isHovered, hasHistory) => `<li class="swimlane-store-row ${isHovered ? 'is-hover' : ''}">
+  <span class="swimlane-store-name">${name} <span class="field-hint swimlane-store-origin">${summary}</span></span>
+  ${hasHistory ? '<button class="secondary">History</button>' : ''}
+  <button class="secondary swimlane-store-button">−</button><button class="secondary swimlane-store-button">+</button></li>`
+
+const stores = (state) => `
+  <section class="swimlane-store"><h3>Published Workflows</h3><ul class="swimlane-store-list">
+    ${storeRow('Development Workflow', 'acme-web · 8 lanes · updated Dec 23, 2026', state.hoverStore)}
+    ${storeRow('Release Workflow', 'acme-api · 4 lanes · updated Dec 20, 2026')}</ul></section>
+  <section class="swimlane-store"><h3>Swimlane Store</h3><ul class="swimlane-store-list">
+    ${storeRow('Code Review', 'acme-web · updated Dec 22, 2026', false, true)}
+    ${storeRow('Design', 'acme-web · updated Dec 18, 2026', state.hoverStore, true)}</ul></section>`
+
+const NAV = [['📊', 'Metrics'], ['🖥', 'Display'], ['▶', 'Auto Run'], ['🔀', 'Workflows']]
+const sidebar = () => `<nav class="settings-sidebar"><div class="settings-sidebar-group">
+  <span class="eyebrow settings-sidebar-group-heading">Board Settings</span>
+  ${NAV.map(([icon, label]) => `<button class="settings-sidebar-item ${label === 'Workflows' ? 'selected' : ''}"><span class="settings-sidebar-icon">${icon}</span>${label}</button>`).join('')}
+</div></nav>`
+
+const panel = (state) => `<section class="ui-demo-panel" style="width:688px">
+  <header class="ui-demo-titlebar"><strong>⚙ Settings</strong><button class="secondary">✕</button></header>
+  <div class="settings-layout">${sidebar()}<div class="ui-demo-body"><section class="workflows-settings">
+    <h2>Workflows</h2>
+    <ul class="workflows-list">${WORKFLOWS.map((workflow) => workflowRow(workflow, state)).join('')}</ul>
+    ${stores(state)}
+  </section></div></div></section>`
+
+const DEFAULTS = { active: 'Development Workflow', hover: 'Release Workflow', hoverStore: true }
+const themed = (themeId, html) => `<div class="themed" data-theme-type="${THEMES[themeId].type}" style="${THEMES[themeId].vars}">${html}</div>`
+const frame = (themeId, caption, state) => `<div><p class="frame-name">${THEMES[themeId].name} · ${caption}</p>${themed(themeId, panel({ ...DEFAULTS, ...state }))}</div>`
+
+function renderSheet() {
+  document.body.className = 'sheet'
+  document.body.innerHTML = `<main>
+    ${frame('theme-plus', 'was 1.00. Release Workflow and both store rows hovered: name area only', {})}
+    ${frame('gruvbox', 'was 1.00. History open, v2 hovered', { history: true, hoverVersion: 2, hover: null })}
+    ${frame('solarized-light', 'light theme: black wash', {})}
+    ${frame('red', 'hovering the active row: accent fill and text unchanged', { active: 'Release Workflow' })}
+    ${frame('hc-dark', 'was 1.39', {})}
+    ${frame('bear', 'reference, 1.32 today: new wash is 1.51', {})}
+  </main>`
+}
+
+function renderCheck(params) {
+  const themeId = params.get('theme') ?? 'theme-plus'
+  document.body.innerHTML = themed(themeId, panel({ active: DEFAULTS.active, history: params.has('history') }))
+}
+
+const params = new URLSearchParams(location.search)
+if (params.has('check')) renderCheck(params)
+else renderSheet()
+</script>
+</body>
+</html>

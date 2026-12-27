@@ -4643,3 +4643,14 @@ UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/prd.tx
 COMMIT;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #327 · Design
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<ticket>` is `eb1c604b-eebb-4911-ac25-a6755083488a`; `<design>` is `85cbe823-60ff-4ab2-9268-6e025800da00`. Design 1 is a screenshot of the HTML mock `Design/t327-row-hover.html`.
+
+```sql
+SELECT lane_id,move_to_lane_id,full_auto,images_json FROM tickets WHERE id='<ticket>';
+SELECT images_json FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(COALESCE(NULLIF(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/3bd4af4c-1813-4324-ae0d-3bc75b18837e/Design 1.png'), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id, images_json;
+PRAGMA integrity_check;
+```
