@@ -256,7 +256,7 @@ Approved target scale (CSS px equivalents at the 16px root). Centralize these as
 - **Dashboard**: Prefer eight metric tiles in one row when labels and values fit; use four columns in two rows at narrower widths when needed. Choose the breakpoint using actual content, zoom and available width rather than an arbitrary window breakpoint; test at 960px and 1280px, preserve order and selection, avoid clipping and unnecessary horizontal scrolling. Tile padding 16px; toolbar row; project grid `repeat(auto-fill, minmax(min(100%, 460px), 1fr))`, gap 14px; card padding 16px.
 - **Board**: shell `height: calc(100vh - 48px)`, padding `16px 0 20px`, gap 12px. Lanes in a horizontal scroll row, gap 12px. Lane default width 260px (resizable 200–900px), padding 12px, inner gap 8px. Ticket card padding 10px.
 - **Modals**: backdrop padding 24px. Default width `min(560px, 100%)`, padding 24px. Ticket modals 760px. Expand → 85vw. Edge-drag resize up to window − 48px; widths saved per machine.
-- **Settings panel**: floating, 688×520 default (min 688×280), sidebar + scrolling content pane.
+- **Settings panel**: floating, 688×520 default (min 688×280), centered on open, sidebar + scrolling content pane. A saved size is reused only when it fits the window minus 32px per axis; otherwise it opens at the default.
 - **Graph view**: node 180px wide; side panel 280px .. window − 320px.
 - **Z-order**: title strip 100 · modal backdrop 200 · settings panel 250 · toasts 300 · find bar 1000.
 

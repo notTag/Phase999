@@ -3,6 +3,7 @@ import { useThemeEffect } from '@nick_tag_tech/themes/vue'
 import { storeToRefs } from 'pinia'
 import { onBeforeUnmount, watch } from 'vue'
 
+import MessageBanners from '@/components/MessageBanners.vue'
 import PageFind from '@/components/PageFind.vue'
 import TitleTooltip from '@/components/TitleTooltip.vue'
 import { phase999Api } from '@/services/phase999Api'
@@ -75,5 +76,6 @@ watch(
 <template>
   <PageFind v-if="hasPageFind" />
   <TitleTooltip />
+  <MessageBanners v-if="$route.matched.length === 0" />
   <RouterView />
 </template>

@@ -28,7 +28,8 @@ type ResizeStart = { edge: ResizeEdge; pointerX: number; pointerY: number; left:
 const RESIZE_EDGES: ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 const PANEL_SIZE_STORAGE_KEY = 'ui-settings-panel-size'
 const MIN_PANEL_HEIGHT = 280
-const minPanelWidth = () => Math.min(480, window.innerWidth - 32)
+const VIEWPORT_MARGIN = 32
+const minPanelWidth = () => Math.min(480, window.innerWidth - VIEWPORT_MARGIN)
 
 const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[] = [
   {
@@ -105,6 +106,12 @@ const clampSizeIntoViewport = ({ width, height }: PanelSize): PanelSize => ({
   width: clampBetween(width, minPanelWidth(), window.innerWidth),
   height: clampBetween(height, MIN_PANEL_HEIGHT, window.innerHeight)
 })
+
+const fitsViewportWithMargin = ({ width, height }: PanelSize) => {
+  const fitsHorizontally = width <= window.innerWidth - VIEWPORT_MARGIN
+  const fitsVertically = height <= window.innerHeight - VIEWPORT_MARGIN
+  return fitsHorizontally && fitsVertically
+}
 
 const readStoredSize = (): PanelSize | null => {
   try {
@@ -219,8 +226,11 @@ const setChoice = (control: UiDemoControl, event: Event) => {
 
 onMounted(async () => {
   window.addEventListener('resize', keepInViewport)
-  userSize = readStoredSize()
-  if (userSize) size.value = clampSizeIntoViewport(userSize)
+  const storedSize = readStoredSize()
+  if (storedSize && fitsViewportWithMargin(storedSize)) {
+    userSize = storedSize
+    size.value = clampSizeIntoViewport(storedSize)
+  }
   await nextTick()
   centerInViewport()
 })

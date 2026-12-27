@@ -206,6 +206,8 @@ const PULL_REQUEST_STATE_LABELS: Record<PullRequestState, string> = {
   closed: 'Closed'
 }
 
+export const PULL_REQUEST_STATES = Object.keys(PULL_REQUEST_STATE_LABELS) as PullRequestState[]
+
 export const pullRequestStatusLabel = (state: PullRequestState | undefined) =>
   state ? PULL_REQUEST_STATE_LABELS[state] : 'No merge request'
 

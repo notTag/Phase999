@@ -201,7 +201,7 @@ describe('TicketModal run controls', () => {
   const resumableTicket = { ...ticketWith(false), agentRun: interruptedRun } as Ticket
   const footerLabels = (ticket: Ticket) =>
     mountTicket(ticket)
-      .findAll('.modal-actions > button')
+      .findAll('.modal-actions .is-actions > button')
       .map((button) => button.text())
       .filter(Boolean)
 
@@ -267,35 +267,53 @@ describe('TicketModal header actions', () => {
     vi.spyOn(phase999Api, 'canFocusTerminalTab').mockReturnValue(true)
   })
 
-  it('groups Run and Go to tab on the right and Delete ticket top left, once each, with no footer copies', () => {
+  it('groups Full auto, Run and Go to tab on the right, with no footer copies', () => {
     const modal = mountTicket(ticketWithTab)
-    expect(labelsIn(modal, '.ticket-modal-header-group.is-actions')).toEqual(['▶ Run', '↗ Go to tab'])
-    expect(labelsIn(modal, '.ticket-modal-header-group:not(.is-actions)')[0]).toBe('Delete ticket')
-    expect(modal.findAll('[aria-label="Delete ticket"]')).toHaveLength(1)
+    const right = modal.get('.ticket-modal-header .is-actions')
+    expect(right.element.firstElementChild?.matches('.full-auto-toggle')).toBe(true)
+    expect(right.findAll('button').slice(1).map((button) => button.text())).toEqual(['▶ Run', '↗ Go to tab'])
     const footer = labelsIn(modal, '.modal-actions')
     expect(footer).not.toContain('▶ Run')
     expect(footer).not.toContain('↗ Go to tab')
-    expect(footer).not.toContain('Delete ticket')
   })
 
-  it('emits delete from the header trash button', async () => {
+  it('starts the right group at Run when Full auto is hidden', () => {
+    preferences.value = { hiddenModalFields: ['fullAuto'] }
     const modal = mountTicket(ticketWith(false))
-    await modal.get('.ticket-modal-header .ticket-delete').trigger('click')
+    expect(modal.find('.full-auto-toggle').exists()).toBe(false)
+    expect(modal.get('.ticket-modal-header .is-actions').element.firstElementChild?.textContent?.trim()).toBe('▶ Run')
+  })
+
+  it('emits delete from the only trash button, first in the footer', async () => {
+    const modal = mountTicket(ticketWith(false))
+    const trashButtons = modal.findAll('[aria-label="Delete ticket"]')
+    expect(trashButtons).toHaveLength(1)
+    expect(modal.get('.modal-actions').element.firstElementChild).toBe(trashButtons[0].element)
+    await trashButtons[0].trigger('click')
     expect(modal.emitted('delete')).toEqual([[ticketWith(false)]])
+  })
+
+  it('right-aligns Cancel and Done after Delete and the timestamps', () => {
+    const footer = mountTicket(ticketWith(false)).get('.modal-actions')
+    expect(footer.element.lastElementChild?.matches('.is-actions')).toBe(true)
+    expect(footer.findAll('.is-actions button').map((button) => button.text())).toEqual(['Cancel', 'Done'])
   })
 
   it('emits autoRun from the header Run button', async () => {
     const modal = mountTicket(ticketWith(false))
-    await modal.get('.ticket-modal-actions-header .is-actions button').trigger('click')
+    const run = modal.findAll('.ticket-modal-header .is-actions button').find((button) => button.text() === '▶ Run')
+    await run!.trigger('click')
     expect(modal.emitted('autoRun')).toEqual([[ticketWith(false)]])
   })
 
-  it('puts Delete ticket, Clone ticket, Ticket fields, the number and Full auto on the left', () => {
+  it('puts the number first on the left, then Expand, Clone ticket and Ticket fields', () => {
     const left = mountTicket(ticketWith(false)).get('.ticket-modal-header-group:not(.is-actions)')
-    expect(left.find('[aria-label="Clone ticket"]').exists()).toBe(true)
-    expect(left.find('[aria-label="Ticket fields"]').exists()).toBe(true)
-    expect(left.find('.full-auto-toggle').exists()).toBe(true)
-    expect(left.get('.eyebrow').text()).toBe('#1')
+    const [number, expand, clone, fields] = Array.from(left.element.children)
+    expect(number.textContent).toBe('#1')
+    expect(expand.matches('expand-toggle-stub')).toBe(true)
+    expect(clone.matches('[aria-label="Clone ticket"]')).toBe(true)
+    expect(fields.querySelector('[aria-label="Ticket fields"]')).not.toBeNull()
+    expect(left.element.children).toHaveLength(4)
   })
 
   it('leaves the fullscreen toggle out of the graph view', () => {
@@ -324,13 +342,13 @@ describe('TicketModal timestamps', () => {
 
   const timestampLines = (ticket: Ticket) => mountTicket(ticket).findAll('.ticket-timestamps')
 
-  it('shows Created and Updated once, last in the modal, outside every section', () => {
+  it('shows Created and Updated once, right after Delete ticket in the footer', () => {
     const updated = { ...ticketWith(false), updatedAt: '2026-12-05T13:42:00.000Z' } as Ticket
     const modal = mountTicket(updated)
     const lines = modal.findAll('.ticket-timestamps')
     expect(lines).toHaveLength(1)
-    expect(lines[0].element.closest('details')).toBeNull()
-    expect(lines[0].element.previousElementSibling?.classList.contains('modal-actions')).toBe(true)
+    expect(lines[0].element.parentElement?.matches('.modal-actions')).toBe(true)
+    expect(lines[0].element.previousElementSibling?.matches('.ticket-delete')).toBe(true)
     expect(lines[0].text()).toMatch(/^Created .+ · Updated .+/)
     expect(modal.get('.ticket-modal-header').text()).not.toContain('Created')
   })
@@ -380,17 +398,17 @@ describe('TicketModal sections', () => {
       expect(hintOf(routedWith(true)).text()).toMatch(/^Full auto is on: moves to Build when the checklist completes\.$/)
     })
 
-    it('says the ticket stays when only the lane\'s Full auto is on', () => {
+    it('is absent when only the lane\'s Full auto is on', () => {
       Object.assign(buildLane, { fullAuto: true })
       try {
-        expect(hintOf(routedWith(false)).text()).toMatch(/^Full auto is off/)
+        expect(hintOf(routedWith(false)).exists()).toBe(false)
       } finally {
         Object.assign(buildLane, { fullAuto: undefined })
       }
     })
 
-    it('says the ticket stays and shows ready when Full auto is off', () => {
-      expect(hintOf(routedWith(false)).text()).toMatch(/^Full auto is off: .* stays here and shows ready → Build\.$/)
+    it('is absent when Full auto is off', () => {
+      expect(hintOf(routedWith(false)).exists()).toBe(false)
     })
 
     it('is absent without a Next Lane', () => {

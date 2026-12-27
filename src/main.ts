@@ -5,9 +5,9 @@ import { createApp } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 
 import App from './App.vue'
+import { showNavigationErrors } from './navigationErrors'
 import { webBridge } from './services/webBridge'
 import { applyUiDemo, closeSettingsOnNavigation } from './uiDemo'
-import BoardView from './views/BoardView.vue'
 import DashboardView from './views/DashboardView.vue'
 import './styles/index.css'
 
@@ -22,10 +22,11 @@ const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/', component: DashboardView },
-    { path: '/board/:projectPath', component: BoardView }
+    { path: '/board/:projectPath', component: () => import('./views/BoardView.vue') }
   ]
 })
 
 closeSettingsOnNavigation(router)
+showNavigationErrors(router)
 
 createApp(App).use(createPinia()).use(router).mount('#app')
