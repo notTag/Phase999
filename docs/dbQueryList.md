@@ -4151,3 +4151,16 @@ App check on an isolated copy, deleted afterwards:
 UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','t316-review-no-such-tab') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' RETURNING number;
 SELECT path FROM projects WHERE path LIKE '%test-board%';
 ```
+
+## 2026-12-26 — Ticket #320 · Idea
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+SELECT * FROM tickets WHERE id='6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT id,name FROM workflows WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t320-description.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04' RETURNING number, length(description);
+UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
