@@ -87,7 +87,7 @@ export const releaseStepName = (stepId: ReleaseStepId, plan: ReleasePlan): strin
 }
 
 const buildStepDetail = (plan: ReleasePlan) => {
-  if (plan.position === 'new-batch') return 'mise run release:minor. Takes the longest'
+  if (plan.position === 'new-batch') return 'mise run release:minor'
   const isAlreadyBuilt = plan.stepsAlreadyDone.includes('build')
   return isAlreadyBuilt ? 'Already tagged. Not bumped again' : 'Already tagged. Builds again, not bumped again'
 }

@@ -5308,3 +5308,18 @@ INSERT INTO swim_lanes(id,project_path,name,agent_prompt,agent_file_path,positio
 INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at) VALUES('t337-probe','<board>','idea',1,'Probe','','2026-12-27T00:00:00.000Z');
 SELECT value FROM user_settings WHERE key='board_preferences' AND value LIKE '%test-board%';
 ```
+
+## 2026-12-27 — Follow-up tickets from #322
+Live database `~/Library/Application Support/Project999/project999.sqlite`. Two tickets added to `backlog`: the hover highlight bug and the Swimlane Store rename.
+
+```sql
+SELECT sql FROM sqlite_master WHERE name='tickets';
+SELECT max(number) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT number,title,lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number>=311 ORDER BY number;
+SELECT * FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=313;
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at,updated_at,labels_json) SELECT '<uuid>','/Users/nicktag/Code/Projects/ProjectTracker/electron-app','af61e99e-30c1-407c-a215-d9b479ab84f9',max(number)+1,'<title>',CAST(readfile('<scratchpad>/<file>.md') AS TEXT),strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now'),<labels or NULL> FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' RETURNING number,title,lane_id,typeof(description),length(description);  -- run twice
+COMMIT;
+PRAGMA integrity_check;
+```
