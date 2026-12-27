@@ -4629,3 +4629,20 @@ PRAGMA integrity_check;
 UPDATE tickets SET labels_json='["feature","ui"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, labels_json;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #333 · Product Requirements Document (session 2ef24999)
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `3279725c-484a-47fb-8ff3-ef57688b74c7`.
+
+```sql
+.schema tickets
+SELECT id,lane_id,move_to_lane_id,length(description),updated_at FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT description FROM tickets WHERE project_path='<repo>' AND lane_id IN ('85cbe823-60ff-4ab2-9268-6e025800da00','in-development','in-pr','in-dev') AND description LIKE '%PRD%' ORDER BY updated_at DESC LIMIT 1;
+SELECT branch_name,worktree_path,full_auto,description NOT LIKE '%Open questions%' FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t333-desc.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, length(description);
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
