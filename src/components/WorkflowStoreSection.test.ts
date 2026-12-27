@@ -160,6 +160,12 @@ describe('WorkflowHistoryList (#205)', () => {
     expect(html).toMatch(/aria-label="Copy v2 to this board" title="Add this version to this board as a new workflow"(?! disabled)/)
   })
 
+  it('disables Restore but not Copy while the workflow is locked', async () => {
+    const html = await renderHistory({ ...linked, locked: true })
+    expect(html).toMatch(/aria-label="Restore v1" title="Release is locked" disabled/)
+    expect(html).toMatch(/aria-label="Copy v1 to this board" title="Add this version to this board as a new workflow"(?! disabled)/)
+  })
+
   it('disables Restore while behind, and Restore and Copy while agents run', async () => {
     expect(await renderHistory({ ...linked, updatePending: true })).toMatch(/aria-label="Restore v1" title="Get the update first" disabled/)
     const running = await renderHistory(linked, true)
@@ -169,10 +175,10 @@ describe('WorkflowHistoryList (#205)', () => {
 })
 
 describe('WorkflowsSettings delete buttons', () => {
-  it('offers Delete on every workflow except the default', async () => {
+  it('offers Delete on every workflow, Development Workflow included', async () => {
     const release = workflowSummary({ id: 'release', name: 'Release' })
     const html = await renderWith(WorkflowsSettings, { workflows: [workflowSummary({}), release] })
-    expect(html).not.toContain('aria-label="Delete Development Workflow"')
+    expect(html).toMatch(/aria-label="Delete Development Workflow" title="You are deleting Development Workflow\.[^"]*"(?! disabled)/)
     expect(html).toMatch(/aria-label="Delete Release" title="You are deleting Release\.[^"]*"(?! disabled)/)
   })
 

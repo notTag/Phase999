@@ -5,7 +5,7 @@ import InfoTip from '@/components/InfoTip.vue'
 import { formatDate, formatDateTime, projectFolderName } from '@/components/board/boardFormat'
 import { ipcErrorMessage } from '@/shared/ipcError'
 import { useRowConfirm, type RowAction } from '@/components/rowConfirm'
-import { laneFolderName, workflowBlockedTitle, type LaneStoreEntry, type LaneStoreVersion } from '@/shared/projectTypes'
+import { activeWorkflow, laneFolderName, workflowBlockedTitle, workflowLockedReason, type LaneStoreEntry, type LaneStoreVersion } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 
 const props = defineProps<{ projectPath: string }>()
@@ -34,7 +34,10 @@ const linkedLaneName = (entry: LaneStoreEntry): string | undefined => {
   return board.value.lanes.find((lane) => lane.id === linkedLaneId)?.name
 }
 
+const lockedReason = computed(() => workflowLockedReason(activeWorkflow(board.value)))
+
 const copyBlockedReason = (entry: LaneStoreEntry): string => {
+  if (lockedReason.value) return lockedReason.value
   if (boardLaneIds.value.has(entry.laneId)) return 'Already in this workflow'
   const promptFolder = laneFolderName(entry.name)
   return boardLaneFolders.value.has(promptFolder) ? `Another lane here already uses the "${promptFolder}" prompt folder` : ''

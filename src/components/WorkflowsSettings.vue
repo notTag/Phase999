@@ -3,6 +3,8 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
 import { formatDateTime } from '@/components/board/boardFormat'
 import InfoTip from '@/components/InfoTip.vue'
+import LockIcon from '@/components/icons/LockIcon.vue'
+import TrashIcon from '@/components/icons/TrashIcon.vue'
 import RepublishChoiceDialog from '@/components/RepublishChoiceDialog.vue'
 import DefaultWorkflowStar from '@/components/DefaultWorkflowStar.vue'
 import { useRowConfirm } from '@/components/rowConfirm'
@@ -12,9 +14,11 @@ import WorkflowStoreSection from '@/components/WorkflowStoreSection.vue'
 import {
   activeWorkflow,
   boardWorkflows,
-  DEFAULT_WORKFLOW_ID,
+  LAST_WORKFLOW_MESSAGE,
   UNASSIGNED_LANE_NAME,
+  workflowAfterDeleting,
   workflowBlockedTitle,
+  workflowLockedReason,
   workflowNameProblem,
   workflowTicketCount,
   type PublishMode,
@@ -100,12 +104,12 @@ const chooseRepublish = async (mode: PublishMode) => {
   if (workflow) await sendPublish(workflow, mode)
 }
 
-const getUpdateTitle = computed(() =>
-  agentsRunning.value
-    ? workflowBlockedTitle('Get update', runningItems.value)
-    : "Replace this board's lanes and prompts with the store version. Local edits to this workflow are lost."
-)
-const { start: startRowConfirm, cancel: cancelRowConfirm, pendingActionOf } = useRowConfirm()
+const GET_UPDATE_TITLE = "Replace this board's lanes and prompts with the store version. Local edits to this workflow are lost."
+const getUpdateBlockedReason = (workflow: WorkflowSummary): string => {
+  if (workflow.locked) return workflowLockedReason(workflow)
+  return agentsRunning.value ? workflowBlockedTitle('Get update', runningItems.value) : ''
+}
+const { pending: pendingRowConfirm, start: startRowConfirm, cancel: cancelRowConfirm, pendingActionOf } = useRowConfirm()
 const updateConfirmRef = ref<HTMLButtonElement[]>([])
 
 const askToGetUpdate = async (workflow: WorkflowSummary) => {
@@ -116,7 +120,7 @@ const askToGetUpdate = async (workflow: WorkflowSummary) => {
 
 const getUpdate = async (workflow: WorkflowSummary) => {
   cancelRowConfirm()
-  if (agentsRunning.value) return
+  if (getUpdateBlockedReason(workflow)) return
   await store.getWorkflowUpdate(props.projectPath, workflow.id)
 }
 
@@ -156,11 +160,18 @@ const ticketsSentence = (ticketCount: number) => {
   )
 }
 
+const deleteBlockedReason = (workflow: WorkflowSummary): string => {
+  if (workflows.value.length === 1) return LAST_WORKFLOW_MESSAGE
+  if (workflow.locked) return 'Unlock this workflow to delete it'
+  return agentsRunning.value ? workflowBlockedTitle('Deleting a workflow', runningItems.value) : ''
+}
+
 const deleteTitle = (workflow: WorkflowSummary) => {
-  if (agentsRunning.value) return workflowBlockedTitle('Deleting a workflow', runningItems.value)
-  const defaultWorkflow = workflows.value.find((candidate) => candidate.id === DEFAULT_WORKFLOW_ID)
+  const blockedReason = deleteBlockedReason(workflow)
+  if (blockedReason) return blockedReason
+  const fallbackWorkflow = workflowAfterDeleting(workflows.value, workflow.id, board.value.defaultWorkflowId)
   const fallbackSentence =
-    workflow.id === active.value.id ? ` The board switches to ${defaultWorkflow?.name} first.` : ''
+    workflow.id === active.value.id ? ` The board switches to ${fallbackWorkflow?.name} first.` : ''
   return `You are deleting ${workflow.name}. ${ticketsSentence(ticketCountOf(workflow.id))}${fallbackSentence}`
 }
 
@@ -172,7 +183,7 @@ const askToDelete = async (workflow: WorkflowSummary) => {
 
 const deleteWorkflow = async (workflow: WorkflowSummary) => {
   cancelRowConfirm()
-  if (agentsRunning.value) return
+  if (deleteBlockedReason(workflow)) return
   await store.deleteWorkflow(props.projectPath, workflow.id)
 }
 
@@ -212,6 +223,19 @@ const commitRename = async (workflow: WorkflowSummary) => {
   if (newName === workflow.name) return
   await store.renameWorkflow(props.projectPath, workflow.id, newName)
 }
+
+const LOCK_TITLE = "Lock this workflow so it can't be renamed, edited or deleted"
+const UNLOCK_TITLE = 'Locked. Click to unlock.'
+const toggleLock = (workflow: WorkflowSummary) =>
+  store.setWorkflowLocked(props.projectPath, workflow.id, !workflow.locked)
+
+const isLocked = (workflowId: string | undefined) =>
+  workflows.value.some((workflow) => workflow.id === workflowId && workflow.locked)
+
+watch(workflows, () => {
+  if (isLocked(renamingWorkflowId.value ?? undefined)) cancelRename()
+  if (isLocked(pendingRowConfirm.value?.rowId)) cancelRowConfirm()
+})
 
 const select = async (workflowId: string) => {
   if (workflowId === active.value.id) return
@@ -296,63 +320,74 @@ const submitDraft = async () => {
             <span v-if="ticketCountOf(workflow.id) > 0" class="workflow-ticket-count">{{ ticketCountOf(workflow.id) }}</span>
             <span v-if="workflow.id === active.id" class="theme-check">✓</span>
           </button>
-          <template v-if="workflow.updatePending">
-            <button
-              v-if="pendingActionOf(workflow.id) === 'update'"
-              ref="updateConfirmRef"
-              type="button"
-              class="secondary danger workflow-row-button"
-              :aria-label="`Confirm get update for ${workflow.name}`"
-              :title="getUpdateTitle"
-              :disabled="agentsRunning"
-              @click="getUpdate(workflow)"
-              @blur="cancelRowConfirm"
-              @keydown.escape.stop="cancelRowConfirm"
-            >
-              ✓
-            </button>
-            <button
-              v-else
-              type="button"
-              class="secondary danger workflow-row-button"
-              :aria-label="`Get update for ${workflow.name}`"
-              :title="getUpdateTitle"
-              :disabled="agentsRunning"
-              @click="askToGetUpdate(workflow)"
-            >
-              Get update
-            </button>
-          </template>
           <button
             type="button"
-            class="secondary workflow-row-button"
-            :aria-label="`History of ${workflow.name}`"
-            :aria-expanded="historyWorkflowId === workflow.id && Boolean(workflow.storeEntryId)"
-            :title="historyTitle(workflow)"
-            :disabled="!workflow.storeEntryId"
-            @click="toggleHistory(workflow)"
+            class="secondary workflow-row-button workflow-row-icon workflow-lock"
+            :aria-pressed="Boolean(workflow.locked)"
+            :aria-label="`${workflow.locked ? 'Unlock' : 'Lock'} ${workflow.name}`"
+            :title="workflow.locked ? UNLOCK_TITLE : LOCK_TITLE"
+            @click="toggleLock(workflow)"
           >
-            History
+            <LockIcon :locked="Boolean(workflow.locked)" />
           </button>
-          <button
-            v-if="renamingWorkflowId !== workflow.id"
-            type="button"
-            class="secondary workflow-row-button"
-            :aria-label="`Rename ${workflow.name}`"
-            title="Rename this workflow"
-            @click="startRename(workflow)"
-          >
-            Rename
-          </button>
-          <template v-if="workflow.id !== DEFAULT_WORKFLOW_ID">
+          <div class="workflow-row-actions">
+            <template v-if="workflow.updatePending">
+              <button
+                v-if="pendingActionOf(workflow.id) === 'update'"
+                ref="updateConfirmRef"
+                type="button"
+                class="secondary danger workflow-row-button"
+                :aria-label="`Confirm get update for ${workflow.name}`"
+                :title="getUpdateBlockedReason(workflow) || GET_UPDATE_TITLE"
+                :disabled="Boolean(getUpdateBlockedReason(workflow))"
+                @click="getUpdate(workflow)"
+                @blur="cancelRowConfirm"
+                @keydown.escape.stop="cancelRowConfirm"
+              >
+                ✓
+              </button>
+              <button
+                v-else
+                type="button"
+                class="secondary danger workflow-row-button"
+                :aria-label="`Get update for ${workflow.name}`"
+                :title="getUpdateBlockedReason(workflow) || GET_UPDATE_TITLE"
+                :disabled="Boolean(getUpdateBlockedReason(workflow))"
+                @click="askToGetUpdate(workflow)"
+              >
+                Get update
+              </button>
+            </template>
+            <button
+              type="button"
+              class="secondary workflow-row-button"
+              :aria-label="`History of ${workflow.name}`"
+              :aria-expanded="historyWorkflowId === workflow.id && Boolean(workflow.storeEntryId)"
+              :title="historyTitle(workflow)"
+              :disabled="!workflow.storeEntryId"
+              @click="toggleHistory(workflow)"
+            >
+              History
+            </button>
+            <button
+              v-if="renamingWorkflowId !== workflow.id"
+              type="button"
+              class="secondary workflow-row-button"
+              :aria-label="`Rename ${workflow.name}`"
+              :title="workflow.locked ? 'Unlock this workflow to rename it' : 'Rename this workflow'"
+              :disabled="workflow.locked"
+              @click="startRename(workflow)"
+            >
+              Rename
+            </button>
             <button
               v-if="pendingActionOf(workflow.id) === 'delete'"
               ref="deleteConfirmRef"
               type="button"
-              class="secondary danger workflow-row-button"
+              class="secondary danger workflow-row-button workflow-row-icon"
               :aria-label="`Confirm delete ${workflow.name}`"
               :title="deleteTitle(workflow)"
-              :disabled="agentsRunning"
+              :disabled="Boolean(deleteBlockedReason(workflow))"
               @click="deleteWorkflow(workflow)"
               @blur="cancelRowConfirm"
               @keydown.escape.stop="cancelRowConfirm"
@@ -362,15 +397,15 @@ const submitDraft = async () => {
             <button
               v-else
               type="button"
-              class="secondary danger workflow-row-button"
+              class="secondary danger workflow-row-button workflow-row-icon"
               :aria-label="`Delete ${workflow.name}`"
               :title="deleteTitle(workflow)"
-              :disabled="agentsRunning"
+              :disabled="Boolean(deleteBlockedReason(workflow))"
               @click="askToDelete(workflow)"
             >
-              Delete
+              <TrashIcon />
             </button>
-          </template>
+          </div>
         </li>
         <li v-if="historyWorkflowId === workflow.id && workflow.storeEntryId" class="workflow-history-row">
           <WorkflowHistoryList :project-path="projectPath" :workflow="workflow" :versions="historyVersions" />

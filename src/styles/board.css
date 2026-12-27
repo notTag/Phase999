@@ -143,6 +143,38 @@ button.default-star-toggle:focus-visible {
   padding: 4px 10px;
 }
 
+.workflow-row-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.workflow-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  padding: 0;
+}
+
+.workflow-row-button.danger {
+  color: var(--color-destructive);
+}
+
+button.workflow-lock {
+  color: var(--color-text-muted);
+}
+
+button.workflow-lock[aria-pressed='true'] {
+  color: var(--color-accent);
+}
+
+.workflow-lock:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
 .workflow-history-row {
   padding-left: 16px;
 }
@@ -402,6 +434,11 @@ button.default-star-toggle:focus-visible {
 .lane-add-button:focus-visible {
   opacity: 1;
   transform: none;
+}
+
+.lane-add-zone.shown:not([inert]) .lane-add-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 @media (prefers-reduced-motion: reduce) {

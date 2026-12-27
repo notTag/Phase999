@@ -135,6 +135,7 @@ export interface WorkflowSummary {
   storeEntryId?: string
   publishedAt?: string
   updatePending?: boolean
+  locked?: boolean
 }
 
 export interface WorkflowStoreEntry {
@@ -217,6 +218,20 @@ export const workflowNameProblem = (name: string, existing: Pick<WorkflowSummary
   const nameTaken = existing.some((workflow) => workflow.name.toLowerCase() === lowerName)
   if (nameTaken) return 'A workflow with that name already exists.'
   return ''
+}
+
+export const LAST_WORKFLOW_MESSAGE = 'A board needs at least one workflow.'
+
+export const workflowLockedReason = (workflow: Pick<WorkflowSummary, 'name' | 'locked'>): string =>
+  workflow.locked ? `${workflow.name} is locked` : ''
+
+export const workflowAfterDeleting = <Workflow extends { id: string }>(
+  workflowsByPosition: Workflow[],
+  deletedId: string,
+  starredId: string | undefined
+): Workflow | undefined => {
+  const remaining = workflowsByPosition.filter((workflow) => workflow.id !== deletedId)
+  return remaining.find((workflow) => workflow.id === starredId) ?? remaining[0]
 }
 
 const liveWorkflowLanes = (board: ProjectBoard): WorkflowLane[] =>

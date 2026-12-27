@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useLingeringReveal } from '@/components/board/lingeringReveal'
+import { lockedControl } from '@/components/lockedAttributes'
 import LaneCardList from '@/components/LaneCardList.vue'
 import TicketCard from '@/components/TicketCard.vue'
 import { pageFindActive } from '@/pageFind'
@@ -48,6 +49,7 @@ const {
   store,
   projectPath,
   board,
+  activeWorkflowLockedReason,
   preferences,
   savePreferences,
   agents,
@@ -104,7 +106,8 @@ const boardElement = ref<HTMLElement | null>(null)
 // A filtered board shows a subset of lanes, so a drop position among them is
 // ambiguous against the full order — and with one lane, "before nothing" would
 // send it to the end.
-const laneCanMove = (laneId: string) => laneId !== UNASSIGNED_LANE_ID && !props.lanesNarrowed
+const laneCanMove = (laneId: string) =>
+  laneId !== UNASSIGNED_LANE_ID && !props.lanesNarrowed && !activeWorkflowLockedReason.value
 
 const {
   laneDrag,
@@ -351,7 +354,13 @@ defineExpose({
       @mouseleave="hideAddZoneLater"
       @vue:before-unmount="hideAddZoneNow"
     >
-      <button class="lane-add-button" aria-label="Add swim lane" title="Add swim lane" @click="emit('newLane')">
+      <button
+        class="lane-add-button"
+        aria-label="Add swim lane"
+        title="Add swim lane"
+        v-bind="lockedControl(activeWorkflowLockedReason)"
+        @click="emit('newLane')"
+      >
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
       </button>
     </div>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { makeRuleGlobal, makeRuleLaneOnly, moveRule, promptRules, rulesToPrompt, type ScopedRules } from '@/shared/projectTypes'
+import { lockedControl, lockedText } from '@/components/lockedAttributes'
 import GlobeIcon from '@/components/icons/GlobeIcon.vue'
 
 type RuleGroup = 'global' | 'lane'
@@ -10,9 +11,10 @@ interface RuleRow {
   text: string
 }
 
-const props = withDefaults(defineProps<{ prompt: string; label: string; globalRules?: string[]; offersGlobalRules?: boolean }>(), {
+const props = withDefaults(defineProps<{ prompt: string; label: string; globalRules?: string[]; offersGlobalRules?: boolean; lockedReason?: string }>(), {
   globalRules: () => [],
-  offersGlobalRules: true
+  offersGlobalRules: true,
+  lockedReason: ''
 })
 const emit = defineEmits<{ save: [prompt: string]; draft: [prompt: string]; saveGlobal: [rules: string[]] }>()
 
@@ -24,7 +26,12 @@ const rowsOf = (group: RuleGroup): RuleRow[] => rulesOf(group).map((text, groupI
 const rows = computed(() => [...rowsOf('global'), ...rowsOf('lane')])
 const showsGroupLabels = computed(() => savedGlobalRules.value.length > 0)
 
+const lockedReasonOf = (group: RuleGroup) => (group === 'lane' ? props.lockedReason : '')
+
 const isAddingRule = ref(false)
+watch(() => props.lockedReason, (lockedReason) => {
+  if (lockedReason) isAddingRule.value = false
+})
 const draggingIndex = ref<number | null>(null)
 const dropTargetIndex = ref<number | null>(null)
 const handleIndexToFocus = ref<number | null>(null)
@@ -45,6 +52,7 @@ function saveGlobalRules(rules: string[]) {
   emit('saveGlobal', nextGlobalRules)
 }
 function saveGroup(group: RuleGroup, rules: string[]) {
+  if (lockedReasonOf(group)) return
   if (group === 'global') saveGlobalRules(rules)
   else emit('save', promptFromRules(rules))
 }
@@ -167,6 +175,7 @@ function commitOnEnter(event: KeyboardEvent) {
           draggable="true"
           :aria-label="`Reorder rule ${index + 1}`"
           title="Drag or use arrow keys to reorder"
+          v-bind="lockedControl(lockedReasonOf(row.group))"
           @dragstart="startRuleDrag(index, $event)"
           @dragend="endRuleDrag"
           @keydown="moveRuleByKey(index, $event)"
@@ -176,12 +185,13 @@ function commitOnEnter(event: KeyboardEvent) {
           rows="1"
           :value="row.text"
           :aria-label="`${label} rule ${index + 1}`"
+          v-bind="lockedText(lockedReasonOf(row.group))"
           @keydown="commitOnEnter"
           @input="draftRuleEdit(row, ($event.target as HTMLTextAreaElement).value)"
           @change="editRule(row, ($event.target as HTMLTextAreaElement).value)"
         />
         <div class="graph-rule-controls">
-          <button type="button" class="secondary graph-rule-delete" :aria-label="`Delete rule ${index + 1}`" title="Delete rule" @click="deleteRule(row)">×</button>
+          <button type="button" class="secondary graph-rule-delete" :aria-label="`Delete rule ${index + 1}`" title="Delete rule" v-bind="lockedControl(lockedReasonOf(row.group))" @click="deleteRule(row)">×</button>
           <button
             v-if="offersGlobalRules"
             type="button"
@@ -189,6 +199,7 @@ function commitOnEnter(event: KeyboardEvent) {
             :aria-pressed="row.group === 'global'"
             :aria-label="globeLabel(row, index)"
             :title="globeTitle(row)"
+            v-bind="lockedControl(lockedReason)"
             @click="toggleGlobal(row)"
           ><GlobeIcon /></button>
         </div>
@@ -205,6 +216,6 @@ function commitOnEnter(event: KeyboardEvent) {
         @blur="addRule(($event.target as HTMLTextAreaElement).value)"
       />
     </div>
-    <button v-else type="button" class="secondary graph-rule-add" @click="isAddingRule = true">+ Add rule</button>
+    <button v-else type="button" class="secondary graph-rule-add" v-bind="lockedControl(lockedReason)" @click="isAddingRule = true">+ Add rule</button>
   </div>
 </template>

@@ -19,12 +19,11 @@ const workflowSummary = (id: string, name: string): WorkflowSummary => ({
 const devFlow = workflowSummary('default', 'dev flow')
 const releaseFlow = workflowSummary('release', 'Release Flow')
 
-const mountSettings = (defaultWorkflowId?: string) => {
+const mountSettings = (defaultWorkflowId?: string, workflows = [devFlow, releaseFlow]) => {
   const pinia = createPinia()
   setActivePinia(pinia)
   const store = useProjectsStore()
   const board = getBoard(seed, projectPath)
-  const workflows = [devFlow, releaseFlow]
   const workflowBoard = { ...board, workflows, activeWorkflowId: devFlow.id, defaultWorkflowId }
   store.state = { ...seed, boards: { [projectPath]: workflowBoard } }
   const renameWorkflow = vi.spyOn(store, 'renameWorkflow').mockResolvedValue(undefined as never)
@@ -34,7 +33,11 @@ const mountSettings = (defaultWorkflowId?: string) => {
     attachTo: document.body,
     global: { plugins: [pinia], stubs: { WorkflowStoreSection: true, SwimlaneStoreSection: true } }
   })
-  return { settings, renameWorkflow, setDefaultWorkflow }
+  const showWorkflows = async (shownWorkflows: WorkflowSummary[]) => {
+    store.state = { ...seed, boards: { [projectPath]: { ...workflowBoard, workflows: shownWorkflows } } }
+    await settings.vm.$nextTick()
+  }
+  return { settings, store, showWorkflows, renameWorkflow, setDefaultWorkflow }
 }
 
 const startRenaming = async (settings: ReturnType<typeof mountSettings>['settings'], workflowName: string) => {
@@ -292,5 +295,70 @@ describe('WorkflowsSettings publish tile', () => {
     expect(document.querySelector('.republish-choice')).toBeNull()
     expect(publishWorkflow).toHaveBeenCalledWith(projectPath, devFlow.id, 'overwrite')
     expect(settings.find('button[aria-label="Publish Release Flow"]').exists()).toBe(false)
+  })
+})
+
+describe('WorkflowsSettings delete and lock', () => {
+  const lockedDevFlow = { ...devFlow, locked: true }
+  const buttonNamed = (settings: ReturnType<typeof mountSettings>['settings'], label: string) =>
+    settings.get<HTMLButtonElement>(`button[aria-label="${label}"]`)
+
+  it('offers the trash on Development Workflow and names the workflow the board switches to', () => {
+    const trash = buttonNamed(mountSettings().settings, 'Delete dev flow')
+    expect(trash.element.disabled).toBe(false)
+    expect(trash.find('svg').exists()).toBe(true)
+    expect(trash.attributes('title')).toContain('The board switches to Release Flow first.')
+  })
+
+  it('names the starred workflow before the first one', () => {
+    const hotfix = workflowSummary('hotfix', 'Hotfix')
+    const { settings } = mountSettings(hotfix.id, [devFlow, releaseFlow, hotfix])
+    expect(buttonNamed(settings, 'Delete dev flow').attributes('title')).toContain('The board switches to Hotfix first.')
+  })
+
+  it('keeps the last workflow, giving that reason before the lock', () => {
+    const { settings } = mountSettings(undefined, [lockedDevFlow])
+    const trash = buttonNamed(settings, 'Delete dev flow')
+    expect(trash.element.disabled).toBe(true)
+    expect(trash.attributes('title')).toBe('A board needs at least one workflow.')
+  })
+
+  it('toggles the lock and reflects it in aria-pressed', async () => {
+    const { settings, store, showWorkflows } = mountSettings()
+    const setWorkflowLocked = vi.spyOn(store, 'setWorkflowLocked').mockResolvedValue(undefined as never)
+    const lock = buttonNamed(settings, 'Lock dev flow')
+    expect(lock.attributes('aria-pressed')).toBe('false')
+    await lock.trigger('click')
+    expect(setWorkflowLocked).toHaveBeenLastCalledWith(projectPath, 'default', true)
+
+    await showWorkflows([lockedDevFlow, releaseFlow])
+    const unlock = buttonNamed(settings, 'Unlock dev flow')
+    expect(unlock.attributes()).toMatchObject({ 'aria-pressed': 'true', title: 'Locked. Click to unlock.' })
+    await unlock.trigger('click')
+    expect(setWorkflowLocked).toHaveBeenLastCalledWith(projectPath, 'default', false)
+  })
+
+  it('disables Rename, trash and Get update on a locked row only', () => {
+    const { settings } = mountSettings(undefined, [{ ...lockedDevFlow, storeEntryId: 'entry', updatePending: true }, releaseFlow])
+    const blocked = ['Rename', 'Delete', 'Get update for'].map((action) => buttonNamed(settings, `${action} dev flow`))
+    expect(blocked.map((button) => button.element.disabled)).toEqual([true, true, true])
+    expect(blocked.map((button) => button.attributes('title'))).toEqual([
+      'Unlock this workflow to rename it',
+      'Unlock this workflow to delete it',
+      'dev flow is locked'
+    ])
+    expect(buttonNamed(settings, 'Rename Release Flow').element.disabled).toBe(false)
+  })
+
+  it('closes an open rename and a pending delete when the row locks', async () => {
+    const { settings, showWorkflows } = mountSettings()
+    await startRenaming(settings, 'dev flow')
+    await showWorkflows([lockedDevFlow, releaseFlow])
+    expect(settings.find('form.workflow-rename').exists()).toBe(false)
+
+    await buttonNamed(settings, 'Delete Release Flow').trigger('click')
+    expect(settings.find('[aria-label="Confirm delete Release Flow"]').exists()).toBe(true)
+    await showWorkflows([lockedDevFlow, { ...releaseFlow, locked: true }])
+    expect(settings.find('[aria-label="Confirm delete Release Flow"]').exists()).toBe(false)
   })
 })
