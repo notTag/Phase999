@@ -4151,3 +4151,17 @@ App check on an isolated copy, deleted afterwards:
 UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','t316-review-no-such-tab') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' RETURNING number;
 SELECT path FROM projects WHERE path LIKE '%test-board%';
 ```
+
+## 2026-12-26 — Ticket #318 · Idea
+Live database `~/Library/Application Support/Project999/project999.sqlite`. Ticket left in `idea`: open questions on removing live settings.
+
+```sql
+PRAGMA table_info(tickets);
+SELECT * FROM tickets WHERE id='80136881-cd31-4b73-991c-1609bee62dec';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT group_concat(name) FROM pragma_table_info('swim_lanes');
+SELECT project_path,name,agent_sets_version,length(output_target),closes_ticket FROM swim_lanes WHERE agent_sets_version=1 OR coalesce(output_target,'')<>'';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t318-desc.md') AS TEXT), branch_name='t318-swimlane-modal-updates', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t318', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='80136881-cd31-4b73-991c-1609bee62dec' RETURNING number, lane_id, length(description);
+PRAGMA integrity_check;
+```
