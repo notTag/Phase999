@@ -4164,3 +4164,33 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/t320-description.md')
 UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — Ticket #320 · Product Requirements Document
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04`.
+
+```sql
+SELECT sql FROM sqlite_master WHERE name IN ('tickets','workflows');
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,description FROM tickets WHERE id='<ticket>';
+SELECT count(*), count(DISTINCT project_path), sum(id='default') FROM workflows;
+SELECT count(*) FROM projects;
+SELECT version FROM schema_meta;
+SELECT name,count(*) FROM workflows GROUP BY 1;
+SELECT count(*) FROM projects WHERE active_workflow_id IS NULL;
+SELECT count(DISTINCT project_path) FROM swim_lanes;
+SELECT count(*) FROM projects p WHERE NOT EXISTS (SELECT 1 FROM workflows w WHERE w.project_path=p.path) AND EXISTS (SELECT 1 FROM swim_lanes s WHERE s.project_path=p.path);
+SELECT count(*) FROM projects p WHERE NOT EXISTS (SELECT 1 FROM swim_lanes s WHERE s.project_path=p.path);
+SELECT count(*) FROM workflows w WHERE NOT EXISTS (SELECT 1 FROM swim_lanes s WHERE s.project_path=w.project_path);
+SELECT number,external_links_json,worktree_path,branch_name,substr(description,1,700) FROM tickets WHERE project_path='<repo>' AND number IN (316,317,320);
+SELECT external_links_json, checklist_json, full_auto FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,title,substr(images_json,1,600) FROM tickets WHERE project_path='<repo>' AND number IN (316,317,319,322);
+SELECT substr(description,-900) FROM tickets WHERE project_path='<repo>' AND number=317;
+SELECT number,images_json FROM tickets WHERE images_json LIKE '%.md%' ORDER BY updated_at DESC LIMIT 3;
+SELECT instr(description,'PRD'), substr(description,1,300) FROM tickets WHERE project_path='<repo>' AND number=322;
+SELECT updated_at, lane_id FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t320-description.md') AS TEXT), images_json=json_insert(coalesce(images_json,'[]'),'$[#]','<attachments>/<ticket>/<uuid>/t320-workflow-unique-id.md'), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
