@@ -5404,3 +5404,14 @@ SELECT lanes_json FROM workflow_store WHERE name = ?;  -- read-only diff vs repo
 SELECT path FROM projects WHERE path LIKE '%pt-test-app%';
 -- via app IPC on the copy: deleteWorkflowStoreEntry x2, then publish.mjs publish + verify
 ```
+
+## 2026-12-27 — ticket #325 Merge Request Review, post-merge (session 8eb26574)
+```sql
+SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), lane_id, pull_request_url FROM tickets WHERE project_path='<repo>' AND number=325;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' AND name LIKE '%Dev Env%';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT project_path,name FROM workflows WHERE store_entry_id IN ('<dev-company-entry>','<influencer-entry>');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
