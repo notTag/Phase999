@@ -4656,3 +4656,23 @@ SELECT id, name, origin_project_path FROM workflow_store;
 -- isolated test-app DB copy, read-only (writes there went through the app's IPC via docs/persona-workflows/publish.mjs)
 SELECT s.name, json_array_length(s.lanes_json), (SELECT count(*) FROM workflow_store_versions v WHERE v.entry_id=s.id), length(s.prompts_json) FROM workflow_store s WHERE s.name IN ('Development Company','Influencer Content Team');
 ```
+
+## 2026-12-27 — ticket #325 In Development, live store publish (session 4ce0852f)
+```sql
+-- live DB; store writes went through the running app's IPC via docs/persona-workflows/publish.mjs
+SELECT path FROM user_paths WHERE kind='scan';
+SELECT count(*) FROM projects;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+SELECT sql FROM sqlite_master WHERE name IN ('workflow_store','workflow_store_versions','workflows');
+SELECT s.name, json_array_length(s.lanes_json), (SELECT count(*) FROM workflow_store_versions v WHERE v.entry_id=s.id), s.origin_project_path FROM workflow_store s;
+SELECT name, json_array_length(lanes_json) FROM workflow_store;
+SELECT count(*) FROM projects WHERE path LIKE '%zz-persona%';
+SELECT count(*) FROM workflows WHERE project_path LIKE '%zz-persona%';
+PRAGMA integrity_check;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND name LIKE 'Merge%';
+SELECT id, lane_id, move_to_lane_id, title FROM tickets WHERE project_path='<repo>' AND number=325;
+.backup '<scratchpad>/db-backup2.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
