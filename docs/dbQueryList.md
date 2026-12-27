@@ -4624,3 +4624,18 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/t326-desc.md') AS TEX
 UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #326 · Product Requirements Document
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `7ba7aaf0-b743-4ad4-ac68-ef6d0c58cfa9`; `<design>` is `85cbe823-60ff-4ab2-9268-6e025800da00`.
+
+```sql
+PRAGMA table_info(tickets);
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t326-desc.md') AS TEXT), move_to_lane_id='<design>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='<design>', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
