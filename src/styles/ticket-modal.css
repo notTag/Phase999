@@ -215,7 +215,7 @@
 }
 
 .ticket-modal-actions-header .eyebrow {
-  margin: 0 4px;
+  margin: 0 4px 0 0;
 }
 
 .ticket-modal-actions-header button {
@@ -229,17 +229,6 @@
 .ticket-modal-actions-header button.secondary:not(:disabled):hover {
   border-color: var(--color-accent);
   box-shadow: none;
-}
-
-.ticket-modal-actions-header button.ticket-delete {
-  margin-right: 8px;
-  color: var(--color-destructive);
-  border-color: var(--color-destructive);
-}
-
-.ticket-modal-actions-header button.ticket-delete:not(:disabled):hover {
-  border-color: var(--color-destructive);
-  background: color-mix(in srgb, var(--color-destructive) 14%, transparent);
 }
 
 .ticket-modal-actions-header .filter-menu {
@@ -344,17 +333,34 @@
   color: var(--color-destructive);
 }
 
+.modal-actions .ticket-delete {
+  padding: 0;
+  border: 1px solid var(--color-destructive);
+  color: var(--color-destructive);
+}
+
+.modal-actions .ticket-delete:not(:disabled):hover {
+  background: color-mix(in srgb, var(--color-destructive) 14%, transparent);
+  box-shadow: none;
+}
+
+.modal-actions > .ticket-modal-header-group button {
+  padding-inline: 10px;
+}
+
 .modal p.ticket-timestamps {
+  flex: 1 1 0;
+  min-width: min(200px, 100% - 52px);
   margin: 0;
   font-size: 0.75rem;
 }
 
-.graph-ticket-panel .ticket-modal-actions-header button:not(.icon-button) {
-  padding: 0 10px;
+.ticket-timestamps span {
+  display: inline-block;
 }
 
-.graph-ticket-panel .ticket-modal-actions-header button.ticket-delete {
-  margin-right: 0;
+.graph-ticket-panel .ticket-modal-actions-header button:not(.icon-button) {
+  padding: 0 10px;
 }
 
 .ticket-title-input {
