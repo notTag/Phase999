@@ -41,6 +41,8 @@ export const api = {
   listLaneStore: vi.fn(async () => []),
   createEmptyWorkflow: vi.fn(),
   cloneWorkflow: vi.fn(),
+  setWorkflowLocked: vi.fn(),
+  ensureWorkflow: vi.fn(),
   publishWorkflow: vi.fn(),
   listWorkflowStore: vi.fn(),
   workflowSummaries: vi.fn(),

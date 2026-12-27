@@ -101,6 +101,7 @@ describe('workflow-store:* handlers (#204)', () => {
 
   it('rejects malformed payloads and projects outside the scan directories', async () => {
     const { call } = setUp()
+    expect(() => call('workflow:ensure', { projectPath: 1 })).toThrow('Invalid workflow ensure payload.')
     expect(() => call('workflow-store:publish', { projectPath: 1 })).toThrow('Invalid workflow publish payload.')
     expect(() => call('workflow-store:delete', {})).toThrow('Invalid workflow store delete payload.')
     await expect(call('workflow-store:add', { projectPath: '/x' })).rejects.toThrow('Invalid workflow store add payload.')
@@ -600,6 +601,16 @@ describe('lane markdown files (#175)', () => {
     expect(lane.orchestratorFilePath).toBe('docs/orchestrator.txt')
     expect(readFileSync(lane.agentFilePath, 'utf8')).toBe('Hand-written guide.')
     expect(existsSync(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'))).toBe(false)
+  })
+
+  it('leaves a lane of a locked workflow unchanged and writes no files', () => {
+    const { call, repository, sourcePath } = setUp()
+    call('workflow:setLocked', { projectPath: sourcePath, workflowId: 'default', locked: true })
+    const laneBefore = repository.lane(sourcePath, 'review')
+
+    expect(call('lane:ensure-markdown-files', { projectPath: sourcePath, laneId: 'review' })).toEqual(laneBefore)
+    expect(existsSync(path.join(sourcePath, 'SwimlaneAgentPrompt'))).toBe(false)
+    expect(() => call('workflow:setLocked', { projectPath: sourcePath, workflowId: 'default' })).toThrow('Invalid workflow lock payload.')
   })
 
   it('refuses a project outside the scan directories and skips an unknown lane', () => {

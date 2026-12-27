@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { moveFocusWithArrow } from '@/arrowNavigation'
 
+import { lockedControl } from '@/components/lockedAttributes'
 import TicketGraph from '@/components/TicketGraph.vue'
 import MessageBanners from '@/components/MessageBanners.vue'
 import MetricsPanel from '@/components/MetricsPanel.vue'
@@ -84,6 +85,7 @@ const {
   projectName,
   project,
   board,
+  activeWorkflowLockedReason,
   laneColumns,
   agents,
   autoRunDefaults,
@@ -527,6 +529,12 @@ const lanePendingDeletion = computed(
   () => laneColumns.value.find((lane) => lane.id === lanePendingDeletionId.value) ?? null
 )
 
+watch(activeWorkflowLockedReason, (lockedReason) => {
+  if (!lockedReason) return
+  laneDraftName.value = null
+  lanePendingDeletionId.value = null
+})
+
 const pendingLaneTicketCount = computed(() => {
   const pendingLane = lanePendingDeletion.value
   if (!pendingLane) return 0
@@ -843,7 +851,7 @@ const launchTerminalAutoRun = async (
     />
     <section v-else-if="board.lanes.length === 0" class="board-empty">
       <p>No swim lanes yet.</p>
-      <button @click="laneDraftName = ''">Create swim lane</button>
+      <button v-bind="lockedControl(activeWorkflowLockedReason)" @click="laneDraftName = ''">Create swim lane</button>
     </section>
 
     <BoardLanes

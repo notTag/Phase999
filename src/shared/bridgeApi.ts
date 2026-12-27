@@ -66,7 +66,9 @@ export const IPC_CHANNELS = [
   'workflow:createEmpty',
   'workflow:clone',
   'workflow:delete',
+  'workflow:ensure',
   'workflow:setDefault',
+  'workflow:setLocked',
   'project:set-global-rules',
   'project:set-lead-orchestrator-prompt',
   'project:update-lead-orchestrator-settings',
@@ -196,7 +198,9 @@ export interface Project999Bridge {
   restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string): Promise<Project999State>
   getWorkflowUpdate(projectPath: string, workflowId: string): Promise<Project999State>
   deleteWorkflow(projectPath: string, workflowId: string): Promise<Project999State>
+  ensureWorkflow(projectPath: string): Promise<Project999State>
   setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<Project999State>
+  setWorkflowLocked(projectPath: string, workflowId: string, locked: boolean): Promise<Project999State>
   setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<Project999State>
   setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<Project999State>
   updateLeadOrchestratorSettings(projectPath: string, patch: LeadOrchestratorSettings): Promise<Project999State>

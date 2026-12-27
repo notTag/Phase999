@@ -296,6 +296,29 @@
   flex-basis: 100%;
 }
 
+.lane-modal-locked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.lane-modal-locked svg {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.lane-modal:has(.lane-modal-locked) {
+  scroll-padding-top: 236px;
+}
+
+:is(.lane-modal, .graph-details) :is(input, textarea)[readonly] {
+  border-style: dashed;
+  cursor: default;
+}
+
 .lane-modal-status > .field-hint {
   display: block;
   overflow-wrap: anywhere;
@@ -869,6 +892,8 @@ span.ticket-image-thumb {
   cursor: grab;
 }
 .graph-node:active { cursor: grabbing; }
+.graph-canvas.locked .graph-node { cursor: pointer; }
+.graph-canvas.locked .graph-dot { cursor: not-allowed; }
 .graph-node small { display: block; font-size: 10px; color: var(--color-text-muted); }
 .graph-node:hover, .graph-node.selected { border-color: var(--color-accent); box-shadow: 0 0 0 2px var(--color-accent); }
 /* DFA notation: double border = terminal state, dimmed = no incoming transition. */

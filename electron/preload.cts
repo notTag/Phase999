@@ -98,8 +98,11 @@ contextBridge.exposeInMainWorld('project999', {
   getWorkflowUpdate: (projectPath: string, workflowId: string) =>
     invokePlain('workflow-store:get-update', { projectPath, workflowId }),
   deleteWorkflow: (projectPath: string, workflowId: string) => invokePlain('workflow:delete', { projectPath, workflowId }),
+  ensureWorkflow: (projectPath: string) => invokePlain('workflow:ensure', { projectPath }),
   setDefaultWorkflow: (projectPath: string, workflowId: string | null) =>
     invokePlain('workflow:setDefault', { projectPath, workflowId }),
+  setWorkflowLocked: (projectPath: string, workflowId: string, locked: boolean) =>
+    invokePlain('workflow:setLocked', { projectPath, workflowId, locked }),
   setGlobalRules: (projectPath: string, kind: LaneMarkdownKind, rules: string[]) =>
     invokePlain('project:set-global-rules', { projectPath, kind, rules }),
   setLeadOrchestratorPrompt: (projectPath: string, prompt: string) =>

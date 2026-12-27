@@ -1,9 +1,10 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 
 import {
+  createDefaultBoard,
   createSeedState,
   changedFields,
   createUnassignedLane,
@@ -17,6 +18,7 @@ import {
   sameRow,
   SEEDED_CLOSING_LANE_IDS,
   UNASSIGNED_LANE_ID,
+  LAST_WORKFLOW_MESSAGE,
   laneFolderName,
   CURRENT_ORCHESTRATOR_DEFAULT_PROMPT,
   upgradedOrchestratorDefaultPrompt,
@@ -44,7 +46,8 @@ import {
   type WorkflowStoreEntry,
   type WorkflowStoreVersion,
   type WorkflowSummary,
-  withoutLaneVisits
+  withoutLaneVisits,
+  workflowAfterDeleting
 } from '../../src/shared/projectTypes.js'
 import type { CompletedItem } from '../../src/shared/metricsReport.js'
 import { RELEASED_LANE_ID, RELEASE_LANE_ID } from '../../src/shared/release.js'
@@ -87,7 +90,8 @@ import {
   SETTING_SCANNED_AT,
   SETTING_THEME,
   SETTING_UPDATED_AT,
-  SETTING_VERSION
+  SETTING_VERSION,
+  WORKFLOW_DISPLAY_NUMBER_INDEX_SQL
 } from './schema.js'
 import {
   backUpLegacyDatabase,
@@ -289,6 +293,13 @@ const attachmentPathJsonPrefix = (userDataPath: string) => {
   return quotedRoot.slice(0, -1)
 }
 
+const WORKFLOW_DISPLAY_NUMBER_LENGTH = 8
+
+const randomWorkflowDisplayNumber = (): string => {
+  const randomNumber = randomInt(10 ** WORKFLOW_DISPLAY_NUMBER_LENGTH)
+  return String(randomNumber).padStart(WORKFLOW_DISPLAY_NUMBER_LENGTH, '0')
+}
+
 export class StateRepository {
   private readonly db: DatabaseSync
   private readonly userId: string
@@ -324,6 +335,8 @@ export class StateRepository {
     this.transaction(() => {
       this.db.exec(SCHEMA_SQL)
       this.addMissingColumns()
+      this.db.exec(WORKFLOW_DISPLAY_NUMBER_INDEX_SQL)
+      this.numberUnnumberedWorkflows()
       this.backfillWorkflowVersions()
       this.db.exec(CLOSED_AT_TRIGGERS_SQL)
       this.seedClosingLanesOnce()
@@ -397,6 +410,23 @@ export class StateRepository {
       const columnExists = existingColumns.some((row) => row.name === column)
       if (!columnExists) this.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
     }
+  }
+
+  private numberUnnumberedWorkflows() {
+    const unnumberedWorkflows = this.select('SELECT project_path, id FROM workflows WHERE display_number IS NULL')
+    for (const workflow of unnumberedWorkflows) {
+      this.run('UPDATE workflows SET display_number = ? WHERE project_path = ? AND id = ?', [
+        this.unusedWorkflowDisplayNumber(),
+        String(workflow.project_path),
+        String(workflow.id)
+      ])
+    }
+  }
+
+  private unusedWorkflowDisplayNumber(): string {
+    const displayNumber = randomWorkflowDisplayNumber()
+    const holders = this.select('SELECT 1 FROM workflows WHERE display_number = ?', [displayNumber])
+    return holders.length === 0 ? displayNumber : this.unusedWorkflowDisplayNumber()
   }
 
   private moveLegacyAttachmentPaths(userDataPath: string) {
@@ -690,6 +720,7 @@ export class StateRepository {
   // can't wipe another writer's lane config; the store's failure path re-reads.
   createSwimLane(projectPath: string, lane: SwimLane): SwimLane {
     const created = this.transaction(() => {
+      this.assertActiveWorkflowUnlocked(projectPath)
       const existing = this.select('SELECT 1 FROM swim_lanes WHERE project_path = ? AND id = ?', [projectPath, lane.id])
       if (existing.length > 0) throw new Error(`Lane ${lane.id} already exists.`)
       const [row] = this.select(
@@ -707,13 +738,17 @@ export class StateRepository {
   // The unassigned column has no row until it is first configured, so it
   // starts from the default instead of failing.
   updateSwimLane(projectPath: string, laneId: string, patch: LaneWritePatch): SwimLane {
-    const updated = this.transaction(() => this.patchLiveLane(projectPath, laneId, patch))
+    const updated = this.transaction(() => {
+      this.assertActiveWorkflowUnlocked(projectPath)
+      return this.patchLiveLane(projectPath, laneId, patch)
+    })
     this.spliceBaselineLane(projectPath, updated)
     return updated
   }
 
   updateWorkflowLane(projectPath: string, workflowId: string, laneId: string, patch: LaneWritePatch): SwimLane | null {
     const liveLane = this.transaction(() => {
+      this.assertWorkflowUnlocked(projectPath, workflowId)
       const isLive = workflowId === this.activeWorkflowId(projectPath)
       if (isLive) return this.patchLiveLane(projectPath, laneId, patch)
       this.patchStoredLane(projectPath, workflowId, laneId, patch)
@@ -759,6 +794,27 @@ export class StateRepository {
     }
   }
 
+  isActiveWorkflowLocked(projectPath: string): boolean {
+    return this.lockedWorkflowName(projectPath, this.activeWorkflowId(projectPath)) !== undefined
+  }
+
+  private lockedWorkflowName(projectPath: string, workflowId: string): string | undefined {
+    const [lockedWorkflow] = this.select('SELECT name FROM workflows WHERE project_path = ? AND id = ? AND locked = 1', [
+      projectPath,
+      workflowId
+    ])
+    return asText(lockedWorkflow?.name)
+  }
+
+  private assertWorkflowUnlocked(projectPath: string, workflowId: string) {
+    const lockedName = this.lockedWorkflowName(projectPath, workflowId)
+    if (lockedName !== undefined) throw new Error(`"${lockedName}" is locked. Unlock it in Settings → Workflows first.`)
+  }
+
+  private assertActiveWorkflowUnlocked(projectPath: string) {
+    this.assertWorkflowUnlocked(projectPath, this.activeWorkflowId(projectPath))
+  }
+
   private activeWorkflowId(projectPath: string): string {
     const [project] = this.select('SELECT active_workflow_id FROM projects WHERE path = ?', [projectPath])
     return asText(project?.active_workflow_id) ?? DEFAULT_WORKFLOW_ID
@@ -768,6 +824,7 @@ export class StateRepository {
   // relative order after the listed ones, so nothing ever drops off the board.
   reorderSwimLanes(projectPath: string, laneIds: string[]) {
     this.transaction(() => {
+      this.assertActiveWorkflowUnlocked(projectPath)
       const storedRows = this.select(
         'SELECT id FROM swim_lanes WHERE project_path = ? AND is_unassigned = 0 ORDER BY position',
         [projectPath]
@@ -788,6 +845,7 @@ export class StateRepository {
 
   deleteSwimLane(projectPath: string, laneId: string) {
     this.transaction(() => {
+      this.assertActiveWorkflowUnlocked(projectPath)
       this.deleteLaneRow(projectPath, laneId)
       this.autoSaveActiveWorkflow(projectPath)
     })
@@ -811,6 +869,25 @@ export class StateRepository {
       this.replaceLiveLanes(projectPath, workflowId, String(target.lanes_json))
     })
     return this.getState()
+  }
+
+  ensureWorkflow(projectPath: string): Project999State {
+    this.transaction(() => {
+      this.storeDefaultLanesOfUnsavedBoard(projectPath)
+      this.ensureActiveWorkflow(projectPath)
+    })
+    return this.getState()
+  }
+
+  private storeDefaultLanesOfUnsavedBoard(projectPath: string) {
+    const savedRows = this.select(
+      `SELECT 1 FROM swim_lanes WHERE project_path = ?
+       UNION ALL SELECT 1 FROM tickets WHERE project_path = ?
+       UNION ALL SELECT 1 FROM workflows WHERE project_path = ? LIMIT 1`,
+      [projectPath, projectPath, projectPath]
+    )
+    if (savedRows.length > 0) return
+    createDefaultBoard().lanes.forEach((lane, position) => this.upsertLaneRow(projectPath, lane, position))
   }
 
   createEmptyWorkflow(projectPath: string, name: string): Project999State {
@@ -872,14 +949,25 @@ export class StateRepository {
     return this.getState()
   }
 
+  setWorkflowLocked(projectPath: string, workflowId: string, locked: boolean): Project999State {
+    this.transaction(() => {
+      this.ensureActiveWorkflow(projectPath)
+      this.workflowRow(projectPath, workflowId)
+      this.run('UPDATE workflows SET locked = ? WHERE project_path = ? AND id = ?', [Number(locked), projectPath, workflowId])
+    })
+    return this.getState()
+  }
+
   deleteWorkflow(projectPath: string, workflowId: string): Project999State {
-    if (workflowId === DEFAULT_WORKFLOW_ID) throw new Error(`${DEFAULT_WORKFLOW_NAME} can't be deleted.`)
     this.transaction(() => {
       const activeId = this.ensureActiveWorkflow(projectPath)
       const doomedWorkflow = this.workflowRow(projectPath, workflowId)
+      const fallbackWorkflow = this.workflowAfterDeleting(projectPath, workflowId)
+      if (!fallbackWorkflow) throw new Error(LAST_WORKFLOW_MESSAGE)
+      this.assertWorkflowUnlocked(projectPath, workflowId)
       const isActive = workflowId === activeId
       const doomedLaneIds = [...this.storedLaneIds(doomedWorkflow), ...(isActive ? this.liveLaneIds(projectPath) : [])]
-      if (isActive) this.fallBackToDefaultWorkflow(projectPath)
+      if (isActive) this.replaceLiveLanes(projectPath, fallbackWorkflow.id, fallbackWorkflow.lanesJson)
       this.run('DELETE FROM workflows WHERE project_path = ? AND id = ?', [projectPath, workflowId])
       this.run('UPDATE projects SET default_workflow_id = NULL WHERE path = ? AND default_workflow_id = ?', [
         projectPath,
@@ -894,6 +982,7 @@ export class StateRepository {
     const trimmedName = requiredWorkflowName(name)
     this.transaction(() => {
       this.ensureActiveWorkflow(projectPath)
+      this.assertWorkflowUnlocked(projectPath, workflowId)
       this.assertWorkflowNameFree(projectPath, trimmedName, workflowId)
       const { changes } = this.db
         .prepare('UPDATE workflows SET name = ? WHERE project_path = ? AND id = ?')
@@ -903,13 +992,11 @@ export class StateRepository {
     return this.getState()
   }
 
-  private fallBackToDefaultWorkflow(projectPath: string) {
-    const [defaultWorkflow] = this.select('SELECT lanes_json FROM workflows WHERE project_path = ? AND id = ?', [
-      projectPath,
-      DEFAULT_WORKFLOW_ID
-    ])
-    if (!defaultWorkflow) throw new Error(`${DEFAULT_WORKFLOW_NAME} is missing; it can't take over this board.`)
-    this.replaceLiveLanes(projectPath, DEFAULT_WORKFLOW_ID, String(defaultWorkflow.lanes_json))
+  private workflowAfterDeleting(projectPath: string, deletedId: string): { id: string; lanesJson: string } | undefined {
+    const workflowRows = this.select('SELECT id, lanes_json FROM workflows WHERE project_path = ? ORDER BY position', [projectPath])
+    const workflows = workflowRows.map((row) => ({ id: String(row.id), lanesJson: String(row.lanes_json) }))
+    const [project] = this.select('SELECT default_workflow_id FROM projects WHERE path = ?', [projectPath])
+    return workflowAfterDeleting(workflows, deletedId, asText(project?.default_workflow_id))
   }
 
   private moveOrphanedTicketsToNoStatus(projectPath: string, candidateLaneIds: string[]) {
@@ -940,7 +1027,7 @@ export class StateRepository {
 
   workflowSummaries(projectPath: string): WorkflowSummary[] {
     const workflowRows = this.select(
-      `SELECT workflow.id, workflow.name, workflow.lanes_json, workflow.synced_at,
+      `SELECT workflow.id, workflow.name, workflow.lanes_json, workflow.synced_at, workflow.locked, workflow.display_number,
               entry.id AS entry_id, entry.updated_at AS entry_updated_at
        FROM workflows workflow LEFT JOIN workflow_store entry ON entry.id = workflow.store_entry_id
        WHERE workflow.project_path = ? ORDER BY workflow.position`,
@@ -956,7 +1043,9 @@ export class StateRepository {
       return {
         id: String(row.id),
         name: String(row.name),
+        displayNumber: asText(row.display_number),
         lanes: workflowLanesOf(isActive ? liveRows : storedRows),
+        locked: asBool(row.locked) || undefined,
         ...this.storeLinkOf(row)
       }
     })
@@ -1023,9 +1112,9 @@ export class StateRepository {
 
   private insertWorkflowRow(projectPath: string, workflowId: string, name: string, lanesJson: string) {
     this.run(
-      `INSERT INTO workflows (id, project_path, name, position, lanes_json)
-       VALUES (?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM workflows WHERE project_path = ?), ?)`,
-      [workflowId, projectPath, name, projectPath, lanesJson]
+      `INSERT INTO workflows (id, project_path, name, position, lanes_json, display_number)
+       VALUES (?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM workflows WHERE project_path = ?), ?, ?)`,
+      [workflowId, projectPath, name, projectPath, lanesJson, this.unusedWorkflowDisplayNumber()]
     )
   }
 
@@ -1146,6 +1235,7 @@ export class StateRepository {
     versionId?: string
   ): Project999State {
     this.transaction(() => {
+      this.assertActiveWorkflowUnlocked(projectPath)
       const entry = this.laneStoreEntryRow(entryId)
       const payload = versionId ? this.laneStoreVersionRow(entryId, versionId) : entry
       const addsLinkedLane = versionId === undefined
@@ -1239,6 +1329,7 @@ export class StateRepository {
 
   pullLaneUpdate(projectPath: string, laneId: string, promptFiles: WorkflowPromptFiles) {
     this.transaction(() => {
+      if (this.isActiveWorkflowLocked(projectPath)) return
       const laneRow = this.liveLaneRow(projectPath, laneId)
       if (!this.laneStoreLinkOf(laneRow)?.updatePending) return
       if (this.hasUnpublishedLaneEdits(laneRow, promptFiles)) return
@@ -1248,6 +1339,7 @@ export class StateRepository {
 
   forceLaneUpdate(projectPath: string, laneId: string, promptFiles: WorkflowPromptFiles): Project999State {
     this.transaction(() => {
+      this.assertActiveWorkflowUnlocked(projectPath)
       const laneRow = this.liveLaneRow(projectPath, laneId)
       if (!asText(laneRow.store_entry_id)) throw new Error('This lane is not published.')
       this.applyLaneStoreEntry(projectPath, laneRow, promptFiles)
@@ -1513,6 +1605,7 @@ export class StateRepository {
   ): Project999State {
     this.transaction(() => {
       const activeId = this.ensureActiveWorkflow(projectPath)
+      this.assertWorkflowUnlocked(projectPath, workflowId)
       this.autoSaveActiveWorkflow(projectPath)
       const workflow = this.workflowRow(projectPath, workflowId)
       const entryId = asText(workflow.store_entry_id)
@@ -1631,7 +1724,7 @@ export class StateRepository {
     const rows = this.select(
       `SELECT DISTINCT workflow.project_path FROM workflows workflow
        JOIN workflow_store entry ON entry.id = workflow.store_entry_id
-       WHERE workflow.synced_at IS NULL OR entry.updated_at > workflow.synced_at`
+       WHERE workflow.locked = 0 AND (workflow.synced_at IS NULL OR entry.updated_at > workflow.synced_at)`
     )
     return rows.map((row) => String(row.project_path))
   }
@@ -1641,7 +1734,7 @@ export class StateRepository {
       const activeId = this.ensureActiveWorkflow(projectPath)
       const linkedWorkflows = this.select(
         `SELECT workflow.* FROM workflows workflow JOIN workflow_store entry ON entry.id = workflow.store_entry_id
-         WHERE workflow.project_path = ? AND (workflow.synced_at IS NULL OR entry.updated_at > workflow.synced_at)`,
+         WHERE workflow.project_path = ? AND workflow.locked = 0 AND (workflow.synced_at IS NULL OR entry.updated_at > workflow.synced_at)`,
         [projectPath]
       )
       for (const workflow of linkedWorkflows) {
@@ -1655,6 +1748,7 @@ export class StateRepository {
   forceWorkflowUpdate(projectPath: string, workflowId: string, promptFiles: WorkflowPromptFiles): Project999State {
     this.transaction(() => {
       const activeId = this.ensureActiveWorkflow(projectPath)
+      this.assertWorkflowUnlocked(projectPath, workflowId)
       const workflow = this.workflowRow(projectPath, workflowId)
       if (!asText(workflow.store_entry_id)) throw new Error('This workflow is not published.')
       this.applyWorkflowStoreEntry(projectPath, workflow, workflowId === activeId, promptFiles)
@@ -2193,6 +2287,11 @@ export class StateRepository {
   }
 
   private writeBoardChanges(projectPath: string, board: ProjectBoard, baselineBoard: ProjectBoard) {
+    if (!this.isActiveWorkflowLocked(projectPath)) this.writeLaneChanges(projectPath, board, baselineBoard)
+    this.writeTicketChanges(projectPath, board, baselineBoard)
+  }
+
+  private writeLaneChanges(projectPath: string, board: ProjectBoard, baselineBoard: ProjectBoard) {
     const lanes = positionedLanes(board)
     const baselineLanes = keyBy(positionedLanes(baselineBoard), (entry) => entry.lane.id)
     const keptLaneIds = new Set(lanes.map((entry) => entry.lane.id))
@@ -2202,7 +2301,9 @@ export class StateRepository {
     for (const laneId of removedLaneIds) this.deleteLaneRow(projectPath, laneId)
     const lanesChanged = changedLanes.length > 0 || removedLaneIds.length > 0
     if (lanesChanged) this.autoSaveActiveWorkflow(projectPath)
+  }
 
+  private writeTicketChanges(projectPath: string, board: ProjectBoard, baselineBoard: ProjectBoard) {
     const baselineTickets = keyBy(baselineBoard.tickets, (ticket) => ticket.id)
     const keptTicketIds = new Set(board.tickets.map((ticket) => ticket.id))
     for (const ticket of board.tickets) {

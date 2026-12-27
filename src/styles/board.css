@@ -96,6 +96,20 @@ button.workflow-label:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+
+.workflow-row:hover {
+  background: var(--color-hover);
+}
+
+.workflows-list .theme-option:not(.selected):not(.new-workflow):hover {
+  background: transparent;
+}
+
+.workflows-list .theme-option.selected:is(.new-workflow, :hover) {
+  background: var(--color-accent);
 }
 
 button.default-star-toggle {
@@ -128,6 +142,20 @@ button.default-star-toggle:focus-visible {
   min-width: 0;
 }
 
+.workflows-list .theme-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workflow-number {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.theme-option.selected .workflow-number {
+  color: inherit;
+}
+
 .workflow-rename {
   display: flex;
   gap: 6px;
@@ -141,6 +169,38 @@ button.default-star-toggle:focus-visible {
 .workflow-row-button {
   flex: none;
   padding: 4px 10px;
+}
+
+.workflow-row-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.workflow-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  padding: 0;
+}
+
+.workflow-row-button.danger {
+  color: var(--color-destructive);
+}
+
+button.workflow-lock {
+  color: var(--color-text-muted);
+}
+
+button.workflow-lock[aria-pressed='true'] {
+  color: var(--color-accent);
+}
+
+.workflow-lock:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 
 .workflow-history-row {
@@ -166,14 +226,21 @@ button.default-star-toggle:focus-visible {
 
 .workflow-actions {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
   gap: 8px;
 }
 
 .workflow-actions .create-tile {
   min-height: 72px;
+  padding-inline: 4px;
   justify-content: center;
   font-weight: 600;
+}
+
+.workflow-actions .create-tile[aria-expanded='true'] {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+  background: var(--color-hover);
 }
 
 .workflow-actions .create-tile:disabled {
@@ -402,6 +469,11 @@ button.default-star-toggle:focus-visible {
 .lane-add-button:focus-visible {
   opacity: 1;
   transform: none;
+}
+
+.lane-add-zone.shown:not([inert]) .lane-add-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -803,4 +875,9 @@ button.default-star-toggle:focus-visible {
   color: var(--color-accent-cyan);
   font-size: 0.75em;
   font-weight: 600;
+}
+
+.theme-option.selected .new-workflow-pill {
+  border-color: currentColor;
+  color: currentColor;
 }
