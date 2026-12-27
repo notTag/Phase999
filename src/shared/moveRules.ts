@@ -158,6 +158,15 @@ const withoutStaleConfirmations = (ticket: Ticket, previousTicket: Ticket | unde
 const nextLaneRulesAfterLanding = (ticket: Ticket) =>
   unconditionalNextLaneId(ticket.nextLaneRules) ? undefined : ticket.nextLaneRules
 
+export const ticketLandedInLane = (ticket: Ticket, laneId: string, at: string): Ticket => ({
+  ...ticket,
+  updatedAt: at,
+  laneId,
+  moveToLaneId: undefined,
+  nextLaneRules: nextLaneRulesAfterLanding(ticket),
+  readyLaneId: undefined
+})
+
 export interface CompletionMove {
   ticket: Ticket
   toLane: SwimLane
@@ -199,14 +208,7 @@ export const completionMoves = (
     const toLane = toLaneId ? boardLaneById(nextBoard, toLaneId) : undefined
     const movesLane = toLane !== undefined && toLane.id !== ticket.laneId
     if (!movesLane) return ticket
-    const moved = {
-      ...ticket,
-      updatedAt: at,
-      laneId: toLane.id,
-      moveToLaneId: undefined,
-      nextLaneRules: nextLaneRulesAfterLanding(ticket),
-      readyLaneId: undefined
-    }
+    const moved = ticketLandedInLane(ticket, toLane.id, at)
     moves.push({ ticket: moved, toLane })
     return moved
   })

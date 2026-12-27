@@ -4650,3 +4650,27 @@ select version from schema_meta; -- before and after
 -- StateRepository constructor (migrations) + updateTicket('<ticket>', { labels: ['spike'] })
 select typeof(labels_json),labels_json from tickets where number=329 and project_path like '%electron-app';
 ```
+
+## 2026-12-27T08:29:11.000Z — Ticket #329 · In Development (session 71b31f6a)
+`<ticket>` is `522808f6-6544-4e4e-8671-01809c945b0a`. All writes before the final ones ran through `scripts/pt.mjs` on `.backup` copies, deleted afterwards.
+
+```sql
+.backup '<scratchpad>/ud/project999.sqlite'
+-- on the copy, after pt ticket update / pr / move / create:
+PRAGMA integrity_check;
+SELECT version FROM schema_meta;
+SELECT typeof(description), instr(description,'Appended by the CLI')>0, labels_json, move_to_lane_id FROM tickets WHERE id='<ticket>';
+SELECT lane_id, left_at IS NULL FROM ticket_lane_visits WHERE ticket_id='<ticket>' ORDER BY id DESC LIMIT 2;
+-- live DB:
+.backup '<scratchpad>/db-backup.sqlite'
+-- bun run pt ticket pr 329 --url <pr-url> --state open
+-- bun run pt ticket move 329 --to in-pr --from in-development
+PRAGMA integrity_check;
+```
+
+New statements in `StateRepository`:
+
+```sql
+SELECT * FROM swim_lanes WHERE project_path = ? ORDER BY position;
+SELECT id FROM tickets WHERE project_path = ? AND number = ?;
+```
