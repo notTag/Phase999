@@ -5,6 +5,7 @@
 - Raw IPC error text reaches the user (#239, #263, #309). Each catch block has to strip the `Error invoking remote method` prefix itself. Mitigation: #311, strip it once at the bridge.
 - Renderer and main apply different rules to the same action (#263, #309). The UI offers something main then refuses. Mitigation: #312, use main's running-agents check for the workflow actions that stay blocked.
 - A lane id alone does not name a workflow, because clones share lane ids (#308, both causes and the review finding below). A window that has not refreshed can write to the wrong workflow. Mitigation: #313, send the workflow id with every lane write and refuse stale ones.
+- Workflows on one board share prompt files (by lane name) and machine choices (by lane id), so a change made through one shows up in another (#308 clones, #321 review: both get around the workflow lock). Mitigation: #323, decide whether each belongs to the workflow or the board.
 
 ## #319 — Settings stays open after leaving a screen (2026-12-26)
 

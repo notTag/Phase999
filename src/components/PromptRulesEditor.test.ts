@@ -47,6 +47,25 @@ describe('PromptRulesEditor', () => {
     expect(html).toContain('aria-label="Make rule 1 global"')
   })
 
+  it('locks the lane rules and leaves global rule text editable', async () => {
+    const props = { prompt: '- lane rule', label: 'Agent prompt', globalRules: ['global rule'], lockedReason: 'Dev is locked' }
+    const editor = mount(PromptRulesEditor, { props })
+    const isDisabled = (label: string) => editor.get(`[aria-label="${label}"]`).attributes('disabled') !== undefined
+    const [globalText, laneText] = editor.findAll('textarea')
+
+    expect(globalText.element.readOnly).toBe(false)
+    expect(laneText.element.readOnly).toBe(true)
+    expect(laneText.attributes('title')).toBe('Dev is locked')
+    expect(['Delete rule 1', 'Delete rule 2', 'Reorder rule 2', 'Make rule 1 lane-only', 'Make rule 2 global'].map(isDisabled))
+      .toEqual([false, true, true, true, true])
+    expect(editor.get('.graph-rule-add').attributes('disabled')).toBeDefined()
+
+    await globalText.setValue('new global')
+    await globalText.trigger('change')
+    expect(editor.emitted('saveGlobal')).toBeTruthy()
+    expect(editor.emitted('save')).toBeUndefined()
+  })
+
   it('says so when the prompt has no rules', async () => {
     const html = await renderEditor('   ')
 

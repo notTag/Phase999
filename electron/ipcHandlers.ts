@@ -459,7 +459,7 @@ const pullSharedUpdates = async (repository: StateRepository, projectPaths: stri
 }
 
 const withDefaultLaneMarkdownFiles = (repository: StateRepository, projectPath: string, lane: SwimLane): SwimLane => {
-  if (!existsSync(projectPath)) return lane
+  if (!existsSync(projectPath) || repository.isActiveWorkflowLocked(projectPath)) return lane
   const laneFolder = { projectPath, laneName: lane.name }
   const patch: LaneWritePatch = {}
   if (!lane.agentFilePath.trim()) {
@@ -808,11 +808,24 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return toPlainJson(repository.deleteWorkflow(normalized, workflowId))
     },
 
+    'workflow:ensure': (payload, { repository }) => {
+      const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
+      if (typeof projectPath !== 'string') throw new Error('Invalid workflow ensure payload.')
+      return toPlainJson(repository.ensureWorkflow(normalizePath(projectPath)))
+    },
+
     'workflow:setDefault': (payload, { repository }) => {
       const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
       const isValidWorkflowId = workflowId === null || typeof workflowId === 'string'
       if (typeof projectPath !== 'string' || !isValidWorkflowId) throw new Error('Invalid default workflow payload.')
       return toPlainJson(repository.setDefaultWorkflow(normalizePath(projectPath), workflowId))
+    },
+
+    'workflow:setLocked': (payload, { repository }) => {
+      const { projectPath, workflowId, locked } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown; locked?: unknown }
+      const isValidPayload = typeof projectPath === 'string' && typeof workflowId === 'string' && typeof locked === 'boolean'
+      if (!isValidPayload) throw new Error('Invalid workflow lock payload.')
+      return toPlainJson(repository.setWorkflowLocked(normalizePath(projectPath), workflowId, locked))
     },
 
     'project:set-global-rules': (payload, { repository }) => {

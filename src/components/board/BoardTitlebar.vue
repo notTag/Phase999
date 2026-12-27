@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import OfflineBadge from '@/components/OfflineBadge.vue'
 import OpenInPicker from '@/components/OpenInPicker.vue'
 import TitlebarOverflow, { TITLEBAR_OVERFLOW_MENU } from '@/components/TitlebarOverflow.vue'
+import { lockedControl } from '@/components/lockedAttributes'
 import WorkflowPicker from '@/components/WorkflowPicker.vue'
 import { useBoardContext } from './boardContext'
 
@@ -11,7 +12,7 @@ defineProps<{ projectTitle: string; githubUrl?: string; pullingIssues: boolean }
 const emit = defineEmits<{ newTicket: []; newLane: []; toggleSettings: []; pullIssues: [] }>()
 
 const router = useRouter()
-const { store, openInStore, projectPath } = useBoardContext()
+const { store, openInStore, projectPath, activeWorkflowLockedReason } = useBoardContext()
 const actionsCollapsed = ref(false)
 </script>
 
@@ -58,7 +59,7 @@ const actionsCollapsed = ref(false)
         >
           {{ pullingIssues ? 'Pulling…' : '⇣ Pull issues' }}
         </button>
-        <button class="secondary" title="Create swim lane" @click="emit('newLane')">+ Swim lane</button>
+        <button class="secondary" title="Create swim lane" v-bind="lockedControl(activeWorkflowLockedReason)" @click="emit('newLane')">+ Swim lane</button>
       </Teleport>
       <button class="secondary" title="Settings" @click="emit('toggleSettings')">⚙ Settings</button>
       <TitlebarOverflow v-model:collapsed="actionsCollapsed" />

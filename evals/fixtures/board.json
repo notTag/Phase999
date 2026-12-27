@@ -11,13 +11,11 @@
       "id": "idea",
       "name": "Idea",
       "fullAuto": true,
-      "outputTarget": "The ticket being run against with completed meta data. ",
       "promptFile": "SwimlaneAgentPrompt/Idea/AgentPrompt.md"
     },
     {
       "id": "prd",
       "name": "PRD",
-      "outputTarget": "A PRD document. ",
       "promptFile": "SwimlaneAgentPrompt/PRD/AgentPrompt.md",
       "agentFilePath": "SwimlaneAgentPrompt/PRD/AgentPrompt.md"
     },

@@ -1,5 +1,5 @@
 import type { SwimLane, Ticket } from './tickets.js'
-import { type ProjectBoard, insertForPlacement, nextTicketNumber, UNASSIGNED_LANE_ID } from './board.js'
+import { activeWorkflow, type ProjectBoard, insertForPlacement, nextTicketNumber, UNASSIGNED_LANE_ID } from './board.js'
 import { ipcErrorMessage } from './ipcError.js'
 
 export interface GithubIssue {
@@ -81,7 +81,9 @@ export const syncGithubIssuesToBoard = (board: ProjectBoard, issues: GithubIssue
   const newIssues = issues.open.filter((issue) => !importedIds.has(githubIssueExternalId(issue)))
   // ponytail: no new issues → no import lane, so a sync-only pull doesn't add an empty lane.
   const importLaneExists = board.lanes.some((lane) => lane.id === GITHUB_IMPORT_LANE_ID)
-  const needsImportLane = newIssues.length > 0 && !importLaneExists
+  const lanesAreLocked = Boolean(activeWorkflow(board).locked)
+  const needsImportLane = newIssues.length > 0 && !importLaneExists && !lanesAreLocked
+  const importLaneId = importLaneExists || needsImportLane ? GITHUB_IMPORT_LANE_ID : UNASSIGNED_LANE_ID
   const importLane: SwimLane = { id: GITHUB_IMPORT_LANE_ID, name: GITHUB_IMPORT_LANE_NAME, agentPrompt: '', agentFilePath: '' }
   const lanes = needsImportLane ? insertForPlacement(board.lanes, importLane, { kind: 'column', beforeLaneId: UNASSIGNED_LANE_ID }) ?? board.lanes : board.lanes
 
@@ -90,7 +92,7 @@ export const syncGithubIssuesToBoard = (board: ProjectBoard, issues: GithubIssue
   const newTickets: Ticket[] = newIssues.map((issue, index) => ({
     id: crypto.randomUUID(),
     number: firstNumber + index,
-    laneId: GITHUB_IMPORT_LANE_ID,
+    laneId: importLaneId,
     title: issue.title,
     description: issue.body,
     createdAt,

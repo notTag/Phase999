@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<!-- #321 Design 1: workflow row lock + trash icons and the locked lane settings, on the app's real CSS. Open from the repo so ../src/styles resolves. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#321 Workflow lock</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Theme values copied from @nick_tag_tech/themes for the mock only */
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847; --color-text: #839496; --color-text-muted: #657B83;
+    --color-accent: #2AA198; --color-destructive: #DC322F; --color-border: #2B3C41; --color-hover: #073642CC; --color-header-bg: #00212B;
+  }
+  body { width: 1480px; min-height: 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; }
+  .frame { padding: 14px 24px 22px; color: var(--color-text); background: color-mix(in srgb, var(--color-surface) 58%, #000); }
+  .frame.wide { grid-column: 1 / -1; }
+  .frame-name { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #fff; }
+  .frame .ui-demo-panel { position: relative; z-index: 0; width: 688px; height: var(--mock-height, 330px); min-height: 0; }
+  .frame .modal { width: 560px; min-width: 0; height: 500px; margin: 0 auto; }
+  .frame .tooltip-bubble { position: absolute; top: auto; left: auto; display: block; }
+  .tip-host { position: relative; display: inline-flex; }
+  .tip-host > .tooltip-bubble { top: calc(100% + 4px); right: 0; z-index: 2; }
+  .strip { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 12px; border: 1px solid var(--color-border); background: var(--color-header-bg); }
+  .notes { color: #fff; font-size: 14px; }
+  .notes ul { columns: 2; column-gap: 48px; margin: 0; padding-left: 20px; }
+  .notes li { margin-bottom: 8px; break-inside: avoid; }
+  .default-workflow-star { width: 1em; height: 1em; fill: none; stroke: var(--color-text-muted); stroke-width: 2; stroke-linejoin: round; }
+  .default-workflow-star.filled { fill: var(--color-accent-yellow); stroke: var(--color-accent-yellow); }
+
+  /* Proposed CSS starts here */
+  .workflow-row-actions {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .workflow-row-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+  }
+  .workflow-row-button.danger { color: var(--color-destructive); }
+  button.workflow-lock { color: var(--color-text-muted); }
+  button.workflow-lock[aria-pressed='true'] { color: var(--color-accent); }
+  .workflow-lock:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+  .lane-modal-locked {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--color-text);
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+  .lane-modal-locked svg { flex: none; color: var(--color-accent); }
+  .lane-modal :is(input, textarea):read-only:not([type='checkbox']) {
+    border-style: dashed;
+    cursor: default;
+  }
+</style>
+</head>
+<body>
+<script>
+  const svg = (paths, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
+  /* Proposed icons: LockIcon.vue takes `locked`; the filled body tells the states apart without color */
+  const lockIcon = (locked, size) => svg(`<rect x="4" y="11" width="16" height="10" rx="2" ${locked ? 'fill="currentColor"' : ''}/><path d="${locked ? 'M8 11V7a4 4 0 0 1 8 0v4' : 'M8 11V7a4 4 0 0 1 7.8-1.3'}"/>`, size)
+  const TRASH = svg('<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/>')
+  const EYE_OFF = svg('<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>')
+  const EXPAND = svg('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>')
+  const star = (filled) => `<button class="default-star-toggle"><svg class="default-workflow-star ${filled ? 'filled' : ''}" viewBox="0 0 24 24"><path d="M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95z"/></svg></button>`
+  const withTip = (html, tip) => tip ? `<span class="tip-host">${html}<span class="tooltip-bubble">${tip}</span></span>` : html
+  const off = (disabled) => disabled ? 'disabled' : ''
+
+  const row = ({ name, count, active, starred, locked, update, noHistory, confirm, last, lockTip, renameTip, trashTip }) => `<li class="workflow-row">
+    ${star(starred)}
+    <button class="theme-option ${active ? 'selected' : ''}"><span class="theme-name">${name}</span>${count ? `<span class="workflow-ticket-count" ${active ? 'style="color:inherit"' : ''}>${count}</span>` : ''}${active ? '<span class="theme-check">✓</span>' : ''}</button>
+    ${withTip(`<button class="secondary workflow-row-button workflow-row-icon workflow-lock" aria-pressed="${Boolean(locked)}">${lockIcon(locked)}</button>`, lockTip)}
+    <div class="workflow-row-actions">
+      ${update ? `<button class="secondary danger workflow-row-button" ${off(locked)}>Get update</button>` : ''}
+      <button class="secondary workflow-row-button" ${off(noHistory)}>History</button>
+      ${withTip(`<button class="secondary workflow-row-button" ${off(locked)}>Rename</button>`, renameTip)}
+      ${withTip(`<button class="secondary danger workflow-row-button workflow-row-icon" ${off(locked || last)}>${confirm ? '✓' : TRASH}</button>`, trashTip)}
+    </div></li>`
+
+  const SIDEBAR = ['Display', 'Metrics', 'Auto Run', 'Workflows', 'Machine']
+  const panel = (rows) => `<section class="ui-demo-panel">
+    <header class="ui-demo-titlebar"><strong>⚙ Settings</strong><button class="secondary">✕</button></header>
+    <div class="settings-layout"><nav class="settings-sidebar"><div class="settings-sidebar-group">${SIDEBAR.map((label) => `<button class="settings-sidebar-item ${label === 'Workflows' ? 'selected' : ''}">${label}</button>`).join('')}</div></nav>
+    <div class="ui-demo-body"><section class="workflows-settings"><h2>Workflows</h2><ul class="workflows-list" style="overflow:visible">${rows.map(row).join('')}</ul></section></div></div></section>`
+
+  const laneModal = ({ theme }) => `<section class="modal lane-modal">
+    <div class="ticket-modal-header">
+      <p class="eyebrow">Swim lane</p>
+      <button class="full-auto-toggle" aria-pressed="false" disabled>Full auto: Off</button>
+      <button class="icon-button">${EYE_OFF}</button><button class="icon-button">${EXPAND}</button>
+      <div class="lane-modal-actions"><button class="secondary danger lane-delete" disabled>Delete lane</button><button class="secondary">Republish</button><button class="secondary danger lane-get-update" disabled>Get update</button><button>Done</button></div>
+      <div class="lane-modal-status"><span class="lane-modal-locked">${lockIcon(true, 14)}Development Workflow is locked</span></div>
+    </div>
+    <input class="ticket-title-input" value="In Development" readonly>
+    <details class="modal-section" open><summary class="eyebrow">Agent</summary><div class="modal-section-body">
+      <label>Agent prompt<textarea class="agent-prompt" style="min-height:120px" readonly>Work on the ticket in its own worktree.
+Keep the diff small and run the tests before you
+open a pull request.</textarea></label>
+      <label>Agent<select disabled><option>Claude Code</option></select></label>
+    </div></details></section>`
+
+  const frame = (name, body, theme = '', height) => `<div class="frame ${theme}" ${height ? `style="--mock-height:${height}px"` : ''}><p class="frame-name">${name}</p>${body}</div>`
+  const strip = `<div class="strip titlebar-actions"><button class="secondary">+ Ticket</button>${withTip('<button class="secondary" disabled>+ Swim lane</button>', 'Development Workflow is locked')}<button class="secondary">⚙ Settings</button></div>`
+
+  const DEV = { name: 'Development Workflow', count: 42, active: true, starred: true }
+  document.body.innerHTML = `<div class="grid">
+    ${frame('Default panel (688px): one locked, two unlocked, update waiting on one', panel([{ ...DEV, locked: true }, { name: 'Code Review', count: 4 }, { name: 'Release', count: 3, update: true }]))}
+    ${frame('Same, dark. Trash swapped for ✓ on Code Review', panel([{ ...DEV, locked: true }, { name: 'Code Review', count: 4, confirm: true }, { name: 'Release', count: 3, update: true, locked: true }]), 'dark')}
+    ${frame('Locked: tooltip on the lock', panel([{ ...DEV, locked: true, lockTip: 'Locked. Click to unlock.' }]), '', 236)}
+    ${frame('Locked: tooltip on Rename (trash: “Unlock this workflow to delete it”)', panel([{ ...DEV, locked: true, renameTip: 'Unlock this workflow to rename it' }]), 'dark', 236)}
+    ${frame('Last workflow: lock and Rename work, trash does not', panel([{ ...DEV, noHistory: true, last: true, trashTip: 'A board needs at least one workflow.' }]), '', 236)}
+    ${frame('Board title strip while the active workflow is locked', strip + '<div style="height:40px"></div>', '')}
+    ${frame('Lane settings while locked', laneModal({}))}
+    ${frame('Lane settings while locked, dark', laneModal({}), 'dark')}
+    <div class="frame wide notes"><ul>
+      <li>Lock sits right after the name. Everything after it is one group, so a narrow row moves Get update to trash down together.</li>
+      <li>Lock and trash are both 40 × 40 with an 18px icon and 2px stroke.</li>
+      <li>Locked is a closed padlock with a filled body in accent. Unlocked is an open outline in muted. The shape carries the state, not only the color.</li>
+      <li>Trash and ✓ share one box, so nothing moves under the pointer.</li>
+      <li>Disabled controls use the app's usual 55% opacity. The lock stays at full strength, so it is the obvious way out.</li>
+      <li>Lane settings say why they are read-only in the pinned header, so the reason stays visible while scrolling.</li>
+      <li>Read-only text keeps full contrast and gets a dashed border. Selects, checkboxes and buttons are disabled.</li>
+      <li>Done, Republish, the fields menu, Expand and previous/next lane keep working.</li>
+    </ul></div></div>`
+</script>
+</body>
+</html>

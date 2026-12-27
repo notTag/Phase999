@@ -132,10 +132,27 @@ describe('board preferences', () => {
     expect(toggleModalField(hidden, 'labels').hiddenModalFields).toEqual(original.hiddenModalFields)
   })
 
-  it('reads preferences saved before lane settings fields could be hidden as all shown', () => {
+  it('reads preferences saved before lane settings fields could be hidden with only Counts as closed hidden', () => {
     const savedBeforeLaneFields = getBoardPreferences(stateWith({ hiddenLaneIds: [] }), '/repo')
-    expect(savedBeforeLaneFields.hiddenLaneModalFields).toEqual([])
+    expect(savedBeforeLaneFields.hiddenLaneModalFields).toEqual(['closesTicket'])
     expect(savedBeforeLaneFields.hiddenLaneModalFieldsByLane).toEqual({})
+  })
+
+  it('hides Counts as closed by default, once, on boards saved before it was', () => {
+    expect(createDefaultBoardPreferences().hiddenLaneModalFields).toEqual(['closesTicket'])
+    const savedBefore = getBoardPreferences(stateWith({ hiddenLaneModalFields: ['worktrees'] }), '/repo')
+    expect(savedBefore.hiddenLaneModalFields).toEqual(['worktrees', 'closesTicket'])
+    const shownAgain = toggleLaneModalField(savedBefore, 'closesTicket')
+    expect(getBoardPreferences(stateWith(shownAgain), '/repo').hiddenLaneModalFields).toEqual(['worktrees'])
+  })
+
+  it('loads preferences that still list removed lane settings fields', () => {
+    const savedWithRemovedFields = JSON.parse(
+      '{"hiddenLaneModalFields":["output","agentSetsVersion"],"hiddenLaneModalFieldsByLane":{"idea":["output"]}}'
+    )
+    const preferences = getBoardPreferences(stateWith(savedWithRemovedFields), '/repo')
+    expect(preferences.hiddenLaneModalFields).toEqual(['output', 'agentSetsVersion', 'closesTicket'])
+    expect(preferences.hiddenLaneModalFieldsByLane).toEqual({ idea: ['output'] })
   })
 
   it('hides a filter bar control and shows it again', () => {
@@ -170,9 +187,9 @@ describe('board preferences', () => {
 
   it('hides a lane settings field on the whole board and shows it again', () => {
     const original = createDefaultBoardPreferences()
-    const hidden = toggleLaneModalField(original, 'output')
-    expect(hidden.hiddenLaneModalFields).toEqual(['output'])
-    expect(toggleLaneModalField(hidden, 'output').hiddenLaneModalFields).toEqual([])
+    const hidden = toggleLaneModalField(original, 'worktrees')
+    expect(hidden.hiddenLaneModalFields).toEqual(['closesTicket', 'worktrees'])
+    expect(toggleLaneModalField(hidden, 'worktrees').hiddenLaneModalFields).toEqual(['closesTicket'])
   })
 
   it('hides a lane settings field in one lane only and shows it again', () => {
@@ -180,7 +197,7 @@ describe('board preferences', () => {
     const hiddenInIdea = toggleLaneModalFieldInLane(original, 'idea', 'agentPrompt')
     const alsoHiddenInDone = toggleLaneModalFieldInLane(hiddenInIdea, 'done', 'nextLane')
     expect(alsoHiddenInDone.hiddenLaneModalFieldsByLane).toEqual({ idea: ['agentPrompt'], done: ['nextLane'] })
-    expect(alsoHiddenInDone.hiddenLaneModalFields).toEqual([])
+    expect(alsoHiddenInDone.hiddenLaneModalFields).toEqual(original.hiddenLaneModalFields)
 
     const shownAgainInIdea = toggleLaneModalFieldInLane(alsoHiddenInDone, 'idea', 'agentPrompt')
     expect(shownAgainInIdea.hiddenLaneModalFieldsByLane).toEqual({ idea: [], done: ['nextLane'] })

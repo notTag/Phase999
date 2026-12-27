@@ -4207,3 +4207,385 @@ SELECT lane_id,move_to_lane_id,checklist_json FROM tickets WHERE id='b26c45bd-5c
 UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='b26c45bd-5ce7-4c98-890e-c1e6ac23a892' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — Ticket #318 · Idea
+Live database `~/Library/Application Support/Project999/project999.sqlite`. Ticket left in `idea`: open questions on removing live settings.
+
+```sql
+PRAGMA table_info(tickets);
+SELECT * FROM tickets WHERE id='80136881-cd31-4b73-991c-1609bee62dec';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT group_concat(name) FROM pragma_table_info('swim_lanes');
+SELECT project_path,name,agent_sets_version,length(output_target),closes_ticket FROM swim_lanes WHERE agent_sets_version=1 OR coalesce(output_target,'')<>'';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t318-desc.md') AS TEXT), branch_name='t318-swimlane-modal-updates', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t318', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='80136881-cd31-4b73-991c-1609bee62dec' RETURNING number, lane_id, length(description);
+PRAGMA integrity_check;
+```
+
+## 2026-12-27 — Ticket #318 · Idea → PRD
+The user answered both open questions (remove both features entirely). Description updated and ticket moved.
+
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t318-desc.md') AS TEXT), lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='80136881-cd31-4b73-991c-1609bee62dec' AND lane_id='idea' RETURNING number, lane_id, length(description);
+PRAGMA integrity_check;
+```
+
+## 2026-12-27 — Ticket #318 · PRD → Design
+Live database `~/Library/Application Support/Project999/project999.sqlite`. PRD text appended to the ticket; moved to Design because the ticket changes UI.
+
+```sql
+.schema tickets
+.tables
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT * FROM tickets WHERE id='80136881-cd31-4b73-991c-1609bee62dec';
+SELECT id, project_path, name, output_target, agent_sets_version FROM swim_lanes WHERE agent_sets_version=1 OR coalesce(output_target,'')<>'';
+SELECT number,title,lane_id,images_json,external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (317,316,322);
+SELECT sum(coalesce(output_target,'')<>''), sum(agent_sets_version=1), count(DISTINCT CASE WHEN coalesce(output_target,'')<>'' OR agent_sets_version=1 THEN project_path END) FROM swim_lanes;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || char(10,10) || '---' || char(10) || 'PRD file: docs/prd/t318-swimlane-modal-updates.md (committed on the branch)' || char(10,10) || CAST(readfile('docs/prd/t318-swimlane-modal-updates.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='80136881-cd31-4b73-991c-1609bee62dec' AND lane_id='prd' RETURNING number, move_to_lane_id;
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='80136881-cd31-4b73-991c-1609bee62dec' AND lane_id='prd' RETURNING number, lane_id;
+SELECT lane_id,move_to_lane_id,typeof(description),length(description),branch_name,worktree_path FROM tickets WHERE id='80136881-cd31-4b73-991c-1609bee62dec';
+PRAGMA integrity_check;
+```
+
+## 2026-12-27 — Ticket #318 · Design → In Development
+Live database `~/Library/Application Support/Project999/project999.sqlite`. Stitch generation (project 11619235795664756494) timed out with no screen; Design 1 is an HTML mock, `Design/t318-lane-modal-cleanup.html`.
+
+```sql
+SELECT id,name,position,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_to_lane_id,move_on_complete,images_json,checklist_json FROM tickets WHERE id='80136881-cd31-4b73-991c-1609bee62dec';
+SELECT number,images_json FROM tickets WHERE images_json LIKE '%Design 1%' LIMIT 3;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/80136881-cd31-4b73-991c-1609bee62dec/<uuid>/Design 1.png'), description=description || char(10,10) || CAST(readfile('<scratchpad>/design-section.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='80136881-cd31-4b73-991c-1609bee62dec' RETURNING number, lane_id, images_json, typeof(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='80136881-cd31-4b73-991c-1609bee62dec' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #320 · Idea
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+SELECT * FROM tickets WHERE id='6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT id,name FROM workflows WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t320-description.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04' RETURNING number, length(description);
+UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #320 · Product Requirements Document
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04`.
+
+```sql
+SELECT sql FROM sqlite_master WHERE name IN ('tickets','workflows');
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,description FROM tickets WHERE id='<ticket>';
+SELECT count(*), count(DISTINCT project_path), sum(id='default') FROM workflows;
+SELECT count(*) FROM projects;
+SELECT version FROM schema_meta;
+SELECT name,count(*) FROM workflows GROUP BY 1;
+SELECT count(*) FROM projects WHERE active_workflow_id IS NULL;
+SELECT count(DISTINCT project_path) FROM swim_lanes;
+SELECT count(*) FROM projects p WHERE NOT EXISTS (SELECT 1 FROM workflows w WHERE w.project_path=p.path) AND EXISTS (SELECT 1 FROM swim_lanes s WHERE s.project_path=p.path);
+SELECT count(*) FROM projects p WHERE NOT EXISTS (SELECT 1 FROM swim_lanes s WHERE s.project_path=p.path);
+SELECT count(*) FROM workflows w WHERE NOT EXISTS (SELECT 1 FROM swim_lanes s WHERE s.project_path=w.project_path);
+SELECT number,external_links_json,worktree_path,branch_name,substr(description,1,700) FROM tickets WHERE project_path='<repo>' AND number IN (316,317,320);
+SELECT external_links_json, checklist_json, full_auto FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,title,substr(images_json,1,600) FROM tickets WHERE project_path='<repo>' AND number IN (316,317,319,322);
+SELECT substr(description,-900) FROM tickets WHERE project_path='<repo>' AND number=317;
+SELECT number,images_json FROM tickets WHERE images_json LIKE '%.md%' ORDER BY updated_at DESC LIMIT 3;
+SELECT instr(description,'PRD'), substr(description,1,300) FROM tickets WHERE project_path='<repo>' AND number=322;
+SELECT updated_at, lane_id FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t320-description.md') AS TEXT), images_json=json_insert(coalesce(images_json,'[]'),'$[#]','<attachments>/<ticket>/<uuid>/t320-workflow-unique-id.md'), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #320 · Design to In Development
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04`; `<design>` is `85cbe823-60ff-4ab2-9268-6e025800da00`.
+
+```sql
+SELECT lane_id, move_to_lane_id, full_auto, images_json, checklist_json FROM tickets WHERE id='<ticket>';
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT next_lane_id, full_auto, next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' AND id='<design>';
+SELECT next_lane_rules_json, move_rules, updated_at FROM tickets WHERE id='<ticket>';
+SELECT substr(description, instr(description,'## Design')) FROM tickets WHERE project_path='<repo>' AND number=317;
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(COALESCE(images_json,'[]'),'$[#]','<attachments>/<ticket>/7c425e60-16f6-4fc3-99c9-78a3b93aa403/Design 1.png'), description=rtrim(description,char(10)) || char(10) || CAST(readfile('<scratchpad>/append.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id, images_json, typeof(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #320 · In Development to Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04`. `<copy>` is the throwaway database `bun run test-app` makes.
+
+```sql
+SELECT lane_id,move_to_lane_id,full_auto,pull_request_url,pull_request_state,external_links_json,checklist_json,next_lane_rules_json FROM tickets WHERE id='<ticket>';
+SELECT id,name,full_auto,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,pull_request_url,pull_request_state,external_links_json FROM tickets WHERE project_path='<repo>' AND number IN (316,317);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', pull_request_state='open', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+-- <copy>
+SELECT count(*),count(display_number),count(DISTINCT display_number),min(length(display_number)) FROM workflows;
+SELECT count(*) FROM projects p WHERE NOT EXISTS(SELECT 1 FROM workflows w WHERE w.project_path=p.path);
+SELECT p.path,p.archived FROM projects p WHERE NOT EXISTS(SELECT 1 FROM swim_lanes s WHERE s.project_path=p.path) AND NOT EXISTS(SELECT 1 FROM workflows w WHERE w.project_path=p.path) AND p.archived=0 LIMIT 3;
+SELECT project_path,name,display_number FROM workflows;
+SELECT p.path,(SELECT count(*) FROM tickets t WHERE t.project_path=p.path) c FROM projects p WHERE EXISTS(SELECT 1 FROM swim_lanes s WHERE s.project_path=p.path) AND NOT EXISTS(SELECT 1 FROM workflows w WHERE w.project_path=p.path) LIMIT 3;
+SELECT path,archived,(SELECT count(*) FROM swim_lanes s WHERE s.project_path=path),(SELECT count(*) FROM workflows w WHERE w.project_path=path) FROM projects WHERE path LIKE '%test-board';
+SELECT id,name,display_number,json_array_length(lanes_json) FROM workflows WHERE project_path LIKE '%test-board';
+SELECT count(*),group_concat(name) FROM swim_lanes WHERE project_path LIKE '%test-board';
+SELECT count(*),count(DISTINCT display_number) FROM workflows;
+SELECT display_number FROM workflows WHERE name IN ('Code Review','Renamed Flow');
+SELECT (SELECT count(*) FROM projects),(SELECT count(*) FROM workflows),(SELECT count(*) FROM swim_lanes),(SELECT count(*) FROM tickets);
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #322 · Idea
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+PRAGMA table_info(tickets);
+SELECT * FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t322-desc.md') AS TEXT), lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='idea' RETURNING number, lane_id, branch_name, worktree_path;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #322 · Product Requirements Document
+Live database `~/Library/Application Support/Project999/project999.sqlite`. The first ticket SELECT failed (no `branch` column).
+
+```sql
+.schema tickets
+SELECT lane_id,move_to_lane_id,branch FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,lane_id,move_to_lane_id,branch_name,worktree_path,images_json,external_links_json,checklist_json,machine FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+SELECT name FROM sqlite_master WHERE type='table';
+SELECT number,substr(external_links_json,1,300),instr(description,'PRD') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (316,310,305,318);
+SELECT description FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=316;
+SELECT description FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t322-description.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='prd' RETURNING number, typeof(description), length(description);
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='prd';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='prd' RETURNING number, lane_id, branch_name, worktree_path;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #322 · Design to In Development
+Live database `~/Library/Application Support/Project999/project999.sqlite`. Design 1 is the Stitch screen (project 11619235795664756494), Design 2 is the HTML mock `Design/t322-workflow-settings-updates.html`.
+
+```sql
+SELECT lane_id,move_to_lane_id,full_auto,move_on_complete,images_json,checklist_json,next_lane_rules_json,move_rules FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+SELECT position,id,name,next_lane_id,full_auto,substr(next_lane_rules_json,1,600) FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT description FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+SELECT number, images_json FROM tickets WHERE images_json LIKE '%Design 1%' ORDER BY updated_at DESC LIMIT 2;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(COALESCE(NULLIF(images_json,''),'[]'),'$[#]','<attachments>/6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7/60dcf909-7ce4-4a87-9117-21f3914e2de8/Design 1.png','$[#]','<attachments>/6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7/d4e714f3-367c-43f3-9906-20e567a5d538/Design 2.png'), description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' AND rtrim(description,char(10))=rtrim(CAST(readfile('<scratchpad>/desc-old.md') AS TEXT),char(10)) RETURNING number, lane_id, images_json, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #322 · In Development to Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+SELECT position,id,name,next_lane_id FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,lane_id,move_to_lane_id,branch_name,checklist_json,external_links_json FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #322 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `lane_id` `in-dev` is the lane now named "Release". The first SELECT failed (no `github_pr_url` column); it also ran against `project999.pre-wal-backup.sqlite`, read-only.
+
+```sql
+SELECT id,lane_id,agent_run_json,github_pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=322;
+PRAGMA table_info(tickets);
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_to_lane_id,full_auto,move_on_complete,pull_request_url,agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=322;
+SELECT id,name,next_lane_id,full_auto,substr(next_lane_rules_json,1,500) FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id IN ('in-pr','34cd791f-316b-41d6-973d-a59f26f7cb99','383018b4-53a8-4cf2-9de1-d4fe7e094017','in-dev');
+SELECT number,lane_id,pull_request_state,updated_at FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number>=305 ORDER BY updated_at DESC LIMIT 15;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/351', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' RETURNING number, pull_request_url;
+PRAGMA integrity_check;
+SELECT lane_id,agent_run_json FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy, deleted afterwards:
+
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT id,name,project_path FROM workflows WHERE project_path LIKE '%test-board%';
+```
+
+## 2026-12-26 — Ticket #321 · Idea
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+SELECT * FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, lane_id, labels_json, checklist_json, substr(description,1,1500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id IN ('prd','b7f35555-ec12-4ded-8094-3a24b30a8510') ORDER BY updated_at DESC LIMIT 2;
+SELECT number, lane_id, labels_json, substr(description,1,1200) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (316,320,319);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t321-desc.md') AS TEXT), labels_json='["ui","workflows","settings"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='idea' RETURNING number, lane_id, typeof(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #321 · Product Requirements Document
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+PRAGMA table_info(tickets);
+SELECT * FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, lane_id, images_json, substr(description,-500) FROM tickets WHERE number IN (316,317) AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT description FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='prd' RETURNING number, typeof(description), length(description), branch_name, worktree_path;
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #321 · Design
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `append.md` held the Design section now at the end of the ticket description.
+
+```sql
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_to_lane_id,images_json,checklist_json,length(description) FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+SELECT number,lane_id,images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design %' ORDER BY number DESC LIMIT 4;
+PRAGMA table_info(swim_lanes);
+SELECT number, substr(description, instr(description,'## Design'||char(10))) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (316,317);
+SELECT full_auto,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT full_auto,move_on_complete,move_to_lane_id,next_lane_rules_json,external_links_json FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+SELECT id,name,position FROM workflows WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_array('/Users/nicktag/Library/Application Support/Project999/attachments/63da84f1-fd07-419f-9515-817a4d4e3da7/efb14053-5c2d-4b36-b552-11b77f6aeb93/Design 1.png'), description=description || CAST(readfile('<scratchpad>/append.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' AND coalesce(images_json,'') IN ('','[]') RETURNING number, images_json, typeof(description), length(description);
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #321 · In Development
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,lane_id,move_to_lane_id,pull_request_url,checklist_json FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-27 — Ticket #320 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04`. `lane_id` `in-dev` is the lane now named "Release".
+
+```sql
+SELECT id,lane_id,move_to_lane_id,move_on_complete,agent_run_json FROM tickets WHERE project_path='<repo>' AND number=320;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%pull%' OR name LIKE '%url%';
+SELECT pull_request_url,pull_request_state,lane_id FROM tickets WHERE id='<ticket>';
+SELECT lane_id,agent_run_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App checks on isolated copies, deleted afterwards:
+
+```sql
+SELECT count(*),count(DISTINCT display_number),min(length(display_number)),max(length(display_number)) FROM workflows;
+SELECT name,display_number FROM workflows WHERE project_path='<repo>';
+SELECT p.path,(SELECT count(*) FROM swim_lanes s WHERE s.project_path=p.path),(SELECT count(*) FROM tickets t WHERE t.project_path=p.path) FROM projects p WHERE p.archived=0 AND NOT EXISTS(SELECT 1 FROM workflows w WHERE w.project_path=p.path) LIMIT 4;
+SELECT kind,path FROM user_paths WHERE kind='scan';
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT count(*),group_concat(name) FROM swim_lanes WHERE project_path='<test-board>';
+SELECT id,name,display_number,json_array_length(lanes_json) FROM workflows WHERE project_path='<test-board>';
+SELECT name,display_number FROM workflows ORDER BY display_number;
+PRAGMA integrity_check;
+```
+
+## 2026-12-27 — Ticket #321 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `63da84f1-fd07-419f-9515-817a4d4e3da7`; `<backlog>` is `af61e99e-30c1-407c-a215-d9b479ab84f9`. `lane_id` `in-dev` is the lane now named "Release".
+
+```sql
+SELECT lane_id,move_to_lane_id,agent_run_json FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT pull_request_url,pull_request_state FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (number IN (311,312,313) OR title LIKE '%prompt file%' OR title LIKE '%shared%');
+SELECT max(number) FROM tickets WHERE project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/353', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, labels_json, checklist_json, full_auto) SELECT <uuid>, '<repo>', '<backlog>', max(number)+1, 'Workflows share prompt files and machine choices, so the lock does not cover them', CAST(readfile('<scratchpad>/backlog.md') AS TEXT), <now>, <now>, '["bug","workflows"]', '[]', 0 FROM tickets WHERE project_path='<repo>'; -- #323
+SELECT number,lane_id,title,typeof(description),pull_request_url FROM tickets WHERE project_path='<repo>' AND (number=321 OR title LIKE 'Workflows share prompt files%');
+SELECT agent_run_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy, deleted afterwards:
+
+```sql
+UPDATE workflows SET locked=1 WHERE id='default' AND project_path LIKE '%/projects/test-board';
+UPDATE workflows SET locked=1 WHERE name='Hotfix Flow' AND project_path LIKE '%/projects/test-board';
+```
+
+## 2026-12-27 — ticket #318 (In Development, session 3bee9068)
+
+```sql
+SELECT number,lane_id,move_to_lane_id,pull_request_url FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy, deleted afterwards:
+
+```sql
+SELECT path FROM projects WHERE path LIKE '%/test-board';
+SELECT key, value FROM user_settings WHERE key LIKE '%referenc%';
+SELECT project_path,id,name,output_target,agent_sets_version,closes_ticket FROM swim_lanes WHERE output_target<>'' OR agent_sets_version=1;
+SELECT id,name FROM swim_lanes WHERE project_path='<test-board>';
+UPDATE swim_lanes SET output_target='docs/legacy/', agent_sets_version=1, closes_ticket=1 WHERE project_path='<test-board>' AND id='idea';
+SELECT id,agent_prompt,output_target,agent_sets_version,closes_ticket FROM swim_lanes WHERE project_path='<test-board>' AND id='idea';
+```
+
+## 2026-12-27 — Ticket #318 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `80136881-cd31-4b73-991c-1609bee62dec`. `lane_id` `in-dev` is the lane now named "Release".
+
+```sql
+SELECT id, lane_id, agent_run_json, pull_request_url FROM tickets WHERE project_path='<repo>' AND number=318;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (311,312,313,323);
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,agent_run_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy, deleted afterwards:
+
+```sql
+SELECT path FROM projects WHERE path LIKE '%/test-board';
+SELECT name FROM sqlite_master WHERE type='table';
+SELECT id,name,output_target,agent_sets_version,closes_ticket FROM swim_lanes WHERE project_path LIKE '%/test-board';
+SELECT id,name FROM swim_lanes WHERE project_path LIKE '%/test-board' ORDER BY position;
+SELECT key, substr(value,1,1500) FROM user_settings WHERE value LIKE '%hiddenLaneModalFields%';
+PRAGMA table_info(user_settings);
+UPDATE swim_lanes SET output_target='docs/legacy/', agent_sets_version=1, closes_ticket=1 WHERE project_path='<test-board>' AND id='idea';
+SELECT id,name,length(agent_prompt),substr(agent_prompt,-12),output_target,agent_sets_version,closes_ticket FROM swim_lanes WHERE project_path='<test-board>' AND id='idea';
+SELECT id,substr(agent_prompt,-24),output_target,agent_sets_version,closes_ticket FROM swim_lanes WHERE project_path='<test-board>' AND id='idea';
+```

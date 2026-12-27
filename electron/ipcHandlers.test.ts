@@ -30,7 +30,7 @@ afterEach(() => {
   for (const root of createdRoots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-const reviewLane: SwimLane = { id: 'review', name: 'In Review', agentPrompt: 'Review it.', agentFilePath: '', outputTarget: 'docs/' }
+const reviewLane: SwimLane = { id: 'review', name: 'In Review', agentPrompt: 'Review it.', agentFilePath: '', autoRunModel: 'opus' }
 
 const setUp = (sourceLanes: SwimLane[] = [reviewLane]) => {
   const root = mkdtempSync(path.join(tmpdir(), 'ipc-handlers-test-'))
@@ -101,6 +101,7 @@ describe('workflow-store:* handlers (#204)', () => {
 
   it('rejects malformed payloads and projects outside the scan directories', async () => {
     const { call } = setUp()
+    expect(() => call('workflow:ensure', { projectPath: 1 })).toThrow('Invalid workflow ensure payload.')
     expect(() => call('workflow-store:publish', { projectPath: 1 })).toThrow('Invalid workflow publish payload.')
     expect(() => call('workflow-store:delete', {})).toThrow('Invalid workflow store delete payload.')
     await expect(call('workflow-store:add', { projectPath: '/x' })).rejects.toThrow('Invalid workflow store add payload.')
@@ -287,7 +288,7 @@ describe('publishing real prompt files (#242)', () => {
     nextLaneId: 'dev',
     nextLaneRules: [{ rule: 'needs design', laneId: 'dev' }],
     autoRunAgentId: 'codex',
-    outputTarget: 'docs/prd/'
+    autoRunModel: 'opus'
   }
   const devLane: SwimLane = { id: 'dev', name: 'Development', agentPrompt: '', agentFilePath: '' }
   const orchestratorPrompt = 'Orch {{tickets}} {{ticket_numbers}}'
@@ -336,7 +337,7 @@ describe('publishing real prompt files (#242)', () => {
       nextLaneId: liveDev?.id,
       nextLaneRules: [{ rule: 'needs design', laneId: liveDev?.id }],
       autoRunAgentId: 'codex',
-      outputTarget: 'docs/prd/'
+      autoRunModel: 'opus'
     })
   })
 
@@ -467,8 +468,8 @@ describe('lane-store:* handlers (#146, #206)', () => {
     expect(published.boards?.[sourcePath].laneStoreLinks?.review?.storeEntryId).toBe(entry.id)
 
     const state = (await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })) as State
-    const targetLanes = state.boards?.[targetPath].lanes.map((lane) => [lane.id, lane.outputTarget])
-    expect(targetLanes).toEqual([['idea', ''], ['review', 'docs/']])
+    const targetLanes = state.boards?.[targetPath].lanes.map((lane) => [lane.id, lane.autoRunModel])
+    expect(targetLanes).toEqual([['idea', undefined], ['review', 'opus']])
     expect(state.boards?.[targetPath].laneStoreLinks?.review?.storeEntryId).toBe(entry.id)
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
     expect(readFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('# Review orchestrator')
@@ -600,6 +601,16 @@ describe('lane markdown files (#175)', () => {
     expect(lane.orchestratorFilePath).toBe('docs/orchestrator.txt')
     expect(readFileSync(lane.agentFilePath, 'utf8')).toBe('Hand-written guide.')
     expect(existsSync(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'))).toBe(false)
+  })
+
+  it('leaves a lane of a locked workflow unchanged and writes no files', () => {
+    const { call, repository, sourcePath } = setUp()
+    call('workflow:setLocked', { projectPath: sourcePath, workflowId: 'default', locked: true })
+    const laneBefore = repository.lane(sourcePath, 'review')
+
+    expect(call('lane:ensure-markdown-files', { projectPath: sourcePath, laneId: 'review' })).toEqual(laneBefore)
+    expect(existsSync(path.join(sourcePath, 'SwimlaneAgentPrompt'))).toBe(false)
+    expect(() => call('workflow:setLocked', { projectPath: sourcePath, workflowId: 'default' })).toThrow('Invalid workflow lock payload.')
   })
 
   it('refuses a project outside the scan directories and skips an unknown lane', () => {

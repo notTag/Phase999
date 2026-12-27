@@ -19,10 +19,6 @@ export interface SwimLane {
   // Path to a markdown file whose contents supplement agentPrompt. Both are
   // used together when the lane's agent runs; either may be empty.
   agentFilePath: string
-  // Free text naming where the agent's work goes: a file, a directory, or a
-  // sentence like "a new PRD folder in the project". Optional so lanes saved
-  // before it existed still load.
-  outputTarget?: string
   orchestratorPrompt?: string
   orchestratorFilePath?: string
   currentAgentOrchestratorPrompt?: string
@@ -45,9 +41,6 @@ export interface SwimLane {
   fullAuto?: boolean
   // A ticket entering this lane counts as closed in the metrics panel. Absent means no.
   closesTicket?: boolean
-  // This lane's agent is told it may set the ticket's semantic version, and how.
-  // When to set it is the agent's call, not a rule here. Absent means off.
-  agentSetsVersion?: boolean
   // How often this lane's Auto Run orchestrator polls, in whole minutes. Absent means 2.
   orchestratorPollMinutes?: number
   // Off means this lane's Auto Run opens no orchestrator tab. Absent means on.

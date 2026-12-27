@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<!-- #318 Design 1: lane settings without Output, Agent sets semantic version and the Auto Run hint, on the app's real CSS. Open from the repo so ../src/styles resolves. Needs no new CSS. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#318 Lane settings cleanup</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Mock layout only: nothing here is proposed CSS */
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847; --color-text: #839496; --color-text-muted: #657B83;
+    --color-accent: #2AA198; --color-destructive: #DC322F; --color-border: #2B3C41; --color-hover: #073642CC;
+  }
+  body { width: 1280px; min-height: 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; background: color-mix(in srgb, var(--color-surface) 58%, #000); }
+  .frame { padding: 14px 24px 24px; color: var(--color-text); }
+  .frame.dark { background: color-mix(in srgb, var(--color-surface) 58%, #000); }
+  .frame-name { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #fff; }
+  .frame .modal { width: 560px; min-width: 0; max-height: none; margin: 0 auto; overflow: visible; }
+  .frame .lane-modal > .ticket-modal-header { position: relative; top: 0; }
+  .frame .lane-modal > .ticket-modal-header .filter-popover { position: absolute; position-area: none; inset: 46px 0 auto auto; width: max-content; margin: 0; max-height: none; }
+  .menu-frame .modal { min-height: 640px; }
+  .display-pane.ui-demo-panel { position: static; display: block; width: 560px; height: auto; min-height: 0; margin: 0 auto; padding: 18px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface-overlay); }
+  .notes { grid-column: 1 / -1; margin: 0; padding: 4px 24px 24px 48px; color: #fff; font-size: 14px; }
+  .notes li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<script>
+  const svg = (paths) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
+  const EYE_OFF = svg('<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>')
+  const EXPAND = svg('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>')
+  const TIP = '<span class="info-tip"><button type="button" class="info-tip-button" aria-label="More info">ⓘ</button></span>'
+  const FIELDS = ['Agent prompt', 'Agent markdown file', 'Orchestrator prompt', 'Agent Orchestrator markdown file', 'Orchestrator poll', 'Orchestrator agent', 'Orchestrator model', 'Agent', 'Shell', 'Model', 'Machine', 'Worktree and branch per ticket', 'Full auto', 'Next Lane', 'Counts as closed']
+  const HIDDEN_BY_DEFAULT = 'Counts as closed'
+
+  const eyeMenuRow = (label) => label === HIDDEN_BY_DEFAULT
+    ? `<label><input type="checkbox" disabled><span>${label} <small class="field-hint">Hidden for the whole board</small></span></label>`
+    : `<label><input type="checkbox" checked><span>${label}</span></label>`
+  const eyeMenu = `<div class="filter-popover">${FIELDS.map(eyeMenuRow).join('')}</div>`
+  const select = (label, value) => `<label>${label}<select><option>${value}</option></select></label>`
+
+  const agentSection = `<details class="modal-section" open><summary class="eyebrow">Agent</summary><div class="modal-section-body">
+    <label><span class="label-with-tip"><span>Agent prompt</span>${TIP}</span><textarea class="agent-prompt">Work on the ticket in its own worktree.
+Keep the diff small and run the tests before you open a pull request.
+Put reports in docs/reports.</textarea></label>
+    <label><span class="label-with-tip"><span>Agent markdown file</span>${TIP}</span><input class="agent-file-path" value="SwimlaneAgentPrompt/In-Development/AgentPrompt.md"></label>
+  </div></details>`
+
+  const autoRunSection = ({ closesShown }) => `<details class="modal-section" open><summary class="eyebrow">Auto Run</summary><div class="modal-section-body ticket-agent">
+    <div class="field-row">${select('Agent', 'Claude Code')}${select('Shell', 'Ghostty')}</div>
+    <label>Model<input placeholder="CLI default"></label>
+    ${select('Machine', "Ticket's last machine")}
+    <label class="checkbox-label"><input type="checkbox" checked>Worktree and branch per ticket</label>
+    <div class="next-lane-rules">
+      <p class="field-group-caption">Next Lane rules ${TIP}</p>
+      <div class="next-lane-rules-header"><span>Rules</span><span>Next Lane</span></div>
+      <div class="graph-rule next-lane-rule"><textarea rows="1" placeholder="e.g. it's a bug"></textarea><select><option>None</option></select><button class="secondary graph-rule-delete">×</button></div>
+      <button class="secondary graph-rule-add">+ Add rule</button>
+      <div class="graph-rule next-lane-rule next-lane-otherwise"><span>Otherwise</span><select><option>Merge Request Review</option></select></div>
+    </div>
+    ${closesShown ? '<label class="checkbox-label"><input type="checkbox">Counts as closed: tickets entering this lane count as closed in Metrics</label>' : ''}
+    <span class="field-hint">The next agent starts on the board's next refresh (about 10 seconds). While you're typing in a field it waits until focus leaves it.</span>
+  </div></details>`
+
+  const modal = ({ sections, menuOpen }) => `<section class="modal lane-modal resizable">
+    <div class="ticket-modal-header">
+      <p class="eyebrow">Swim lane</p>
+      <button class="full-auto-toggle" aria-pressed="false">Full auto: Off</button>
+      <div class="filter-menu"><button class="icon-button">${EYE_OFF}</button>${menuOpen ? eyeMenu : ''}</div>
+      <button class="icon-button">${EXPAND}</button>
+      <div class="lane-modal-actions"><button class="secondary danger lane-delete">Delete lane</button><button class="secondary">Publish</button><button>Done</button></div>
+    </div>
+    <input class="ticket-title-input" value="In Development">
+    ${sections}
+  </section>`
+
+  const orchestratorClosed = '<details class="modal-section"><summary class="eyebrow">Orchestrator</summary></details>'
+  const displayPanel = `<div class="ui-demo-panel display-pane"><details class="modal-section" open><summary class="eyebrow">Swim lane Settings ${TIP}</summary><div class="modal-section-body">
+    <span class="field-hint">Every lane's settings. The eye button in a lane's settings hides more for that lane.</span>
+    <ul class="card-field-list">${FIELDS.map((label) => `<li><label><input type="checkbox" ${label === HIDDEN_BY_DEFAULT ? '' : 'checked'}> ${label}</label></li>`).join('')}</ul>
+  </div></details></div>`
+
+  const frame = (name, content, classes = '') => `<div class="frame ${classes}"><p class="frame-name">${name}</p>${content}</div>`
+
+  document.body.innerHTML = `<div class="grid">
+    ${frame('1. Default: the whole modal', modal({ sections: agentSection + orchestratorClosed + autoRunSection({ closesShown: false }) }))}
+    ${frame('2. "Counts as closed" shown again: same place as today (dark)', modal({ sections: agentSection + orchestratorClosed + autoRunSection({ closesShown: true }) }), 'dark')}
+    ${frame('3. Eye menu: 15 fields, "Counts as closed" off for the board', modal({ sections: agentSection, menuOpen: true }), 'menu-frame')}
+    ${frame('4. Settings → Display → Swim lane Settings: tick it here to show it', displayPanel)}
+    <ul class="notes">
+      <li>Removed: the Output box, "Agent sets semantic version" with its hint, and the "opens one new window" hint. Nothing replaces them.</li>
+      <li>The refresh hint is the last line of Auto Run, with or without "Counts as closed".</li>
+      <li>Header, spacing and field order don't change. No new CSS.</li>
+    </ul>
+  </div>`
+</script>
+</body>
+</html>

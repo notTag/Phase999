@@ -24,8 +24,7 @@ import {
   normalizeSemanticVersion,
   ticketAgentPrompt,
   ticketSessionName,
-  ticketShellCommand,
-  TRACKER_DATABASE_PATH
+  ticketShellCommand
 } from './agents'
 import {
   buildAutoRunLaunch,
@@ -40,7 +39,8 @@ import {
   LANE_MODAL_FIELDS,
   TICKET_MODAL_FIELDS,
   toggleLaneModalField,
-  toggleLaneModalFieldInLane
+  toggleLaneModalFieldInLane,
+  type BoardPreferences
 } from './preferences'
 
 describe('ticketShellCommand', () => {
@@ -223,12 +223,13 @@ describe('ticketShellCommand', () => {
     const promptLane = lane({ agentPrompt: 'Ship it.' })
     const promptBefore = ticketAgentPrompt(ticket(), promptLane)
 
+    const noLaneFieldsHidden: BoardPreferences = { ...createDefaultBoardPreferences(), hiddenLaneModalFields: [] }
     const everyFieldHidden = LANE_MODAL_FIELDS.reduce(
       (preferences, field) => {
         const hiddenOnBoard = toggleLaneModalField(preferences, field.id)
         return toggleLaneModalFieldInLane(hiddenOnBoard, promptLane.id, field.id)
       },
-      createDefaultBoardPreferences()
+      noLaneFieldsHidden
     )
     expect(everyFieldHidden.hiddenLaneModalFields).toHaveLength(LANE_MODAL_FIELDS.length)
     expect(everyFieldHidden.hiddenLaneModalFieldsByLane[promptLane.id]).toHaveLength(LANE_MODAL_FIELDS.length)
@@ -247,7 +248,7 @@ describe('ticketShellCommand', () => {
     const fieldIdsIn = (section: string) =>
       LANE_MODAL_FIELDS.filter((field) => field.section === section).map((field) => field.id)
 
-    expect(fieldIdsIn('agent')).toEqual(['agentPrompt', 'agentFile', 'output'])
+    expect(fieldIdsIn('agent')).toEqual(['agentPrompt', 'agentFile'])
     expect(fieldIdsIn('orchestrator')).toEqual([
       'orchestratorPrompt',
       'orchestratorFile',
@@ -262,7 +263,6 @@ describe('ticketShellCommand', () => {
       'autoRunMachine',
       'worktrees',
       'nextLane',
-      'agentSetsVersion',
       'closesTicket'
     ])
     expect(fieldIdsIn('header')).toEqual(['fullAuto'])
@@ -300,13 +300,6 @@ describe('ticketShellCommand', () => {
     )
     expect(ticketAgentPrompt(ticket(), lane())).not.toContain('Attachments')
     expect(ticketAgentPrompt(ticket({ images: [] }), lane())).not.toContain('Attachments')
-  })
-
-  it('ends with the lane output target and permission to reuse an existing location', () => {
-    const prompt = ticketAgentPrompt(ticket(), lane({ outputTarget: 'a new folder called PRD' }))
-    const outputSection = prompt.split('\n\n').at(-1)
-    expect(outputSection).toContain('Output: a new folder called PRD')
-    expect(outputSection).toContain('use it as-is without asking')
   })
 
   it('suggests models per agent, and a saved agent brings its own', () => {
@@ -485,30 +478,9 @@ describe('semantic version', () => {
     expect(ticketAgentPrompt(ticket(), lane())).not.toContain('Version:')
   })
 
-  it('tells the agent how to set the version only in lanes with the toggle on', () => {
-    const context = { projectPath: "/code/o'brien" }
-    const unchanged = ticketAgentPrompt(ticket(), lane(), context)
-    expect(unchanged).toBe("Ticket #7: Add the thing\nProject id: /code/o'brien\nTicket id: ticket-1\nStatus: In PR\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\nMake it work.")
-
-    const prompt = ticketAgentPrompt(ticket(), lane({ agentSetsVersion: true }), context)
-    expect(prompt).toContain("Make it work.\n\nSemantic version: you decide whether this ticket's work needs a version")
-    expect(prompt).toContain(`sqlite3 "${TRACKER_DATABASE_PATH}" 'UPDATE tickets SET version = `)
-    expect(prompt).toContain("WHERE id = '\\''ticket-1'\\'';")
-    expect(prompt).not.toContain('number =')
-  })
-
-  it('points the version command at a supplied database path', () => {
-    // Single-quoted so a $ or quote in the path can't expand or break the command.
-    const context = { projectPath: '/code/app', databasePath: '/tmp/$user "x"/project999.sqlite' }
-    const prompt = ticketAgentPrompt(ticket(), lane({ agentSetsVersion: true }), context)
-    expect(prompt).toContain(`sqlite3 '/tmp/$user "x"/project999.sqlite' 'UPDATE tickets SET version = `)
-    expect(prompt).not.toContain(TRACKER_DATABASE_PATH)
-  })
-
-  it('keeps the version sentence but drops the command without a project path', () => {
-    const prompt = ticketAgentPrompt(ticket(), lane({ agentSetsVersion: true }))
-    expect(prompt).toContain("Leave it unset if it doesn't apply yet.")
-    expect(prompt).not.toContain('sqlite3')
+  it('sends only the ticket and its context for a lane with no prompt', () => {
+    const prompt = ticketAgentPrompt(ticket(), lane(), { projectPath: "/code/o'brien" })
+    expect(prompt).toBe("Ticket #7: Add the thing\nProject id: /code/o'brien\nTicket id: ticket-1\nStatus: In PR\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\nMake it work.")
   })
 })
 
@@ -596,12 +568,13 @@ describe('isContextFilePath', () => {
 })
 
 describe('remote run prompt (#167)', () => {
+  const reviewLane: SwimLane = { id: 'review', name: 'Review', agentPrompt: '', agentFilePath: '' }
   const remoteLane: SwimLane = {
     id: 'dev',
     name: 'In Development',
     agentPrompt: 'Build it.',
     agentFilePath: '',
-    agentSetsVersion: true
+    nextLaneRules: [{ rule: 'tests pass', laneId: 'review' }]
   }
   const remoteTicket: Ticket = {
     fullAuto: true,
@@ -617,6 +590,7 @@ describe('remote run prompt (#167)', () => {
   }
   const sessionContext = {
     projectPath: '/code/app',
+    lanes: [remoteLane, reviewLane],
     sessionId: 'abc',
     tabTitle: '7-In-Development',
     orchestratorName: 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a2b3c'
@@ -653,7 +627,6 @@ describe('remote run prompt (#167)', () => {
     expect(prompt).not.toContain('Full auto is on')
     expect(prompt).not.toContain('Worktree:')
     expect(prompt).not.toContain('shot.png')
-    expect(prompt).not.toContain('Semantic version')
     expect(prompt).toContain('Running on box: the tracker database and the orchestrator are not reachable.')
     expect(prompt).toContain('Exit only when nothing waits on you')
   })

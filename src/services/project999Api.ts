@@ -181,8 +181,16 @@ export const project999Api = {
     return bridge().deleteWorkflow(projectPath, workflowId)
   },
 
+  ensureWorkflow(projectPath: string): Promise<Project999State> {
+    return bridge().ensureWorkflow(projectPath)
+  },
+
   setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<Project999State> {
     return bridge().setDefaultWorkflow(projectPath, workflowId)
+  },
+
+  setWorkflowLocked(projectPath: string, workflowId: string, locked: boolean): Promise<Project999State> {
+    return bridge().setWorkflowLocked(projectPath, workflowId, locked)
   },
 
   setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<Project999State> {
