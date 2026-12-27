@@ -5114,3 +5114,15 @@ UPDATE tickets SET title='x' WHERE number=1; -- old database, fails: read-only
 SELECT count(*), sum(images_json LIKE '%/Phase999/attachments/%'), sum(images_json LIKE '%/Project999/attachments/%') FROM tickets;
 SELECT number,title FROM tickets WHERE title='t334 persist check';
 ```
+
+## 2026-12-27 — ticket #336 (session fa2928c4)
+```sql
+SELECT * FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=336;
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT '<db>', lane_id, updated_at FROM tickets WHERE number=336 AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t336-desc.md') AS TEXT), labels_json='["feature","agents"]', updated_at='2026-12-27T17:58:55.000Z' WHERE id='7f696bb0-718d-4c37-b2c9-feec3f036b23';
+UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, updated_at='2026-12-27T17:58:55.000Z' WHERE id='7f696bb0-718d-4c37-b2c9-feec3f036b23';
+PRAGMA integrity_check;
+SELECT lane_id, labels_json, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='7f696bb0-718d-4c37-b2c9-feec3f036b23';
+```
