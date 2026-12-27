@@ -549,14 +549,7 @@ defineExpose({
     >
       <div class="ticket-modal-header ticket-modal-actions-header">
         <div class="ticket-modal-header-group">
-          <button
-            class="icon-button secondary ticket-delete"
-            title="Delete ticket"
-            aria-label="Delete ticket"
-            @click="emit('delete', ticket)"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
-          </button>
+          <p class="eyebrow">#{{ ticket.number }}</p>
           <ExpandToggle v-if="boardView !== 'graph'" v-model="ticketModalExpanded" />
           <button type="button" class="icon-button" title="Clone ticket" aria-label="Clone ticket" @click="emit('clone', ticket)">
             <CopyIcon />
@@ -584,15 +577,14 @@ defineExpose({
               </label>
             </div>
           </div>
-          <p class="eyebrow">#{{ ticket.number }}</p>
+        </div>
+        <div class="ticket-modal-header-group is-actions">
           <FullAutoToggle
             v-if="!hidesModalField('fullAuto')"
             :pressed="openTicketIsFullAuto"
             :explanation="TICKET_FULL_AUTO_EXPLANATION"
             @toggle="editTicket(ticket, { fullAuto: !openTicketIsFullAuto })"
           />
-        </div>
-        <div class="ticket-modal-header-group is-actions">
           <button
             :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket) || Boolean(openTicketRunBlocker)"
             :title="
@@ -946,14 +938,8 @@ defineExpose({
               :lanes="nextLaneOptionsFor(ticket.laneId)"
               @update:rules="editTicket(ticket, { nextLaneRules: $event, moveToLaneId: undefined })"
             />
-            <p v-if="openTicketNextLaneId" class="field-hint next-lane-hint">
-              <template v-if="openTicketIsFullAuto">
-                Full auto is on: moves to <b>{{ laneName(openTicketNextLaneId) }}</b> when the checklist completes.
-              </template>
-              <template v-else>
-                Full auto is off: when the checklist completes, the ticket stays here and shows ready →
-                {{ laneName(openTicketNextLaneId) }}.
-              </template>
+            <p v-if="openTicketNextLaneId && openTicketIsFullAuto" class="field-hint next-lane-hint">
+              Full auto is on: moves to <b>{{ laneName(openTicketNextLaneId) }}</b> when the checklist completes.
             </p>
           </template>
 
@@ -974,32 +960,42 @@ defineExpose({
       </details>
 
       <div class="modal-actions">
-        <template v-if="showsKillAgent">
-          <button
-            class="secondary danger kill-agent"
-            :disabled="killingAgent"
-            title="Stop this ticket's agent process"
-            @click="emit('killAgent', ticket)"
-          >
-            {{ killingAgent ? 'Killing…' : '■ Kill agent' }}
-          </button>
-          <span class="agent-run-status" :class="{ 'is-stopping': killingAgent }" role="status">{{ agentRunStatusLabel }}</span>
-        </template>
-        <button class="secondary" @click="cancelTicketEdits">Cancel</button>
-        <button class="secondary ticket-done" @click="emit('close')">Done</button>
         <button
-          v-if="ticketCanResume(ticket)"
-          class="secondary"
-          :disabled="store.agentRunning[ticket.id]"
-          title="Resume the interrupted session in a terminal tab, in the directory it started in"
-          @click="resumeTicketAgent(ticket)"
+          class="icon-button secondary ticket-delete"
+          title="Delete ticket"
+          aria-label="Delete ticket"
+          @click="emit('delete', ticket)"
         >
-          ⏯ Resume
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
         </button>
+        <p class="ticket-timestamps">
+          <span>Created {{ formatDate(ticket.createdAt) }}{{ ticket.updatedAt ? ' ·' : '' }}</span> <span v-if="ticket.updatedAt">Updated {{ formatDateTime(ticket.updatedAt) }}</span>
+        </p>
+        <div class="ticket-modal-header-group is-actions">
+          <template v-if="showsKillAgent">
+            <button
+              class="secondary danger kill-agent"
+              :disabled="killingAgent"
+              title="Stop this ticket's agent process"
+              @click="emit('killAgent', ticket)"
+            >
+              {{ killingAgent ? 'Killing…' : '■ Kill agent' }}
+            </button>
+            <span class="agent-run-status" :class="{ 'is-stopping': killingAgent }" role="status">{{ agentRunStatusLabel }}</span>
+          </template>
+          <button class="secondary" @click="cancelTicketEdits">Cancel</button>
+          <button class="secondary ticket-done" @click="emit('close')">Done</button>
+          <button
+            v-if="ticketCanResume(ticket)"
+            class="secondary"
+            :disabled="store.agentRunning[ticket.id]"
+            title="Resume the interrupted session in a terminal tab, in the directory it started in"
+            @click="resumeTicketAgent(ticket)"
+          >
+            ⏯ Resume
+          </button>
+        </div>
       </div>
-      <p class="ticket-timestamps">
-        Created {{ formatDate(ticket.createdAt) }}<template v-if="ticket.updatedAt"> · Updated {{ formatDateTime(ticket.updatedAt) }}</template>
-      </p>
     </section>
     <ModalStepZone
       v-if="showsStepZones"
