@@ -72,7 +72,7 @@ const build = (dev) => {
 
 export const appEnvironment = ({ dev, userData, space }) => {
   const baseEnv = dev ? { ...process.env, VITE_DEV_SERVER_URL: ownDevServerUrl() } : withoutDevServer(process.env)
-  const { PHASE999_ORIGIN_SPACE: _inheritedSpace, PROJECT_TRACKER_ORIGIN_SPACE: _legacySpace, ...env } = baseEnv
+  const { PHASE999_ORIGIN_SPACE: _inheritedSpace, PROJECT999_ORIGIN_SPACE: _legacySpace, ...env } = baseEnv
   const spaceEnv = space ? { PHASE999_ORIGIN_SPACE: space } : {}
   return { ...env, ...spaceEnv, PHASE999_USER_DATA: userData, PHASE999_TEST_INSTANCE: '1' }
 }

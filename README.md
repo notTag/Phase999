@@ -139,6 +139,11 @@ To publish an update for people who already have the app installed:
 
 3. Open the draft release on GitHub and publish it. The updater ignores drafts.
 
+0.15.0, the first Phase999 release, is the exception. Publish it with
+`gh release edit v0.15.0 --draft=false --latest=false`, then publish the last
+Project999 release, 0.14.1, marked latest. Otherwise Project999 0.14.0 apps
+download Phase999 and fail to install it.
+
 `bun run release` uploads the `.dmg`, `.zip`, the zip's `.blockmap` and the
 `latest-mac.yml` update manifest to one draft release. It creates that draft
 before electron-builder runs; otherwise electron-builder's parallel uploads can
