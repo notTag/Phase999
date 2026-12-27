@@ -54,7 +54,7 @@ Drop the Project Tracker → Project999 leg: that migration already ran on every
 `src/shared/orchestrator.ts`: pin the Project999 quoted path as a second legacy literal next to the Project Tracker one, and swap all three to the live path at launch. Stored prompts are not rewritten (fingerprints).
 
 ### 3. Fallbacks for one release
-- `appVariable`: `PHASE999_*` first, then `PROJECT999_*`. Replace the `PROJECT_TRACKER_*` fallback (its one release is over).
+- `appVariable` (both copies: `electron/legacyNames.ts`, `scripts/lib/live-data.mjs`): `PHASE999_*` first, then `PROJECT999_*`. Replace the `PROJECT_TRACKER_*` fallback (its one release is over).
 - Live-folder guards (`electron/testInstance.ts`, `scripts/lib/isolated-app.mjs`, `evals/harness.ts`, `evals/static/lint.test.ts`) cover Project999 and Phase999.
 - Copy `project999-*` localStorage keys to `phase999-*` once at renderer start.
 - `set-ticket-version.mjs` / `isolated-app.mjs` use the new path, the old one only while the new one does not exist.
@@ -71,7 +71,7 @@ A last build of the Project999 code with the old `appId`, so the installed 0.14.
 - **After migration**: if `~/Library/Application Support/Phase999/phase999.sqlite` exists, the dialog says the data has moved and the app quits after it instead of opening a read-only board.
 
 ### 6. Release order
-1. Publish Phase999 **0.15.0** (rename branch).
+1. Publish Phase999 **0.15.0** (rename branch) with `gh release edit v0.15.0 --draft=false --latest=false`. If it became latest, every installed 0.14.0 would download it and fail before the bridge exists.
 2. Publish Project999 **0.14.1** (bridge) after it, marked latest, so installed Project999 apps update to the bridge and not to Phase999. Its link points at the `v0.15.0` tag, not `releases/latest`.
 3. Phase999 apps see 0.14.1 as older and ignore it; the next Phase999 release becomes latest again.
 
@@ -121,7 +121,10 @@ Use `PHASE999_USER_DATA` or `bun run test-app` for every dev run. Never migrate 
 - Migrating straight from Project Tracker data.
 
 ## Design
-Not needed: text replacement plus one native dialog in the bridge, styled like the existing database-error dialog.
+Needed, small. Everything else is text replacement; the bridge's launch dialog (section 5) is new UI. Design settles:
+- Copy, button labels, default and cancel button for state A: data not moved yet (*Download Phase999* / *Later*).
+- The same for state B: Phase999 data exists, the app quits after the dialog.
+- Keep it a native `dialog.showMessageBox`, matching the existing database-error dialog. No custom window.
 
 ## Open questions
 None. `appId` defaults to `com.nottag.phase999`; change it before 0.15.0 ships if another reverse-DNS id is preferred — it can't change cheaply afterwards.
