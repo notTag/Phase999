@@ -4612,3 +4612,20 @@ App check on an isolated copy, deleted afterwards:
 SELECT path FROM projects;
 SELECT * FROM user_paths;
 ```
+
+## 2026-12-27 — Ticket #333 · Idea (session b9fa9473)
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `3279725c-484a-47fb-8ff3-ef57688b74c7`.
+
+```sql
+SELECT sql FROM sqlite_master WHERE name='tickets';
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT description, labels_json FROM tickets WHERE project_path='<repo>' AND number=319;
+SELECT agent_prompt, output_target FROM swim_lanes WHERE project_path='<repo>' AND id='idea';
+SELECT labels_json, count(*) FROM tickets WHERE project_path='<repo>' AND labels_json IS NOT NULL AND labels_json NOT IN ('','[]') GROUP BY labels_json ORDER BY 2 DESC LIMIT 6;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t333-desc.md') AS TEXT), labels_json='["feature","settings"]', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET labels_json='["feature","ui"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, labels_json;
+PRAGMA integrity_check;
+```
