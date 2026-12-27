@@ -4639,3 +4639,8 @@ BEGIN; UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.txt') AS 
 PRAGMA integrity_check;
 SELECT lane_id, move_to_lane_id, typeof(description), length(description) FROM tickets WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3';
 ```
+
+## 2026-12-27 — ticket #328 Design (session a9ee63aa)
+```sql
+SELECT id, lane_id, move_to_lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=328;
+```
