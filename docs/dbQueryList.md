@@ -4773,3 +4773,26 @@ PRAGMA integrity_check;
 .backup '<copy>/<scenario>/userdata/project999.sqlite'
 UPDATE user_paths SET path='<copy>/<scenario>/projects' WHERE kind='scan';
 ```
+
+## 2026-12-27 — Ticket #333 · Merge Request Review (session 4ba3fea9)
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `3279725c-484a-47fb-8ff3-ef57688b74c7`; `<copy>` is a scratch copy made by `bun run test-app` and deleted after testing.
+
+```sql
+SELECT id,lane_id,move_to_lane_id,agent_run_json FROM tickets WHERE project_path='<repo>' AND number=333;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%github%';
+SELECT * FROM pragma_table_info('ticket_prs');
+SELECT group_concat(name,' ') FROM pragma_table_info('tickets');
+SELECT name FROM sqlite_master WHERE type='table';
+SELECT id,name,next_lane_id FROM swim_lanes WHERE project_path='<repo>' AND id IN ('in-pr','in-dev','34cd791f-316b-41d6-973d-a59f26f7cb99','383018b4-53a8-4cf2-9de1-d4fe7e094017');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/360', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' RETURNING number, lane_id, pull_request_url;
+PRAGMA integrity_check;
+-- <copy>
+.backup '<copy>/userdata/project999.sqlite'
+UPDATE user_paths SET path='<copy>/projects' WHERE kind='scan';
+-- just before the merge, and after it
+SELECT agent_run_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
