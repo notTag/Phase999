@@ -27,7 +27,7 @@ A small `BoardView-*.css` (1.69 kB) is also split out by Vite automatically.
 2. No `vite.config.ts` change. The route split alone clears the limit, so no `manualChunks` and no `chunkSizeWarningLimit`.
 3. While the Board chunk loads, vue-router keeps the current view on screen. Opening a project from the Dashboard therefore shows the Dashboard until the Board is ready. No spinner.
 4. A reload directly on a board URL has no previous view to keep; the Board appears once its chunk arrives. Acceptable: the page is already blank while the startup bundle loads today.
-5. If the chunk fails to load, say so. This failure is new: rebuilding web output while a tab is open changes the chunk's hashed name, the server answers 404, and the click would do nothing. Use `router.onError` to put a message in the projects store's `error`, which the existing `MessageBanners` shows, e.g. "Could not open that page. Reload the app and try again." Do not auto-reload: it can loop, and can discard unsaved text.
+5. If the chunk fails to load, say so. This failure is new: rebuilding web output while a tab is open changes the chunk's hashed name, the server answers 404, and the click would do nothing. Use `router.onError` to put a message in the projects store's `error`, which the existing `MessageBanners` shows, e.g. "Could not open that page. Reload the app and try again." Do not auto-reload: it can loop, and can discard unsaved text. The message clears once a page opens. With no page mounted yet (direct load of a board URL), `App.vue` renders the banner itself.
 
 ## Acceptance criteria
 - [x] `bun run build` prints no chunk-size warning and emits a separate `BoardView-*.js`
