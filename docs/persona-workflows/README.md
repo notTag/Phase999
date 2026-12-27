@@ -18,4 +18,4 @@ The fenced prompt under each lane is the source of truth. It is published into t
 	`node docs/persona-workflows/publish.mjs --port <port> --db <db-path> --verify <fresh-board-path>`
 4. Delete the scratch boards. The store entries stay.
 
-Republishing after a prompt edit: delete the old store entry first, or edit the lane on a board linked to it and publish from there.
+Republishing after a prompt edit: delete the old store entry first (the script refuses, publishing nothing, while either name is in the store or on the board), or edit the lane on a board linked to it and publish from there.

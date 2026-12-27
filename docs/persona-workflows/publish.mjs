@@ -120,8 +120,22 @@ export const laneMismatches = (sourceLanes, boardLanes) => {
   return problems
 }
 
+const takenWorkflowNames = async ({ board, names }) => {
+  const api = window.phase999
+  await api.ensureWorkflow(board)
+  const storeNames = (await api.listWorkflowStore()).map((entry) => entry.name)
+  const boardNames = (await api.workflowSummaries(board)).map((summary) => summary.name)
+  return names.filter((name) => storeNames.includes(name) || boardNames.includes(name))
+}
+
 const publishAll = async (port, board) => {
-  for (const workflow of readSources()) {
+  const workflows = readSources()
+  const names = workflows.map((workflow) => workflow.name)
+  const taken = await evaluateInRenderer(port, takenWorkflowNames.toString(), { board, names })
+  if (taken.length > 0) {
+    throw new Error(`Already in the Workflow Store or on ${board}: ${taken.join(', ')}. Delete them first; nothing was published.`)
+  }
+  for (const workflow of workflows) {
     const result = await evaluateInRenderer(port, buildAndPublish.toString(), { board, workflow })
     if (result.updatePending) throw new Error(`"${workflow.name}" reports an update pending after republish.`)
     console.log(`published "${workflow.name}" store entry ${result.storeEntryId}, no update pending`)

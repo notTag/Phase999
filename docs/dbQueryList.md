@@ -5387,3 +5387,20 @@ INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at
 COMMIT;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — ticket #325 Merge Request Review (session 8eb26574)
+```sql
+-- live DB (Project999)
+SELECT agent_run_json, lane_id FROM tickets WHERE project_path='<repo>' AND number=325;
+PRAGMA table_info(tickets);
+SELECT id,name,origin_project_path,updated_at FROM workflow_store WHERE name IN ('Development Company','Influencer Content Team');
+SELECT path FROM projects WHERE path LIKE '%zz-persona%';
+SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%zz-persona%';
+SELECT count(*) FROM workflows WHERE project_path LIKE '%zz-persona%';
+PRAGMA table_info(workflow_store);
+SELECT substr(lanes_json,1,300) FROM workflow_store WHERE name='Development Company';
+SELECT lanes_json FROM workflow_store WHERE name = ?;  -- read-only diff vs repo sources, both workflows
+-- isolated test-app copy (phase999.sqlite)
+SELECT path FROM projects WHERE path LIKE '%pt-test-app%';
+-- via app IPC on the copy: deleteWorkflowStoreEntry x2, then publish.mjs publish + verify
+```
