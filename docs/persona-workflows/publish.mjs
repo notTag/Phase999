@@ -50,7 +50,7 @@ const evaluateInRenderer = async (port, functionSource, argument) => {
   return result.result.value
 }
 
-const databasePathOf = (port) => evaluateInRenderer(port, `() => window.project999.getDatabasePath()`)
+const databasePathOf = (port) => evaluateInRenderer(port, `() => window.phase999.getDatabasePath()`)
 
 const assertExpectedDatabase = async (port, expectedDbPath) => {
   const actualDbPath = await databasePathOf(port)
@@ -60,7 +60,7 @@ const assertExpectedDatabase = async (port, expectedDbPath) => {
 }
 
 const buildAndPublish = async ({ board, workflow }) => {
-  const api = window.project999
+  const api = window.phase999
   const workflowNamed = async (name) => (await api.workflowSummaries(board)).find((summary) => summary.name === name)
   await api.ensureWorkflow(board)
   await api.createEmptyWorkflow(board, workflow.name)
@@ -87,7 +87,7 @@ const buildAndPublish = async ({ board, workflow }) => {
 }
 
 const addFromStoreAndRead = async ({ board, workflowName }) => {
-  const api = window.project999
+  const api = window.phase999
   await api.ensureWorkflow(board)
   const entry = (await api.listWorkflowStore()).find((candidate) => candidate.name === workflowName)
   if (!entry) throw new Error(`"${workflowName}" is not in the Workflow Store.`)
