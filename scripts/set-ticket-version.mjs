@@ -1,11 +1,11 @@
-import { execFileSync } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { parseArgs as parseNodeArgs } from 'node:util'
 
 import { LIVE_DB } from './lib/live-data.mjs'
+import { mainCheckoutPath } from './lib/project-path.mjs'
 
 const USAGE = 'Usage: bun run set-version <version> <ticket> [<ticket>...] [--project <path>] [--db <path>]'
 
@@ -71,18 +71,6 @@ export const applyVersion = ({ db, projectPath, version, ticketNumbers }) => {
     if (db.isTransaction) db.exec('ROLLBACK')
     throw error
   }
-}
-
-// The tracker keys projects by main checkout, so worktrees resolve to it too.
-const mainCheckoutPath = () => {
-  const gitArgs = ['rev-parse', '--path-format=absolute', '--git-common-dir']
-  let gitCommonDir
-  try {
-    gitCommonDir = execFileSync('git', gitArgs, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
-  } catch {
-    throw new Error('Not inside a git repo; pass --project <path>.')
-  }
-  return dirname(gitCommonDir)
 }
 
 const formatChange = ({ number, title, from, to }) => `#${number} ${title}: ${from ?? 'unset'} → ${to}`
