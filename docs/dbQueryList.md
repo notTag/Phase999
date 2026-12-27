@@ -4152,54 +4152,11 @@ UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','t316-rev
 SELECT path FROM projects WHERE path LIKE '%test-board%';
 ```
 
-## 2026-12-26 — Ticket #321 · Idea
-Live database `~/Library/Application Support/Project999/project999.sqlite`.
-
-```sql
-SELECT * FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
-SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
-SELECT number, lane_id, labels_json, checklist_json, substr(description,1,1500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id IN ('prd','b7f35555-ec12-4ded-8094-3a24b30a8510') ORDER BY updated_at DESC LIMIT 2;
-SELECT number, lane_id, labels_json, substr(description,1,1200) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (316,320,319);
-.backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET description=CAST(readfile('<scratchpad>/t321-desc.md') AS TEXT), labels_json='["ui","workflows","settings"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='idea' RETURNING number, lane_id, typeof(description), branch_name, worktree_path;
-PRAGMA integrity_check;
-```
-
-## 2026-12-26 — Ticket #321 · Product Requirements Document
-
 ## 2026-12-26 — Ticket #322 · Idea
 Live database `~/Library/Application Support/Project999/project999.sqlite`.
 
 ```sql
 PRAGMA table_info(tickets);
-SELECT * FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
-SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
-SELECT number, lane_id, images_json, substr(description,-500) FROM tickets WHERE number IN (316,317) AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
-SELECT description FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
-.backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='prd' RETURNING number, typeof(description), length(description), branch_name, worktree_path;
-UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='prd' RETURNING number, lane_id;
-PRAGMA integrity_check;
-```
-
-## 2026-12-26 — Ticket #321 · Design
-Live database `~/Library/Application Support/Project999/project999.sqlite`. `append.md` held the Design section now at the end of the ticket description.
-
-```sql
-SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
-SELECT lane_id,move_to_lane_id,images_json,checklist_json,length(description) FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
-SELECT number,lane_id,images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design %' ORDER BY number DESC LIMIT 4;
-PRAGMA table_info(swim_lanes);
-SELECT number, substr(description, instr(description,'## Design'||char(10))) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (316,317);
-SELECT full_auto,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='85cbe823-60ff-4ab2-9268-6e025800da00';
-SELECT full_auto,move_on_complete,move_to_lane_id,next_lane_rules_json,external_links_json FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
-SELECT id,name,position FROM workflows WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
-.backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET images_json=json_array('/Users/nicktag/Library/Application Support/Project999/attachments/63da84f1-fd07-419f-9515-817a4d4e3da7/efb14053-5c2d-4b36-b552-11b77f6aeb93/Design 1.png'), description=description || CAST(readfile('<scratchpad>/append.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' AND coalesce(images_json,'') IN ('','[]') RETURNING number, images_json, typeof(description), length(description);
-UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
-PRAGMA integrity_check;
-```
-
 SELECT * FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
 SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
 .backup '<scratchpad>/db-backup.sqlite'
@@ -4276,6 +4233,52 @@ App check on an isolated copy, deleted afterwards:
 ```sql
 SELECT path FROM projects WHERE path LIKE '%test-board%';
 SELECT id,name,project_path FROM workflows WHERE project_path LIKE '%test-board%';
+```
+
+## 2026-12-26 — Ticket #321 · Idea
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+SELECT * FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, lane_id, labels_json, checklist_json, substr(description,1,1500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id IN ('prd','b7f35555-ec12-4ded-8094-3a24b30a8510') ORDER BY updated_at DESC LIMIT 2;
+SELECT number, lane_id, labels_json, substr(description,1,1200) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (316,320,319);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t321-desc.md') AS TEXT), labels_json='["ui","workflows","settings"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='idea' RETURNING number, lane_id, typeof(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #321 · Product Requirements Document
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+PRAGMA table_info(tickets);
+SELECT * FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, lane_id, images_json, substr(description,-500) FROM tickets WHERE number IN (316,317) AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT description FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='prd' RETURNING number, typeof(description), length(description), branch_name, worktree_path;
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #321 · Design
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `append.md` held the Design section now at the end of the ticket description.
+
+```sql
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_to_lane_id,images_json,checklist_json,length(description) FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+SELECT number,lane_id,images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design %' ORDER BY number DESC LIMIT 4;
+PRAGMA table_info(swim_lanes);
+SELECT number, substr(description, instr(description,'## Design'||char(10))) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (316,317);
+SELECT full_auto,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT full_auto,move_on_complete,move_to_lane_id,next_lane_rules_json,external_links_json FROM tickets WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7';
+SELECT id,name,position FROM workflows WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_array('/Users/nicktag/Library/Application Support/Project999/attachments/63da84f1-fd07-419f-9515-817a4d4e3da7/efb14053-5c2d-4b36-b552-11b77f6aeb93/Design 1.png'), description=description || CAST(readfile('<scratchpad>/append.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' AND coalesce(images_json,'') IN ('','[]') RETURNING number, images_json, typeof(description), length(description);
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='63da84f1-fd07-419f-9515-817a4d4e3da7' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
 ```
 
 ## 2026-12-26 — Ticket #321 · In Development
