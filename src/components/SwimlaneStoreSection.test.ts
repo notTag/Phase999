@@ -66,7 +66,7 @@ describe('SwimlaneStoreSection', () => {
   it('shows the empty state and the heading InfoTip', async () => {
     const html = await render([])
     expect(html).toContain('No published swimlanes yet.')
-    expect(html).toMatch(/<h3 id="swimlane-store-title">Swimlane Store .*aria-describedby=.*History keeps every published version\.<\/span>/s)
+    expect(html).toMatch(/<h3 id="swimlane-store-title">Published Swimlanes .*aria-describedby=.*History keeps every published version\.<\/span>/s)
   })
 
   it('gives each entry History, - and +, disabling + for a lane id already on the board', async () => {

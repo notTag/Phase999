@@ -153,7 +153,7 @@ onMounted(() => {
 
 <template>
   <section class="swimlane-store" aria-labelledby="swimlane-store-title">
-    <h3 id="swimlane-store-title">Swimlane Store <InfoTip :text="STORE_INFO" /></h3>
+    <h3 id="swimlane-store-title">Published Swimlanes <InfoTip :text="STORE_INFO" /></h3>
     <p v-if="entries.length === 0" class="field-hint">
       No published swimlanes yet. Use Publish in a swimlane's settings.
     </p>
