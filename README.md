@@ -354,6 +354,8 @@ open -a Phase999 --args --disable-gpu
 PHASE999_DISABLE_GPU=1 /Applications/Phase999.app/Contents/MacOS/Phase999
 ```
 
+The checkbox is hidden while either one is active. To turn acceleration off for good without the UI, quit the app and save `{ "hardwareAcceleration": false }` as `~/Library/Application Support/Phase999/launch-settings.json`.
+
 ### Known limits
 
 - Ordinary edits (tickets, lanes, project notes / priority) send only the entity that changed, one IPC call each. Scans, GitHub data refreshes, scan-directory / hidden / third-party edits (including setting a project's status) and board preferences still send the whole state, which the main process diffs against the state it last handed out so it writes only what changed.

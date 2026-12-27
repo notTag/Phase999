@@ -25,7 +25,7 @@ Anyone running the Project999 desktop app: users whose GPU renders fine (smoothe
 
 ### Escape hatch
 - `PROJECT999_DISABLE_GPU=1` or `--disable-gpu` forces hardware acceleration off for that launch, whatever the file says. The file isn't changed.
-- The checkbox then shows unchecked and disabled, with a note naming the override that is active. No restart note.
+- Settings then hides the whole Rendering group: no checkbox, no restart note. Only the value `1` counts for the variable.
 - It has to work when the UI is unreadable, so the release notes give both commands:
 	- `open -a Project999 --args --disable-gpu` (quit the app first)
 	- `PROJECT999_DISABLE_GPU=1 /Applications/Project999.app/Contents/MacOS/Project999`
@@ -42,7 +42,7 @@ Anyone running the Project999 desktop app: users whose GPU renders fine (smoothe
 - [ ] Re-check before restarting → the note goes away. Closing and reopening Settings with a pending change → the note is still there.
 - [ ] The value persists across launches and applies to every window.
 - [ ] **Reset** in UI Settings doesn't change the checkbox.
-- [ ] `PROJECT999_DISABLE_GPU=1` and `--disable-gpu` each launch with hardware acceleration off when the file says on. The checkbox is unchecked, disabled, and names the override.
+- [ ] `PROJECT999_DISABLE_GPU=1` and `--disable-gpu` each launch with hardware acceleration off when the file says on. Settings shows no Rendering group.
 - [ ] Corrupt or missing file, or a non-boolean value, falls back to on without crashing.
 - [ ] A failed save reverts the checkbox and shows the error.
 - [ ] The web build shows no checkbox. `bun run dev` shows the note without the button.
@@ -53,7 +53,7 @@ Anyone running the Project999 desktop app: users whose GPU renders fine (smoothe
 - New pure module `electron/launchSettings.ts`: `readLaunchSettings(userDataPath, env, argv)` and `writeLaunchSettings(userDataPath, settings)`, testable without Electron. Write to a `.partial` file and rename, as `electron/apiKeys.ts` does.
 - `main.ts`: replace line 83 with `if (!launchSettings.hardwareAcceleration) app.disableHardwareAcceleration()`. It must stay after the userData override and migration (lines 47–64) and before `app.whenReady()`. Keep the comment's reason for the bug.
 - Env var: add `DISABLE_GPU` to `AppVariable` in `electron/legacyNames.ts` and read it with `appVariable`.
-- IPC, next to the `api-keys:*` handlers, each with `assertTrustedSender`: get (saved value, launched-with value, override name or null, can relaunch), set (reject non-booleans), relaunch. Expose them in `src/shared/bridgeApi.ts`, the preload and `src/services/project999Api.ts`. Hide the checkbox with the same presence check as `canManageApiKeys()`.
+- IPC, next to the `api-keys:*` handlers, each with `assertTrustedSender`: get (saved value, launched-with value, whether it was forced off, can relaunch), set (reject non-booleans), relaunch. Expose them in `src/shared/bridgeApi.ts`, the preload and `src/services/project999Api.ts`. Hide the checkbox with the same presence check as `canManageApiKeys()`.
 - Relaunch = `app.relaunch()` then `app.quit()`, not `app.exit()`. `app.exit()` skips `will-quit`, which is where `main.ts:474` stops running release commands.
 - UI: goes in the UI Settings branch of `src/components/UiSettingsPanel.vue`, outside `UI_DEMO_CONTROLS`, so `resetUiDemo` never sees it.
 
@@ -64,7 +64,7 @@ Mock: `Design/t333-hardware-acceleration-setting.html`, on the app's real CSS, s
 - **Reset:** the button now reads "Reset appearance". Header tip: "Changes save automatically as you edit, on this machine only. Reset appearance restores the defaults for the controls under Appearance."
 - **Hint under the checkbox:** "Turn it off if text looks scrambled. Applies to every board and window." Tie it to the checkbox with `aria-describedby`
 - **Restart note:** a `--color-surface` strip under the hint, "Restart Project999 to apply" with a secondary **Restart now** on the right. At 480px the button wraps under the text. `role="status"`. After a click the button is disabled and reads "Restarting…"
-- **Override:** checkbox unchecked and disabled. The same strip reads "Off for this launch: `PROJECT999_DISABLE_GPU` is set. Reopen the app without it to change this." For the flag it names `--disable-gpu`. Add the strip to `aria-describedby`
+- **Forced off at launch:** no Rendering group and no divider, as in the web build. Mock states 4 and 8 (locked checkbox) are out of date
 - **Save failed:** the box goes back to the saved value, with a red `field-error` line and `role="alert"` under the hint: "Couldn't save: <reason>. The setting wasn't changed. Try again." The next change clears it. If a restart is still pending, its note stays below the error
 - **`bun run dev`:** the same strip without the button
 - **Web build:** no Rendering group and no divider. The "Appearance" heading stays
