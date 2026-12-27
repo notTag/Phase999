@@ -4612,3 +4612,27 @@ App check on an isolated copy, deleted afterwards:
 SELECT path FROM projects;
 SELECT * FROM user_paths;
 ```
+
+## 2026-12-27 — ticket #335 (session 211232a5)
+```sql
+.schema tickets
+SELECT * FROM tickets WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,lane_id,title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND (title LIKE '%query%' OR title LIKE '%audit%' OR description LIKE '%dbQueryList%');
+SELECT number,lane_id,substr(description,1,1)||'' FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='prd' LIMIT 5;
+SELECT substr(prompt,1,1500) FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='idea'; -- failed: no such column
+SELECT id,lane_id,description,branch_name,worktree_path FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=329;
+SELECT t.number FROM tickets t JOIN ticket_lane_visits v ON v.ticket_id=t.id WHERE t.project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND v.lane_id='idea' AND v.left_at IS NOT NULL ORDER BY v.left_at DESC LIMIT 3;
+SELECT number, labels_json, version, description FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=324;
+SELECT labels_json, count(*) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND labels_json NOT IN ('','[]') GROUP BY 1 ORDER BY 2 DESC LIMIT 8;
+SELECT name FROM sqlite_master WHERE type IN ('table','trigger') ORDER BY type,name;
+.schema swim_lanes_closed_at_on_flag
+.schema project_paths
+.schema user_paths
+SELECT description FROM tickets WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["feature","backend","agents"]', updated_at='2026-12-27T08:16:06.000Z' WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42';
+UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, updated_at='2026-12-27T08:16:06.000Z' WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42';
+SELECT lane_id, labels_json, typeof(description), length(description) FROM tickets WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42';
+PRAGMA integrity_check;
+```
