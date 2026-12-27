@@ -5280,3 +5280,31 @@ INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at)
 SELECT id,lane_id FROM tickets WHERE project_path='<board>';
 INSERT INTO swim_lanes(id,project_path,name,agent_prompt,agent_file_path,position) VALUES('idea','<board>','Idea','Reply ok.','',0);
 ```
+
+## 2026-12-27 — Ticket #337 · Merge Request Review → Release
+Recorded the ticket's run for the ownership check, checked which lane earlier tickets moved to, re-read the run before merging, and moved the ticket after the merge.
+
+```sql
+.schema tickets
+.schema swim_lanes
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=337;
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';
+SELECT t.number,v.lane_id,v.entered_at FROM ticket_lane_visits v JOIN tickets t ON t.id=v.ticket_id WHERE t.project_path='<repo>' AND t.number IN (331,332,333,336) ORDER BY v.entered_at DESC LIMIT 14;
+SELECT move_to_lane_id,move_on_complete,full_auto,move_rules,next_lane_rules_json,pull_request_url FROM tickets WHERE project_path='<repo>' AND number=337;
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='<repo>' AND number=337;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63' AND lane_id='in-pr' RETURNING number,lane_id;
+PRAGMA integrity_check;
+```
+
+Isolated copy only (`bun run test-app`):
+
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT l.id,l.name,l.auto_run_model FROM swim_lanes l WHERE project_path LIKE '%test-board%';
+SELECT number,lane_id FROM tickets WHERE number=337;
+INSERT INTO swim_lanes(id,project_path,name,agent_prompt,agent_file_path,position) VALUES('idea','<board>','Idea','Reply ok.','',0);
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at) VALUES('t337-probe','<board>','idea',1,'Probe','','2026-12-27T00:00:00.000Z');
+SELECT value FROM user_settings WHERE key='board_preferences' AND value LIKE '%test-board%';
+```
