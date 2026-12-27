@@ -350,7 +350,7 @@ Some Apple Silicon GPUs scramble the app's text. Uncheck **Settings → UI Setti
 
 ```bash
 open -a Phase999 --args --disable-gpu
-PROJECT999_DISABLE_GPU=1 /Applications/Project999.app/Contents/MacOS/Project999
+PHASE999_DISABLE_GPU=1 /Applications/Phase999.app/Contents/MacOS/Phase999
 ```
 
 ### Known limits
