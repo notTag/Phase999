@@ -5363,3 +5363,32 @@ INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at
 COMMIT;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #335 In Development lane (session cbb7d161)
+Live database `~/Library/Application Support/Project999/project999.sqlite`. Read the board and saved prompts for the query audit, filed slices 2–6 and two audit findings as #338–#344, and wrote the pattern review into #335.
+
+```sql
+SELECT version FROM schema_meta;
+SELECT id,name,position,full_auto,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id,lane_id,title,move_to_lane_id,next_lane_rules_json,full_auto,checklist_json,json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE project_path='<repo>' AND number IN (335,329);
+SELECT number,lane_id,title,labels_json FROM tickets WHERE project_path='<repo>' AND number>=325 ORDER BY number;
+SELECT project_path,id,name,length(agent_prompt),instr(agent_prompt,'sqlite')>0,instr(orchestrator_prompt,'sqlite')>0,instr(current_agent_orchestrator_prompt,'sqlite')>0 FROM swim_lanes WHERE agent_prompt LIKE '%sqlite%' OR orchestrator_prompt LIKE '%sqlite%' OR current_agent_orchestrator_prompt LIKE '%sqlite%';
+SELECT path, instr(lead_orchestrator_prompt,'sqlite')>0 FROM projects WHERE lead_orchestrator_prompt IS NOT NULL;
+SELECT key,length(value),instr(value,'sqlite')>0 FROM user_settings WHERE key LIKE '%prompt%';
+SELECT value FROM user_settings WHERE key='default_agent_orchestrator_prompt';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND lane_id<>'in-production' ORDER BY number;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%test-app%' OR title LIKE '%seed%' OR title LIKE '%dbQuery%' OR title LIKE '%sqlite%' OR title LIKE '%API%' OR description LIKE '%seed-tickets%');
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+
+Through the ticket CLI:
+
+```
+pt ticket get 335
+pt ticket get 335 --fields description
+pt ticket create --title <t> --lane backlog --description-file <f> --labels <l>   (7 times: #338–#344)
+pt ticket update 335 --description-file <f>
+pt ticket pr 335 --url <url> --state open
+pt ticket move 335 --to in-pr --from in-development
+```

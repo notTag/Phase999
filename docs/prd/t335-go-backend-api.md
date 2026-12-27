@@ -9,7 +9,7 @@ A local Go server in `server/` that owns all database access, plus a small CLI f
 - **Developers:** one file that lists the whole API, and one layer that knows about Postgres.
 
 ## Problem
-- Agents rewrite the same few lookups every session, guess column names, and wrap each write in a backup and integrity check. #329's findings count about 2,900 logged statements, roughly 95% of them about one ticket in one project.
+- Agents rewrite the same few lookups every session, guess column names, and wrap each write in a backup and integrity check. The audit counts about 3,800 logged statements, nearly all of them about one ticket in one project.
 - Rules such as "clear `move_to_lane_id` when moving" live in prompts and memory, so an agent can forget them.
 - A SQLite file on one disk can't be hosted, and access rules can't be enforced on it.
 
@@ -23,13 +23,13 @@ The ticket asks for a split, and its Next Lane rules skip Dev Planning. So In De
 5. **App switch:** async storage interface, API-backed implementation, the setting.
 6. **Prompts + evals + feature map.**
 
-File 2–6 as tickets in the `backlog` lane, linked to #335 and to this PRD, each depending on the one before. #335 is done when slice 1 is merged and those tickets exist. The acceptance criteria below are grouped by slice so each can be copied over.
+Slices 2–6 are #338, #339, #340, #341 and #342 in the `backlog` lane, each depending on the one before. #335 is done when slice 1 is merged and those tickets exist. The acceptance criteria below are grouped by slice so each can be copied over.
 
 ## Overlap with #329
-The ticket says to close #329 as covered. Since that was written, #329 has grown into a SQLite-backed agent CLI (`bun run pt`), and its ticket showed a running agent when this PRD was written.
-- Close #329 as covered by #335 once no agent is running on it. Don't move it out from under one.
-- Reuse its work: `docs/research/t329-db-query-patterns.md` on branch `t329-review-the-dbquerylist` is a head start on slice 1, and its command list is the starting point for the CLI below. Recheck its counts; they are approximate.
-- If its CLI merges anyway, slice 3 keeps the command names and swaps SQLite for the API. Never ship two agent CLIs.
+#329 is Done and its SQLite-backed agent CLI (`bun run pt`) is merged in PR #358, so there is nothing to close.
+- Slice 3 keeps `pt`'s command names and options and swaps SQLite for the API. Never ship two agent CLIs.
+- Missing from `pt` today: `ticket list`, `ticket checklist`, `ticket version`. `ticket update --next-lane` covers `ticket next-lane`.
+- Its pattern notes are in `docs/research/t329-db-query-patterns.md`. The audit's counts replace the ones there.
 
 ## How it should work
 
@@ -52,7 +52,7 @@ Then write the pattern findings into the ticket and the same file: near-duplicat
 - Errors are JSON with a stable code: 400 invalid, 401 no or bad token, 404 missing, 409 guard failed or workflow locked.
 
 ### Endpoints
-Starting point only. The final list comes from the audit, and each route names the pattern it came from. Projects are identified by path, passed as a query or body value because paths contain slashes.
+The final list is section 6 of `docs/api/db-query-audit.md` (E1–E45), where each route names the query it came from. The list below was the starting point. Projects are identified by path, passed as a query or body value because paths contain slashes.
 
 - `GET /v1/tickets?project=&number=` — the most repeated lookup; also filters by lane, and by a list of numbers for orchestrators
 - `GET /v1/tickets/{id}` — ticket with its parsed agent run
@@ -68,10 +68,10 @@ Starting point only. The final list comes from the audit, and each route names t
 - Projects, settings, workflows, lane store, workflow store, metrics — one group each, mirroring `StateRepository`
 
 ### Rules the server must keep
-- **Move:** in one transaction, check that the target lane exists on that board (`unassigned` is valid without a row), check `from` if given, set the lane, clear `move_to_lane_id`, stamp `updated_at`. A `from` mismatch returns 409 and changes nothing.
+- **Move:** in one transaction, check that the target lane exists on that board (`unassigned` is valid without a row), check `from` if given, set the lane, clear `move_to_lane_id` and `ready_lane_id`, clear `next_lane_rules_json` when its rule is unconditional (`ticketLandedInLane`), stamp `updated_at`. A `from` mismatch, or a move to the current lane, returns 409 and changes nothing. Releases land the same way.
 - **Numbering:** lock the project row, then take the next number. `UNIQUE (project_path, number)` is the backstop.
 - **Workflow lock:** same checks and messages as `StateRepository` today.
-- **Repairs on read:** loading a board today moves tickets with a missing lane to No status and numbers unnumbered tickets. Keep both.
+- **Missing lanes:** return the stored `lane_id` unchanged. The app only shows such a ticket under No status (`normalizeBoard`) and keeps its lane on save (`keepParkedLaneIds`), so the server must not move it.
 - **`updated_at`:** stamped unless the caller sends it, even as null. Marking a run as seen relies on this.
 
 ### Database
@@ -89,7 +89,7 @@ A server subcommand, for example `migrate-sqlite <file>`:
 - Prints source and target row counts per table. Any mismatch rolls everything back and exits non-zero.
 
 ### Agent CLI
-Same binary as the server, so there is one thing to build. Commands: `ticket get`, `ticket list`, `ticket create`, `ticket update`, `ticket move`, `ticket next-lane`, `ticket checklist`, `ticket version`, `lanes list`.
+Same binary as the server, so there is one thing to build. Commands: `pt`'s current ones with the same options (`ticket get`, `ticket update`, `ticket move`, `ticket pr`, `ticket agent-run`, `ticket create`, `lanes list`), plus `ticket list`, `ticket checklist` and `ticket version`.
 - Project defaults to the main checkout of the current repo, also from inside a worktree.
 - `move` accepts a lane id or name; an ambiguous name is an error.
 - Long text comes from a file option. JSON output, non-zero exit on failure, and errors that list the valid field names.
@@ -124,10 +124,10 @@ Same binary as the server, so there is one thing to build. Commands: `ticket get
 ## Acceptance criteria
 
 **Slice 1 (#335)**
-- [ ] `docs/api/db-query-audit.md` covers every source listed above, one row per query shape
-- [ ] Pattern findings are in the ticket, and the endpoint list names a pattern or query for each endpoint
-- [ ] Tickets exist for slices 2–6 and for any feature ideas
-- [ ] #329 is closed as covered, with no agent running on it
+- [x] `docs/api/db-query-audit.md` covers every source listed above, one row per query shape
+- [x] Pattern findings are in the ticket, and the endpoint list names a pattern or query for each endpoint
+- [x] Tickets exist for slices 2–6 and for any feature ideas
+- [x] #329 is Done, and slice 3 builds on its `pt` CLI
 
 **Slice 2**
 - [ ] All 15 tables, their indexes and the seven triggers exist in Postgres
@@ -140,7 +140,7 @@ Same binary as the server, so there is one thing to build. Commands: `ticket get
 - [ ] A move clears `move_to_lane_id`, and a wrong `from` returns 409 with nothing changed
 - [ ] Two simultaneous creates on one board get different numbers
 - [ ] Requests without the token get 401, and the token file is mode 0600
-- [ ] Every ticket or lane query in the audit marked "endpoint" has a CLI command
+- [ ] Every agent ticket or lane query in the audit whose verdict is an endpoint has a CLI command
 
 **Slice 4**
 - [ ] Every public `StateRepository` method the app calls has an endpoint
