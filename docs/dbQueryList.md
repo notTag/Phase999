@@ -4174,3 +4174,21 @@ The user answered both open questions (remove both features entirely). Descripti
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/t318-desc.md') AS TEXT), lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='80136881-cd31-4b73-991c-1609bee62dec' AND lane_id='idea' RETURNING number, lane_id, length(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #318 · PRD → Design
+Live database `~/Library/Application Support/Project999/project999.sqlite`. PRD text appended to the ticket; moved to Design because the ticket changes UI.
+
+```sql
+.schema tickets
+.tables
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT * FROM tickets WHERE id='80136881-cd31-4b73-991c-1609bee62dec';
+SELECT id, project_path, name, output_target, agent_sets_version FROM swim_lanes WHERE agent_sets_version=1 OR coalesce(output_target,'')<>'';
+SELECT number,title,lane_id,images_json,external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (317,316,322);
+SELECT sum(coalesce(output_target,'')<>''), sum(agent_sets_version=1), count(DISTINCT CASE WHEN coalesce(output_target,'')<>'' OR agent_sets_version=1 THEN project_path END) FROM swim_lanes;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || char(10,10) || '---' || char(10) || 'PRD file: docs/prd/t318-swimlane-modal-updates.md (committed on the branch)' || char(10,10) || CAST(readfile('docs/prd/t318-swimlane-modal-updates.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='80136881-cd31-4b73-991c-1609bee62dec' AND lane_id='prd' RETURNING number, move_to_lane_id;
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='80136881-cd31-4b73-991c-1609bee62dec' AND lane_id='prd' RETURNING number, lane_id;
+SELECT lane_id,move_to_lane_id,typeof(description),length(description),branch_name,worktree_path FROM tickets WHERE id='80136881-cd31-4b73-991c-1609bee62dec';
+PRAGMA integrity_check;
+```
