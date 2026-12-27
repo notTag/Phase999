@@ -42,6 +42,7 @@ export const api = {
   createEmptyWorkflow: vi.fn(),
   cloneWorkflow: vi.fn(),
   setWorkflowLocked: vi.fn(),
+  ensureWorkflow: vi.fn(),
   publishWorkflow: vi.fn(),
   listWorkflowStore: vi.fn(),
   workflowSummaries: vi.fn(),

@@ -128,6 +128,7 @@ export const webBridge = {
     invoke('workflow-store:restore', { projectPath, workflowId, versionId }),
   getWorkflowUpdate: (projectPath, workflowId) => invoke('workflow-store:get-update', { projectPath, workflowId }),
   deleteWorkflow: (projectPath, workflowId) => invoke('workflow:delete', { projectPath, workflowId }),
+  ensureWorkflow: (projectPath) => invoke('workflow:ensure', { projectPath }),
   setDefaultWorkflow: (projectPath, workflowId) => invoke('workflow:setDefault', { projectPath, workflowId }),
   setWorkflowLocked: (projectPath, workflowId, locked) => invoke('workflow:setLocked', { projectPath, workflowId, locked }),
   setGlobalRules: (projectPath, kind, rules) => invoke('project:set-global-rules', { projectPath, kind, rules }),

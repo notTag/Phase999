@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   CURRENT_ORCHESTRATOR_DEFAULT_PROMPT,
+  createDefaultBoard,
   createSeedState,
   legacyLaneTemplate,
   UNASSIGNED_LANE_ID,
@@ -21,6 +22,13 @@ import {
   SNAPSHOTS_DIRECTORY_NAME
 } from './snapshots.js'
 import { DATABASE_FILE_NAME, StateRepository, type LanePrompts, type WorkflowPromptFiles } from './stateRepository.js'
+
+const { randomInt } = vi.hoisted(() => ({ randomInt: vi.fn() }))
+vi.mock('node:crypto', async (importOriginal) => {
+  const originalCrypto = await importOriginal<typeof import('node:crypto')>()
+  randomInt.mockImplementation(originalCrypto.randomInt)
+  return { ...originalCrypto, randomInt }
+})
 
 const createdUserDataPaths: string[] = []
 
@@ -2865,6 +2873,29 @@ describe('workflow store (#204)', () => {
     ])
   })
 
+  it('gives a store-added workflow and a board copy their own numbers, and keeps them through publish, restore and Get update', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherFiles, otherReleaseId } =
+      linkedFromOtherBoard(userDataPath)
+    const numbersOf = (projectPath: string) =>
+      repository.workflowSummaries(projectPath).map((workflow) => workflow.displayNumber)
+    const [entry] = repository.listWorkflowStore()
+    const [firstVersion] = repository.listWorkflowStoreHistory(entry.id)
+    const sourceNumbers = numbersOf(sourcePath)
+    const otherNumbers = numbersOf(otherPath)
+
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    repository.forceWorkflowUpdate(otherPath, otherReleaseId, otherFiles)
+    repository.restoreWorkflowStoreVersion(sourcePath, releaseId, firstVersion.id, sourceFiles)
+    expect(numbersOf(sourcePath)).toEqual(sourceNumbers)
+    expect(numbersOf(otherPath)).toEqual(otherNumbers)
+
+    repository.addWorkflowFromStore(sourcePath, entry.id, sourceFiles, firstVersion.id)
+    const allNumbers = [...numbersOf(sourcePath), ...numbersOf(otherPath)]
+    expect(allNumbers).toHaveLength(sourceNumbers.length + otherNumbers.length + 1)
+    expect(new Set(allNumbers).size).toBe(allNumbers.length)
+  })
+
   const linkedFromOtherBoard = (userDataPath: string) => {
     const boards = sharedBoards(userDataPath)
     const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherFiles } = boards
@@ -3657,5 +3688,105 @@ describe('moveReleasedTickets', () => {
     expect(() => repository.moveReleasedTickets(projectPath, ['a', 'c'], '1.1.0')).toThrow('1 of 2 tickets left the lane')
     expect(() => repository.moveReleasedTickets('/elsewhere', ['a'], '1.1.0')).toThrow('None were moved')
     expect(placesOf(repository)).toEqual(before)
+  })
+})
+
+describe('workflow display numbers', () => {
+  const EIGHT_DIGITS = /^\d{8}$/
+  const numbersByName = (state: Project999State, projectPath: string) =>
+    Object.fromEntries(
+      (state.boards?.[projectPath]?.workflows ?? []).map((workflow) => [workflow.name, workflow.displayNumber])
+    )
+
+  it('gives built-in, created and cloned workflows different numbers that survive rename, switch and reopen', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    repository.createEmptyWorkflow(projectPath, 'Blank')
+    const cloned = repository.cloneWorkflow(projectPath, 'Copy')
+    const original = numbersByName(cloned, projectPath)
+    const originalNumbers = Object.values(original)
+
+    expect(originalNumbers).toHaveLength(3)
+    for (const displayNumber of originalNumbers) expect(displayNumber).toMatch(EIGHT_DIGITS)
+    expect(new Set(originalNumbers).size).toBe(3)
+
+    const copyId = workflowIdNamed(cloned, projectPath, 'Copy')
+    repository.renameWorkflow(projectPath, copyId, 'Renamed')
+    repository.activateWorkflow(projectPath, copyId)
+    const reopened = new StateRepository(userDataPath).getState()
+    expect(numbersByName(reopened, projectPath)).toEqual({
+      'Development Workflow': original['Development Workflow'],
+      Blank: original.Blank,
+      Renamed: original.Copy
+    })
+  })
+
+  it('opens a database without the column and numbers its stored workflows', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    repository.cloneWorkflow(projectPath, 'Copy')
+    repository.close()
+    const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    database.exec('DROP INDEX workflows_by_display_number; ALTER TABLE workflows DROP COLUMN display_number')
+    database.close()
+
+    const upgraded = numbersByName(new StateRepository(userDataPath).getState(), projectPath)
+
+    expect(Object.keys(upgraded)).toEqual(['Development Workflow', 'Copy'])
+    expect(upgraded.Copy).toMatch(EIGHT_DIGITS)
+    expect(upgraded['Development Workflow']).toMatch(EIGHT_DIGITS)
+    expect(upgraded.Copy).not.toBe(upgraded['Development Workflow'])
+  })
+
+  it('keeps leading zeros and draws again on a collision', () => {
+    const { repository, projectPath } = seededRepository(freshUserDataPath())
+    randomInt.mockReturnValueOnce(42).mockReturnValueOnce(42).mockReturnValueOnce(8923482)
+
+    const created = repository.createEmptyWorkflow(projectPath, 'Blank')
+
+    expect(numbersByName(created, projectPath)).toEqual({ 'Development Workflow': '00000042', Blank: '08923482' })
+  })
+
+  it('adds no workflow at launch, and ensureWorkflow stores one with the lanes and tickets kept', () => {
+    const userDataPath = freshUserDataPath()
+    const { projectPath } = seededRepository(userDataPath)
+    const repository = new StateRepository(userDataPath)
+    const boardBefore = repository.getState().boards![projectPath]
+    expect(repository.workflowSummaries(projectPath)).toEqual([])
+
+    const ensured = repository.ensureWorkflow(projectPath)
+    const ensuredAgain = repository.ensureWorkflow(projectPath)
+
+    const board = ensured.boards![projectPath]
+    expect(numbersByName(ensured, projectPath)['Development Workflow']).toMatch(EIGHT_DIGITS)
+    expect(numbersByName(ensuredAgain, projectPath)).toEqual(numbersByName(ensured, projectPath))
+    expect(board.lanes).toEqual(boardBefore.lanes)
+    expect(board.tickets).toEqual(boardBefore.tickets)
+  })
+
+  it('leaves a project without lanes out of the boards at launch', () => {
+    const userDataPath = freshUserDataPath()
+    const state = stateWithBoard()
+    const projectPath = state.snapshot.projects[0].path
+    new StateRepository(userDataPath).saveState({ ...state, boards: {} })
+
+    const relaunched = new StateRepository(userDataPath)
+
+    expect(relaunched.workflowSummaries(projectPath)).toEqual([])
+    expect(relaunched.getState().boards?.[projectPath]).toBeUndefined()
+  })
+
+  it('stores the default lanes with the workflow of a board that was never saved', () => {
+    const state = stateWithBoard()
+    const projectPath = state.snapshot.projects[0].path
+    const repository = new StateRepository(freshUserDataPath())
+    repository.saveState({ ...state, boards: {} })
+
+    const board = repository.ensureWorkflow(projectPath).boards![projectPath]
+
+    const defaultLaneIds = createDefaultBoard().lanes.map((lane) => lane.id)
+    expect(board.lanes.map((lane) => lane.id)).toEqual(defaultLaneIds)
+    expect(board.workflows?.map((workflow) => workflow.lanes.length)).toEqual([defaultLaneIds.length])
+    expect(board.lanes.every((lane) => lane.agentFilePath === '')).toBe(true)
   })
 })

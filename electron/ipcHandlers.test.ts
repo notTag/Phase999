@@ -101,6 +101,7 @@ describe('workflow-store:* handlers (#204)', () => {
 
   it('rejects malformed payloads and projects outside the scan directories', async () => {
     const { call } = setUp()
+    expect(() => call('workflow:ensure', { projectPath: 1 })).toThrow('Invalid workflow ensure payload.')
     expect(() => call('workflow-store:publish', { projectPath: 1 })).toThrow('Invalid workflow publish payload.')
     expect(() => call('workflow-store:delete', {})).toThrow('Invalid workflow store delete payload.')
     await expect(call('workflow-store:add', { projectPath: '/x' })).rejects.toThrow('Invalid workflow store add payload.')

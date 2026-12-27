@@ -176,6 +176,7 @@ CREATE TABLE IF NOT EXISTS workflows (
   synced_at TEXT,
   synced_fingerprint TEXT,
   locked INTEGER NOT NULL DEFAULT 0,
+  display_number TEXT,
   PRIMARY KEY (project_path, id)
 );
 
@@ -311,6 +312,7 @@ export const ADDED_COLUMNS = [
   { table: 'workflows', column: 'synced_at', definition: 'TEXT' },
   { table: 'workflows', column: 'synced_fingerprint', definition: 'TEXT' },
   { table: 'workflows', column: 'locked', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'workflows', column: 'display_number', definition: 'TEXT' },
   { table: 'swim_lanes', column: 'store_entry_id', definition: 'TEXT' },
   { table: 'swim_lanes', column: 'synced_at', definition: 'TEXT' },
   { table: 'swim_lanes', column: 'synced_fingerprint', definition: 'TEXT' }
@@ -384,6 +386,9 @@ BEGIN
   WHERE project_path = NEW.project_path AND lane_id = NEW.id;
 END;
 `
+
+export const WORKFLOW_DISPLAY_NUMBER_INDEX_SQL =
+  'CREATE UNIQUE INDEX IF NOT EXISTS workflows_by_display_number ON workflows (display_number)'
 
 export const PATH_KIND_SCAN = 'scan'
 export const PATH_KIND_HIDDEN = 'hidden'

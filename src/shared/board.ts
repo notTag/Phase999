@@ -131,6 +131,7 @@ export interface WorkflowLane {
 export interface WorkflowSummary {
   id: string
   name: string
+  displayNumber?: string
   lanes: WorkflowLane[]
   storeEntryId?: string
   publishedAt?: string

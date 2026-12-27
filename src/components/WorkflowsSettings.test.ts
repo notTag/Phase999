@@ -2,6 +2,7 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 
 import WorkflowsSettings from '@/components/WorkflowsSettings.vue'
 import { createSeedState, getBoard, type WorkflowSummary } from '@/shared/projectTypes'
@@ -360,6 +361,59 @@ describe('WorkflowsSettings delete and lock', () => {
     expect(settings.find('[aria-label="Confirm delete Release Flow"]').exists()).toBe(true)
     await showWorkflows([lockedDevFlow, { ...releaseFlow, locked: true }])
     expect(settings.find('[aria-label="Confirm delete Release Flow"]').exists()).toBe(false)
+  })
+})
+
+describe('WorkflowsSettings numbers', () => {
+  const mountWith = (workflows: WorkflowSummary[] | undefined, loaded = true) => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useProjectsStore()
+    const board = { ...getBoard(seed, projectPath), workflows, activeWorkflowId: devFlow.id }
+    store.state = { ...seed, boards: { [projectPath]: board } }
+    store.loaded = loaded
+    const ensureWorkflow = vi.spyOn(store, 'ensureWorkflow').mockResolvedValue(true)
+    const settings = mount(WorkflowsSettings, {
+      props: { projectPath },
+      attachTo: document.body,
+      global: { plugins: [pinia], stubs: { WorkflowStoreSection: true, SwimlaneStoreSection: true } }
+    })
+    return { settings, store, ensureWorkflow }
+  }
+
+  it('shows the number right after the name, and only the name in the rename input', async () => {
+    const { settings, ensureWorkflow } = mountWith([{ ...devFlow, displayNumber: '08923482' }])
+
+    expect(settings.get('.theme-name').element.textContent?.trim()).toBe('dev flow#08923482')
+    expect(settings.get('.workflow-number').text()).toBe('#08923482')
+    expect(ensureWorkflow).not.toHaveBeenCalled()
+    const renameInput = await startRenaming(settings, 'dev flow')
+    expect((renameInput.element as HTMLInputElement).value).toBe('dev flow')
+  })
+
+  it('stores the built-in workflow once when the board has none', () => {
+    const { settings, ensureWorkflow } = mountWith(undefined)
+
+    expect(ensureWorkflow).toHaveBeenCalledExactlyOnceWith(projectPath)
+    expect(settings.find('.workflow-number').exists()).toBe(false)
+  })
+
+  it('waits for the saved state before storing the built-in workflow', async () => {
+    const { store, ensureWorkflow } = mountWith(undefined, false)
+    expect(ensureWorkflow).not.toHaveBeenCalled()
+
+    store.loaded = true
+    await nextTick()
+
+    expect(ensureWorkflow).toHaveBeenCalledExactlyOnceWith(projectPath)
+  })
+
+  it('stores the built-in workflow of the next board when the project changes', async () => {
+    const { settings, ensureWorkflow } = mountWith([devFlow])
+
+    await settings.setProps({ projectPath: '/other/board' })
+
+    expect(ensureWorkflow).toHaveBeenCalledExactlyOnceWith('/other/board')
   })
 })
 
