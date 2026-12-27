@@ -20,6 +20,7 @@ import ConfirmDeleteModal from '@/components/board/ConfirmDeleteModal.vue'
 import DisplaySettings from '@/components/board/DisplaySettings.vue'
 import LaneSettingsModal from '@/components/board/LaneSettingsModal.vue'
 import NewTicketModal, { type TicketDraft, type TicketDraftSave } from '@/components/board/NewTicketModal.vue'
+import OpenTabModal from '@/components/board/OpenTabModal.vue'
 import ReleaseDialog from '@/components/board/ReleaseDialog.vue'
 import TicketModal from '@/components/board/TicketModal.vue'
 import LaneContextMenu from '@/components/board/LaneContextMenu.vue'
@@ -30,9 +31,10 @@ import { useBoardFilters } from '@/components/board/useBoardFilters'
 import { useBoardContextMenus } from '@/components/board/useBoardContextMenus'
 import type { MenuPoint } from '@/components/board/useFloatingMenu'
 import { NO_NEIGHBOURS, neighbourIds } from '@/components/board/neighbourIds'
+import { useLeadLaunch } from '@/components/board/leadLaunch'
 import { copyImagesToTicket, saveImageFiles } from '@/components/board/ticketImages'
 import { selectedSettingsSection, uiDemoPanelOpen } from '@/uiDemo'
-import { project999Api } from '@/services/project999Api'
+import { phase999Api } from '@/services/phase999Api'
 import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import { RELEASE_LANE_ID } from '@/shared/release'
@@ -46,7 +48,6 @@ import {
   buildHeadlessLeadOrchestratorLaunch,
   buildLeadOrchestratorLaunch,
   canRunInBackground,
-  knownLeadOrchestratorSettings,
   headlessOrchestratorEntries,
   type HeadlessAutoRunEntry,
   buildOrchestratorLaunch,
@@ -70,9 +71,7 @@ import {
   UNASSIGNED_LANE_ID,
   UNASSIGNED_LANE_NAME,
   type Agent,
-  type AgentChoice,
   type GraphPosition,
-  type OrchestratorPromptContext,
   type SwimLane,
   type Ticket,
   type WorkflowSummary
@@ -97,6 +96,7 @@ const {
   orchestratorContextFor
 } = useBoardContext()
 const machines = useMachinesStore()
+const { leadLaunchInputs } = useLeadLaunch()
 onMounted(() => void machines.loadOnce().catch(() => undefined))
 
 const {
@@ -117,6 +117,16 @@ const {
 
 const releases = useReleaseStore()
 const releaseDialogOpen = ref(false)
+
+const titlebarComponent = ref<InstanceType<typeof BoardTitlebar> | null>(null)
+const openTabModalOpen = ref(false)
+watch(
+  openTabModalOpen,
+  (isOpen) => {
+    if (!isOpen) titlebarComponent.value?.focusOpenTab()
+  },
+  { flush: 'post' }
+)
 const releaseLane = computed(() => laneColumns.value.find((lane) => lane.id === RELEASE_LANE_ID))
 const releaseLaneTicketCount = computed(
   () => board.value.tickets.filter((ticket) => ticket.laneId === RELEASE_LANE_ID).length
@@ -125,6 +135,7 @@ watch(
   [projectPath, () => store.loaded],
   ([path, loaded]) => {
     releaseDialogOpen.value = false
+    openTabModalOpen.value = false
     if (loaded) void releases.load(path).catch(() => undefined)
   },
   { immediate: true }
@@ -191,6 +202,7 @@ const anyModalOpen = computed(
         laneDraftName.value !== null ||
         autoRunConfirmRequest.value ||
         releaseDialogOpen.value ||
+        openTabModalOpen.value ||
         ticketPendingDeletion.value ||
         ticketPendingKill.value ||
         lanePendingDeletion.value ||
@@ -388,6 +400,7 @@ const closeModals = () => {
   laneDraftName.value = null
   autoRunConfirmRequest.value = null
   releaseDialogOpen.value = false
+  openTabModalOpen.value = false
   ticketPendingDeletion.value = null
   ticketPendingKill.value = null
   lanePendingDeletionId.value = null
@@ -548,7 +561,7 @@ watch(lanePendingDeletionId, async (laneId) => {
   pendingLanePromptFolder.value = null
   trashPendingLanePromptFolder.value = false
   if (!laneId) return
-  const status = await project999Api.lanePromptFolderStatus(projectPath.value, laneId).catch(() => null)
+  const status = await phase999Api.lanePromptFolderStatus(projectPath.value, laneId).catch(() => null)
   if (lanePendingDeletionId.value === laneId) pendingLanePromptFolder.value = status
 })
 
@@ -559,7 +572,7 @@ const promptFolderIsTrashable = computed(() => {
 
 const trashLanePromptFolder = async (laneProjectPath: string, lane: SwimLane, folder: string) => {
   try {
-    await project999Api.trashLanePromptFolder(laneProjectPath, lane.name)
+    await phase999Api.trashLanePromptFolder(laneProjectPath, lane.name)
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     store.error = `Lane deleted; couldn't remove ${folder}: ${reason}`
@@ -693,14 +706,6 @@ const launchHeadlessAutoRun = async (
   return store.autoRunLaneHeadless(boardPath, lane.id, agent.id, picks.model, entries, useWorktrees, orchestrator, leadOrchestrator)
 }
 
-const leadLaunchInputs = async (boardPath: string, columnChoice: AgentChoice, laneContext: OrchestratorPromptContext) => {
-  const additionalContext = await store.readLeadMarkdownContext(boardPath)
-  const leadBoard = store.board(boardPath)
-  const leadSettings = knownLeadOrchestratorSettings(leadBoard.leadOrchestratorSettings, agents.value)
-  const choice = orchestratorAgentChoice(leadSettings, columnChoice, agents.value)
-  return { choice, context: { ...laneContext, additionalContext }, board: leadBoard }
-}
-
 const headlessOrchestratorChoice = (agent: Agent, picks: AutoRunPicks) => {
   if (!picks.orchestratorAgentId) return undefined
   const orchestratorSettings = { orchestratorAgentId: picks.orchestratorAgentId, orchestratorModel: picks.orchestratorModel }
@@ -792,6 +797,7 @@ const launchTerminalAutoRun = async (
 
 <template>
   <BoardTitlebar
+    ref="titlebarComponent"
     :project-title="projectName"
     :github-url="githubUrl"
     :pulling-issues="pullingIssues"
@@ -799,6 +805,7 @@ const launchTerminalAutoRun = async (
     @new-lane="laneDraftName = ''"
     @toggle-settings="uiDemoPanelOpen = !uiDemoPanelOpen"
     @pull-issues="pullIssues"
+    @open-tab="openTabModalOpen = true"
   />
 
   <UiSettingsPanel v-if="uiDemoPanelOpen">
@@ -978,6 +985,8 @@ const launchTerminalAutoRun = async (
     :lane-ticket-count="releaseLaneTicketCount"
     @close="releaseDialogOpen = false"
   />
+
+  <OpenTabModal v-if="openTabModalOpen" @close="openTabModalOpen = false" />
 
   <LaneSettingsModal
     v-if="openLane"

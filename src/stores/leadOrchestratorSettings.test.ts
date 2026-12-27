@@ -1,19 +1,19 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { steppedOrchestratorPoll, type LeadOrchestratorSettings, type Project999State } from '@/shared/projectTypes'
+import { steppedOrchestratorPoll, type LeadOrchestratorSettings, type Phase999State } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 import { mockEntityWrites, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
 
-vi.mock('@/services/project999Api', async () => ({
-  project999Api: (await import('@/stores/projectsApiMock')).api
+vi.mock('@/services/phase999Api', async () => ({
+  phase999Api: (await import('@/stores/projectsApiMock')).api
 }))
 
 const seedStore = (settings: LeadOrchestratorSettings) => {
   const store = useProjectsStore()
   const state = stateWithTicketIn('idea')
-  const withSettings = (leadOrchestratorSettings: LeadOrchestratorSettings): Project999State => ({
+  const withSettings = (leadOrchestratorSettings: LeadOrchestratorSettings): Phase999State => ({
     ...state,
     boards: { [PROJECT_PATH]: { ...state.boards![PROJECT_PATH], leadOrchestratorSettings } }
   })
@@ -28,7 +28,7 @@ describe('Lead orchestrator settings', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    api.saveProjectState.mockImplementation(async (state: Project999State) => state)
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     mockEntityWrites()
   })
 

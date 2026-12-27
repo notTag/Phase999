@@ -1,5 +1,5 @@
 import type { BoardAutoRunDefaults, HeadlessOrchestratorRun } from './autoRun.js'
-import type { Project999State } from './projects.js'
+import type { Phase999State } from './projects.js'
 
 // What a ticket card can show on the board. Ids are persisted, so renaming one
 // silently drops that field from every saved preference — add, never rename.
@@ -196,7 +196,7 @@ const withNewDefaultHidden = (preferences: BoardPreferences, saved: Partial<Boar
   }
 }
 
-export const getBoardPreferences = (state: Project999State, projectPath: string): BoardPreferences => {
+export const getBoardPreferences = (state: Phase999State, projectPath: string): BoardPreferences => {
   const saved = state.boardPreferences?.[projectPath]
   const defaultsFilled = { ...createDefaultBoardPreferences(), ...saved }
   const preferences = saved ? withNewDefaultHidden(defaultsFilled, saved) : defaultsFilled

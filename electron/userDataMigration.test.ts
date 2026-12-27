@@ -36,7 +36,7 @@ const ticketRows = (databasePath: string) => {
 const seedLegacyDatabase = () => {
   new StateRepository(legacyPath).close()
   rmSync(path.join(legacyPath, 'snapshots'), { recursive: true, force: true })
-  const unprefixedPath = path.join(legacyPath, 'project999.sqlite')
+  const unprefixedPath = path.join(legacyPath, 'phase999.sqlite')
   const seeded = new DatabaseSync(unprefixedPath)
   seeded.exec(`VACUUM INTO '${legacyDatabasePath}'`)
   seeded.close()
@@ -60,16 +60,16 @@ const seedLegacyDatabase = () => {
 }
 
 beforeEach(() => {
-  applicationSupport = mkdtempSync(path.join(os.tmpdir(), 'project999-migration-'))
-  legacyPath = path.join(applicationSupport, 'Project Tracker')
-  newPath = path.join(applicationSupport, 'Project999')
-  legacyDatabasePath = path.join(legacyPath, 'project-tracker.sqlite')
-  newDatabasePath = path.join(newPath, 'project999.sqlite')
+  applicationSupport = mkdtempSync(path.join(os.tmpdir(), 'phase999-migration-'))
+  legacyPath = path.join(applicationSupport, 'Project999')
+  newPath = path.join(applicationSupport, 'Phase999')
+  legacyDatabasePath = path.join(legacyPath, 'project999.sqlite')
+  newDatabasePath = path.join(newPath, 'phase999.sqlite')
   seedLegacyDatabase()
-  const snapshotPath = path.join(legacyPath, 'snapshots', 'project-tracker-2026-01-02T03-04-05-000Z.sqlite')
+  const snapshotPath = path.join(legacyPath, 'snapshots', 'project999-2026-01-02T03-04-05-000Z.sqlite')
   write(snapshotPath, 'snapshot')
   utimesSync(snapshotPath, SNAPSHOT_TIME, SNAPSHOT_TIME)
-  write(path.join(legacyPath, 'project-tracker.pre-wal-backup.sqlite'), 'backup')
+  write(path.join(legacyPath, 'project999.pre-wal-backup.sqlite'), 'backup')
   write(path.join(legacyPath, 'api-keys.json'), '{}')
   write(path.join(legacyPath, 'DevToolsActivePort'), '1')
 })
@@ -100,8 +100,11 @@ describe('migrateLegacyUserData', () => {
     expectAttachmentsInNewFolder()
   })
 
-  it('repairs attachments after an old snapshot is restored', () => {
+  it.each(['Project999', 'Project Tracker'])('repairs attachments after a snapshot from %s is restored', (appName) => {
     const snapshotPath = path.join(applicationSupport, 'old-snapshot.sqlite')
+    legacyWriter
+      .prepare('UPDATE tickets SET images_json = replace(images_json, ?, ?)')
+      .run('/Project999/attachments/', `/${appName}/attachments/`)
     legacyWriter.prepare('VACUUM INTO ?').run(snapshotPath)
     migrateLegacyUserData(newPath, true)
     copyFileSync(snapshotPath, newDatabasePath)
@@ -117,7 +120,7 @@ describe('migrateLegacyUserData', () => {
   it.runIf(process.platform === 'darwin')('refuses while another process has the old database open', async () => {
     const reader = spawn('tail', ['-n', '+1', '-f', legacyDatabasePath])
     await once(reader.stdout, 'data')
-    expect(() => migrateLegacyUserData(newPath, true)).toThrow('Quit Project Tracker')
+    expect(() => migrateLegacyUserData(newPath, true)).toThrow('Quit Project999')
     reader.kill()
     await once(reader, 'exit')
     expect(existsSync(newDatabasePath)).toBe(false)
@@ -131,12 +134,12 @@ describe('migrateLegacyUserData', () => {
 
   it('renames snapshots and the pre-WAL backup, keeping their age', () => {
     migrateLegacyUserData(newPath, true)
-    const snapshotPath = path.join(newPath, 'snapshots', 'project999-2026-01-02T03-04-05-000Z.sqlite')
+    const snapshotPath = path.join(newPath, 'snapshots', 'phase999-2026-01-02T03-04-05-000Z.sqlite')
     expect(statSync(snapshotPath).mtime).toEqual(SNAPSHOT_TIME)
-    expect(existsSync(path.join(newPath, 'project999.pre-wal-backup.sqlite'))).toBe(true)
+    expect(existsSync(path.join(newPath, 'phase999.pre-wal-backup.sqlite'))).toBe(true)
     expect(existsSync(path.join(newPath, 'api-keys.json'))).toBe(true)
     expect(existsSync(path.join(newPath, 'DevToolsActivePort'))).toBe(false)
-    expect(existsSync(path.join(newPath, 'project-tracker.sqlite'))).toBe(false)
+    expect(existsSync(path.join(newPath, 'project999.sqlite'))).toBe(false)
   })
 
   it('leaves the old contents unchanged and read-only', () => {
@@ -174,13 +177,13 @@ describe('migrateLegacyUserData', () => {
   })
 
   it('refuses an unpackaged run without copying anything', () => {
-    expect(() => migrateLegacyUserData(newPath, false)).toThrow('PROJECT999_USER_DATA')
+    expect(() => migrateLegacyUserData(newPath, false)).toThrow('PHASE999_USER_DATA')
     expect(existsSync(newPath)).toBe(false)
   })
 
   it('starts fresh when there is no old database', () => {
     const emptySupport = path.join(applicationSupport, 'empty')
-    const freshPath = path.join(emptySupport, 'Project999')
+    const freshPath = path.join(emptySupport, 'Phase999')
     migrateLegacyUserData(freshPath, false)
     migrateLegacyUserData(freshPath, true)
     expect(existsSync(freshPath)).toBe(false)

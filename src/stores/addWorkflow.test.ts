@@ -1,18 +1,18 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { Project999State, WorkflowSummary } from '@/shared/projectTypes'
+import type { Phase999State, WorkflowSummary } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 import { mockEntityWrites, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
 
-vi.mock('@/services/project999Api', async () => ({
-  project999Api: (await import('@/stores/projectsApiMock')).api
+vi.mock('@/services/phase999Api', async () => ({
+  phase999Api: (await import('@/stores/projectsApiMock')).api
 }))
 
 const workflow = (id: string, name: string): WorkflowSummary => ({ id, name, lanes: [] })
 
-const boardWith = (workflows: WorkflowSummary[]): Project999State => {
+const boardWith = (workflows: WorkflowSummary[]): Phase999State => {
   const state = stateWithTicketIn('idea')
   const board = state.boards![PROJECT_PATH]
   return { ...state, boards: { [PROJECT_PATH]: { ...board, workflows, activeWorkflowId: 'default' } } }
@@ -22,7 +22,7 @@ describe('adding a workflow', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    api.saveProjectState.mockImplementation(async (state: Project999State) => state)
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     mockEntityWrites()
   })
 
