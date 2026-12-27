@@ -409,8 +409,6 @@ export const filledMarkdownContext = <Key extends string>(
 ): LaneMarkdownContext | undefined =>
   markdownContext && { ...markdownContext, content: fillTokens(markdownContext.content, tokens, values) }
 
-// The lane prompt comes first because it is the standing instruction for every
-// ticket in that column; the ticket is the specific work it applies to.
 export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext = {}): string => {
   const nextLaneId = effectiveNextLaneId(ticket, lane)
   const nextLaneValues = nextLaneTokenValues(nextLaneId, context.lanes)
