@@ -4182,3 +4182,18 @@ UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updat
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='prd' RETURNING number, lane_id, branch_name, worktree_path;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — Ticket #322 · Design to In Development
+Live database `~/Library/Application Support/Project999/project999.sqlite`. Design 1 is the Stitch screen (project 11619235795664756494), Design 2 is the HTML mock `Design/t322-workflow-settings-updates.html`.
+
+```sql
+SELECT lane_id,move_to_lane_id,full_auto,move_on_complete,images_json,checklist_json,next_lane_rules_json,move_rules FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+SELECT position,id,name,next_lane_id,full_auto,substr(next_lane_rules_json,1,600) FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT description FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+SELECT number, images_json FROM tickets WHERE images_json LIKE '%Design 1%' ORDER BY updated_at DESC LIMIT 2;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(COALESCE(NULLIF(images_json,''),'[]'),'$[#]','<attachments>/6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7/60dcf909-7ce4-4a87-9117-21f3914e2de8/Design 1.png','$[#]','<attachments>/6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7/d4e714f3-367c-43f3-9906-20e567a5d538/Design 2.png'), description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' AND rtrim(description,char(10))=rtrim(CAST(readfile('<scratchpad>/desc-old.md') AS TEXT),char(10)) RETURNING number, lane_id, images_json, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

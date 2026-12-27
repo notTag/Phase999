@@ -39,10 +39,12 @@ Anyone managing a board's workflows or reusing published workflows and lanes.
    - After `loadHistory` fills the list, wait for `nextTick`, then call `scrollIntoView({ block: 'nearest' })` on the history row. Do this only when the list was just opened, not when a republish reloads it.
    - `startRename` no longer needs `draftAction.value = null`: the tile is hidden while a draft is open.
 2. `src/styles/board.css`
-   - `.workflow-actions`: `grid-template-columns: repeat(auto-fit, minmax(88px, 1fr))` gives five columns at the default width and wraps below it. Cut the tiles' side padding to about 4px so "Republish" fits.
-   - `.workflow-row`: 6px radius, `--color-hover` on hover.
+   - `.workflow-actions`: `grid-template-columns: repeat(auto-fit, minmax(88px, 1fr))` gives five columns at the default width and wraps below it. Set the tiles' `padding-inline` to 4px so "Republish" fits.
+   - `.create-tile[aria-expanded='true']`: accent border, `--color-text` label, `--color-hover` fill.
+   - `.workflow-row`: 6px radius, `2px 4px` padding, `--color-hover` on hover.
    - `--color-hover` is semi-transparent, so the name button's own hover must be transparent inside a workflow row or it shows darker than the rest. Exclude `.selected` and `.new-workflow`, and keep the accent fill on a hovered `.selected`. Scope this to `.workflows-list`: `.theme-option` is shared with the theme picker and context menus.
-3. `src/styles/panels.css`, `.swimlane-store-row`: 6px radius, `--color-hover` on hover, and side padding (0 today) so text doesn't touch the highlight's edge. This one class covers all the published and history lists.
+   - Use `.workflows-list .theme-option.selected:is(.new-workflow, :hover)` for that accent fill. It also covers switching to a workflow you just created, which today puts white text on the pale "new" tint.
+3. `src/styles/panels.css`, `.swimlane-store-row`: 6px radius, `--color-hover` on hover, and `4px 8px` padding (`4px 0` today) so text doesn't touch the highlight's edge. This one class covers all the published and history lists.
 4. `feature-map.md`: update the History, Rename and Publish-tile text in the workflows section, and mention row hover. No ticket numbers in that file.
 
 No store, database or IPC changes.
@@ -74,10 +76,25 @@ No store, database or IPC changes.
 - Renaming the "Swimlane Store" heading
 - Restyling other settings pages
 
-## For Design
-- Tile padding and label size, so five fit at 688px. The 88px and 4px values above are calculated from the CSS, not measured in the app
-- Whether the History tile should look different while its list is open
-- How the active row looks on hover: accent name, with the highlight behind the star and Delete
+## Design
+Mock: `Design/t322-workflow-settings-updates.html`, on the app's real CSS. Its "NEW CSS" block is the proposed change. On the ticket, "Design 1" is the Stitch concept and "Design 2" is this mock. Where they differ, follow Design 2: Stitch invented some details, such as bordered buttons, "18 tickets" and a Delete button on Development Workflow.
+
+- **Tiles:** 92px wide each at 688px, with today's label size and 72px height. "Republish" fits. They wrap to 4 + 1 at 640px and 3 + 2 at 480px, with no clipping or sideways scrolling
+- **History tile while open:** accent border, `--color-text` label and `--color-hover` fill, so it reads as pressed
+- **Active row on hover:** the name keeps its accent fill, and the highlight shows behind the star and Delete
+- **Row padding:** `2px 4px`, so the highlight frames the star and buttons instead of ending flush with them
+- **Published and version rows:** `4px 8px` padding. Their text moves in 8px, in line with the highlight
+- **Motion:** none added
+
+Checked in the repo's Electron with mock markup, not the running app: tile widths at 688, 640, 600, 560 and 480px, and real mouse hover over the star and name of every row in light and dark. Not checked: high-contrast themes, focus outlines, and scrolling History into view.
+
+### Watch for
+- Opening History grows the list and pushes the tiles down: 146px for three versions. At the default 520px panel height the History tile can end up partly below the fold. It keeps keyboard focus, so Enter or Space still closes it
+
+### Already in the app, not part of this ticket
+- In Solarized Light the tile borders are invisible until hover, because `--color-border` and the settings background are the same color
+- `--color-hover` is faint on the settings background in both Solarized themes. The ticket asks for this token
+- The active workflow's ticket count is muted text on the accent fill and hard to read
 
 ## Branch / worktree
 - Branch: `t322-workflow-settings-updates`

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<!-- #322: Workflows settings with five action tiles and whole-row hover, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. ?check shows one live panel: real mouse hover, clickable History and Rename.
+     Check options: width (panel px), dark, unpublished, many. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#322 Workflow settings updates</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS. The sheet can't hover, so .is-hover stands in for :hover: drop it when copying. */
+
+  /* board.css */
+  .workflow-row { padding: 2px 4px; border-radius: 6px; }
+  .workflow-row:is(:hover, .is-hover) { background: var(--color-hover); }
+  /* --color-hover is translucent: a second coat on the name would show as a darker patch. */
+  .workflows-list .theme-option:not(.selected):not(.new-workflow):hover { background: transparent; }
+  .workflows-list .theme-option.selected:is(.new-workflow, :hover) { background: var(--color-accent); }
+  .workflow-actions { grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); }
+  .workflow-actions .create-tile { padding-inline: 4px; }
+  .workflow-actions .create-tile[aria-expanded='true'] {
+    border-color: var(--color-accent);
+    color: var(--color-text);
+    background: var(--color-hover);
+  }
+
+  /* panels.css */
+  .swimlane-store-row { padding: 4px 8px; border-radius: 6px; }
+  .swimlane-store-row:is(:hover, .is-hover) { background: var(--color-hover); }
+</style>
+<style>
+  /* Mock layout only */
+  .default-workflow-star { width: 1em; height: 1em; flex: none; vertical-align: -0.125em; fill: none; stroke: var(--color-text-muted); stroke-width: 2; stroke-linejoin: round; }
+  .default-workflow-star.filled { fill: var(--color-accent-yellow); stroke: var(--color-accent-yellow); }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+  .ui-demo-panel { position: relative; min-width: 0; }
+  body.sheet { width: 1472px; padding: 24px; background: #fff; }
+  .sheet main { display: grid; grid-template-columns: 688px 688px; gap: 28px 48px; align-items: start; }
+  .sheet .ui-demo-panel { height: auto; min-height: 0; }
+  .sheet .workflows-list { max-height: none; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #333; }
+</style>
+</head>
+<body>
+<script>
+const star = (filled) => `<button class="default-star-toggle" aria-label="Default"><svg class="default-workflow-star ${filled ? 'filled' : ''}" viewBox="0 0 24 24"><path d="M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95z"/></svg></button>`
+const rowButton = (label, danger) => `<button class="secondary ${danger ? 'danger' : ''} workflow-row-button">${label}</button>`
+
+const WORKFLOWS = [
+  { name: 'Development Workflow', tickets: 42, isDefault: true },
+  { name: 'Release Workflow', tickets: 6, updatePending: true },
+  { name: 'Bug Triage', tickets: 3 },
+  { name: 'Docs Workflow', isNew: true }
+]
+const MANY = Array.from({ length: 14 }, (_, index) => ({ name: `Workflow ${index + 5}` }))
+
+const nameButton = (workflow, isActive) => `
+  <button class="theme-option ${isActive ? 'selected' : ''} ${workflow.isNew ? 'new-workflow' : ''}">
+    <span class="theme-name">${workflow.name} ${workflow.isNew ? '<span class="new-workflow-pill">New</span>' : ''}</span>
+    ${workflow.tickets ? `<span class="workflow-ticket-count">${workflow.tickets}</span>` : ''}
+    ${isActive ? '<span class="theme-check">✓</span>' : ''}
+  </button>`
+
+const renameForm = (workflow) => `
+  <form class="workflow-rename" onsubmit="return false"><input value="${workflow.name}" aria-label="New name for ${workflow.name}">
+    <button class="secondary workflow-row-button">✓</button></form>`
+
+const versionRow = (version, isCurrent, isHovered) => `
+  <li class="swimlane-store-row ${isHovered ? 'is-hover' : ''}">
+    <span class="swimlane-store-name">v${version} <span class="field-hint swimlane-store-origin">Dec ${20 + version}, 2026, 2:20 PM · acme-web</span>
+      ${isCurrent ? '<span class="field-hint workflow-history-current">Current</span>' : ''}</span>
+    ${isCurrent ? '' : rowButton('Restore')}${rowButton('Copy to board')}
+  </li>`
+
+const historyRow = (hoverVersion) => `<li class="workflow-history-row"><ul class="swimlane-store-list workflow-history">
+  ${[3, 2, 1].map((version) => versionRow(version, version === 3, version === hoverVersion)).join('')}</ul></li>`
+
+const workflowRow = (workflow, state) => {
+  const isActive = workflow.name === state.active
+  return `<li class="workflow-row ${state.hover === workflow.name ? 'is-hover' : ''}">
+    ${star(workflow.isDefault)}
+    ${isActive && state.rename ? renameForm(workflow) : nameButton(workflow, isActive)}
+    ${workflow.updatePending ? rowButton('Get update', true) : ''}
+    ${workflow.isDefault ? '' : rowButton('Delete', true)}
+  </li>${isActive && state.history ? historyRow(state.hoverVersion) : ''}`
+}
+
+const tiles = (state) => `<div class="workflow-actions">
+  <button class="image-dropzone create-tile">Create</button>
+  <button class="image-dropzone create-tile">${state.unpublished ? 'Publish' : 'Republish'}</button>
+  <button class="image-dropzone create-tile">Clone</button>
+  <button class="image-dropzone create-tile" data-tile="rename" aria-label="Rename ${state.active}">Rename</button>
+  <button class="image-dropzone create-tile" data-tile="history" aria-label="History of ${state.active}"
+    aria-expanded="${Boolean(state.history)}" ${state.unpublished ? 'disabled title="Publish this workflow to start its history"' : ''}>History</button>
+</div>`
+
+const storeRow = (name, summary, isHovered, hasHistory) => `<li class="swimlane-store-row ${isHovered ? 'is-hover' : ''}">
+  <span class="swimlane-store-name">${name} <span class="field-hint swimlane-store-origin">${summary}</span></span>
+  ${hasHistory ? '<button class="secondary">History</button>' : ''}
+  <button class="secondary swimlane-store-button">−</button><button class="secondary swimlane-store-button">+</button></li>`
+
+const stores = (state) => `
+  <section class="swimlane-store"><h3>Published Workflows</h3><ul class="swimlane-store-list">
+    ${storeRow('Development Workflow', 'acme-web · 8 lanes · updated Dec 23, 2026', state.hoverStore)}
+    ${storeRow('Release Workflow', 'acme-api · 4 lanes · updated Dec 20, 2026')}</ul></section>
+  <section class="swimlane-store"><h3>Swimlane Store</h3><ul class="swimlane-store-list">
+    ${storeRow('Code Review', 'acme-web · updated Dec 22, 2026', state.hoverStore, true)}
+    ${storeRow('Design', 'acme-web · updated Dec 18, 2026', false, true)}</ul></section>`
+
+const NAV = [['📊', 'Metrics'], ['🖥', 'Display'], ['▶', 'Auto Run'], ['🔀', 'Workflows']]
+const sidebar = () => `<nav class="settings-sidebar"><div class="settings-sidebar-group">
+  <span class="eyebrow settings-sidebar-group-heading">Board Settings</span>
+  ${NAV.map(([icon, label]) => `<button class="settings-sidebar-item ${label === 'Workflows' ? 'selected' : ''}"><span class="settings-sidebar-icon">${icon}</span>${label}</button>`).join('')}
+</div></nav>`
+
+const panel = (state) => `<section class="ui-demo-panel" style="width:${state.width ?? 688}px">
+  <header class="ui-demo-titlebar"><strong>⚙ Settings</strong><button class="secondary">✕</button></header>
+  <div class="settings-layout">${sidebar()}<div class="ui-demo-body"><section class="workflows-settings">
+    <h2>Workflows</h2>
+    <ul class="workflows-list">${(state.many ? [...WORKFLOWS, ...MANY] : WORKFLOWS).map((workflow) => workflowRow(workflow, state)).join('')}</ul>
+    ${tiles(state)}
+    ${state.stores === false ? '' : stores(state)}
+  </section></div></div></section>`
+
+const DEFAULTS = { active: 'Development Workflow' }
+const frame = (name, state) => `<div class="${state.dark ? 'dark' : ''}"><p class="frame-name">${name}</p>${panel({ ...DEFAULTS, ...state })}</div>`
+
+function renderSheet() {
+  document.body.className = 'sheet'
+  document.body.innerHTML = `<main>
+    ${frame('1 · Default width, 688px. Hovering a row: one even highlight behind star and buttons', { hover: 'Release Workflow' })}
+    ${frame('2 · History open: tile filled, list under the active row, version row hovered', { history: true, hoverVersion: 2 })}
+    ${frame('3 · Hovering the active row: name keeps its accent fill. Published rows hovered', { active: 'Bug Triage', hover: 'Bug Triage', hoverStore: true })}
+    ${frame('4 · Dark', { dark: true, active: 'Release Workflow', hover: 'Release Workflow', history: true, hoverStore: true })}
+    ${frame('5 · Rename open. Never published: Publish label, History disabled', { rename: true, unpublished: true, active: 'Bug Triage', stores: false })}
+    ${frame('6 · Minimum width, 480px: tiles wrap', { width: 480, stores: false, hover: 'Bug Triage' })}
+  </main>`
+}
+
+function renderCheck(params) {
+  const state = { ...DEFAULTS, width: Number(params.get('width')) || 688, active: params.get('active') ?? DEFAULTS.active }
+  for (const name of ['unpublished', 'many']) state[name] = params.has(name)
+  document.body.className = params.has('dark') ? 'dark' : ''
+  const render = () => { document.body.innerHTML = panel(state) }
+  document.body.addEventListener('click', (event) => {
+    const tile = event.target.closest('[data-tile]')?.dataset.tile
+    if (!tile) return
+    state[tile] = !state[tile]
+    render()
+    if (state.history) document.querySelector('.workflow-history-row').scrollIntoView({ block: 'nearest' })
+    if (state.rename) document.querySelector('.workflow-rename input').select()
+  })
+  render()
+}
+
+const params = new URLSearchParams(location.search)
+if (params.has('check')) renderCheck(params)
+else renderSheet()
+</script>
+</body>
+</html>
