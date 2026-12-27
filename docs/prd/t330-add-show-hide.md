@@ -44,10 +44,18 @@ Branch `t330-add-show-hide` · worktree `/Users/nicktag/Code/Projects/ProjectTra
 - `useBoardContextMenus.ts` adds `filterMenu`. Each `show*` clears the other two menus.
 - The filter bar lives in `BoardFilters.vue`, and the lane and ticket menus live under BoardLanes. Either lift the filter menu state into the shared composable, or emit up to the parent that owns it. Opening any menu must close the others.
 
-## Open UX questions for Design (not blockers for the user)
-1. Chip wording clash: chips already have the title `Hide the <lane> column` because clicking a chip hides the column. Right-click `Hide <lane>` hides the chip instead. Pick wording that makes this clear, e.g. `Hide <lane> chip` / `Remove from filter bar`.
-2. Ticket filter box is a text `<input>`. A custom menu replaces the native cut/copy/paste menu. Options: (a) open the custom menu only when the input is empty, (b) put Cut/Copy/Paste items in the custom menu, (c) skip the input and hide it only through the Display modal. Recommend (c), or a right-click target on the box's border/icon.
-3. Swim lane filter while its popover is open: should right-click close the popover first? Recommend yes.
+## Design
+Mock: `Design/t330-hide-from-right-click.html`, Solarized Light tokens, menu shell = existing `.filter-popover.ticket-context-menu` + `.context-menu-header` + `.theme-option`. Attached to the ticket as "Design 1". Stitch timed out with no screen. No new CSS, tokens or motion.
+
+- **Lane menu:** `Hide <lane name>` is the last item, after "Swimlane settings". Every lane, No status included
+- **Filter menu:** same shell, header and keys as the lane menu. Header = control label (chips: lane name). One item, focused on open
+- **Q1 chip wording:** right-click item reads `Hide <lane> chip` for built-in and picked chips (`Hide No status chip`, `Hide QA chip`). Left-click title stays `Hide the <lane> column`. "chip" vs "column" tells them apart
+- **Q2 filter box:** gets the menu (`Hide Ticket filter box`). The desktop app shows no native menu on inputs today (no `context-menu` handler in `electron/main.ts`), so nothing is lost; ⌘X/⌘C/⌘V still work
+- **Q3 Swim lane filter:** right-click closes its popover, then opens the menu
+- **Long names:** header and item truncate with ellipsis inside the 280px max; full text in `title`. `.theme-option` is flex, so the label span needs `overflow: hidden; text-overflow: ellipsis; white-space: nowrap`
+- **After hide:** menu closes, focus moves to the next filter control (lane menu: next lane header), else the previous one. Display checkboxes update at once and are the only way back
+
+Checked as a static mock in headless Chrome, light theme, 1280px. Not checked: running app, dark/high-contrast themes.
 
 ## Acceptance criteria
 - Lane header menu shows `Hide <lane name>`. Picking it hides the column, which is the same as unticking it in Display → Swimlane. Works for No status.

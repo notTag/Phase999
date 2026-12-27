@@ -4631,3 +4631,14 @@ COMMIT;
 SELECT number, lane_id, move_to_lane_id, typeof(description), length(description) FROM tickets WHERE id='<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — ticket #330 · Design (session 83ff9025)
+Live database: `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`, `<ticket>` = `0b7b29c2-2bab-4e5e-8dc6-b3072a619039`, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. Stitch generation (project 11619235795664756494) timed out with no screen, so Design 1 is the HTML mock `Design/t330-hide-from-right-click.html`.
+```sql
+SELECT number,lane_id,move_to_lane_id,images_json FROM tickets WHERE id='<ticket>';
+SELECT number,images_json FROM tickets WHERE images_json LIKE '%Design 1%' ORDER BY updated_at DESC LIMIT 2;
+SELECT position,id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, images_json;
+PRAGMA integrity_check;
+```
