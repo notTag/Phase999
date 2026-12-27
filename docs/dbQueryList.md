@@ -4646,3 +4646,21 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #333 · Design (session c240b075)
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `3279725c-484a-47fb-8ff3-ef57688b74c7`.
+
+```sql
+.schema tickets
+.schema swim_lanes
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,full_auto,substr(images_json,1,300) FROM tickets WHERE id='<ticket>';
+SELECT number,substr(images_json,1,500),substr(description,-500) FROM tickets WHERE project_path='<repo>' AND number IN (318,322);
+SELECT next_lane_id,next_lane_rules_json,full_auto FROM swim_lanes WHERE project_path='<repo>' AND id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_array('<attachments>/Design 1.png','<attachments>/Design 2.png'), description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' AND coalesce(images_json,'') IN ('','[]') RETURNING number, lane_id, images_json, length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

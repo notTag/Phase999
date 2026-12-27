@@ -58,7 +58,19 @@ Anyone running the Project999 desktop app: users whose GPU renders fine (smoothe
 - UI: goes in the UI Settings branch of `src/components/UiSettingsPanel.vue`, outside `UI_DEMO_CONTROLS`, so `resetUiDemo` never sees it.
 
 ## Design
-Needed: new checkbox row, restart note with button, disabled/override state, save-error state. Place it so it reads as separate from the controls that **Reset** affects.
+Mock: `Design/t333-hardware-acceleration-setting.html`, on the app's real CSS, showing eight states. Its "NEW CSS" block goes in `src/styles/panels.css`. On the ticket, "Design 1" is the Stitch concept and "Design 2" is this mock. Where they differ, follow Design 2: Stitch shows only the restart state and gets the pane color, the sidebar icons and the Reset button's width wrong.
+
+- **Placement:** top of UI Settings, in its own "Rendering" group, with a divider under it. The existing controls sit below under an "Appearance" heading. On a board the list scrolls, so at the bottom the checkbox and its restart note would start out of view
+- **Reset:** the button now reads "Reset appearance". Header tip: "Changes save automatically as you edit, on this machine only. Reset appearance restores the defaults for the controls under Appearance."
+- **Hint under the checkbox:** "Turn it off if text looks scrambled. Applies to every board and window." Tie it to the checkbox with `aria-describedby`
+- **Restart note:** a `--color-surface` strip under the hint, "Restart Project999 to apply" with a secondary **Restart now** on the right. At 480px the button wraps under the text. `role="status"`. After a click the button is disabled and reads "Restarting…"
+- **Override:** checkbox unchecked and disabled. The same strip reads "Off for this launch: `PROJECT999_DISABLE_GPU` is set. Reopen the app without it to change this." For the flag it names `--disable-gpu`. Add the strip to `aria-describedby`
+- **Save failed:** the box goes back to the saved value, with a red `field-error` line and `role="alert"` under the hint: "Couldn't save: <reason>. The setting wasn't changed. Try again." The next change clears it. If a restart is still pending, its note stays below the error
+- **`bun run dev`:** the same strip without the button
+- **Web build:** no Rendering group and no divider. The "Appearance" heading stays
+- **Motion:** none added. The note pushes the Appearance rows down; the checkbox doesn't move
+
+Checked as mock markup in the repo's Electron, not in the running app: 688px and 480px, light and dark, no sideways scrolling. Not checked: high-contrast themes, focus outlines, the "Restarting…" label, and an error and a restart note together. The mock leaves out the two card alignment dropdowns.
 
 ## Risk
 - Default on reverses today's always-off. Users on affected GPUs will see scrambled text after updating until they uncheck the box or use the escape hatch. Release notes must say so.
