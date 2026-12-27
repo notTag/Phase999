@@ -134,7 +134,7 @@ export const normalizeUiDemoValues = (stored: unknown): UiDemoValues => {
   )
 }
 
-const STORAGE_KEY = 'project999-ui-demo'
+const STORAGE_KEY = 'phase999-ui-demo'
 
 type StoredUiDemo = { values?: unknown }
 

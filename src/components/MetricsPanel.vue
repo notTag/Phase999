@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import { project999Api } from '@/services/project999Api'
+import { phase999Api } from '@/services/phase999Api'
 import { METRIC_WINDOWS, prCounts, prUnavailableReason } from '@/shared/metrics'
 import type { ReportFormat } from '@/shared/metricsReport'
 import type { MetricWindowCounts, ProjectMetrics, ProjectPrMetrics } from '@/shared/projectTypes'
@@ -53,7 +53,7 @@ const load = async () => {
     return
   }
   try {
-    const metrics = await project999Api.getMetrics(props.projectPaths)
+    const metrics = await phase999Api.getMetrics(props.projectPaths)
     if (request === latestRequest) rows.value = metrics
   } catch (error) {
     if (request === latestRequest) loadError.value = error instanceof Error ? error.message : String(error)
@@ -131,7 +131,7 @@ const totals = computed(() => {
 const showTotals = computed(() => props.scope === 'dashboard' && rows.value.length > 0)
 
 const canGenerateReport = computed(
-  () => Boolean(props.inline) && props.projectPaths.length === 1 && project999Api.canGenerateMetricsReport()
+  () => Boolean(props.inline) && props.projectPaths.length === 1 && phase999Api.canGenerateMetricsReport()
 )
 const reportFormOpen = ref(false)
 const reportFormat = ref<ReportFormat>('pdf')
@@ -153,7 +153,7 @@ const generateReport = async () => {
   reportSavedPath.value = ''
   reportError.value = ''
   try {
-    const result = await project999Api.generateMetricsReport({
+    const result = await phase999Api.generateMetricsReport({
       projectPath: props.projectPaths[0],
       format: reportFormat.value,
       start: reportStart.value || undefined,

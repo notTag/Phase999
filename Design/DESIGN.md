@@ -1,8 +1,8 @@
-# Project999 — DESIGN.md
+# Phase999 — DESIGN.md
 
 Stitch project: ProjectTracker — id `11619235795664756494`
 
-Governing visual, interaction, accessibility and motion design specification for Project999 (Electron + Vue 3, with a local web build). Project-specific defaults originate from the supplied implementation record (`src/styles/*.css`, `src/uiDemo.ts`, `src/modalWidth.ts`, `@nick_tag_tech/themes`); they have not been reverified against code. See `feature-map.md` for functional behavior and `Design/README.md` for screenshot and Stitch mappings.
+Governing visual, interaction, accessibility and motion design specification for Phase999 (Electron + Vue 3, with a local web build). Project-specific defaults originate from the supplied implementation record (`src/styles/*.css`, `src/uiDemo.ts`, `src/modalWidth.ts`, `@nick_tag_tech/themes`); they have not been reverified against code. See `feature-map.md` for functional behavior and `Design/README.md` for screenshot and Stitch mappings.
 
 ## 0. Governing design specification
 
@@ -152,7 +152,7 @@ These are approved design defaults, not claims about existing CSS. Use one centr
 
 ### Performance constraints (desktop and local web)
 
-- The feature map (§1.1) documents disabled Electron hardware acceleration due to packaged-build rendering issues. Do not assume GPU compositing; do not enable hardware acceleration as a design change. Measure in packaged Electron and the local web build where applicable.
+- Hardware acceleration is on by default, but users can turn it off (feature map §1.1) because some Apple Silicon GPUs scramble text in packaged builds. Do not assume GPU compositing; designs must also work with software compositing. Measure in packaged Electron and the local web build where applicable.
 - Prefer small, localized transform/opacity transitions; avoid continuous or large-area blur, animated shadows, expensive masks and simultaneous shared-element transitions unless profiling demonstrates acceptable performance. Preserve all optional motion principles as options, not mandatory effects. Use immediate state changes when motion causes jank.
 - Virtualized lanes (§3.4): do not mount offscreen cards just to animate them, replay entrance animations on recycled cards, animate spacer heights indiscriminately, or interfere with measured heights, scroll anchoring, drag geometry or native find behavior. Preserve the existing find and drag exceptions to virtualization. Animate only stable visible elements and cancel on unmount or state change.
 - Validate realistic large boards, rapid filtering, drag and repeated updates; preserve responsive input and accurate counts. Acknowledge asynchronous scans, imports and agent runs promptly without implying completion; show actual progress or pending state, retry/interruption/error where relevant. Do not alter operation semantics.
@@ -169,7 +169,7 @@ These are approved design defaults, not claims about existing CSS. Use one centr
 - [ ] Packaged Electron and local web behavior are checked where relevant; large virtualized boards retain stable scroll, drag and find behavior; adaptive layouts preserve readable controls.
 - [ ] No new accessibility, performance or functional regression is introduced; untested scenarios are reported.
 
-Source: the previously extracted 50 design rules (20 animation, 9 interaction, 10 usability, 3 navigation, 8 menu). The withheld tenth interaction tip is unknown and excluded. Token values and Project999-specific adaptations are recommendations, not verified existing behavior.
+Source: the previously extracted 50 design rules (20 animation, 9 interaction, 10 usability, 3 navigation, 8 menu). The withheld tenth interaction tip is unknown and excluded. Token values and Phase999-specific adaptations are recommendations, not verified existing behavior.
 
 ---
 
@@ -256,7 +256,7 @@ Approved target scale (CSS px equivalents at the 16px root). Centralize these as
 - **Dashboard**: Prefer eight metric tiles in one row when labels and values fit; use four columns in two rows at narrower widths when needed. Choose the breakpoint using actual content, zoom and available width rather than an arbitrary window breakpoint; test at 960px and 1280px, preserve order and selection, avoid clipping and unnecessary horizontal scrolling. Tile padding 16px; toolbar row; project grid `repeat(auto-fill, minmax(min(100%, 460px), 1fr))`, gap 14px; card padding 16px.
 - **Board**: shell `height: calc(100vh - 48px)`, padding `16px 0 20px`, gap 12px. Lanes in a horizontal scroll row, gap 12px. Lane default width 260px (resizable 200–900px), padding 12px, inner gap 8px. Ticket card padding 10px.
 - **Modals**: backdrop padding 24px. Default width `min(560px, 100%)`, padding 24px. Ticket modals 760px. Expand → 85vw. Edge-drag resize up to window − 48px; widths saved per machine.
-- **Settings panel**: floating, 688×520 default (min 688×280), sidebar + scrolling content pane.
+- **Settings panel**: floating, 688×520 default (min 688×280), centered on open, sidebar + scrolling content pane. A saved size is reused only when it fits the window minus 32px per axis; otherwise it opens at the default.
 - **Graph view**: node 180px wide; side panel 280px .. window − 320px.
 - **Z-order**: title strip 100 · modal backdrop 200 · settings panel 250 · toasts 300 · find bar 1000.
 

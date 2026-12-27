@@ -1,16 +1,16 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { Project999State } from '@/shared/projectTypes'
+import type { Phase999State } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 import { mockEntityWrites, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
 
-vi.mock('@/services/project999Api', async () => ({
-  project999Api: (await import('@/stores/projectsApiMock')).api
+vi.mock('@/services/phase999Api', async () => ({
+  phase999Api: (await import('@/stores/projectsApiMock')).api
 }))
 
-const showing = (activeWorkflowId: string): Project999State => {
+const showing = (activeWorkflowId: string): Phase999State => {
   const state = stateWithTicketIn('idea')
   const workflows = ['default', 'copy'].map((id) => ({ id, name: id, lanes: [] }))
   const board = { ...state.boards![PROJECT_PATH], workflows, activeWorkflowId }
@@ -21,7 +21,7 @@ describe('updateWorkflowLane (#308)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    api.saveProjectState.mockImplementation(async (state: Project999State) => state)
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     mockEntityWrites()
   })
 
@@ -65,7 +65,7 @@ describe('updateWorkflowLane (#308)', () => {
 
   it('starts Full auto for a ticket an agent moved on another board before the reload', async () => {
     const otherPath = '/code/other'
-    const withOtherBoard = (state: Project999State, laneId: string): Project999State => {
+    const withOtherBoard = (state: Phase999State, laneId: string): Phase999State => {
       const otherBoard = stateWithTicketIn(laneId).boards![PROJECT_PATH]
       return { ...state, boards: { ...state.boards, [otherPath]: otherBoard } }
     }

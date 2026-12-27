@@ -6,14 +6,21 @@ import OpenInPicker from '@/components/OpenInPicker.vue'
 import TitlebarOverflow, { TITLEBAR_OVERFLOW_MENU } from '@/components/TitlebarOverflow.vue'
 import { lockedControl } from '@/components/lockedAttributes'
 import WorkflowPicker from '@/components/WorkflowPicker.vue'
+import { phase999Api } from '@/services/phase999Api'
 import { useBoardContext } from './boardContext'
 
 defineProps<{ projectTitle: string; githubUrl?: string; pullingIssues: boolean }>()
-const emit = defineEmits<{ newTicket: []; newLane: []; toggleSettings: []; pullIssues: [] }>()
+const emit = defineEmits<{ newTicket: []; newLane: []; toggleSettings: []; pullIssues: []; openTab: [] }>()
 
 const router = useRouter()
 const { store, openInStore, projectPath, activeWorkflowLockedReason } = useBoardContext()
 const actionsCollapsed = ref(false)
+
+const showsOpenTab = phase999Api.canFocusTerminalTab()
+const openTabButton = ref<HTMLButtonElement | null>(null)
+const overflowMenu = ref<InstanceType<typeof TitlebarOverflow> | null>(null)
+const focusOpenTab = () => (actionsCollapsed.value ? overflowMenu.value?.focus() : openTabButton.value?.focus())
+defineExpose({ focusOpenTab })
 </script>
 
 <template>
@@ -48,6 +55,15 @@ const actionsCollapsed = ref(false)
       </button>
       <Teleport :to="TITLEBAR_OVERFLOW_MENU" :disabled="!actionsCollapsed" defer>
         <button
+          v-if="showsOpenTab"
+          ref="openTabButton"
+          class="secondary"
+          title="See and jump to this project's running agent tabs"
+          @click="emit('openTab')"
+        >
+          <span class="open-tab-glyph" aria-hidden="true">&gt;_</span> Open Tab
+        </button>
+        <button
           class="secondary"
           :disabled="!githubUrl || pullingIssues"
           :title="
@@ -62,7 +78,7 @@ const actionsCollapsed = ref(false)
         <button class="secondary" title="Create swim lane" v-bind="lockedControl(activeWorkflowLockedReason)" @click="emit('newLane')">+ Swim lane</button>
       </Teleport>
       <button class="secondary" title="Settings" @click="emit('toggleSettings')">⚙ Settings</button>
-      <TitlebarOverflow v-model:collapsed="actionsCollapsed" />
+      <TitlebarOverflow ref="overflowMenu" v-model:collapsed="actionsCollapsed" />
     </div>
   </header>
 </template>

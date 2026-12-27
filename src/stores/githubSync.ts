@@ -1,4 +1,4 @@
-import { project999Api } from '@/services/project999Api'
+import { phase999Api } from '@/services/phase999Api'
 import type { ProjectsStore } from '@/stores/projects'
 import {
   getBoard,
@@ -47,7 +47,7 @@ export async function pullGithubIssues(
   try {
     const boardBeforeSync = getBoard(store.state, projectPath)
     const since = oldestImportedCreatedAt(boardBeforeSync)
-    const issues = await project999Api.fetchProjectGithubIssues(project.githubUrl, since)
+    const issues = await phase999Api.fetchProjectGithubIssues(project.githubUrl, since)
     // Nothing changed → no write: saving would clear whatever banner is showing.
     let result = syncGithubIssuesToBoard(boardBeforeSync, issues)
     if (githubSyncChangeCount(result) > 0) {
@@ -82,7 +82,7 @@ export async function pullGithubIssues(
 export async function refreshPullRequest(store: ProjectsStore, projectPath: string, ticket: Ticket): Promise<void> {
   const githubUrl = store.projects.find((entry) => entry.path === projectPath)?.githubUrl
   if (!githubUrl) return
-  const status = await project999Api.fetchTicketPullRequest(
+  const status = await phase999Api.fetchTicketPullRequest(
     githubUrl,
     ticketBranchName(ticket),
     ticket.pullRequestUrl
@@ -156,7 +156,7 @@ export async function fetchGithub(store: ProjectsStore, path: string): Promise<v
   store.error = null
   store.notice = null
   try {
-    const github = await project999Api.fetchProjectGithub(project.githubUrl)
+    const github = await phase999Api.fetchProjectGithub(project.githubUrl)
     await store.save((currentState) => ({
       ...currentState,
       snapshot: {

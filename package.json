@@ -1,8 +1,8 @@
 {
-  "name": "project999",
-  "version": "0.14.0",
-  "description": "Native macOS Project999 desktop app",
-  "author": "Project999",
+  "name": "phase999",
+  "version": "0.15.0",
+  "description": "Native macOS Phase999 desktop app",
+  "author": "Phase999",
   "type": "module",
   "main": "out/main/electron/main.js",
   "scripts": {
@@ -14,6 +14,7 @@
     "dist": "node scripts/check-release-env.mjs --notarize-only && bun run build && electron-builder --mac",
     "release": "node scripts/check-release-env.mjs && bun run build && node scripts/ensure-release-draft.mjs && electron-builder --mac --publish always",
     "set-version": "node --disable-warning=ExperimentalWarning scripts/set-ticket-version.mjs",
+    "pt": "node scripts/pt.mjs",
     "start:prod": "node scripts/open-packaged-app.mjs",
     "start:dev": "electron .",
     "web": "vite build --mode web && tsc -p tsconfig.electron.json && node out/main/electron/web/server.js",
@@ -46,9 +47,9 @@
     "wait-on": "^8.0.3"
   },
   "build": {
-    "appId": "com.projecttracker.desktop",
-    "productName": "Project999",
-    "executableName": "Project999",
+    "appId": "com.nottag.phase999",
+    "productName": "Phase999",
+    "executableName": "Phase999",
     "publish": [
       {
         "provider": "github",
@@ -59,11 +60,11 @@
     "mac": {
       "category": "public.app-category.developer-tools",
       "icon": "assets/app-icon.icns",
-      "artifactName": "Project999-${version}-${arch}-mac.${ext}",
+      "artifactName": "Phase999-${version}-${arch}-mac.${ext}",
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
-        "NSAppleEventsUsageDescription": "Project999 uses your terminal app to open a project and run the command for each ticket you hand off."
+        "NSAppleEventsUsageDescription": "Phase999 uses your terminal app to open a project and run the command for each ticket you hand off."
       },
       "target": [
         "dmg",
@@ -71,7 +72,7 @@
       ]
     },
     "dmg": {
-      "artifactName": "Project999-${version}-${arch}.${ext}",
+      "artifactName": "Phase999-${version}-${arch}.${ext}",
       "sign": true,
       "writeUpdateInfo": false
     },

@@ -14,7 +14,7 @@ export const originSpaceIdFrom = (env: NodeJS.ProcessEnv): number | null => {
 }
 
 export const liveUserDataPath = (homeDirectory: string) =>
-  path.join(homeDirectory, 'Library/Application Support/Project999')
+  path.join(homeDirectory, 'Library/Application Support/Phase999')
 
 export const isLiveUserData = (userDataPath: string, homeDirectory: string) => {
   const livePath = liveUserDataPath(homeDirectory)

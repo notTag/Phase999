@@ -1,4 +1,4 @@
-import type { Project999State } from './projects.js'
+import type { Phase999State } from './projects.js'
 import type { NextLaneRule, SwimLane, Ticket } from './tickets.js'
 
 export const boardLaneById = (board: ProjectBoard, laneId: string): SwimLane | undefined =>
@@ -126,6 +126,7 @@ export interface LaneStoreLink {
 export interface WorkflowLane {
   id: string
   name: string
+  orchestratorHost?: string
 }
 
 export interface WorkflowSummary {
@@ -236,7 +237,7 @@ export const workflowAfterDeleting = <Workflow extends { id: string }>(
 }
 
 const liveWorkflowLanes = (board: ProjectBoard): WorkflowLane[] =>
-  board.lanes.map((lane) => ({ id: lane.id, name: lane.name }))
+  board.lanes.map(({ id, name, orchestratorHost }) => ({ id, name, orchestratorHost }))
 
 export const boardWorkflows = (board: ProjectBoard): WorkflowSummary[] => {
   if (board.workflows?.length) return board.workflows
@@ -548,7 +549,7 @@ export const cloneTicketOnBoard = (
   return { ...board, tickets: [...board.tickets, clone] }
 }
 
-export const getBoard = (state: Project999State, projectPath: string): ProjectBoard =>
+export const getBoard = (state: Phase999State, projectPath: string): ProjectBoard =>
   normalizeBoard(state.boards?.[projectPath] ?? createDefaultBoard())
 
 // Deleting a lane never deletes work: its tickets move to the unassigned column,

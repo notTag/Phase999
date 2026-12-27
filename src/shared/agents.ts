@@ -1,4 +1,4 @@
-import type { Project999State } from './projects.js'
+import type { Phase999State } from './projects.js'
 import { type AgentRunStatus, type SwimLane, type Ticket, type TicketAgentRun, formatLabels } from './tickets.js'
 import { boardLaneById, effectiveNextLaneId, routedNextLaneRules, UNASSIGNED_LANE_ID } from './board.js'
 import { isFullAuto, withGlobalRules } from './moveRules.js'
@@ -56,11 +56,11 @@ export const DEFAULT_AGENT: Agent = {
     'sonnet',
     'haiku',
     'claude-fable-5-2',
-    'claude-opus-5-5',
-    'claude-sonnet-5-5',
+    'claude-opus-5-6',
+    'claude-sonnet-5-6',
     'claude-haiku-5-5'
   ],
-  defaultModel: 'claude-opus-5-5',
+  defaultModel: 'claude-opus-5-6',
   sessionNameArgs: ['--name'],
   sessionArgs: ['--session-id', SESSION_ID_TOKEN],
   resumeArgs: ['--resume', SESSION_ID_TOKEN],
@@ -89,8 +89,6 @@ const CODEX_AGENT: Agent = {
     'gpt-6-astra',
     'gpt-6-sol',
     'gpt-6-luna',
-    'gpt-5.6-sol',
-    'gpt-5.6-terra',
     'gpt-5.6-luna'
   ]
 }
@@ -108,7 +106,7 @@ const HERMES_AGENT: Agent = {
   autoApprovePromptArgs: ['chat', '--yolo', '--oneshot', '-q'],
   modelArgs: ['-m'],
   providerArgs: ['--provider'],
-  models: ['anthropic/claude-opus-5-5', 'anthropic/claude-sonnet-5-5', 'openai-codex/gpt-6.3-astra', 'gemini/gemini-4-neon']
+  models: ['anthropic/claude-opus-5-6', 'anthropic/claude-sonnet-5-6', 'openai-codex/gpt-6.3-astra', 'gemini/gemini-4-neon']
 }
 
 // `opencode run` is the non-interactive mode. The TUI reads its first positional
@@ -126,16 +124,17 @@ const OPENCODE_AGENT: Agent = {
   // ponytail: opencode's ids depend on which providers are configured
   // (`opencode models`), so this is a starting set, not the full list.
   models: [
-    'anthropic/claude-opus-5-5',
-    'anthropic/claude-sonnet-5-5',
+    'anthropic/claude-opus-5-6',
+    'anthropic/claude-sonnet-5-6',
     'anthropic/claude-haiku-5-5',
     'openai/gpt-6.3-astra',
     'openai/gpt-6.2-sol',
     'openai/gpt-6.2-astra',
     'openai/gpt-6.1-sol',
     'openai/gpt-6.1-terra',
-    'openai/gpt-5.6-sol',
+    'google/gemini-4-carbon',
     'google/gemini-4-neon',
+    'google/gemini-helium',
     'opencode/big-pickle'
   ]
 }
@@ -160,7 +159,7 @@ const withDetectedModels = (agent: Agent, detectedModels: DetectedModels): Agent
   return { ...agent, models: [...merged] }
 }
 
-export const availableAgents = (state: Pick<Project999State, 'agents'>, detectedModels: DetectedModels = {}): Agent[] => {
+export const availableAgents = (state: Pick<Phase999State, 'agents'>, detectedModels: DetectedModels = {}): Agent[] => {
   const savedAgents = (state.agents ?? []).filter((agent) => agent.id !== DEFAULT_AGENT.id)
   const savedAgentIds = new Set(savedAgents.map((agent) => agent.id))
   const unshadowedBuiltIns = OPTIONAL_BUILT_IN_AGENTS.filter((agent) => !savedAgentIds.has(agent.id))
@@ -306,6 +305,20 @@ export const normalizeSemanticVersion = (input: string): string | undefined | nu
 export const quotedTrackerDatabasePath = (databasePath?: string): string =>
   databasePath ? shellQuote(databasePath) : `"${TRACKER_DATABASE_PATH}"`
 
+const LEGACY_QUOTED_DATABASE_PATHS = [
+  '"$HOME/Library/Application Support/Project999/project999.sqlite"',
+  '"$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite"'
+]
+
+export const withDatabasePathReplaced = (savedPrompt: string, replacement: string): string =>
+  [quotedTrackerDatabasePath(), ...LEGACY_QUOTED_DATABASE_PATHS].reduce(
+    (prompt, quotedPath) => prompt.split(quotedPath).join(replacement),
+    savedPrompt
+  )
+
+export const withLiveDatabasePath = (savedPrompt: string, databasePath?: string): string =>
+  withDatabasePathReplaced(savedPrompt, quotedTrackerDatabasePath(databasePath))
+
 const nextLaneRulesInstruction = (
   ticket: Ticket,
   lane: SwimLane,
@@ -413,7 +426,8 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const nextLaneId = effectiveNextLaneId(ticket, lane)
   const nextLaneValues = nextLaneTokenValues(nextLaneId, context.lanes)
   const promptWithGlobalRules = withGlobalRules(context.globalAgentRules, lane.agentPrompt)
-  const lanePrompt = fillTokens(promptWithGlobalRules, NEXT_LANE_TOKENS, nextLaneValues)
+  const promptWithLiveDatabase = withLiveDatabasePath(promptWithGlobalRules, context.databasePath)
+  const lanePrompt = fillTokens(promptWithLiveDatabase, NEXT_LANE_TOKENS, nextLaneValues)
   const agentFileContext = context.agentFileContext
   const isOldAgentCopy = agentFileContext !== undefined && isAppWrittenAgentCopy(agentFileContext.content, lane)
   const filledAgentFileContext = filledMarkdownContext(agentFileContext, NEXT_LANE_TOKENS, nextLaneValues)
@@ -650,7 +664,7 @@ export const isAppWrittenOrchestratorCopy = (content: string): boolean => conten
 
 // Fixed in dev and packaged builds alike: main sets the app name before
 // Electron resolves userData.
-export const TRACKER_DATABASE_PATH = '$HOME/Library/Application Support/Project999/project999.sqlite'
+export const TRACKER_DATABASE_PATH = '$HOME/Library/Application Support/Phase999/phase999.sqlite'
 
 export interface LaneMarkdownContext {
   filePath: string

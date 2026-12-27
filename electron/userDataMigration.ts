@@ -93,7 +93,7 @@ const isOpenElsewhere = (filePath: string) => {
 
 const assertNotInUse = (databasePath: string) => {
   if (isOpenElsewhere(databasePath)) {
-    throw new Error('Another app has the old database open. Quit Project Tracker and stop its agents first.')
+    throw new Error('Another app has the old database open. Quit Project999 and stop its agents first.')
   }
 }
 
@@ -129,7 +129,7 @@ export const migrateLegacyUserData = (userDataPath: string, isPackaged: boolean)
 
   if (!isPackaged) {
     throw new Error(
-      `Your data is still in ${legacyUserDataPath}.\n\nLaunch the packaged Project999 app once to copy it to ${userDataPath}, or set PROJECT999_USER_DATA to use another folder.`
+      `Your data is still in ${legacyUserDataPath}.\n\nLaunch the packaged Phase999 app once to copy it to ${userDataPath}, or set PHASE999_USER_DATA to use another folder.`
     )
   }
   try {
