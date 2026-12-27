@@ -72,24 +72,23 @@ describe('full auto', () => {
     expect(prompt.includes(FULL_AUTO_SECTION)).toBe(ticketFullAuto)
   })
 
-  it('adds the full auto section before the output only when on, and leaves the off prompt unchanged', () => {
-    const outputLane = lane('prd', { outputTarget: 'docs/prd/' })
-    const offPrompt = ticketAgentPrompt(ticket(), outputLane)
+  it('adds the full auto section last, only when on, and leaves the off prompt unchanged', () => {
+    const prdLane = lane('prd')
+    const offPrompt = ticketAgentPrompt(ticket(), prdLane)
     expect(offPrompt).not.toContain(FULL_AUTO_SECTION)
-    expect(ticketAgentPrompt(ticket({ fullAuto: false }), outputLane)).toBe(offPrompt)
+    expect(ticketAgentPrompt(ticket({ fullAuto: false }), prdLane)).toBe(offPrompt)
 
-    const onPrompt = ticketAgentPrompt(ticket({ fullAuto: true }), outputLane)
+    const onPrompt = ticketAgentPrompt(ticket({ fullAuto: true }), prdLane)
     const sections = onPrompt.split('\n\n')
-    expect(sections.at(-2)).toMatch(/^Full auto is on\. /)
-    expect(sections.at(-1)).toMatch(/^Output: docs\/prd\//)
+    expect(sections.at(-1)).toMatch(/^Full auto is on\. /)
     const onPromptWithoutSection = sections.filter((section) => !section.startsWith(FULL_AUTO_SECTION)).join('\n\n')
     expect(onPromptWithoutSection).toBe(offPrompt)
   })
 
   it('never lets a full auto agent end itself, and keeps open questions on screen', () => {
-    const outputLane = lane('prd', { outputTarget: 'docs/prd/' })
-    const onPrompt = ticketAgentPrompt(ticket({ fullAuto: true }), outputLane)
-    const fullAutoSection = onPrompt.split('\n\n').at(-2)
+    const prdLane = lane('prd')
+    const onPrompt = ticketAgentPrompt(ticket({ fullAuto: true }), prdLane)
+    const fullAutoSection = onPrompt.split('\n\n').at(-1)
     expect(fullAutoSection).toContain(
       'Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. With open questions, stop with them as the last thing on screen.'
     )

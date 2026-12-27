@@ -560,18 +560,6 @@ defineExpose({
               {{ contextFileError(lane.agentFilePath) }}
             </span>
           </label>
-
-          <label v-if="showsLaneField('output', lane.id)">
-            Output
-            <textarea
-              class="agent-prompt"
-              :value="lane.outputTarget ?? ''"
-              v-bind="lockedText(activeWorkflowLockedReason)"
-              placeholder="A file, a directory, or where it goes — e.g. a new folder inside the project directory"
-              @change="editLane(lane, { outputTarget: ($event.target as HTMLTextAreaElement).value })"
-            />
-            <span class="field-hint">Where the agent puts its work. An existing directory is used as-is, no prompt.</span>
-          </label>
         </div>
       </details>
 
@@ -804,18 +792,6 @@ defineExpose({
             @update:rules="editLane(lane, { nextLaneRules: $event })"
             @update:otherwise-lane-id="editLane(lane, { nextLaneId: $event })"
           />
-          <template v-if="showsLaneField('agentSetsVersion', lane.id)">
-            <label class="checkbox-label">
-              <input
-                type="checkbox"
-                :checked="Boolean(lane.agentSetsVersion)"
-                v-bind="lockedControl(activeWorkflowLockedReason)"
-                @change="editLane(lane, { agentSetsVersion: ($event.target as HTMLInputElement).checked })"
-              />
-              Agent sets semantic version
-            </label>
-            <span class="field-hint">This lane's agent decides whether the ticket needs a version and writes it.</span>
-          </template>
           <label v-if="showsLaneField('closesTicket', lane.id)" class="checkbox-label">
             <input
               type="checkbox"
@@ -828,11 +804,6 @@ defineExpose({
           <span class="field-hint">
             The next agent starts on the board's next refresh (about 10 seconds). While you're typing in a field it
             waits until focus leaves it.
-          </span>
-          <span class="field-hint">
-            Auto Run on this lane opens one new window with a tab per visible ticket, each running its agent command.
-            With worktrees on, each ticket gets .worktrees/tN on its own branch off freshly fetched main, so parallel
-            agents never share a checkout. Terminal needs Accessibility permission to open tabs.
           </span>
         </div>
       </details>

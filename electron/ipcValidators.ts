@@ -74,10 +74,10 @@ const TICKET_PATCH_FIELDS: Record<keyof TicketWritePatch, true> = {
   lanePosition: true, lanePositionLaneId: true, machine: true, nextLaneRules: true
 }
 const LANE_PATCH_FIELDS: Record<keyof LaneWritePatch, true> = {
-  name: true, agentPrompt: true, agentFilePath: true, outputTarget: true, orchestratorPrompt: true,
+  name: true, agentPrompt: true, agentFilePath: true, orchestratorPrompt: true,
   currentAgentOrchestratorPrompt: true,
   autoRunAgentId: true, autoRunTerminalId: true, autoRunModel: true, orchestratorAgentId: true,
-  orchestratorModel: true, autoRunWorktrees: true, fullAuto: true, closesTicket: true, agentSetsVersion: true,
+  orchestratorModel: true, autoRunWorktrees: true, fullAuto: true, closesTicket: true,
   nextLaneId: true, orchestratorPollMinutes: true, orchestratorPollActive: true, orchestratorFilePath: true,
   graphPosition: true, stacksBelowPrevious: true, autoRunHost: true, autoRunRemotePaths: true, orchestratorHost: true,
   nextLaneRules: true
@@ -89,7 +89,6 @@ const REQUIRED_TEXT_KEYS = new Set(['laneId', 'title', 'description', 'name', 'a
 // NOT NULL text columns whose SwimLane field is optional: the repository stores
 // absent or null as '', but any other non-string is rejected.
 const OPTIONAL_TEXT_KEYS = new Set([
-  'outputTarget',
   'orchestratorPrompt',
   'currentAgentOrchestratorPrompt',
   'orchestratorFilePath',

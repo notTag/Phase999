@@ -4485,3 +4485,24 @@ App check on an isolated copy, deleted afterwards:
 UPDATE workflows SET locked=1 WHERE id='default' AND project_path LIKE '%/projects/test-board';
 UPDATE workflows SET locked=1 WHERE name='Hotfix Flow' AND project_path LIKE '%/projects/test-board';
 ```
+
+## 2026-12-27 — ticket #318 (In Development, session 3bee9068)
+
+```sql
+SELECT number,lane_id,move_to_lane_id,pull_request_url FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy, deleted afterwards:
+
+```sql
+SELECT path FROM projects WHERE path LIKE '%/test-board';
+SELECT key, value FROM user_settings WHERE key LIKE '%referenc%';
+SELECT project_path,id,name,output_target,agent_sets_version,closes_ticket FROM swim_lanes WHERE output_target<>'' OR agent_sets_version=1;
+SELECT id,name FROM swim_lanes WHERE project_path='<test-board>';
+UPDATE swim_lanes SET output_target='docs/legacy/', agent_sets_version=1, closes_ticket=1 WHERE project_path='<test-board>' AND id='idea';
+SELECT id,agent_prompt,output_target,agent_sets_version,closes_ticket FROM swim_lanes WHERE project_path='<test-board>' AND id='idea';
+```
