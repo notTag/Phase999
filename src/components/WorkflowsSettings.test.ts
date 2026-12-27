@@ -2,6 +2,7 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 
 import WorkflowsSettings from '@/components/WorkflowsSettings.vue'
 import { createSeedState, getBoard, type WorkflowSummary } from '@/shared/projectTypes'
@@ -296,19 +297,20 @@ describe('WorkflowsSettings publish tile', () => {
 })
 
 describe('WorkflowsSettings numbers', () => {
-  const mountWith = (workflows: WorkflowSummary[] | undefined) => {
+  const mountWith = (workflows: WorkflowSummary[] | undefined, loaded = true) => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const store = useProjectsStore()
     const board = { ...getBoard(seed, projectPath), workflows, activeWorkflowId: devFlow.id }
     store.state = { ...seed, boards: { [projectPath]: board } }
+    store.loaded = loaded
     const ensureWorkflow = vi.spyOn(store, 'ensureWorkflow').mockResolvedValue(true)
     const settings = mount(WorkflowsSettings, {
       props: { projectPath },
       attachTo: document.body,
       global: { plugins: [pinia], stubs: { WorkflowStoreSection: true, SwimlaneStoreSection: true } }
     })
-    return { settings, ensureWorkflow }
+    return { settings, store, ensureWorkflow }
   }
 
   it('shows the number right after the name, and only the name in the rename input', async () => {
@@ -326,5 +328,23 @@ describe('WorkflowsSettings numbers', () => {
 
     expect(ensureWorkflow).toHaveBeenCalledExactlyOnceWith(projectPath)
     expect(settings.find('.workflow-number').exists()).toBe(false)
+  })
+
+  it('waits for the saved state before storing the built-in workflow', async () => {
+    const { store, ensureWorkflow } = mountWith(undefined, false)
+    expect(ensureWorkflow).not.toHaveBeenCalled()
+
+    store.loaded = true
+    await nextTick()
+
+    expect(ensureWorkflow).toHaveBeenCalledExactlyOnceWith(projectPath)
+  })
+
+  it('stores the built-in workflow of the next board when the project changes', async () => {
+    const { settings, ensureWorkflow } = mountWith([devFlow])
+
+    await settings.setProps({ projectPath: '/other/board' })
+
+    expect(ensureWorkflow).toHaveBeenCalledExactlyOnceWith('/other/board')
   })
 })

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 
 import {
+  createDefaultBoard,
   createSeedState,
   changedFields,
   createUnassignedLane,
@@ -841,8 +842,22 @@ export class StateRepository {
   }
 
   ensureWorkflow(projectPath: string): Project999State {
-    this.transaction(() => this.ensureActiveWorkflow(projectPath))
+    this.transaction(() => {
+      this.storeDefaultLanesOfUnsavedBoard(projectPath)
+      this.ensureActiveWorkflow(projectPath)
+    })
     return this.getState()
+  }
+
+  private storeDefaultLanesOfUnsavedBoard(projectPath: string) {
+    const savedRows = this.select(
+      `SELECT 1 FROM swim_lanes WHERE project_path = ?
+       UNION ALL SELECT 1 FROM tickets WHERE project_path = ?
+       UNION ALL SELECT 1 FROM workflows WHERE project_path = ? LIMIT 1`,
+      [projectPath, projectPath, projectPath]
+    )
+    if (savedRows.length > 0) return
+    createDefaultBoard().lanes.forEach((lane, position) => this.upsertLaneRow(projectPath, lane, position))
   }
 
   createEmptyWorkflow(projectPath: string, name: string): Project999State {

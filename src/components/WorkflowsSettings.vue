@@ -48,9 +48,13 @@ const ACTION_TITLES: Record<DraftAction, string> = {
 
 const listRef = ref<HTMLUListElement | null>(null)
 onMounted(() => listRef.value?.querySelector('button')?.focus())
-onMounted(() => {
-  if (!board.value.workflows?.length) store.ensureWorkflow(props.projectPath)
-})
+watch(
+  [() => props.projectPath, () => store.loaded],
+  ([projectPath, loaded]) => {
+    if (loaded && !board.value.workflows?.length) void store.ensureWorkflow(projectPath)
+  },
+  { immediate: true }
+)
 
 const nameInputRef = ref<HTMLInputElement | null>(null)
 const draftAction = ref<DraftAction | null>(null)

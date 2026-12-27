@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   CURRENT_ORCHESTRATOR_DEFAULT_PROMPT,
+  createDefaultBoard,
   createSeedState,
   legacyLaneTemplate,
   UNASSIGNED_LANE_ID,
@@ -3581,5 +3582,19 @@ describe('workflow display numbers', () => {
 
     expect(relaunched.workflowSummaries(projectPath)).toEqual([])
     expect(relaunched.getState().boards?.[projectPath]).toBeUndefined()
+  })
+
+  it('stores the default lanes with the workflow of a board that was never saved', () => {
+    const state = stateWithBoard()
+    const projectPath = state.snapshot.projects[0].path
+    const repository = new StateRepository(freshUserDataPath())
+    repository.saveState({ ...state, boards: {} })
+
+    const board = repository.ensureWorkflow(projectPath).boards![projectPath]
+
+    const defaultLaneIds = createDefaultBoard().lanes.map((lane) => lane.id)
+    expect(board.lanes.map((lane) => lane.id)).toEqual(defaultLaneIds)
+    expect(board.workflows?.map((workflow) => workflow.lanes.length)).toEqual([defaultLaneIds.length])
+    expect(board.lanes.every((lane) => lane.agentFilePath === '')).toBe(true)
   })
 })

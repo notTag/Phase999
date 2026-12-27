@@ -537,7 +537,7 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async ensureWorkflow(projectPath: string) {
-      return this.writeWorkflow(projectPath, () => project999Api.ensureWorkflow(projectPath))
+      return this.persist(() => this.sendWorkflowWrite(projectPath, () => project999Api.ensureWorkflow(projectPath)))
     },
 
     async setDefaultWorkflow(projectPath: string, workflowId: string | null) {
@@ -686,27 +686,31 @@ export const useProjectsStore = defineStore('projects', {
     // fresh read, which main also took as its diff baseline.
     async writeWorkflow(projectPath: string, send: () => Promise<Project999State>) {
       return this.persist(async () => {
-        let handoffs: ProjectHandoffs[] = []
         await this.writeBoard(projectPath, boardUpdate(projectPath, (board) => board))
-        saveQueue = saveQueue
-          .catch(() => undefined)
-          .then(async () => {
-            try {
-              const writtenState = await send()
-              if (hasSameWorkflow(this.state, writtenState, projectPath)) {
-                handoffs = await this.adoptFreshState(writtenState)
-                return
-              }
-              handoffs = handoffsBetween(this.state, writtenState)
-              this.state = writtenState
-            } catch (error) {
-              await this.reloadAfterFailedWrite()
-              throw error
-            }
-          })
-        await saveQueue
-        return handoffs
+        return this.sendWorkflowWrite(projectPath, send)
       })
+    },
+
+    async sendWorkflowWrite(projectPath: string, send: () => Promise<Project999State>): Promise<ProjectHandoffs[]> {
+      let handoffs: ProjectHandoffs[] = []
+      saveQueue = saveQueue
+        .catch(() => undefined)
+        .then(async () => {
+          try {
+            const writtenState = await send()
+            if (hasSameWorkflow(this.state, writtenState, projectPath)) {
+              handoffs = await this.adoptFreshState(writtenState)
+              return
+            }
+            handoffs = handoffsBetween(this.state, writtenState)
+            this.state = writtenState
+          } catch (error) {
+            await this.reloadAfterFailedWrite()
+            throw error
+          }
+        })
+      await saveQueue
+      return handoffs
     },
 
     async addTicket(
