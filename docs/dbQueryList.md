@@ -4165,3 +4165,12 @@ SELECT project_path,name,agent_sets_version,length(output_target),closes_ticket 
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/t318-desc.md') AS TEXT), branch_name='t318-swimlane-modal-updates', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t318', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='80136881-cd31-4b73-991c-1609bee62dec' RETURNING number, lane_id, length(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #318 · Idea → PRD
+The user answered both open questions (remove both features entirely). Description updated and ticket moved.
+
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t318-desc.md') AS TEXT), lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='80136881-cd31-4b73-991c-1609bee62dec' AND lane_id='idea' RETURNING number, lane_id, length(description);
+PRAGMA integrity_check;
+```
