@@ -5487,6 +5487,16 @@ SELECT id,name,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY
 SELECT lane_id,agent_run_json FROM tickets WHERE project_path='<repo>' AND number=335; -- again just before merging
 ```
 
+Correcting the #338 description after the code review:
+
+```sql
+SELECT number,description FROM tickets WHERE project_path='<repo>' AND number IN (338,339,340);
+.backup '<scratchpad>/db-backup.sqlite'
+-- write: pt ticket update 338 --description-file <f>
+PRAGMA integrity_check;
+SELECT number,lane_id,typeof(description),instr(description,?) FROM tickets WHERE number=338 AND project_path='<repo>';
+```
+
 Through the ticket CLI, after the merge:
 
 ```

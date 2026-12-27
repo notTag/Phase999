@@ -153,7 +153,7 @@ All of these run in APP. Those `pt` also uses are listed above. Method names are
 | Id | SQL shape | Method | R/W | Tables | Purpose | Verdict |
 |---|---|---|---|---|---|---|
 | S21 | `SELECT active_workflow_id FROM projects WHERE path=?` | `activeWorkflowId`, `ensureActiveWorkflow`, `workflowSummaries`, `inactiveWorkflowLanes` | read | projects | Which workflow is live | inside E21–E25 |
-| S22 | `SELECT name FROM workflows WHERE project_path=? AND id=? AND locked=1` | `lockedWorkflowName` | read | workflows | Workflow lock | inside every lane and workflow write |
+| S22 | `SELECT name FROM workflows WHERE project_path=? AND id=? AND locked=1` | `lockedWorkflowName` | read | workflows | Workflow lock | inside the lane and workflow writes listed under "Workflow lock per endpoint" in section 5 |
 | S23 | `SELECT * FROM workflows WHERE project_path=? AND id=?`, narrower forms `lanes_json` and `1` | `workflowRow`, `activateWorkflow`, `ensureActiveWorkflow` | read | workflows | One workflow | inside E22–E26, E38–E41 |
 | S24 | `INSERT INTO workflows (…, position = MAX+1, …)` | `insertWorkflowRow` | write | workflows | Create, clone, recover or add from store | E22, E39 |
 | S25 | `UPDATE workflows SET lanes_json=? WHERE project_path=? AND id=?` | `snapshotLanesInto`, `patchStoredLane`, `applyWorkflowStoreEntry`, `unlinkStoredWorkflowLanes` | write | workflows | Save a workflow's stored lanes | inside every lane write, E26, E29, E40, E41 |
@@ -187,7 +187,7 @@ All of these run in APP. Those `pt` also uses are listed above. Method names are
 | S46 | `SELECT projects.* FROM projects JOIN project_members … WHERE user_id=? ORDER BY name` | `readProjects` | read | projects, project_members | Visible projects | E15, E18 |
 | S47 | `SELECT * FROM swim_lanes WHERE project_path IN (<visible>)`, `SELECT * FROM tickets WHERE project_path IN (<visible>)` | `readBoards` | read | swim_lanes, tickets, project_members | Every board | E15 |
 | S48 | Six more `projects`, `workflows` or `swim_lanes` reads `WHERE … IN (<visible>)`: linked lanes, stored workflows, active workflow, default workflow, global rules, Lead prompt and settings | `readBoards` | read | projects, workflows, swim_lanes, project_members | Board extras | E15 |
-| S49 | `SELECT 1 FROM projects LIMIT 1` | `getState` | read | projects | Seed an empty database? | *server* at startup |
+| S49 | `SELECT 1 FROM projects LIMIT 1` | `getState` | read | projects | Seed an empty database? | remove; the server creates only the `local` user, and the app saves its seed state through E16 |
 | S50 | `SELECT id, name FROM users ORDER BY name` | `readUsers` | read | users | Assignees | E15 |
 | S51 | `PRAGMA data_version` | `dataVersion`, `hasExternalChanges` | read | none | Did another process write? | E17 |
 
@@ -234,7 +234,7 @@ None of these becomes an endpoint. A migrated database is already at version 12,
 | S71 | `SCHEMA_SQL`, `ADDED_COLUMNS` (`PRAGMA table_info`, `ALTER TABLE … ADD COLUMN`), triggers, display number index | constructor, `addMissingColumns` | write | all | Create or extend the schema | *server*, embedded schema files (slice 2) |
 | S72 | `SELECT version FROM schema_meta`, `DELETE FROM schema_meta`, `INSERT INTO schema_meta` | `storedSchemaVersion`, `recordSchemaVersion`, `assertSchemaNotOlder`, `assertSchemaNotNewer` | both | schema_meta | Schema version | *server*; the migration command checks it |
 | S73 | One-time backfills: `UPDATE swim_lanes SET closes_ticket=1 …`; orchestrator prompt copies (`SELECT` and `UPDATE` on swim_lanes and workflows, `DROP COLUMN`); `INSERT INTO ticket_lane_visits … SELECT … FROM tickets`; `UPDATE workflows SET name=? …`; `UPDATE tickets SET next_lane_rules_json=…, move_to_lane_id=NULL`; `SELECT path FROM projects WHERE active_workflow_id IS NOT NULL` | `seedClosingLanesOnce`, `copyOrchestratorOverridesOnce`, `foldLaneOrchestratorDefaultsOnce`, `backfillLaneVisitsOnce`, `renameLegacyDefaultWorkflowOnce`, `moveTicketNextLaneIntoRulesOnce`, `autoSaveActiveWorkflowsOnce` | both | swim_lanes, workflows, tickets, ticket_lane_visits, projects | Upgrade old files | remove; SQLite only |
-| S74 | Every launch: `PRAGMA foreign_key_check`, `DELETE FROM <table> WHERE rowid=?`, `DELETE FROM ticket_lane_visits WHERE ticket_id NOT IN (…)`; `SELECT` and `UPDATE` for unnumbered workflows; `INSERT INTO lane_store_versions … SELECT`, `SELECT * FROM workflow_store WHERE NOT EXISTS (…)`; `UPDATE tickets SET images_json=replace(…)` | `removeRowsOfDeletedProjects`, `removeLaneVisitsOfDeletedTickets`, `numberUnnumberedWorkflows`, `backfillLaneStoreVersions`, `backfillWorkflowVersions`, `moveLegacyAttachmentPaths` | both | all | Repair rows older versions left behind | remove; the migration copies a repaired snapshot, and foreign keys keep it clean |
+| S74 | Every launch: `PRAGMA foreign_key_check`, `DELETE FROM <table> WHERE rowid=?`, `DELETE FROM ticket_lane_visits WHERE ticket_id NOT IN (…)`; `SELECT` and `UPDATE` for unnumbered workflows; `INSERT INTO lane_store_versions … SELECT`, `SELECT * FROM workflow_store WHERE NOT EXISTS (…)`; `UPDATE tickets SET images_json=replace(…)` | `removeRowsOfDeletedProjects`, `removeLaneVisitsOfDeletedTickets`, `numberUnnumberedWorkflows`, `backfillLaneStoreVersions`, `backfillWorkflowVersions`, `moveLegacyAttachmentPaths` | both | all | Repair rows older versions left behind | remove; the migration refuses a file that still needs these repairs, and foreign keys keep Postgres clean |
 | S75 | `INSERT OR IGNORE INTO user_settings` for the default orchestrator prompt | `seedAppDefaultOrchestratorPrompt`, `upgradeUntouchedAppDefaultOrchestratorPrompt`, `appDefaultOrchestratorPrompt` | both | user_settings | Seed and upgrade the default prompt | E20; the prompt text stays in TypeScript, so the app writes it |
 | S76 | `VACUUM INTO ?`, `PRAGMA journal_mode` | `backUpNow`, `snapshotIfStale`, `backUpLegacyDatabase`, in `electron/storage/snapshots.ts` | read | all | Snapshots | remove; `pg_dump` |
 | S77 | `PRAGMA busy_timeout`, `VACUUM INTO ?`, `PRAGMA integrity_check`, `SELECT count(*) FROM tickets` | `copyDatabase`, `assertCompleteCopy`, in `electron/userDataMigration.ts` | read | tickets | Copy the Project999 folder to Phase999 | stays on SQLite |
@@ -257,7 +257,7 @@ None of these becomes an endpoint. A migrated database is already at version 12,
 
 ### Writes that must be atomic
 
-1. **Move** (A11, A12): 331 logged moves. Of the 230 plain ones, 50 had no lane guard and 153 did not clear `move_to_lane_id`. The endpoint always does both, along with the other landing rules in section 5.
+1. **Move** (A11, A12): 331 logged moves. Of the 230 plain ones, 50 had no lane guard and 153 did not clear `move_to_lane_id`. The endpoint always clears it, along with the other landing rules in section 5. It checks the lane only when `from` is sent, so agent prompts must always pass `--from`.
 2. **Move with fields** (A12): 101 times. Saving the result and moving separately can start the next agent before the result is there.
 3. **Create** (A19, S5–S7): number, Full auto default and insert.
 4. **Release** (S11) and **bulk version** (C1): all tickets or none.
@@ -291,8 +291,19 @@ This gives three permission groups for later: *read board*, *edit tickets* and *
 2. **Loading a board does not move tickets.** `normalizeBoard` in `src/shared/board.ts` shows a ticket with a missing lane under No status, but `keepParkedLaneIds` keeps the stored lane on save. The server must return the stored `lane_id` unchanged. Moving it would lose the lane a later workflow swap brings back.
 3. **A move clears more than `move_to_lane_id`.** `ticketLandedInLane` also clears `ready_lane_id`, and clears `next_lane_rules_json` when its rule is unconditional. `StateRepository.moveTicket` also refuses a move to the lane the ticket is already in.
 4. **The release move skips those rules.** `moveReleasedTickets` (S11) sets only version, lane and `updated_at`, so a released ticket keeps an old next lane. E14 should land tickets like E5.
-5. **Some store calls need prompt files between two database steps.** Publish sends prompt text. Add, restore and update write the prompt files, read them back and store a fingerprint of the result. The endpoint returns the prompt text. The server can only compute the same fingerprint if the client writes that text exactly, so slice 4 must test this.
-6. **The data folder was renamed.** The path is now `Phase999/phase999.sqlite`. Until the renamed app first runs, the live file is still `Project999/project999.sqlite`. The migration command takes a path, so it handles both.
+5. **Some store calls need prompt files between two database steps.** Publish sends prompt text. Add, restore and update write the prompt files, read them back and store a fingerprint of the result. The endpoint returns the prompt text. The server can only compute the same fingerprint if the client writes that text exactly, so slice 4 must test this. Clone also needs files: `cloneWorkflow` copies the prompt files inside its transaction and stores the new paths, so E22 must receive the copied path of each lane, or the clone would share its source's files.
+   Get update and restore (E32, E40, E41) first read the current prompt files to detect unpublished edits. The client must send that text with the request, and the server must check it before applying anything, or a local edit is overwritten.
+6. **The data folder was renamed.** The path is now `Phase999/phase999.sqlite`. Until the renamed app first runs, the live file is still `Project999/project999.sqlite`. The migration command takes a path, but refuses a file whose `images_json` still points into `Project999/attachments`. Opening it in the current app once rewrites those paths (S74).
+7. **0/1 flags can't become booleans.** Stored lane payloads hold raw lane rows and `synced_fingerprint` hashes them, so the flags stay integers.
+8. **Store history relies on SQLite's `rowid`** (S57, S65). Both version tables need a sequence column in Postgres.
+
+### Workflow lock per endpoint
+
+| When the workflow is locked | Endpoints |
+|---|---|
+| Refuse with 409 | E10–E13, E25, E26, E31, E40; E24 for a rename; E32 and E41 with `force` |
+| Skip quietly | E16 skips the board's lane changes and saves the rest; E32 and E41 without `force` do nothing |
+| Not checked | E19, E22, E23, E28, E36; E24 for lock and unlock |
 
 ### Tickets filed from this audit
 
@@ -306,7 +317,7 @@ Projects are identified by path, sent as `project` in the query or body. "From" 
 
 | Id | Method and path | Does | From |
 |---|---|---|---|
-| E1 | `GET /v1/tickets` | List by `project` and any of `number`, `numbers`, `lane`, `watchLane`, `search`, `fields`, `limit` | A1, A6, A7, P2–P6, C9, S1 |
+| E1 | `GET /v1/tickets` | List by `project` and any of `number`, `numbers`, `lane`, `watchLane`, `search`, `fields`, `limit`. `watchLane` with `numbers` returns the union, as `watchedTicketsWhere` does; other filters narrow | A1, A6, A7, P2–P6, C9, S1 |
 | E2 | `GET /v1/tickets/{id}` | One ticket with run and lane visits | A2, A3, A9, P7, C5, C8, S2, S3 |
 | E3 | `POST /v1/tickets` | Create; the server picks the number | A8, A19, S5, S6, S7 |
 | E4 | `PATCH /v1/tickets/{id}` | Edit any field; optional `nextLane` and description append | A14–A17, S8 |
@@ -327,7 +338,7 @@ Projects are identified by path, sent as `project` in the query or body. "From" 
 | E19 | `PATCH /v1/projects` | Notes, priority, status, global rules, Lead settings, default workflow | S28, S37, S39 |
 | E20 | `GET` and `PUT /v1/settings/{key}` | One setting | S40, S41, S75 |
 | E21 | `GET /v1/workflows` | A board's workflows, optional full lanes | S21, S34, S35 |
-| E22 | `POST /v1/workflows` | Create empty, clone, or store the default | S24, S33, S36 |
+| E22 | `POST /v1/workflows` | Create empty, clone (with the copied prompt paths), or store the default | S24, S33, S36 |
 | E23 | `POST /v1/workflows/{id}/activate` | Swap the board to this workflow | S19, S23, S25 |
 | E24 | `PATCH /v1/workflows/{id}` | Rename, lock or unlock | S27 |
 | E25 | `DELETE /v1/workflows/{id}` | Delete, re-home tickets | S12, S19, S31, S32 |
@@ -337,7 +348,7 @@ Projects are identified by path, sent as `project` in the query or body. "From" 
 | E29 | `DELETE /v1/lane-store/{id}` | Delete and unlink | S55, S56 |
 | E30 | `POST /v1/lane-store/{id}/versions/{versionId}/restore` | Restore a version | S54, S57 |
 | E31 | `POST /v1/lane-store/{id}/add` | Add to a board, optional version | S13, S14, S57, S59 |
-| E32 | `POST /v1/lanes/{laneId}/store-update` | Get the update; `force` overwrites local edits | S18, S53, S55 |
+| E32 | `POST /v1/lanes/{laneId}/store-update` | Get the update; takes the current prompt text; `force` overwrites local edits | S18, S53, S55 |
 | E33 | `GET /v1/lane-store/{id}/versions` | History | S57 |
 | E34 | `GET /v1/lane-store/updates` | Boards and lanes with an update waiting | S58 |
 | E35 | `GET /v1/workflow-store` | List entries | S60 |
@@ -345,8 +356,8 @@ Projects are identified by path, sent as `project` in the query or body. "From" 
 | E37 | `DELETE /v1/workflow-store/{id}` | Delete and unlink | S64 |
 | E38 | `GET /v1/workflow-store/{id}/versions` | History | S65 |
 | E39 | `POST /v1/workflow-store/{id}/add` | Add to a board, optional version | S24, S63, S65, S67 |
-| E40 | `POST /v1/workflows/{id}/store-restore` | Restore a version | S19, S62, S65 |
-| E41 | `POST /v1/workflows/{id}/store-update` | Get the update; `force` overwrites local edits | S19, S25, S63, S66 |
+| E40 | `POST /v1/workflows/{id}/store-restore` | Restore a version; takes the current prompt text | S19, S62, S65 |
+| E41 | `POST /v1/workflows/{id}/store-update` | Get the update; takes the current prompt text; `force` overwrites local edits | S19, S25, S63, S66 |
 | E42 | `GET /v1/workflow-store/updates` | Boards with an update waiting | S66 |
 | E43 | `GET /v1/metrics/closed` | Closed counts | S68 |
 | E44 | `GET /v1/metrics/completed` | Completed work of one project | S69 |

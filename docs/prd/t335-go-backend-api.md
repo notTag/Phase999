@@ -70,22 +70,24 @@ The final list is section 6 of `docs/api/db-query-audit.md` (E1–E45), where ea
 ### Rules the server must keep
 - **Move:** in one transaction, check that the target lane exists on that board (`unassigned` is valid without a row), check `from` if given, set the lane, clear `move_to_lane_id` and `ready_lane_id`, clear `next_lane_rules_json` when its rule is unconditional (`ticketLandedInLane`), stamp `updated_at`. A `from` mismatch, or a move to the current lane, returns 409 and changes nothing. Releases land the same way.
 - **Numbering:** lock the project row, then take the next number. `UNIQUE (project_path, number)` is the backstop.
-- **Workflow lock:** same checks and messages as `StateRepository` today.
+- **Workflow lock:** same checks and messages as `StateRepository` today. It differs per endpoint: see "Workflow lock per endpoint" in section 5 of the audit.
 - **Missing lanes:** return the stored `lane_id` unchanged. The app only shows such a ticket under No status (`normalizeBoard`) and keeps its lane on save (`keepParkedLaneIds`), so the server must not move it.
 - **`updated_at`:** stamped unless the caller sends it, even as null. Marking a run as seen relies on this.
 
 ### Database
-- Same tables, column names and constraints as `electron/storage/schema.ts` (version 12 today), including its indexes and dormant columns.
+- Apart from the sequence columns below, same tables, column names and constraints as `electron/storage/schema.ts` (version 12 today), including its indexes and dormant columns.
 - The seven triggers are ported as Postgres triggers, not adapter code, so a direct write can't skip lane timing or `closed_at`.
 - Timestamps and `*_json` columns stay `text`. This keeps copied values identical and lets rows with malformed JSON migrate. The API validates JSON on write. Moving to `timestamptz` and `jsonb` is a later step.
-- 0/1 flags become `boolean`.
+- 0/1 flags stay `integer` with a `CHECK (… IN (0, 1))`. Stored lane payloads (`lanes_json`, `lane_json`) hold raw lane rows, and `synced_fingerprint` is a hash of that JSON, so `true` in place of `1` would make every linked lane look edited.
+- `lane_store_versions` and `workflow_store_versions` get a sequence column, filled from SQLite's `rowid` order during migration. Version numbers and tie-breaks use `rowid` today, and Postgres has none.
 
 ### Migration
 A server subcommand, for example `migrate-sqlite <file>`:
 - Reads a snapshot of the SQLite file, never the live one, and never writes to the source.
-- Refuses a source that isn't at the expected schema version, and a target that already has data.
+- Refuses a source that isn't at the expected schema version, and a target that already has data. The `local` user row the server creates at startup doesn't count as data.
+- Refuses a source with foreign key violations, lane visits of deleted tickets, or `images_json` paths still under the old `Project999` folder. The message says to open the file in the current app once, which repairs all three.
 - Decodes text stored as BLOB; a bare `readfile()` writes one.
-- Copies with triggers off, so existing `closed_at` and lane visits are kept, not regenerated. Resets the lane-visit id sequence afterward.
+- Copies with triggers off (`ALTER TABLE … DISABLE TRIGGER USER`, which keeps foreign key checks on), so existing `closed_at` and lane visits are kept, not regenerated. Resets the lane-visit id sequence afterward.
 - Prints source and target row counts per table. Any mismatch rolls everything back and exits non-zero.
 
 ### Agent CLI
