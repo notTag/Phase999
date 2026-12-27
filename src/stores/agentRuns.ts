@@ -46,6 +46,7 @@ import {
   runningAgentRuns,
   runsToCloseOut,
   runsToInterrupt,
+  runTabTitle,
   skippedRunsNotice,
   splitRunnable,
   ticketTabTitle,
@@ -55,6 +56,8 @@ import {
   type HeadlessAutoRunEntry,
   type HeadlessOrchestratorLaunch,
   type HeadlessOrchestratorRun,
+  type OpenSession,
+  type OpenTab,
   type ProjectBoard,
   type RemoteTarget,
   type TabLiveness,
@@ -554,7 +557,7 @@ const remoteOfRun = (path: string, run: Pick<HeadlessOrchestratorRun, 'host'>) =
 const runningOrchestratorIds = async (path: string, run: HeadlessOrchestratorRun): Promise<string[]> =>
   phase999Api.runningBackgroundAgents(path, run.agentId, remoteOfRun(path, run))
 
-const isOrchestratorAlive = async (path: string, run: HeadlessOrchestratorRun | undefined): Promise<boolean> => {
+export const isOrchestratorAlive = async (path: string, run: HeadlessOrchestratorRun | undefined): Promise<boolean> => {
   if (run?.status !== 'running' || !run.backgroundId) return false
   const runningIds = await runningOrchestratorIds(path, run)
   return runningIds.includes(run.backgroundId)
@@ -635,19 +638,89 @@ const headlessLeadOrchestratorStart = async (
   return { note: '', failure: `Lead orchestrator did not start: ${run.output}` }
 }
 
-const leadTabOpenInAnyTerminal = async (path: string): Promise<boolean> => {
-  const title = leadOrchestratorTabTitle(path)
-  const livenessByTerminal = await Promise.all(TERMINAL_TARGETS.map((terminal) => tabLiveness(terminal.id, title)))
-  return livenessByTerminal.includes('alive')
+export interface TabCheck {
+  openTabs: OpenTab[]
+  hasFailedCheck: boolean
+}
+
+export const checkTabsAmong = async (titles: string[]): Promise<TabCheck> => {
+  let hasFailedCheck = false
+  const tabsByTerminal = TERMINAL_TARGETS.map(async ({ id: terminalId }) => {
+    try {
+      const liveness = await phase999Api.terminalTabsAlive(terminalId, titles, true)
+      const openTitles = titles.filter((_title, index) => liveness?.[index] === 'alive')
+      return openTitles.map((title) => ({ terminalId, title }))
+    } catch {
+      hasFailedCheck = true
+      return []
+    }
+  })
+  const openTabs = (await Promise.all(tabsByTerminal)).flat()
+  return { openTabs, hasFailedCheck }
+}
+
+const leadSessionIn = (place: Pick<OpenSession, 'tab' | 'machineRef'>): OpenSession => ({
+  key: LEAD_ORCHESTRATOR_RUN_KEY,
+  name: 'Running',
+  ...place
+})
+
+export async function runningLeadSession(
+  store: ProjectsStore,
+  path: string,
+  tabCheck: Promise<TabCheck> = checkTabsAmong([leadOrchestratorTabTitle(path)])
+): Promise<OpenSession | undefined> {
+  const leadTitle = leadOrchestratorTabTitle(path)
+  const { openTabs, hasFailedCheck } = await tabCheck
+  const tab = openTabs.find((openTab) => openTab.title === leadTitle)
+  if (tab) return leadSessionIn({ tab })
+  const headlessRun = store.headlessOrchestratorRun(path, LEAD_ORCHESTRATOR_RUN_KEY)
+  const isHeadlessAlive = await isOrchestratorAlive(path, headlessRun)
+  if (isHeadlessAlive) return leadSessionIn({ machineRef: headlessRun?.host })
+  if (hasFailedCheck) throw new Error('a terminal did not list its tabs, so one may already be running.')
+  return undefined
 }
 
 export async function isLeadOrchestratorRunning(store: ProjectsStore, path: string): Promise<boolean> {
-  const headlessLeadRun = store.headlessOrchestratorRun(path, LEAD_ORCHESTRATOR_RUN_KEY)
-  const [headlessLeadAlive, leadTabOpen] = await Promise.all([
-    isOrchestratorAlive(path, headlessLeadRun),
-    leadTabOpenInAnyTerminal(path)
-  ])
-  return headlessLeadAlive || leadTabOpen
+  const leadSession = await runningLeadSession(store, path)
+  return leadSession !== undefined
+}
+
+export type LeadOrchestratorLaunch =
+  | { headless: HeadlessOrchestratorLaunch }
+  | { tab: TerminalTab; terminalId: string; machine: string; remotePaths: Record<string, string> }
+
+const launchLead = async (store: ProjectsStore, path: string, launch: LeadOrchestratorLaunch): Promise<OpenSession> => {
+  if ('headless' in launch) {
+    await assertMachinesReachable([launch.headless.machine])
+    const run = await startHeadlessOrchestrator(store, path, LEAD_ORCHESTRATOR_RUN_KEY, launch.headless)
+    if (run.status !== 'running') throw new Error(run.output)
+    return leadSessionIn({ machineRef: run.host })
+  }
+  const { tab, terminalId, machine, remotePaths } = launch
+  await phase999Api.autoRunLane(path, terminalId, [], false, undefined, machine, remotePaths, tab)
+  return leadSessionIn({ tab: { terminalId, title: leadOrchestratorTabTitle(path) } })
+}
+
+export async function startLeadOrchestrator(
+  store: ProjectsStore,
+  path: string,
+  launch: LeadOrchestratorLaunch
+): Promise<OpenSession> {
+  const claimsLead = claimLeadLaunch(path, true)
+  if (!claimsLead) throw new Error('one is already starting.')
+  try {
+    const runningLead = await runningLeadSession(store, path)
+    if (runningLead) {
+      store.notice = LEAD_ALREADY_RUNNING_NOTE.trim()
+      return runningLead
+    }
+    const startedLead = await launchLead(store, path, launch)
+    store.notice = 'Lead orchestrator started.'
+    return startedLead
+  } finally {
+    releaseLeadLaunch(path, claimsLead)
+  }
 }
 
 export async function stopHeadlessOrchestrator(store: ProjectsStore, path: string, laneId: string): Promise<void> {
@@ -873,15 +946,7 @@ export async function tabLivenessFor(board: ProjectBoard, candidates: Ticket[]):
   }
   const livenessByTicketId: Record<string, TabLiveness> = {}
   for (const [terminalId, tickets] of ticketsByTerminal) {
-    // The title the tab opened with: a ticket renamed since would match nothing.
-    // Only runs from before tabTitle was stored fall back, and their tabs never had a session suffix.
-    const titles = tickets.map((ticket) => {
-      const run = ticket.agentRun
-      if (run?.tabTitle) return run.tabTitle
-      // The lane the run launched for, not where the ticket sits now.
-      const runLane = currentLaneOf(board, run ?? ticket)
-      return ticketTabTitle(ticket, runLane)
-    })
+    const titles = tickets.map((ticket) => runTabTitle(board, ticket))
     const liveness = await phase999Api
       .terminalTabsAlive(terminalId, titles)
       .catch((): TabLiveness[] => titles.map(() => 'unknown'))

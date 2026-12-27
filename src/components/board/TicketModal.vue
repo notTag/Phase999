@@ -55,6 +55,7 @@ import {
   type TicketPatch
 } from '@/shared/projectTypes'
 import { useBackdropPress } from './backdropPress'
+import { focusAgentTab } from './focusAgentTab'
 import { useBoardContext } from './boardContext'
 import {
   formatDate,
@@ -438,9 +439,6 @@ const resumeTicketAgent = (ticket: Ticket) => void store.resumeTicketAgent(proje
 
 const hasLiveAgentInLane = (ticket: Ticket) => runningAgentRuns([ticket]).length > 0
 
-const TAB_GONE_NOTICE = 'That tab is no longer open.'
-const TAB_GONE_OR_RENAMED_NOTICE = "Couldn't find that tab. It may be closed, or the agent renamed it."
-const tabMissNotice = (terminalId: string) => (terminalId === 'iterm2' ? TAB_GONE_OR_RENAMED_NOTICE : TAB_GONE_NOTICE)
 const goingToTab = ref(false)
 const goToTabError = ref<string | null>(null)
 const showsGoToTab = computed(() => phase999Api.canFocusTerminalTab() && canGoToAgentTab(props.ticket))
@@ -454,14 +452,8 @@ const goToAgentTab = async ({ agentRun }: Ticket) => {
   if (!agentRun?.terminalId || !agentRun.tabTitle) return
   goingToTab.value = true
   goToTabError.value = null
-  try {
-    const focusResult = await phase999Api.focusTerminalTab(agentRun.terminalId, agentRun.tabTitle)
-    if (focusResult !== 'focused') goToTabError.value = tabMissNotice(agentRun.terminalId)
-  } catch (error) {
-    goToTabError.value = ipcErrorMessage(error)
-  } finally {
-    goingToTab.value = false
-  }
+  goToTabError.value = await focusAgentTab({ terminalId: agentRun.terminalId, title: agentRun.tabTitle })
+  goingToTab.value = false
 }
 
 const WORKFLOW_MOVE_BLOCK_LABELS: Record<NonNullable<WorkflowMoveBlock>, string> = {

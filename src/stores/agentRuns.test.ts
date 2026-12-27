@@ -228,7 +228,7 @@ describe('full auto handoff', () => {
 
       const { store, leadOrchestrator } = await runWithLead()
 
-      expect(api.terminalTabsAlive).toHaveBeenCalledWith('iterm2', [leadTab.title])
+      expect(api.terminalTabsAlive).toHaveBeenCalledWith('iterm2', [leadTab.title], true)
       expect(leadOrchestrator).toEqual(leadTab)
       expect(store.notice).toContain('Opened a Lead orchestrator tab.')
     })

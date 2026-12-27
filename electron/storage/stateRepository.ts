@@ -213,7 +213,7 @@ const workflowLanesOf = (laneRows: Row[]): WorkflowLane[] =>
   laneRows
     .filter((row) => !asBool(row.is_unassigned))
     .sort(byPositionThenId)
-    .map((row) => ({ id: String(row.id), name: String(row.name) }))
+    .map((row) => ({ id: String(row.id), name: String(row.name), orchestratorHost: asText(row.orchestrator_host) || undefined }))
 
 const HELD_LANE_TEXT_COLUMNS = new Map<string, string>([
   ['agentPrompt', 'agent_prompt'],

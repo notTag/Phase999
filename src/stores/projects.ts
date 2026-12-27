@@ -16,6 +16,7 @@ import {
   type HeadlessAutoRunEntry,
   type HeadlessOrchestratorLaunch,
   type HeadlessOrchestratorRun,
+  type OpenSession,
   type TabLiveness,
   boardWrites,
   changedFields,
@@ -1264,6 +1265,10 @@ export const useProjectsStore = defineStore('projects', {
 
     isLeadOrchestratorRunning(path: string): Promise<boolean> {
       return agentRuns.isLeadOrchestratorRunning(this, path)
+    },
+
+    startLeadOrchestrator(path: string, launch: agentRuns.LeadOrchestratorLaunch): Promise<OpenSession> {
+      return agentRuns.startLeadOrchestrator(this, path, launch)
     },
 
     placeInTicketWorktrees(path: string, entries: HeadlessAutoRunEntry[], remote?: RemoteTarget): Promise<string[]> {
