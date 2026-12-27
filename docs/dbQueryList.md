@@ -4197,3 +4197,14 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — Ticket #322 · In Development to Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+SELECT position,id,name,next_lane_id FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,lane_id,move_to_lane_id,branch_name,checklist_json,external_links_json FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

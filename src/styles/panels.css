@@ -511,7 +511,12 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.swimlane-store-row:hover {
+  background: var(--color-hover);
 }
 
 .swimlane-store-name {
