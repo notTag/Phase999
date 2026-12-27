@@ -1,9 +1,10 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 
 import {
+  createDefaultBoard,
   createSeedState,
   changedFields,
   createUnassignedLane,
@@ -87,7 +88,8 @@ import {
   SETTING_SCANNED_AT,
   SETTING_THEME,
   SETTING_UPDATED_AT,
-  SETTING_VERSION
+  SETTING_VERSION,
+  WORKFLOW_DISPLAY_NUMBER_INDEX_SQL
 } from './schema.js'
 import {
   backUpLegacyDatabase,
@@ -289,6 +291,13 @@ const attachmentPathJsonPrefix = (userDataPath: string) => {
   return quotedRoot.slice(0, -1)
 }
 
+const WORKFLOW_DISPLAY_NUMBER_LENGTH = 8
+
+const randomWorkflowDisplayNumber = (): string => {
+  const randomNumber = randomInt(10 ** WORKFLOW_DISPLAY_NUMBER_LENGTH)
+  return String(randomNumber).padStart(WORKFLOW_DISPLAY_NUMBER_LENGTH, '0')
+}
+
 export class StateRepository {
   private readonly db: DatabaseSync
   private readonly userId: string
@@ -324,6 +333,8 @@ export class StateRepository {
     this.transaction(() => {
       this.db.exec(SCHEMA_SQL)
       this.addMissingColumns()
+      this.db.exec(WORKFLOW_DISPLAY_NUMBER_INDEX_SQL)
+      this.numberUnnumberedWorkflows()
       this.backfillWorkflowVersions()
       this.db.exec(CLOSED_AT_TRIGGERS_SQL)
       this.seedClosingLanesOnce()
@@ -397,6 +408,23 @@ export class StateRepository {
       const columnExists = existingColumns.some((row) => row.name === column)
       if (!columnExists) this.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
     }
+  }
+
+  private numberUnnumberedWorkflows() {
+    const unnumberedWorkflows = this.select('SELECT project_path, id FROM workflows WHERE display_number IS NULL')
+    for (const workflow of unnumberedWorkflows) {
+      this.run('UPDATE workflows SET display_number = ? WHERE project_path = ? AND id = ?', [
+        this.unusedWorkflowDisplayNumber(),
+        String(workflow.project_path),
+        String(workflow.id)
+      ])
+    }
+  }
+
+  private unusedWorkflowDisplayNumber(): string {
+    const displayNumber = randomWorkflowDisplayNumber()
+    const holders = this.select('SELECT 1 FROM workflows WHERE display_number = ?', [displayNumber])
+    return holders.length === 0 ? displayNumber : this.unusedWorkflowDisplayNumber()
   }
 
   private moveLegacyAttachmentPaths(userDataPath: string) {
@@ -813,6 +841,25 @@ export class StateRepository {
     return this.getState()
   }
 
+  ensureWorkflow(projectPath: string): Project999State {
+    this.transaction(() => {
+      this.storeDefaultLanesOfUnsavedBoard(projectPath)
+      this.ensureActiveWorkflow(projectPath)
+    })
+    return this.getState()
+  }
+
+  private storeDefaultLanesOfUnsavedBoard(projectPath: string) {
+    const savedRows = this.select(
+      `SELECT 1 FROM swim_lanes WHERE project_path = ?
+       UNION ALL SELECT 1 FROM tickets WHERE project_path = ?
+       UNION ALL SELECT 1 FROM workflows WHERE project_path = ? LIMIT 1`,
+      [projectPath, projectPath, projectPath]
+    )
+    if (savedRows.length > 0) return
+    createDefaultBoard().lanes.forEach((lane, position) => this.upsertLaneRow(projectPath, lane, position))
+  }
+
   createEmptyWorkflow(projectPath: string, name: string): Project999State {
     const trimmedName = requiredWorkflowName(name)
     this.transaction(() => {
@@ -940,7 +987,7 @@ export class StateRepository {
 
   workflowSummaries(projectPath: string): WorkflowSummary[] {
     const workflowRows = this.select(
-      `SELECT workflow.id, workflow.name, workflow.lanes_json, workflow.synced_at,
+      `SELECT workflow.id, workflow.name, workflow.lanes_json, workflow.synced_at, workflow.display_number,
               entry.id AS entry_id, entry.updated_at AS entry_updated_at
        FROM workflows workflow LEFT JOIN workflow_store entry ON entry.id = workflow.store_entry_id
        WHERE workflow.project_path = ? ORDER BY workflow.position`,
@@ -956,6 +1003,7 @@ export class StateRepository {
       return {
         id: String(row.id),
         name: String(row.name),
+        displayNumber: asText(row.display_number),
         lanes: workflowLanesOf(isActive ? liveRows : storedRows),
         ...this.storeLinkOf(row)
       }
@@ -1023,9 +1071,9 @@ export class StateRepository {
 
   private insertWorkflowRow(projectPath: string, workflowId: string, name: string, lanesJson: string) {
     this.run(
-      `INSERT INTO workflows (id, project_path, name, position, lanes_json)
-       VALUES (?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM workflows WHERE project_path = ?), ?)`,
-      [workflowId, projectPath, name, projectPath, lanesJson]
+      `INSERT INTO workflows (id, project_path, name, position, lanes_json, display_number)
+       VALUES (?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM workflows WHERE project_path = ?), ?, ?)`,
+      [workflowId, projectPath, name, projectPath, lanesJson, this.unusedWorkflowDisplayNumber()]
     )
   }
 

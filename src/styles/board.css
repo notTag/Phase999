@@ -142,6 +142,20 @@ button.default-star-toggle:focus-visible {
   min-width: 0;
 }
 
+.workflows-list .theme-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workflow-number {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.theme-option.selected .workflow-number {
+  color: inherit;
+}
+
 .workflow-rename {
   display: flex;
   gap: 6px;

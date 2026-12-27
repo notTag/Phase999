@@ -181,6 +181,10 @@ export const project999Api = {
     return bridge().deleteWorkflow(projectPath, workflowId)
   },
 
+  ensureWorkflow(projectPath: string): Promise<Project999State> {
+    return bridge().ensureWorkflow(projectPath)
+  },
+
   setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<Project999State> {
     return bridge().setDefaultWorkflow(projectPath, workflowId)
   },

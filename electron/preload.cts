@@ -98,6 +98,7 @@ contextBridge.exposeInMainWorld('project999', {
   getWorkflowUpdate: (projectPath: string, workflowId: string) =>
     invokePlain('workflow-store:get-update', { projectPath, workflowId }),
   deleteWorkflow: (projectPath: string, workflowId: string) => invokePlain('workflow:delete', { projectPath, workflowId }),
+  ensureWorkflow: (projectPath: string) => invokePlain('workflow:ensure', { projectPath }),
   setDefaultWorkflow: (projectPath: string, workflowId: string | null) =>
     invokePlain('workflow:setDefault', { projectPath, workflowId }),
   setGlobalRules: (projectPath: string, kind: LaneMarkdownKind, rules: string[]) =>
