@@ -48,6 +48,9 @@ const ACTION_TITLES: Record<DraftAction, string> = {
 
 const listRef = ref<HTMLUListElement | null>(null)
 onMounted(() => listRef.value?.querySelector('button')?.focus())
+onMounted(() => {
+  if (!board.value.workflows?.length) store.ensureWorkflow(props.projectPath)
+})
 
 const nameInputRef = ref<HTMLInputElement | null>(null)
 const draftAction = ref<DraftAction | null>(null)
@@ -290,7 +293,7 @@ const submitDraft = async () => {
             @click="select(workflow.id)"
           >
             <span class="theme-name">
-              {{ workflow.name }}
+              {{ workflow.name }}<span v-if="workflow.displayNumber" class="workflow-number">#{{ workflow.displayNumber }}</span>
               <span v-if="isNewWorkflow(workflow.id)" class="new-workflow-pill">New</span>
             </span>
             <span v-if="ticketCountOf(workflow.id) > 0" class="workflow-ticket-count">{{ ticketCountOf(workflow.id) }}</span>

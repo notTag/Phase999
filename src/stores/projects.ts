@@ -536,6 +536,10 @@ export const useProjectsStore = defineStore('projects', {
       return this.writeWorkflow(projectPath, () => project999Api.activateWorkflow(projectPath, workflowId))
     },
 
+    async ensureWorkflow(projectPath: string) {
+      return this.writeWorkflow(projectPath, () => project999Api.ensureWorkflow(projectPath))
+    },
+
     async setDefaultWorkflow(projectPath: string, workflowId: string | null) {
       return this.writeWorkflow(projectPath, () => project999Api.setDefaultWorkflow(projectPath, workflowId))
     },

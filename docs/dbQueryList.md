@@ -4211,3 +4211,28 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — Ticket #320 · In Development to Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04`. `<copy>` is the throwaway database `bun run test-app` makes.
+
+```sql
+SELECT lane_id,move_to_lane_id,full_auto,pull_request_url,pull_request_state,external_links_json,checklist_json,next_lane_rules_json FROM tickets WHERE id='<ticket>';
+SELECT id,name,full_auto,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,pull_request_url,pull_request_state,external_links_json FROM tickets WHERE project_path='<repo>' AND number IN (316,317);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', pull_request_state='open', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+-- <copy>
+SELECT count(*),count(display_number),count(DISTINCT display_number),min(length(display_number)) FROM workflows;
+SELECT count(*) FROM projects p WHERE NOT EXISTS(SELECT 1 FROM workflows w WHERE w.project_path=p.path);
+SELECT p.path,p.archived FROM projects p WHERE NOT EXISTS(SELECT 1 FROM swim_lanes s WHERE s.project_path=p.path) AND NOT EXISTS(SELECT 1 FROM workflows w WHERE w.project_path=p.path) AND p.archived=0 LIMIT 3;
+SELECT project_path,name,display_number FROM workflows;
+SELECT p.path,(SELECT count(*) FROM tickets t WHERE t.project_path=p.path) c FROM projects p WHERE EXISTS(SELECT 1 FROM swim_lanes s WHERE s.project_path=p.path) AND NOT EXISTS(SELECT 1 FROM workflows w WHERE w.project_path=p.path) LIMIT 3;
+SELECT path,archived,(SELECT count(*) FROM swim_lanes s WHERE s.project_path=path),(SELECT count(*) FROM workflows w WHERE w.project_path=path) FROM projects WHERE path LIKE '%test-board';
+SELECT id,name,display_number,json_array_length(lanes_json) FROM workflows WHERE project_path LIKE '%test-board';
+SELECT count(*),group_concat(name) FROM swim_lanes WHERE project_path LIKE '%test-board';
+SELECT count(*),count(DISTINCT display_number) FROM workflows;
+SELECT display_number FROM workflows WHERE name IN ('Code Review','Renamed Flow');
+SELECT (SELECT count(*) FROM projects),(SELECT count(*) FROM workflows),(SELECT count(*) FROM swim_lanes),(SELECT count(*) FROM tickets);
+PRAGMA integrity_check;
+```

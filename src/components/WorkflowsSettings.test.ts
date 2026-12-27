@@ -294,3 +294,37 @@ describe('WorkflowsSettings publish tile', () => {
     expect(settings.find('button[aria-label="Publish Release Flow"]').exists()).toBe(false)
   })
 })
+
+describe('WorkflowsSettings numbers', () => {
+  const mountWith = (workflows: WorkflowSummary[] | undefined) => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useProjectsStore()
+    const board = { ...getBoard(seed, projectPath), workflows, activeWorkflowId: devFlow.id }
+    store.state = { ...seed, boards: { [projectPath]: board } }
+    const ensureWorkflow = vi.spyOn(store, 'ensureWorkflow').mockResolvedValue(true)
+    const settings = mount(WorkflowsSettings, {
+      props: { projectPath },
+      attachTo: document.body,
+      global: { plugins: [pinia], stubs: { WorkflowStoreSection: true, SwimlaneStoreSection: true } }
+    })
+    return { settings, ensureWorkflow }
+  }
+
+  it('shows the number right after the name, and only the name in the rename input', async () => {
+    const { settings, ensureWorkflow } = mountWith([{ ...devFlow, displayNumber: '08923482' }])
+
+    expect(settings.get('.theme-name').element.textContent?.trim()).toBe('dev flow#08923482')
+    expect(settings.get('.workflow-number').text()).toBe('#08923482')
+    expect(ensureWorkflow).not.toHaveBeenCalled()
+    const renameInput = await startRenaming(settings, 'dev flow')
+    expect((renameInput.element as HTMLInputElement).value).toBe('dev flow')
+  })
+
+  it('stores the built-in workflow once when the board has none', () => {
+    const { settings, ensureWorkflow } = mountWith(undefined)
+
+    expect(ensureWorkflow).toHaveBeenCalledExactlyOnceWith(projectPath)
+    expect(settings.find('.workflow-number').exists()).toBe(false)
+  })
+})
