@@ -4612,3 +4612,16 @@ App check on an isolated copy, deleted afterwards:
 SELECT path FROM projects;
 SELECT * FROM user_paths;
 ```
+
+## 2026-12-27 — Ticket #327 · Idea
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `eb1c604b-eebb-4911-ac25-a6755083488a`.
+
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, substr(description, -600) d, checklist_json FROM tickets WHERE project_path='<repo>' AND lane_id='prd' LIMIT 2;
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.txt') AS TEXT), lane_id='prd', move_to_lane_id=NULL, updated_at='<ts>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description);
+PRAGMA integrity_check;
+```
