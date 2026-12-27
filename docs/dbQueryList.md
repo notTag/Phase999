@@ -5432,3 +5432,14 @@ SELECT agent_run_json, lane_id, move_to_lane_id FROM tickets WHERE project_path=
 .backup '<copy>/userdata/phase999.sqlite'
 UPDATE user_paths SET path='<copy>/projects' WHERE kind='scan';
 ```
+
+## 2026-12-27 — Ticket #333 · PR #367 Merge Request Review, post-merge (session a23f1350)
+```sql
+SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), lane_id, pull_request_url FROM tickets WHERE project_path='<repo>' AND number=333;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/367', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' RETURNING number, pull_request_url;
+PRAGMA integrity_check;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
