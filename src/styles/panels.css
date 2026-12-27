@@ -511,17 +511,18 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 2px 4px;
 }
 
-.swimlane-store-row:hover {
-  background: var(--color-hover);
+.swimlane-store-row:hover .swimlane-store-name {
+  background: var(--color-row-hover);
 }
 
 .swimlane-store-name {
   flex: 1;
   min-width: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
