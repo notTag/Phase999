@@ -11,7 +11,7 @@ export const legacyUserDataPathBeside = (userDataPath: string) => path.join(path
 export const renamedFromLegacy = (fileName: string) =>
   fileName.startsWith(LEGACY_FILE_PREFIX) ? `${FILE_PREFIX}${fileName.slice(LEGACY_FILE_PREFIX.length)}` : fileName
 
-type AppVariable = 'USER_DATA' | 'WEB_PORT' | 'TEST_INSTANCE' | 'ORIGIN_SPACE'
+type AppVariable = 'USER_DATA' | 'WEB_PORT' | 'TEST_INSTANCE' | 'ORIGIN_SPACE' | 'DISABLE_GPU'
 
 export const appVariable = (env: NodeJS.ProcessEnv, name: AppVariable) =>
   env[`PROJECT999_${name}`] || env[`PROJECT_TRACKER_${name}`]
