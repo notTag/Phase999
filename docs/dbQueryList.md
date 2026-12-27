@@ -5582,3 +5582,14 @@ SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — ticket #328 In Development, re-move after merging main (session 9318e783)
+```sql
+SELECT lane_id, move_to_lane_id, pull_request_url, updated_at FROM tickets WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3';
+SELECT lane_id, entered_at, left_at FROM ticket_lane_visits WHERE ticket_id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3' ORDER BY entered_at DESC LIMIT 4;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/370', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3' AND lane_id='in-development';
+PRAGMA integrity_check;
+SELECT lane_id, move_to_lane_id, pull_request_url, updated_at FROM tickets WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3';
+SELECT lane_id, entered_at FROM ticket_lane_visits WHERE ticket_id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3' ORDER BY entered_at DESC LIMIT 2;
+```
