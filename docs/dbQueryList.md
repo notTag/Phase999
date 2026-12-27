@@ -5126,3 +5126,20 @@ UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, updated_at='2026-12-27T1
 PRAGMA integrity_check;
 SELECT lane_id, labels_json, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='7f696bb0-718d-4c37-b2c9-feec3f036b23';
 ```
+
+## 2026-12-27 — ticket #336 · PRD (session 6357452b)
+Live database: `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` = the main checkout path, `<ticket>` = `7f696bb0-718d-4c37-b2c9-feec3f036b23`.
+```sql
+PRAGMA table_info(tickets);
+SELECT number,lane_id,move_to_lane_id,length(description) dl,checklist_json,agent_run_json,updated_at FROM tickets WHERE id='<ticket>';
+SELECT position,id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,entered_at,left_at,backfilled FROM ticket_lane_visits WHERE ticket_id='<ticket>';
+SELECT images_json, next_lane_rules_json, worktree_path, branch_name, full_auto, move_on_complete, move_to_lane_id FROM tickets WHERE id='<ticket>';
+SELECT number,substr(description,1,1500) FROM tickets WHERE number=326 AND project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING typeof(description), length(description);
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
