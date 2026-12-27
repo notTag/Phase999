@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<!-- #336: "Open Tab" header button and its modal, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#336 Open Tab button</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS: modal.css */
+  .open-tab-modal {
+    display: flex;
+    flex-direction: column;
+    align-self: start;
+    margin-top: 48px;
+    max-height: calc(100% - 48px);
+    padding: 0;
+    overflow: hidden;
+  }
+  .open-tab-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 12px 8px 24px;
+  }
+  .open-tab-header h2 { margin: 0; font-size: 1.125rem; }
+  .open-tab-lists {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    min-height: 0;
+    padding: 4px 24px 24px;
+    overflow-y: auto;
+  }
+  .open-tab-list h3 {
+    display: flex;
+    justify-content: space-between;
+    margin: 0 0 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .open-tab-list ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .open-tab-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 40px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    padding: 0 10px;
+    color: var(--color-text);
+    background: transparent;
+    font-size: 0.875rem;
+    text-align: left;
+  }
+  button.open-tab-row { background: var(--color-surface); }
+  button.open-tab-row:not(:disabled):hover { border-color: var(--color-accent); background: var(--color-hover); }
+  button.open-tab-row:focus-visible,
+  .open-tab-header button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .open-tab-row.has-action { padding-right: 5px; }
+  .open-tab-row.has-action button { min-height: 28px; min-width: 84px; padding: 0 12px; }
+  .open-tab-number { flex: none; min-width: 2.6em; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .open-tab-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .open-tab-lane { flex: 0 0 auto; max-width: 28%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; }
+  .open-tab-pill {
+    flex: none;
+    max-width: 120px;
+    overflow: hidden;
+    border: 1px solid var(--color-text-muted);
+    border-radius: 999px;
+    padding: 1px 6px;
+    font-size: 0.6875rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .open-tab-go { flex: none; width: 16px; text-align: center; }
+  .modal p.open-tab-note { margin: 4px 0 0; padding-left: 11px; color: var(--color-text); font-size: 0.75rem; }
+  .modal p.open-tab-note.field-error { color: var(--color-destructive); }
+  .modal p.open-tab-empty { margin: 0; min-height: 40px; line-height: 40px; font-size: 0.875rem; color: var(--color-text); }
+  .open-tab-glyph { font-family: ui-monospace, SFMono-Regular, monospace; font-weight: 700; }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1328px; padding: 24px; }
+  .frames { display: grid; grid-template-columns: repeat(2, 640px); gap: 28px 48px; align-items: start; }
+  .wide { grid-column: 1 / -1; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .stage { position: relative; overflow: hidden; border: 1px solid var(--color-border); background: var(--color-surface); }
+  .stage .modal-backdrop { position: absolute; }
+  .stage.bare .modal-backdrop { position: static; padding: 16px 40px; }
+  .stage.bare .open-tab-modal { margin-top: 0; max-height: none; }
+  .stage .titlebar { position: relative; z-index: 1; }
+  .board { display: flex; gap: 12px; padding: 16px; }
+  .board div { flex: 0 0 236px; height: 640px; border: 1px solid var(--color-border); border-radius: 8px; padding: 12px; background: var(--color-surface-raised); font-weight: 700; }
+  .forced-focus { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const pill = (text) => (text ? `<span class="open-tab-pill" title="${text}">${text}</span>` : '')
+  const note = (text, isError = true) => (text ? `<p class="open-tab-note${isError ? ' field-error' : ''}" role="${isError ? 'alert' : 'note'}">${text}</p>` : '')
+
+  const session = ({ number, name, lane, machine, headless, focusing, error, focused }) => {
+    const content = `${number ? `<span class="open-tab-number">#${number}</span>` : ''}<span class="open-tab-name" title="${name}">${name}</span>${pill(headless && 'headless')}${pill(machine)}${lane ? `<span class="open-tab-lane" title="${lane}">${lane}</span>` : ''}`
+    const row = headless
+      ? `<div class="open-tab-row">${content}<span class="open-tab-go"></span></div>`
+      : `<button type="button" class="open-tab-row${focused ? ' forced-focus' : ''}"${focusing ? ' disabled aria-busy="true"' : ''}>${content}<span class="open-tab-go" aria-hidden="true">${focusing ? '…' : '↗'}</span></button>`
+    return `<li>${row}${note(error)}</li>`
+  }
+  const leadAction = ({ text, button, disabled, error, reason }) =>
+    `<li><div class="open-tab-row${button ? ' has-action' : ''}"><span class="open-tab-name">${text}</span>${button ? `<button type="button"${disabled ? ' disabled' : ''}>${button}</button>` : ''}</div>${note(error)}${note(reason, false)}</li>`
+
+  const list = (heading, rows) => {
+    const isMessage = typeof rows === 'string'
+    const count = isMessage || heading === 'Lead orchestrator' ? '' : `<span>${rows.length}</span>`
+    const body = isMessage ? `<p class="open-tab-empty" role="status">${rows}</p>` : `<ul>${rows.join('')}</ul>`
+    return `<section class="open-tab-list"><h3 class="eyebrow"><span>${heading}</span>${count}</h3>${body}</section>`
+  }
+  const modal = ({ lead, lanes, tickets }) => `<div class="modal-backdrop"><section class="modal open-tab-modal" role="dialog" aria-modal="true" aria-labelledby="open-tab-title">
+    <header class="open-tab-header"><h2 id="open-tab-title">Open Tab</h2><button type="button" class="secondary icon-button" title="Close (Esc)" aria-label="Close">×</button></header>
+    <div class="open-tab-lists">${lead ? list('Lead orchestrator', lead) : ''}${lanes ? list('Lane orchestrators', lanes) : ''}${tickets ? list('Ticket tabs', tickets) : ''}</div></section></div>`
+
+  const button = (label, extra = '') => `<button class="secondary"${extra}>${label}</button>`
+  const OPEN_TAB = button('<span class="open-tab-glyph" aria-hidden="true">&gt;_</span> Open Tab', ' title="See and jump to this project\'s running agent tabs"')
+  const picker = (label, value) => button(`<small>${label}:</small> <strong>${value}</strong>`)
+  const titlebar = `<header class="titlebar"><div class="titlebar-lead"><div class="titlebar-actions">${button('← Projects')}</div><span class="titlebar-title">electron-app</span><div class="titlebar-actions">${picker('Open In', 'Ghostty')}${button('⌁ Open')}</div></div>
+    <div class="titlebar-actions">${picker('Workflow', 'Development')}${button('+ Ticket')}${OPEN_TAB}${button('⇣ Pull issues')}${button('+ Swim lane')}${button('⚙ Settings')}</div></header>`
+  const narrowTitlebar = `<header class="titlebar"><div class="titlebar-lead"><div class="titlebar-actions">${button('← Projects')}</div><span class="titlebar-title">electron-app</span></div>
+    <div class="titlebar-actions">${button('+ Ticket')}${button('⚙ Settings')}<div class="titlebar-overflow filter-menu">${button('⋯', ' aria-label="More actions"')}<div class="filter-popover titlebar-overflow-menu">${picker('Open In', 'Ghostty')}${button('⌁ Open')}${OPEN_TAB}${button('⇣ Pull issues')}${button('+ Swim lane')}</div></div></div></header>`
+  const board = `<div class="board">${['Idea', 'Product Requirements Document', 'Design', 'In Development', 'Merge Request Review'].map((name) => `<div>${name}</div>`).join('')}</div>`
+
+  const TICKETS = [
+    { number: 336, name: 'Add a "Open Tab" button in the header', lane: 'Design', focused: true },
+    { number: 335, name: 'Build Go backend API from the DB query list, one endpoint group at a time', lane: 'Product Requirements Document' },
+    { number: 330, name: 'Add show/hide to right click menu', lane: 'Product Requirements Document', machine: 'mac-mini' },
+    { number: 328, name: 'Rename Swimlane Store to Published Swimlanes', lane: 'In Development', headless: true },
+    { number: 325, name: 'Persona Workflows', lane: 'In Development', headless: true, machine: 'mac-mini' }
+  ]
+  const LANES = [{ name: 'Merge Request Review' }, { name: 'Design' }, { name: 'Product Requirements Document', headless: true, machine: 'mac-mini' }]
+  const LEAD_RUNNING = [session({ name: 'Running' })]
+  const LEAD_STOPPED = [leadAction({ text: 'Not running', button: 'Run' })]
+  const TITLES = ['Bundling chunks too large', 'Ticket modal updates', 'Review the dbQueryList.md', 'Every workflow should have a unique id']
+  const MANY = Array.from({ length: 22 }, (_, index) => session({ number: 336 - index, name: TITLES[index % 4], lane: index % 3 ? 'In Development' : 'Release' }))
+
+  const FRAMES = [
+    { name: '1 · Header button and modal at 1280px, Lead not running. First ticket row shows keyboard focus', wide: true, height: 690, before: titlebar + board, modal: { lead: LEAD_STOPPED, lanes: LANES.map(session), tickets: TICKETS.map(session) } },
+    { name: '2 · Just opened', modal: { lead: 'Checking…', lanes: 'Checking…', tickets: 'Checking…' } },
+    { name: '3 · Nothing active', modal: { lead: LEAD_STOPPED, lanes: 'None active', tickets: 'None active' } },
+    { name: '4 · Lead in a tab; second ticket is being focused; third was not found', modal: { lead: LEAD_RUNNING, tickets: [session({ ...TICKETS[0], focused: false }), session({ ...TICKETS[1], focusing: true }), session({ ...TICKETS[2], error: 'That tab is no longer open.' })] } },
+    { name: '5 · Lead headless on another machine; dark', dark: true, modal: { lead: [session({ name: 'Running', headless: true, machine: 'mac-mini' })], lanes: LANES.slice(0, 2).map(session), tickets: TICKETS.slice(2, 5).map(session) } },
+    { name: '6 · Lead: starting', modal: { lead: [leadAction({ text: 'Not running', button: 'Starting…', disabled: true })] } },
+    { name: '7 · Lead: start failed', modal: { lead: [leadAction({ text: 'Not running', button: 'Run', error: "Couldn't start the Lead: claude was not found on mac-mini. Install it there or change the Auto-Run machine, then try again." })] } },
+    { name: "8 · Lead: Run blocked by the Auto-Run defaults", modal: { lead: [leadAction({ text: 'Not running', button: 'Run', disabled: true, reason: "Auto-Run is set to Headless, and Codex can't be messaged there. Change the agent in Settings → Lead Orchestrator, or the terminal in Settings → Auto-Run." })] } },
+    { name: "9 · Lead: couldn't check", modal: { lead: [leadAction({ text: "Couldn't check", error: "mac-mini didn't answer, so the Lead may already be running there. Reopen this window to check again." })] } },
+    { name: '10 · 22 tickets: the lists scroll, the header stays', height: 620, modal: { lead: LEAD_RUNNING, lanes: LANES.map(session), tickets: MANY } },
+    { name: '11 · Narrow header: the button moves into the ⋯ menu', height: 300, before: narrowTitlebar }
+  ]
+  const frame = ({ name, wide, height, dark, before = '', modal: content }) => `<div class="${wide ? 'wide' : ''}"><p class="frame-name">${name}</p>
+    <div class="stage${dark ? ' dark' : ''}${height ? '' : ' bare'}" style="${height ? `height:${height}px` : ''}">${before}${content ? modal(content) : ''}</div></div>`
+  document.querySelector('.frames').innerHTML = FRAMES.map(frame).join('')
+</script>
+</body>
+</html>

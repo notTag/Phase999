@@ -95,10 +95,28 @@ The ticket asked for a `lane_entered_at` field. `ticket_lane_visits` already rec
 - Live refresh while the modal is open
 - Warp: it can't list or focus tabs, so its sessions don't appear
 
-## For Design
-- The header already has "Open In" and "⌁ Open" (project folder). "Open Tab" needs an icon or position that keeps them apart
-- Row layout for: focusable, headless, remote, Lead not running, launching, checking, couldn't check, tab not found
-- Long ticket titles, and a list of 20 or more tickets
+## Design
+Mock: `Design/t336-open-tab-button.html`, on the app's real CSS, showing 11 states. Its "NEW CSS" block goes in `src/styles/modal.css`. Attached to the ticket as "Design 1". Stitch timed out with no screen.
+
+- **Header button:** `>_ Open Tab`, secondary, right after "+ Ticket". The terminal prompt glyph (monospace, `aria-hidden`) and the right-hand position keep it apart from "Open In" and "⌁ Open" on the left. It goes in the same overflow `Teleport` as Pull issues, before it. Tooltip: "See and jump to this project's running agent tabs"
+- **Modal:** 560px, title "Open Tab", × at the top right (`aria-label="Close"`), no footer. Pinned 48px below the backdrop's top padding instead of centred, so rows don't move under the pointer as the lists fill
+- **Scrolling:** the three lists scroll together under a fixed header
+- **Focus:** starts on ×, stays put when the lists fill, and returns to the header button on close (to ⋯ when it was opened from the overflow menu)
+- **List heading:** eyebrow, with the row count on the right for lane orchestrators and ticket tabs once checked
+- **Row you can click:** 40px button with `--color-surface` fill and ↗ at the right. Hover: accent border and hover fill
+- **Row you can't click (headless):** the same size, but a plain `div` with no fill and no ↗. Pills read "headless", then the machine
+- **Ticket row order:** `#number`, title, pills, current lane, ↗. One line only: the title shrinks first, the lane is capped at 28% of the row. Show the full title and lane with the app's `TitleTooltip`
+- **While focusing:** that row is disabled and ↗ becomes "…"; ignore clicks on other rows until it answers
+- **Tab not found:** Go to tab's message in red under that row, `role="alert"`. Clicking the row again clears it
+- **Lead row text:** "Running", "Not running" or "Couldn't check"
+	- Starting: the button reads "Starting…" and is disabled. The row changes to "Running" only once the launch is confirmed
+	- Start failed: "Couldn't start the Lead: <reason>" in red under the row, with Run enabled again
+	- Run blocked: Run disabled, reason under the row in normal text, tied to the button with `aria-describedby`: "Auto-Run is set to Headless, and <agent> can't be messaged there. Change the agent in Settings → Lead Orchestrator, or the terminal in Settings → Auto-Run."
+	- Couldn't check: no button. "<machine> didn't answer, so the Lead may already be running there. Reopen this window to check again."
+- **Lane and ticket lists whose check fails:** "Couldn't check. Reopen this window to try again.", never "None active"
+- **Motion:** none added
+
+Checked as a static mock in headless Chrome: light and Solarized Dark, a 1280px header and a narrow one. Not checked: the running app, high-contrast themes, hover, and the failed-check text for lists 2 and 3 (not drawn).
 
 ## Open questions
 None
