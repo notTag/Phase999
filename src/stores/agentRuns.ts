@@ -1,4 +1,4 @@
-import { project999Api } from '@/services/project999Api'
+import { phase999Api } from '@/services/phase999Api'
 import { ipcErrorMessage } from '@/shared/ipcError'
 import {
   autoRunAgentFor,
@@ -46,6 +46,7 @@ import {
   runningAgentRuns,
   runsToCloseOut,
   runsToInterrupt,
+  runTabTitle,
   skippedRunsNotice,
   splitRunnable,
   ticketTabTitle,
@@ -55,6 +56,8 @@ import {
   type HeadlessAutoRunEntry,
   type HeadlessOrchestratorLaunch,
   type HeadlessOrchestratorRun,
+  type OpenSession,
+  type OpenTab,
   type ProjectBoard,
   type RemoteTarget,
   type TabLiveness,
@@ -155,7 +158,7 @@ const interruptedRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
   output: run.output || INTERRUPTED_OUTPUT
 })
 
-const KILLED_OUTPUT = 'Killed from Project999. Resume picks it back up; Run starts over.'
+const KILLED_OUTPUT = 'Killed from Phase999. Resume picks it back up; Run starts over.'
 
 const killedRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
   ...interruptedRun(run, at),
@@ -173,7 +176,7 @@ const closedOutRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
 let appStartedAtPromise: Promise<number> | undefined
 const appStartedAt = () => {
   // A failed fetch is forgotten, or one early IPC error would stop every later reconcile.
-  appStartedAtPromise ??= project999Api
+  appStartedAtPromise ??= phase999Api
     .appStartedAt()
     .then((startedAt) => Date.parse(startedAt))
     .catch((error: unknown) => {
@@ -288,7 +291,7 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
 const tabLiveness = async (terminalId: string, title: string | undefined): Promise<TabLiveness> => {
   if (!title) return 'gone'
   try {
-    const liveness = await project999Api.terminalTabsAlive(terminalId, [title])
+    const liveness = await phase999Api.terminalTabsAlive(terminalId, [title])
     return liveness?.[0] === 'alive' ? 'alive' : 'gone'
   } catch {
     return 'unknown'
@@ -296,7 +299,7 @@ const tabLiveness = async (terminalId: string, title: string | undefined): Promi
 }
 
 export const originSpaceId = async (): Promise<number | undefined> => {
-  const spaceId = await project999Api.activeSpaceId().catch(() => null)
+  const spaceId = await phase999Api.activeSpaceId().catch(() => null)
   return spaceId ?? undefined
 }
 
@@ -391,7 +394,7 @@ export async function autoRunLane(
     const hasNothingToOpen = opensOnlyOrchestrators && !launchesOnOrchestratorMachine
     const { runDirectories } = hasNothingToOpen
       ? { runDirectories: [] }
-      : await project999Api.autoRunLane(
+      : await phase999Api.autoRunLane(
           path,
           targetId,
           ticketLaunches,
@@ -552,9 +555,9 @@ const remoteOfRun = (path: string, run: Pick<HeadlessOrchestratorRun, 'host'>) =
   useMachinesStore().remoteTarget(path, run.host ?? LOCAL_MACHINE)
 
 const runningOrchestratorIds = async (path: string, run: HeadlessOrchestratorRun): Promise<string[]> =>
-  project999Api.runningBackgroundAgents(path, run.agentId, remoteOfRun(path, run))
+  phase999Api.runningBackgroundAgents(path, run.agentId, remoteOfRun(path, run))
 
-const isOrchestratorAlive = async (path: string, run: HeadlessOrchestratorRun | undefined): Promise<boolean> => {
+export const isOrchestratorAlive = async (path: string, run: HeadlessOrchestratorRun | undefined): Promise<boolean> => {
   if (run?.status !== 'running' || !run.backgroundId) return false
   const runningIds = await runningOrchestratorIds(path, run)
   return runningIds.includes(run.backgroundId)
@@ -569,7 +572,7 @@ export async function startHeadlessOrchestrator(
   const { machine, ...backgroundLaunch } = launch
   const remote = useMachinesStore().remoteTarget(path, machine)
   const startedAt = new Date().toISOString()
-  const start = await project999Api
+  const start = await phase999Api
     .startBackgroundAgent(path, backgroundLaunch, remote)
     .catch((error: unknown) => ({ started: false, backgroundId: undefined, output: errorText(error) }))
   const run: HeadlessOrchestratorRun = {
@@ -635,26 +638,96 @@ const headlessLeadOrchestratorStart = async (
   return { note: '', failure: `Lead orchestrator did not start: ${run.output}` }
 }
 
-const leadTabOpenInAnyTerminal = async (path: string): Promise<boolean> => {
-  const title = leadOrchestratorTabTitle(path)
-  const livenessByTerminal = await Promise.all(TERMINAL_TARGETS.map((terminal) => tabLiveness(terminal.id, title)))
-  return livenessByTerminal.includes('alive')
+export interface TabCheck {
+  openTabs: OpenTab[]
+  hasFailedCheck: boolean
+}
+
+export const checkTabsAmong = async (titles: string[]): Promise<TabCheck> => {
+  let hasFailedCheck = false
+  const tabsByTerminal = TERMINAL_TARGETS.map(async ({ id: terminalId }) => {
+    try {
+      const liveness = await phase999Api.terminalTabsAlive(terminalId, titles, true)
+      const openTitles = titles.filter((_title, index) => liveness?.[index] === 'alive')
+      return openTitles.map((title) => ({ terminalId, title }))
+    } catch {
+      hasFailedCheck = true
+      return []
+    }
+  })
+  const openTabs = (await Promise.all(tabsByTerminal)).flat()
+  return { openTabs, hasFailedCheck }
+}
+
+const leadSessionIn = (place: Pick<OpenSession, 'tab' | 'machineRef'>): OpenSession => ({
+  key: LEAD_ORCHESTRATOR_RUN_KEY,
+  name: 'Running',
+  ...place
+})
+
+export async function runningLeadSession(
+  store: ProjectsStore,
+  path: string,
+  tabCheck: Promise<TabCheck> = checkTabsAmong([leadOrchestratorTabTitle(path)])
+): Promise<OpenSession | undefined> {
+  const leadTitle = leadOrchestratorTabTitle(path)
+  const { openTabs, hasFailedCheck } = await tabCheck
+  const tab = openTabs.find((openTab) => openTab.title === leadTitle)
+  if (tab) return leadSessionIn({ tab })
+  const headlessRun = store.headlessOrchestratorRun(path, LEAD_ORCHESTRATOR_RUN_KEY)
+  const isHeadlessAlive = await isOrchestratorAlive(path, headlessRun)
+  if (isHeadlessAlive) return leadSessionIn({ machineRef: headlessRun?.host })
+  if (hasFailedCheck) throw new Error('a terminal did not list its tabs, so one may already be running.')
+  return undefined
 }
 
 export async function isLeadOrchestratorRunning(store: ProjectsStore, path: string): Promise<boolean> {
-  const headlessLeadRun = store.headlessOrchestratorRun(path, LEAD_ORCHESTRATOR_RUN_KEY)
-  const [headlessLeadAlive, leadTabOpen] = await Promise.all([
-    isOrchestratorAlive(path, headlessLeadRun),
-    leadTabOpenInAnyTerminal(path)
-  ])
-  return headlessLeadAlive || leadTabOpen
+  const leadSession = await runningLeadSession(store, path)
+  return leadSession !== undefined
+}
+
+export type LeadOrchestratorLaunch =
+  | { headless: HeadlessOrchestratorLaunch }
+  | { tab: TerminalTab; terminalId: string; machine: string; remotePaths: Record<string, string> }
+
+const launchLead = async (store: ProjectsStore, path: string, launch: LeadOrchestratorLaunch): Promise<OpenSession> => {
+  if ('headless' in launch) {
+    await assertMachinesReachable([launch.headless.machine])
+    const run = await startHeadlessOrchestrator(store, path, LEAD_ORCHESTRATOR_RUN_KEY, launch.headless)
+    if (run.status !== 'running') throw new Error(run.output)
+    return leadSessionIn({ machineRef: run.host })
+  }
+  const { tab, terminalId, machine, remotePaths } = launch
+  await phase999Api.autoRunLane(path, terminalId, [], false, undefined, machine, remotePaths, tab)
+  return leadSessionIn({ tab: { terminalId, title: leadOrchestratorTabTitle(path) } })
+}
+
+export async function startLeadOrchestrator(
+  store: ProjectsStore,
+  path: string,
+  launch: LeadOrchestratorLaunch
+): Promise<OpenSession> {
+  const claimsLead = claimLeadLaunch(path, true)
+  if (!claimsLead) throw new Error('one is already starting.')
+  try {
+    const runningLead = await runningLeadSession(store, path)
+    if (runningLead) {
+      store.notice = LEAD_ALREADY_RUNNING_NOTE.trim()
+      return runningLead
+    }
+    const startedLead = await launchLead(store, path, launch)
+    store.notice = 'Lead orchestrator started.'
+    return startedLead
+  } finally {
+    releaseLeadLaunch(path, claimsLead)
+  }
 }
 
 export async function stopHeadlessOrchestrator(store: ProjectsStore, path: string, laneId: string): Promise<void> {
   const run = store.headlessOrchestratorRun(path, laneId)
   if (!run?.backgroundId || run.status !== 'running') return
   try {
-    const stop = await project999Api.stopBackgroundAgent(path, run.agentId, run.backgroundId, remoteOfRun(path, run))
+    const stop = await phase999Api.stopBackgroundAgent(path, run.agentId, run.backgroundId, remoteOfRun(path, run))
     if (!stop.stopped) {
       store.error = `Headless orchestrator did not stop: ${stop.output}`
       return
@@ -682,7 +755,7 @@ export async function placeInTicketWorktrees(
   remote?: RemoteTarget
 ): Promise<string[]> {
   const requests = entries.map(({ ticket, branchName }) => ({ number: ticket.number, branchName }))
-  const { worktreePaths } = await project999Api.prepareTicketWorktrees(path, requests, remote)
+  const { worktreePaths } = await phase999Api.prepareTicketWorktrees(path, requests, remote)
   const updatedAt = new Date().toISOString()
   const placementEntries = entries.map(({ ticket, branchName }, index) => {
     const worktreePath = remote ? ticket.worktreePath : worktreePaths[index]
@@ -774,7 +847,7 @@ export async function runTicketAgent(
     await store.updateTicket(projectPath, ticket.id, { agentRun: runningRecord })
     // A run that throws is still recorded as a failed run, so an older
     // success in this lane stops showing its checkmark.
-    const result = await project999Api
+    const result = await phase999Api
       .runTicketAgent(projectPath, agentId, prompt, model, runningRecord.sessionId, cwd, remote, sessionName)
       .catch((error: unknown) => ({
         output: error instanceof Error ? error.message : String(error),
@@ -831,7 +904,7 @@ export async function killTicketAgentRun(store: ProjectsStore, projectPath: stri
   store.error = null
   try {
     const remote = run.host ? { machine: run.host } : undefined
-    const kill = await project999Api.killTicketAgentRun(projectPath, run.sessionId, remote)
+    const kill = await phase999Api.killTicketAgentRun(projectPath, run.sessionId, remote)
     if (kill.outcome === 'failed') {
       store.error = killFailureNotice(ticket, kill.error ?? 'unknown error')
       return
@@ -873,16 +946,8 @@ export async function tabLivenessFor(board: ProjectBoard, candidates: Ticket[]):
   }
   const livenessByTicketId: Record<string, TabLiveness> = {}
   for (const [terminalId, tickets] of ticketsByTerminal) {
-    // The title the tab opened with: a ticket renamed since would match nothing.
-    // Only runs from before tabTitle was stored fall back, and their tabs never had a session suffix.
-    const titles = tickets.map((ticket) => {
-      const run = ticket.agentRun
-      if (run?.tabTitle) return run.tabTitle
-      // The lane the run launched for, not where the ticket sits now.
-      const runLane = currentLaneOf(board, run ?? ticket)
-      return ticketTabTitle(ticket, runLane)
-    })
-    const liveness = await project999Api
+    const titles = tickets.map((ticket) => runTabTitle(board, ticket))
+    const liveness = await phase999Api
       .terminalTabsAlive(terminalId, titles)
       .catch((): TabLiveness[] => titles.map(() => 'unknown'))
     tickets.forEach((ticket, index) => {

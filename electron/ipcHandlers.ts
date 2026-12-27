@@ -29,7 +29,7 @@ import {
   isLeadOrchestratorSettingsPatch,
   isNewProjectRequest,
   isProjectPatch,
-  isProject999State,
+  isPhase999State,
   isStringArray,
   isSwimLane,
   isTicket,
@@ -155,7 +155,7 @@ const realPathOrSelf = (directory: string) => {
   }
 }
 
-export const APP_NAME = 'Project999'
+export const APP_NAME = 'Phase999'
 
 // ponytail: slow fixed poll for writes from other processes (a second app
 // instance, the sqlite3 CLI, another browser tab). The renderer also refreshes
@@ -499,6 +499,13 @@ const agentRunDirectory = async (repository: StateRepository, projectPath: strin
 // are. A failed launch rejects to its caller without stalling the queue.
 let warpLaunchQueue: Promise<unknown> = Promise.resolve()
 
+const isTerminalRunning = async (targetId: string): Promise<boolean> => {
+  const terminal = TERMINAL_TARGETS.find((target) => target.id === targetId)
+  if (!terminal) return false
+  const answer = await run('osascript', appRunningOsascriptArgs(terminal.appName)).catch(() => 'unanswered')
+  return answer !== 'false'
+}
+
 export const createIpcHandlers = (dependencies: HandlerDependencies): Record<IpcChannel, IpcHandler> => {
   const { tabExitMarkerDirectory } = dependencies
   const listConfigHosts = dependencies.listSshConfigHosts ?? defaultConfigHostLister
@@ -618,7 +625,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'project-state:save': (state, { repository }) => {
-      if (!isProject999State(state)) throw new Error('Invalid project state payload.')
+      if (!isPhase999State(state)) throw new Error('Invalid project state payload.')
       return toPlainJson(repository.saveState({
         ...state,
         scanDirectories: state.scanDirectories.map(normalizePath),
@@ -1103,7 +1110,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const orchestratorMachineRef = orchestratorMachine ?? LOCAL_MACHINE
       if (typeof orchestratorMachineRef !== 'string') throw new Error('Invalid Auto Run orchestrator.')
       const isOrchestratorRemote = isRemoteMachine(orchestratorMachineRef)
-      if (isOrchestratorRemote && !orchestratorLaunch) throw new Error('Invalid Auto Run orchestrator.')
+      if (isOrchestratorRemote && !opensOrchestrator) throw new Error('Invalid Auto Run orchestrator.')
       // hasOwn, not a bare index: 'constructor' would otherwise resolve to Object.
       const isKnownTerminal = typeof targetId === 'string' && Object.hasOwn(COMMAND_RUNNERS, targetId)
       const runCommands = isKnownTerminal ? COMMAND_RUNNERS[targetId] : undefined
@@ -1315,10 +1322,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
     // Read-only: lists tab titles, never launches or touches a terminal.
     'terminal:tabs-alive': async (payload) => {
-      const { targetId, titles } = (payload ?? {}) as { targetId?: unknown; titles?: unknown }
+      const { targetId, titles, requiresListing } = (payload ?? {}) as { targetId?: unknown; titles?: unknown; requiresListing?: unknown }
       if (typeof targetId !== 'string' || !isStringArray(titles)) throw new Error('Invalid tab check.')
       const listArgs = process.platform === 'darwin' ? tabTitlesOsascriptArgs(targetId) : undefined
       const listing = listArgs ? await run('osascript', listArgs).catch(() => undefined) : undefined
+      const listingFailed = listArgs !== undefined && listing === undefined
+      if (requiresListing === true && listingFailed && (await isTerminalRunning(targetId))) {
+        throw new Error('The terminal did not list its tabs.')
+      }
       const openTitles = listing === undefined ? undefined : listing.split('\n').filter(Boolean)
       const titleLiveness = tabLiveness(openTitles, titles, missingTitleMeansGone(targetId))
       return withExitMarkers(tabExitMarkerDirectory, titles.map(usableTabTitle), titleLiveness)

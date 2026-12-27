@@ -26,6 +26,17 @@ export type AutoRunPicks = {
   orchestratorMachine: string
 }
 
+export type AutoRunLaneOverrides = Pick<
+  SwimLane,
+  | 'autoRunAgentId'
+  | 'autoRunModel'
+  | 'autoRunTerminalId'
+  | 'autoRunHost'
+  | 'orchestratorAgentId'
+  | 'orchestratorModel'
+  | 'orchestratorHost'
+>
+
 export type AutoRunChoice = AutoRunPicks & { autoApprove: boolean; startsLeadOrchestrator: boolean }
 
 export type BoardAutoRunDefaults = Partial<AutoRunPicks>
@@ -149,7 +160,7 @@ export const orchestratorOnlyRunTooltip = (
 }
 
 export const autoRunStartPicks = (
-  lane: SwimLane,
+  lane: AutoRunLaneOverrides,
   defaults: BoardAutoRunDefaults,
   agents: Agent[],
   pickerTargetId: string

@@ -6,7 +6,7 @@ import {
   invalidPatchError,
   isAutoRunTicketLaunch,
   isProjectPatch,
-  isProject999State,
+  isPhase999State,
   isSwimLane,
   isTicket,
   isTicketWorktreeRequest,
@@ -16,19 +16,19 @@ import { createSeedState } from '../src/shared/projectTypes.js'
 import { cloneTicketOnBoard } from '../src/shared/board.js'
 import { boardWrites } from '../src/shared/boardWrites.js'
 
-describe('isProject999State', () => {
+describe('isPhase999State', () => {
   const seed = createSeedState()
 
   it('accepts the seed state', () => {
-    expect(isProject999State(seed)).toBe(true)
+    expect(isPhase999State(seed)).toBe(true)
   })
 
   it('rejects a state without snapshot projects', () => {
-    expect(isProject999State({ ...seed, snapshot: {} })).toBe(false)
+    expect(isPhase999State({ ...seed, snapshot: {} })).toBe(false)
   })
 
   it('rejects non-string hidden paths', () => {
-    expect(isProject999State({ ...seed, hiddenPaths: [1] })).toBe(false)
+    expect(isPhase999State({ ...seed, hiddenPaths: [1] })).toBe(false)
   })
 })
 

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { clampGraphPanelWidth, loadModalWidth, saveModalWidth } from './modalWidth'
 
-const STORAGE_KEY = 'project999-modal-widths'
+const STORAGE_KEY = 'phase999-modal-widths'
 const cache = new Map<string, string>()
 
 describe('modalWidth storage', () => {
