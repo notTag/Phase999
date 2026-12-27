@@ -1,6 +1,6 @@
 export interface HardwareAccelerationStatus {
   saved: boolean
   launchedWith: boolean
-  override: string | null
+  forcedOff: boolean
   canRelaunch: boolean
 }

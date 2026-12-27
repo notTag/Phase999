@@ -5459,6 +5459,14 @@ pt ticket pr 335 --url <url> --state open
 pt ticket move 335 --to in-pr --from in-development
 ```
 
+## 2026-12-27 — Ticket #333 · hide the setting when forced off (session 4ba3fea9)
+No live database writes. `<copy>` is a scratch copy made by `bun run test-app` and deleted after testing.
+
+```sql
+.backup '<copy>/userdata/phase999.sqlite'
+UPDATE user_paths SET path='<copy>/projects' WHERE kind='scan';
+```
+
 ## 2026-12-27 — ticket #325 Merge Request Review (session 8eb26574)
 ```sql
 -- live DB (Project999)
@@ -5511,6 +5519,26 @@ SELECT id,name FROM swim_lanes WHERE project_path='<repo>' AND name LIKE '%Dev E
 SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 SELECT project_path,name FROM workflows WHERE store_entry_id IN ('<dev-company-entry>','<influencer-entry>');
 .backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-27 — Ticket #333 · PR #367 Merge Request Review (session a23f1350)
+```sql
+-- live DB (Project999)
+SELECT agent_run_json, lane_id, move_to_lane_id FROM tickets WHERE project_path='<repo>' AND number=333;
+-- isolated test-app copies (x3: normal, PHASE999_DISABLE_GPU=1, =false), via bun run test-app
+.backup '<copy>/userdata/phase999.sqlite'
+UPDATE user_paths SET path='<copy>/projects' WHERE kind='scan';
+```
+
+## 2026-12-27 — Ticket #333 · PR #367 Merge Request Review, post-merge (session a23f1350)
+```sql
+SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), lane_id, pull_request_url FROM tickets WHERE project_path='<repo>' AND number=333;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/367', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' RETURNING number, pull_request_url;
+PRAGMA integrity_check;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```

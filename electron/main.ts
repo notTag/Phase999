@@ -90,7 +90,7 @@ const hardwareAccelerationStatus = (): HardwareAccelerationStatus => {
   return {
     saved: savedHardwareAcceleration,
     launchedWith: launchSettings.hardwareAcceleration,
-    override: launchSettings.override,
+    forcedOff: launchSettings.forcedOff,
     canRelaunch: !devServerUrl
   }
 }
