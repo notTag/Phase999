@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { UI_DEMO_CONTROLS, clampValue, defaultUiDemoValues, normalizeUiDemoValues, toCssValue } from './uiDemo'
+import {
+  UI_DEMO_CONTROLS,
+  clampValue,
+  closeSettingsOnNavigation,
+  defaultUiDemoValues,
+  normalizeUiDemoValues,
+  selectedSettingsSection,
+  toCssValue,
+  uiDemoPanelOpen
+} from './uiDemo'
 
 const control = (key: string) => UI_DEMO_CONTROLS.find((candidate) => candidate.key === key)!
 
@@ -75,5 +85,26 @@ describe('uiDemo', () => {
     expect(normalized.cardTextAlign).toBe('left')
     expect(normalized).not.toHaveProperty('bogus')
     expect(normalizeUiDemoValues('garbage')).toEqual(defaultUiDemoValues())
+  })
+
+  it('closes Settings on every route change and keeps the selected section', async () => {
+    const emptyView = { render: () => null }
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: emptyView },
+        { path: '/board/:projectPath', component: emptyView }
+      ]
+    })
+    closeSettingsOnNavigation(router)
+    await router.push('/')
+    selectedSettingsSection.value = 'workflows'
+
+    for (const destination of ['/board/one', '/board/two', '/']) {
+      uiDemoPanelOpen.value = true
+      await router.push(destination)
+      expect(uiDemoPanelOpen.value).toBe(false)
+      expect(selectedSettingsSection.value).toBe('workflows')
+    }
   })
 })

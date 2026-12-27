@@ -7,6 +7,13 @@
 - A lane id alone does not name a workflow, because clones share lane ids (#308, both causes and the review finding below). A window that has not refreshed can write to the wrong workflow. Mitigation: #313, send the workflow id with every lane write and refuse stale ones.
 - Workflows on one board share prompt files (by lane name) and machine choices (by lane id), so a change made through one shows up in another (#308 clones, #321 review: both get around the workflow lock). Mitigation: #323, decide whether each belongs to the workflow or the board.
 
+## #319 — Settings stays open after leaving a screen (2026-12-26)
+
+- Symptom: "← Projects" with Settings open showed the dashboard with Settings still open. Opening a project from the dashboard did the same on the board.
+- Cause: both views read one module-level `uiDemoPanelOpen` ref, and no navigation reset it.
+- Fix: `closeSettingsOnNavigation` registers one `router.afterEach` hook that closes Settings on every route change. The selected section is kept.
+- Tests: `src/uiDemo.test.ts`
+
 ## #308 — Lane prompts lost when switching workflows (fixed 2026-12-26)
 
 - Symptom: text typed in Lane Settings and not yet blurred was lost when the board switched workflow. If the other workflow was a clone, its lane was overwritten with that text, with no error.
