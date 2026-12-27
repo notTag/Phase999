@@ -67,8 +67,8 @@ Drop the Project Tracker → Project999 leg: that migration already ran on every
 ### 5. Bridge release: Project999 0.14.1
 A last build of the Project999 code with the old `appId`, so the installed 0.14.0 updates to it normally. Changes, on its own branch off the pre-rename `main`:
 - **Stop update checks** (`startUpdateCheck` not called). Otherwise it keeps downloading every later Phase999 release and failing at install.
-- **Notice at launch**: native dialog "Project999 is now Phase999. Auto-update can't move you over. Download Phase999 and open it once; it copies your data. Then you can delete Project999." Buttons: *Download Phase999* (`shell.openExternal` to the `v0.15.0` release page) and *Later*.
-- **After migration**: if `~/Library/Application Support/Phase999/phase999.sqlite` exists, the dialog says the data has moved and the app quits after it instead of opening a read-only board.
+- **Notice at launch**: native dialog, state A in the Design section. *Download Phase999* opens the `v0.15.0` release page with `shell.openExternal`.
+- **After migration**: if `~/Library/Application Support/Phase999/phase999.sqlite` exists, show state B instead; the app quits after it and never opens a read-only board.
 
 ### 6. Release order
 1. Publish Phase999 **0.15.0** (rename branch) with `gh release edit v0.15.0 --draft=false --latest=false`. If it became latest, every installed 0.14.0 would download it and fail before the bridge exists.
@@ -85,7 +85,7 @@ A last build of the Project999 code with the old `appId`, so the installed 0.14.
 - Quit Project999 and let its agents finish before the first Phase999 launch; Phase999 copies your data on first open.
 - macOS will ask again for permission to control your terminal (and Accessibility if used). Re-enter saved API keys.
 - The old Project999 app and its data stay, read-only. Once Phase999 shows your tickets, you can delete Project999.app.
-- Rollback: quit Phase999, `chmod u+w` the old database, reopen Project999. Changes made in Phase999 don't carry back.
+- Rollback: quit Phase999, move the `Phase999` data folder aside (while it is there, bridge 0.14.1 always quits), `chmod u+w` the old database, reopen Project999. Changes made in Phase999 don't carry back.
 
 ## Suggested order
 1. Migration retarget, legacy prompt path, env/guard/localStorage fallbacks, with tests.
@@ -121,10 +121,23 @@ Use `PHASE999_USER_DATA` or `bun run test-app` for every dev run. Never migrate 
 - Migrating straight from Project Tracker data.
 
 ## Design
-Needed, small. Everything else is text replacement; the bridge's launch dialog (section 5) is new UI. Design settles:
-- Copy, button labels, default and cancel button for state A: data not moved yet (*Download Phase999* / *Later*).
-- The same for state B: Phase999 data exists, the app quits after the dialog.
-- Keep it a native `dialog.showMessageBox`, matching the existing database-error dialog. No custom window.
+Bridge launch dialog, native `dialog.showMessageBox`, no custom window. Real macOS captures: `Design/screenshots/t334-bridge-dialog.png` (state A left, state B right).
+
+| | A: data not moved yet | B: `phase999.sqlite` exists |
+|---|---|---|
+| `type` | `info` | `info` |
+| `message` | Project999 is now Phase999 | Your data has moved to Phase999 |
+| `detail` | Auto-update can't install the new app, so you need to download it once.<br><br>Before you open Phase999, stop your agents and quit Project999. Phase999 then copies your data. After that you can delete Project999. | Project999 will now quit. Open Phase999 to see your tickets.<br><br>You can delete Project999 from your Applications folder. |
+| `buttons` | `Download Phase999`, `Later` | `Quit` |
+| `defaultId` / `cancelId` | 0 / 1 (Return downloads, Esc is Later) | 0 / 0 |
+| After it closes | Both buttons open the board as usual | App quits |
+
+- `<br><br>` is `\n\n` in the string.
+- Show it inside `whenReady`, before `StateRepository` is created: in state B the old database is `0444` and opening it would raise the database error first.
+- *Download* does not quit the app, because agents may still be running. The text tells the user to quit first, since the migration refuses while Project999 has the database open.
+- State A shows on every launch until the data has moved. No "don't show again".
+- Look for `phase999.sqlite` in the `Phase999` folder beside `userData`, so a `PROJECT999_USER_DATA` test run never reads the real one.
+- macOS supplies the icon, theme, accent color, focus ring and VoiceOver order. In an unpackaged run pass `icon`.
 
 ## Open questions
 None. `appId` defaults to `com.nottag.phase999`; change it before 0.15.0 ships if another reverse-DNS id is preferred — it can't change cheaply afterwards.

@@ -4636,3 +4636,19 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='<design>', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — ticket #334 · Design (session 5e5421d5)
+`<repo>`, `<ticket>` and `<design>` as above.
+```sql
+SELECT sql FROM sqlite_master WHERE name IN ('tickets','swim_lanes');
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,images_json,updated_at FROM tickets WHERE id='<ticket>';
+SELECT number,substr(images_json,1,600) FROM tickets WHERE images_json LIKE '%Design 1%' ORDER BY updated_at DESC LIMIT 2;
+SELECT id,next_lane_id,next_lane_rules_json,full_auto,agent_prompt,agent_file_path,output_target FROM swim_lanes WHERE id='<design>' AND project_path LIKE '%ProjectTracker/electron-app';
+SELECT id,next_lane_rules_json,full_auto,move_rules FROM tickets WHERE id='<ticket>' OR (number=319 AND project_path LIKE '%ProjectTracker/electron-app');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(coalesce(images_json,'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' RETURNING number, images_json;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
