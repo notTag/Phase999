@@ -30,15 +30,15 @@ A small `BoardView-*.css` (1.69 kB) is also split out by Vite automatically.
 5. If the chunk fails to load, say so. This failure is new: rebuilding web output while a tab is open changes the chunk's hashed name, the server answers 404, and the click would do nothing. Use `router.onError` to put a message in the projects store's `error`, which the existing `MessageBanners` shows, e.g. "Could not open that page. Reload the app and try again." Do not auto-reload: it can loop, and can discard unsaved text.
 
 ## Acceptance criteria
-- [ ] `bun run build` prints no chunk-size warning and emits a separate `BoardView-*.js`
-- [ ] `vite build --mode web` (the build step of `bun run web`) does the same
-- [ ] Packaged app (`file://`, base `./`): Board opens, no console or CSP errors
-- [ ] Dashboard → Board → Dashboard works in dev, packaged and web; no blank screen between views
-- [ ] Reloading on a board URL opens that board
-- [ ] Board and ticket modal look the same as before (CSS order can shift when a stylesheet is split)
-- [ ] With the Board chunk missing, clicking a project leaves the Dashboard up and shows the error banner
-- [ ] Settings still closes on navigation (`closeSettingsOnNavigation`)
-- [ ] `bun run typecheck` and `bun run test` pass
+- [x] `bun run build` prints no chunk-size warning and emits a separate `BoardView-*.js`
+- [x] `vite build --mode web` (the build step of `bun run web`) does the same
+- [x] Packaged app (`file://`, base `./`): Board opens, no console or CSP errors
+- [x] Dashboard → Board → Dashboard works in dev, packaged and web; no blank screen between views
+- [x] Reloading on a board URL opens that board
+- [x] Board and ticket modal look the same as before (CSS order can shift when a stylesheet is split)
+- [x] With the Board chunk missing, clicking a project leaves the Dashboard up and shows the error banner
+- [x] Settings still closes on navigation (`closeSettingsOnNavigation`)
+- [x] `bun run typecheck` and `bun run test` pass
 
 ## How to verify
 - Packaged check: follow `docs/packaged-smoke-test.md`, on an isolated copy of the database

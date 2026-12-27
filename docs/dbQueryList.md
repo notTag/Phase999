@@ -4635,3 +4635,35 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='3af0386a-0843-4f08-b75e-c79a9a0b8ca9' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — ticket #332 In Development (session 46517018)
+```sql
+.schema tickets / swim_lanes / user_paths / projects / project_paths / project_members / workflows
+SELECT m.name, group_concat(p.name) FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type='table' AND p.name LIKE '%path%' GROUP BY m.name;
+SELECT id,name,position,closes_ticket FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,move_on_complete,full_auto,labels_json,checklist_json FROM tickets WHERE id='3af0386a-0843-4f08-b75e-c79a9a0b8ca9';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='3af0386a-0843-4f08-b75e-c79a9a0b8ca9' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App checks on an isolated copy (`.backup` of the live DB), deleted afterwards:
+
+```sql
+DELETE FROM projects WHERE path <> '<repo>';
+DELETE FROM tickets WHERE number NOT BETWEEN 300 AND 332;
+UPDATE tickets SET agent_run_json=NULL, full_auto=0, move_on_complete=0, worktree_path=NULL, pull_request_url=NULL, move_to_lane_id=NULL, external_id=NULL, external_url=NULL, images_json=NULL;
+UPDATE swim_lanes SET full_auto=0, auto_run_json=NULL, orchestrator_poll_active=0;
+UPDATE tickets SET project_path='<scratchpad>/projects/test-board';
+UPDATE swim_lanes SET project_path='<scratchpad>/projects/test-board';
+UPDATE workflows SET project_path='<scratchpad>/projects/test-board';
+UPDATE project_members SET project_path='<scratchpad>/projects/test-board';
+UPDATE projects SET path='<scratchpad>/projects/test-board', name='test-board', github_url=NULL, github_json=NULL, lead_orchestrator_poll_active=0;
+DELETE FROM project_paths;
+DELETE FROM user_paths;
+INSERT INTO user_paths(user_id,kind,path) SELECT id,'scan','<scratchpad>/projects' FROM users;
+PRAGMA foreign_key_check;
+SELECT count(*) FROM tickets;
+SELECT count(*) FROM swim_lanes;
+SELECT path FROM projects;
+```
