@@ -5227,3 +5227,15 @@ UPDATE user_settings SET value=json_set(value,'$."<board>"',json_set(coalesce(js
 SELECT json_extract(value,'$."<board>".autoRunDefaults') FROM user_settings WHERE key='board_preferences';
 SELECT lead_orchestrator_model FROM projects WHERE path='<board>';
 ```
+
+## 2026-12-27 — Ticket #337 · Idea → PRD
+Read the ticket and board lanes, sampled a PRD-lane ticket for format, wrote the description and labels, and moved the ticket.
+
+```sql
+SELECT * FROM tickets WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, substr(description,1,900), labels_json FROM tickets WHERE project_path='<repo>' AND lane_id='prd' AND description<>'' ORDER BY updated_at DESC LIMIT 1;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t337-desc.md') AS TEXT), labels_json='["chore","agents"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63' AND lane_id='idea' RETURNING number, lane_id, length(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+```
