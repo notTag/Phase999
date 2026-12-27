@@ -5159,3 +5159,38 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — ticket #336 · In Development (session 75504fd9)
+No new app queries: `workflowSummaries` now also reads `orchestrator_host` from the lane rows it already loads.
+
+Live database: `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` and `<ticket>` as above.
+```sql
+SELECT number,lane_id,move_to_lane_id,full_auto,move_on_complete,next_lane_rules_json FROM tickets WHERE id='<ticket>';
+SELECT id,name,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' AND id IN ('in-development','in-pr');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+On an isolated copy (`bun run test-app`), deleted afterwards; `<board>` is its throwaway `test-board`:
+```sql
+UPDATE tickets SET full_auto=0, move_on_complete=0;
+UPDATE swim_lanes SET full_auto=0;
+SELECT t.number, v.entered_at FROM tickets t JOIN ticket_lane_visits v ON v.ticket_id=t.id AND coalesce(v.left_at,'')='' WHERE t.project_path='<repo>' AND t.number IN (336,334,332,326,329,335,327) ORDER BY 2 DESC;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+PRAGMA table_info(agents);
+SELECT name FROM sqlite_master WHERE type='table';
+UPDATE tickets SET lane_id='idea' WHERE project_path='<repo>' AND number=327;
+UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','gone-tab') WHERE project_path='<repo>' AND number=329;
+SELECT number, lane_id, json_extract(agent_run_json,'$.tabTitle') FROM tickets WHERE project_path LIKE '%electron-app' AND number IN (327,329);
+SELECT * FROM user_settings LIMIT 3;
+PRAGMA table_info(user_settings);
+PRAGMA table_info(users);
+SELECT DISTINCT key FROM user_settings;
+SELECT path FROM projects WHERE path LIKE '%test-board';
+SELECT name FROM pragma_table_info('projects') WHERE name LIKE 'lead%';
+SELECT id,name FROM swim_lanes WHERE project_path LIKE '%test-board';
+UPDATE projects SET lead_orchestrator_prompt='- Reply ok and stop. Do not run any tools.', lead_orchestrator_poll_active=0, lead_orchestrator_agent_id='claude-code', lead_orchestrator_model='haiku' WHERE path='<board>';
+UPDATE user_settings SET value=json_set(value,'$."<board>"',json_set(coalesce(json_extract(value,'$."<board>"'),'{}'),'$.autoRunDefaults',json('{"terminalId":"ghostty"}'))) WHERE key='board_preferences';
+SELECT json_extract(value,'$."<board>"') FROM user_settings WHERE key='board_preferences';
+```
