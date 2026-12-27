@@ -12,6 +12,7 @@ import { startUpdateCheck } from './autoUpdate.js'
 import { resolveGithubToken } from './github.js'
 import { createGithubAssetUpload, createGithubRequest } from './githubRequest.js'
 import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
+import { readLaunchSettings, writeLaunchSettings } from './launchSettings.js'
 import { detectModels } from './modelDetection.js'
 import { appVariable } from './legacyNames.js'
 import { watchPageGone } from './pageGone.js'
@@ -26,6 +27,7 @@ import { assertDatabaseRenamed, migrateLegacyUserData } from './userDataMigratio
 import { API_KEY_PROVIDERS } from '../src/shared/apiKeys.js'
 import { ATTACHMENT_EXTENSIONS } from '../src/shared/attachments.js'
 import { IPC_CHANNELS } from '../src/shared/bridgeApi.js'
+import type { HardwareAccelerationStatus } from '../src/shared/launchSettings.js'
 import { isWebUrl, type ModelDetection } from '../src/shared/projectTypes.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -79,8 +81,27 @@ protocol.registerSchemesAsPrivileged([
 
 // Packaged/hardened-runtime builds on some Apple Silicon GPUs garble glyph
 // rasterization (correct DOM, scrambled on-screen text). Software compositing
-// renders correctly, so disable hardware acceleration. Must run before app ready.
-app.disableHardwareAcceleration()
+// renders correctly, so users can turn acceleration off. Must run before app ready.
+const launchSettings = readLaunchSettings(app.getPath('userData'), process.env, process.argv)
+if (!launchSettings.hardwareAcceleration) app.disableHardwareAcceleration()
+
+const hardwareAccelerationStatus = (): HardwareAccelerationStatus => {
+  const { savedHardwareAcceleration } = readLaunchSettings(app.getPath('userData'), process.env, process.argv)
+  return {
+    saved: savedHardwareAcceleration,
+    launchedWith: launchSettings.hardwareAcceleration,
+    override: launchSettings.override,
+    canRelaunch: !devServerUrl
+  }
+}
+
+let isRelaunching = false
+const relaunchOnce = () => {
+  if (isRelaunching) return
+  isRelaunching = true
+  app.relaunch()
+  app.quit()
+}
 
 const getIconPath = () => path.join(app.getAppPath(), 'assets/app-icon.png')
 
@@ -330,6 +351,22 @@ const registerIpc = () => {
     return apiKeys.statuses()
   })
 
+  ipcMain.handle('launch-settings:status', (event) => {
+    assertTrustedSender(event)
+    return hardwareAccelerationStatus()
+  })
+  ipcMain.handle('launch-settings:set', (event, hardwareAcceleration: unknown) => {
+    assertTrustedSender(event)
+    if (typeof hardwareAcceleration !== 'boolean') throw new Error('Invalid hardware acceleration value.')
+    writeLaunchSettings(app.getPath('userData'), { hardwareAcceleration })
+    return hardwareAccelerationStatus()
+  })
+  ipcMain.handle('launch-settings:relaunch', (event) => {
+    assertTrustedSender(event)
+    if (devServerUrl) throw new Error('Quit and run the dev command again.')
+    relaunchOnce()
+  })
+
   // Electron-only: the web build picks files in the browser and sends their bytes.
   ipcMain.handle('ticket-images:pick', async (event, payload: unknown) => {
     assertTrustedSender(event)
@@ -391,7 +428,7 @@ const registerIpc = () => {
         height: 1200,
         webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false }
       })
-      const reportDirectory = mkdtempSync(path.join(os.tmpdir(), 'project999-report-'))
+      const reportDirectory = mkdtempSync(path.join(os.tmpdir(), 'phase999-report-'))
       const reportHtmlPath = path.join(reportDirectory, 'report.html')
       try {
         writeFileSync(reportHtmlPath, html, 'utf8')

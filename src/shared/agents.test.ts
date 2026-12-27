@@ -93,11 +93,11 @@ describe('ticketShellCommand', () => {
     expect(agentShellCommand(DEFAULT_AGENT, 'go')).toBe("claude 'go'")
   })
 
-  it('defaults Claude Code to Opus 5.5, one of its listed models', () => {
-    expect(DEFAULT_AGENT.defaultModel).toBe('claude-opus-5-5')
-    expect(DEFAULT_AGENT.models).toContain('claude-opus-5-5')
+  it('defaults Claude Code to Opus 5.6, one of its listed models', () => {
+    expect(DEFAULT_AGENT.defaultModel).toBe('claude-opus-5-6')
+    expect(DEFAULT_AGENT.models).toContain('claude-opus-5-6')
     const defaultModelCommand = agentShellCommand(DEFAULT_AGENT, 'go', { model: DEFAULT_AGENT.defaultModel })
-    expect(defaultModelCommand).toBe("claude --model 'claude-opus-5-5' 'go'")
+    expect(defaultModelCommand).toBe("claude --model 'claude-opus-5-6' 'go'")
   })
 
   it('omits an empty lane prompt and description rather than leaving blank gaps', () => {
@@ -306,7 +306,7 @@ describe('ticketShellCommand', () => {
     const builtInAgents = availableAgents({})
     const modelsOf = (agents: typeof builtInAgents, agentId: string) =>
       agents.find((agent) => agent.id === agentId)?.models
-    expect(modelsOf(builtInAgents, 'claude-code')).toEqual(expect.arrayContaining(['fable', 'opus', 'claude-opus-5-5']))
+    expect(modelsOf(builtInAgents, 'claude-code')).toEqual(expect.arrayContaining(['fable', 'opus', 'claude-opus-5-6']))
     expect(modelsOf(builtInAgents, 'codex')?.length).toBeGreaterThan(0)
     expect(modelsOf(builtInAgents, 'opencode')?.every((model) => model.includes('/'))).toBe(true)
     expect(modelsOf(builtInAgents, 'codex')).toEqual(expect.arrayContaining(['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra']))

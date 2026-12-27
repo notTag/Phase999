@@ -1,5 +1,5 @@
 import { useProjectsStore } from '@/stores/projects'
-import { project999Api } from '@/services/project999Api'
+import { phase999Api } from '@/services/phase999Api'
 import type { Ticket } from '@/shared/projectTypes'
 import { assertSupportedAttachment, attachmentNameFor } from '@/shared/attachments'
 import { ipcErrorMessage } from '@/shared/ipcError'
@@ -52,7 +52,7 @@ const saveImageFile = async (ticket: Pick<Ticket, 'id'>, file: File) => {
   const attachmentName = attachmentNameFor(file.name, file.type)
   assertSupportedAttachment(attachmentName, file.size)
   const bytes = new Uint8Array(await file.arrayBuffer())
-  const imagePath = await project999Api.saveTicketImageBytes(ticket.id, bytes, file.name, file.type)
+  const imagePath = await phase999Api.saveTicketImageBytes(ticket.id, bytes, file.name, file.type)
   return [imagePath]
 }
 
@@ -64,5 +64,5 @@ export const copyImagesToTicket = (projectPath: string, ticket: Pick<Ticket, 'id
   attachImages(
     projectPath,
     ticket,
-    imagePaths.map((imagePath) => project999Api.copyTicketImages(ticket.id, [imagePath]))
+    imagePaths.map((imagePath) => phase999Api.copyTicketImages(ticket.id, [imagePath]))
   )

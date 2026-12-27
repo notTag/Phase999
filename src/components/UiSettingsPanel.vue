@@ -14,9 +14,10 @@ import {
   type UiDemoControl
 } from '@/uiDemo'
 
-import { project999Api } from '@/services/project999Api'
+import { phase999Api } from '@/services/phase999Api'
 
 import ApiKeysSettings from './ApiKeysSettings.vue'
+import HardwareAccelerationSetting from './HardwareAccelerationSetting.vue'
 import InfoTip from './InfoTip.vue'
 import MachineSettings from './machines/MachineSettings.vue'
 
@@ -28,7 +29,8 @@ type ResizeStart = { edge: ResizeEdge; pointerX: number; pointerY: number; left:
 const RESIZE_EDGES: ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 const PANEL_SIZE_STORAGE_KEY = 'ui-settings-panel-size'
 const MIN_PANEL_HEIGHT = 280
-const minPanelWidth = () => Math.min(480, window.innerWidth - 32)
+const VIEWPORT_MARGIN = 32
+const minPanelWidth = () => Math.min(480, window.innerWidth - VIEWPORT_MARGIN)
 
 const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[] = [
   {
@@ -52,7 +54,7 @@ const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[
     label: 'App Settings',
     sections: [
       { id: 'machine', icon: '🖥', label: 'Machine' },
-      ...(project999Api.canManageApiKeys() ? [{ id: 'apiKeys' as const, icon: '🔑', label: 'API Keys' }] : [])
+      ...(phase999Api.canManageApiKeys() ? [{ id: 'apiKeys' as const, icon: '🔑', label: 'API Keys' }] : [])
     ]
   }
 ]
@@ -105,6 +107,12 @@ const clampSizeIntoViewport = ({ width, height }: PanelSize): PanelSize => ({
   width: clampBetween(width, minPanelWidth(), window.innerWidth),
   height: clampBetween(height, MIN_PANEL_HEIGHT, window.innerHeight)
 })
+
+const fitsViewportWithMargin = ({ width, height }: PanelSize) => {
+  const fitsHorizontally = width <= window.innerWidth - VIEWPORT_MARGIN
+  const fitsVertically = height <= window.innerHeight - VIEWPORT_MARGIN
+  return fitsHorizontally && fitsVertically
+}
 
 const readStoredSize = (): PanelSize | null => {
   try {
@@ -219,8 +227,11 @@ const setChoice = (control: UiDemoControl, event: Event) => {
 
 onMounted(async () => {
   window.addEventListener('resize', keepInViewport)
-  userSize = readStoredSize()
-  if (userSize) size.value = clampSizeIntoViewport(userSize)
+  const storedSize = readStoredSize()
+  if (storedSize && fitsViewportWithMargin(storedSize)) {
+    userSize = storedSize
+    size.value = clampSizeIntoViewport(storedSize)
+  }
   await nextTick()
   centerInViewport()
 })
@@ -263,7 +274,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
     >
       <span class="label-with-tip">
         <strong>⚙ Settings</strong>
-        <InfoTip text="Changes save automatically as you edit, on this machine only. Reset restores the defaults." />
+        <InfoTip text="Changes save automatically as you edit, on this machine only. Reset appearance restores the defaults for the controls under Appearance." />
       </span>
       <button class="secondary" title="Close (Esc)" aria-label="Close Settings" @click="uiDemoPanelOpen = false">
         ✕
@@ -302,6 +313,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
         <MachineSettings v-else-if="activeSection === 'machine'" />
         <ApiKeysSettings v-else-if="activeSection === 'apiKeys'" />
         <template v-else>
+          <HardwareAccelerationSetting v-if="phase999Api.canSetHardwareAcceleration()" />
+          <p class="eyebrow">Appearance</p>
           <label v-for="control in visibleControls" :key="control.key" class="ui-demo-row">
             <span>{{ control.label }}</span>
             <template v-if="control.kind === 'range'">
@@ -330,7 +343,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
               </option>
             </select>
           </label>
-          <button class="secondary" @click="resetUiDemo(visibleControls)">Reset</button>
+          <button class="secondary" @click="resetUiDemo(visibleControls)">Reset appearance</button>
         </template>
       </div>
     </div>

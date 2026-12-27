@@ -1,7 +1,7 @@
 import type { SwimLane } from './tickets.js'
 import { type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } from './board.js'
 import { isFullAuto, laneHasAgentWork, promptRules, rulesToPrompt, withGlobalRules } from './moveRules.js'
-import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext } from './agents.js'
+import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext, withDatabasePathReplaced, withLiveDatabasePath } from './agents.js'
 import { plural } from './github.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
 import { type AutoRunLaunchEntry, type HeadlessOrchestratorLaunch, type TerminalTab, HEADLESS_AUTO_RUN_ID, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
@@ -478,13 +478,8 @@ const orchestratorPromptParts = (
 
 const replacedToken = (text: string, token: string, value: string): string => text.split(token).join(value)
 
-const LEGACY_QUOTED_DATABASE_PATH = '"$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite"'
-
 const withDatabasePathToken = (savedPrompt: string): string =>
-  [quotedTrackerDatabasePath(), LEGACY_QUOTED_DATABASE_PATH].reduce(
-    (prompt, quotedPath) => replacedToken(prompt, quotedPath, ORCHESTRATOR_PROMPT_TOKENS.databasePath),
-    savedPrompt
-  )
+  withDatabasePathReplaced(savedPrompt, ORCHESTRATOR_PROMPT_TOKENS.databasePath)
 
 const nonBlankPrompt = (prompt: string | undefined): string => (prompt?.trim() ? prompt : '')
 
@@ -691,7 +686,7 @@ export type LeadOrchestratorBoard = Pick<ProjectBoard, 'leadOrchestratorPrompt' 
 export const leadOrchestratorPrompt = (context: OrchestratorPromptContext, board: LeadOrchestratorBoard): string => {
   const projectName = context.projectName || context.projectPath
   const identity = [`Project: ${projectName}`, `Project id: ${context.projectPath}`].join('\n')
-  const savedPrompt = leadOrchestratorSavedPrompt(board).trim()
+  const savedPrompt = withLiveDatabasePath(leadOrchestratorSavedPrompt(board), context.databasePath).trim()
   const promptWithFile = withAdditionalContext([identity, savedPrompt].join('\n\n'), context.additionalContext)
   const savedPoll = board.leadOrchestratorSettings ?? {}
   const runsOnAnotherMachine = Boolean(context.placement?.orchestratorHost)

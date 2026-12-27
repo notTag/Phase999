@@ -8,7 +8,7 @@ import type {
   LaneMarkdownKind,
   LaneWritePatch,
   LeadOrchestratorSettings,
-  Project999State,
+  Phase999State,
   ProjectWritePatch,
   RemoteTarget,
   SavedMachine,
@@ -19,7 +19,7 @@ import type {
   Ticket,
   TicketWritePatch
 } from '../src/shared/projectTypes.js'
-import type { IpcChannel, PageFindResult, Project999Bridge } from '../src/shared/bridgeApi.js'
+import type { IpcChannel, PageFindResult, Phase999Bridge } from '../src/shared/bridgeApi.js'
 import type { ReportRequest } from '../src/shared/metricsReport.js'
 import type { ApiKeyProvider } from '../src/shared/apiKeys.js'
 import type { ReleaseRun } from '../src/shared/release.js'
@@ -38,7 +38,7 @@ const invokePlain = async <T,>(channel: IpcChannel, payload?: unknown): Promise<
   return toPlainJson(result) as T
 }
 
-contextBridge.exposeInMainWorld('project999', {
+contextBridge.exposeInMainWorld('phase999', {
   findInPage: (text: string, forward = true, newSession = true) => ipcRenderer.invoke('page-find:search', text, forward, newSession),
   stopFindInPage: () => ipcRenderer.invoke('page-find:stop'),
   onFindResult: (callback: (result: PageFindResult) => void) => {
@@ -47,7 +47,7 @@ contextBridge.exposeInMainWorld('project999', {
     return () => ipcRenderer.removeListener('page-find:result', listener)
   },
   getProjectState: () => invokePlain('project-state:get'),
-  saveProjectState: (state: Project999State) => invokePlain('project-state:save', state),
+  saveProjectState: (state: Phase999State) => invokePlain('project-state:save', state),
   refreshProjectState: () => invokePlain('project-state:refresh'),
   createTicket: (projectPath: string, ticket: Omit<Ticket, 'number'>) => invokePlain('ticket:create', { projectPath, ticket }),
   updateTicket: (id: string, patch: TicketWritePatch) => invokePlain('ticket:update', { id, patch }),
@@ -177,7 +177,8 @@ contextBridge.exposeInMainWorld('project999', {
   },
   appStartedAt: () => invokePlain('app:started-at'),
   getDatabasePath: () => invokePlain('app:database-path'),
-  terminalTabsAlive: (targetId: string, titles: string[]) => invokePlain('terminal:tabs-alive', { targetId, titles }),
+  terminalTabsAlive: (targetId: string, titles: string[], requiresListing?: boolean) =>
+    invokePlain('terminal:tabs-alive', { targetId, titles, requiresListing }),
   focusTerminalTab: (targetId: string, title: string) => invokePlain('terminal:focus-tab', { targetId, title }),
   readProjectReadme: (projectPath: string) => invokePlain('project:read-readme', projectPath),
   readLaneMarkdownContext: (kind: string, projectPath: string, laneName: string, filePath: string) =>
@@ -197,6 +198,9 @@ contextBridge.exposeInMainWorld('project999', {
   apiKeyStatuses: () => ipcRenderer.invoke('api-keys:status'),
   setApiKey: (provider: ApiKeyProvider, key: string) => ipcRenderer.invoke('api-keys:set', provider, key),
   clearApiKey: (provider: ApiKeyProvider) => ipcRenderer.invoke('api-keys:clear', provider),
+  hardwareAccelerationStatus: () => ipcRenderer.invoke('launch-settings:status'),
+  setHardwareAcceleration: (enabled: boolean) => ipcRenderer.invoke('launch-settings:set', enabled),
+  relaunchApp: () => ipcRenderer.invoke('launch-settings:relaunch'),
   releaseStatus: (projectPath: string) => ipcRenderer.invoke('release:status', projectPath),
   checkRelease: (projectPath: string) => ipcRenderer.invoke('release:check', projectPath),
   runRelease: (projectPath: string, checkId: string) => ipcRenderer.invoke('release:run', projectPath, checkId),
@@ -206,4 +210,4 @@ contextBridge.exposeInMainWorld('project999', {
     return () => ipcRenderer.removeListener('release:progress', listener)
   },
   activeSpaceId: () => ipcRenderer.invoke('app:active-space')
-} satisfies Project999Bridge)
+} satisfies Phase999Bridge)

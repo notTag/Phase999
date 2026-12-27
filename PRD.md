@@ -1,8 +1,8 @@
-# Project999 Electron App PRD
+# Phase999 Electron App PRD
 
 ## Overview
 
-Project999 Electron App packages the existing Project999 dashboard as a native macOS desktop application. The app should preserve the current Vue/Vite dashboard experience while replacing the Vite-only local API middleware with Electron-native capabilities for scanning project directories, persisting state in a local SQLite database, choosing folders, and opening project shells.
+Phase999 Electron App packages the existing Phase999 dashboard as a native macOS desktop application. The app should preserve the current Vue/Vite dashboard experience while replacing the Vite-only local API middleware with Electron-native capabilities for scanning project directories, persisting state in a local SQLite database, choosing folders, and opening project shells.
 
 ## Problem
 

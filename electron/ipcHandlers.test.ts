@@ -2,10 +2,11 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sy
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createSeedState, type MachineSettings, type Project999State, type SwimLane } from '../src/shared/projectTypes.js'
+import { createSeedState, type MachineSettings, type Phase999State, type SwimLane } from '../src/shared/projectTypes.js'
 import { createIpcHandlers, type CallContext } from './ipcHandlers.js'
+import { run as runCommand } from './launchers.js'
 import { runningAgentsByProject } from './metrics.js'
 import { prepareRemoteRun } from './sshHosts.js'
 import { StateRepository } from './storage/stateRepository.js'
@@ -18,6 +19,11 @@ vi.mock('./metrics.js', async (importOriginal) => {
 vi.mock('./sshHosts.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sshHosts.js')>()
   return { ...actual, prepareRemoteRun: vi.fn(actual.prepareRemoteRun) }
+})
+
+vi.mock('./launchers.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./launchers.js')>()
+  return { ...actual, run: vi.fn(actual.run) }
 })
 
 const createdRoots: string[] = []
@@ -62,7 +68,7 @@ const setUp = (sourceLanes: SwimLane[] = [reviewLane]) => {
     homeDirectory: root,
     attachmentsRoot: path.join(root, 'attachments'),
     startedAt: new Date().toISOString(),
-    databasePath: path.join(root, 'project999.sqlite'),
+    databasePath: path.join(root, 'phase999.sqlite'),
     tabExitMarkerDirectory: path.join(root, 'tab-exits'),
     pickDirectory: async () => null,
     writeClipboard: () => undefined,
@@ -818,6 +824,16 @@ describe('Auto Run with no tickets (#301)', () => {
     expect(openTabs).toHaveBeenCalledOnce()
   })
 
+  it('opens a Lead alone on a remote machine', async () => {
+    const { run, openTabs, sourcePath } = setUpEmptyRun()
+    vi.mocked(prepareRemoteRun).mockResolvedValueOnce({ remoteRoot: '/srv/repo', worktreePaths: [] })
+
+    await run({ leadOrchestrator: leadTab, orchestratorMachine: 'box', remotePaths: { box: '/srv/repo' } })
+
+    const sshLeadTab = { title: leadTab.title, command: expect.stringContaining('ssh') }
+    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [sshLeadTab])
+  })
+
   it.each([{}, { tickets: undefined, orchestrator: laneTab }])('refuses a run with nothing to open: %j', async (payload) => {
     const { run, openTabs } = setUpEmptyRun()
     await expect(run(payload)).rejects.toThrow('No tickets to run.')
@@ -880,7 +896,7 @@ describe('project:update-lead-orchestrator-settings', () => {
     const { call, sourcePath, targetPath } = setUp()
     const patch = { orchestratorPollMinutes: 7, orchestratorAgentId: 'codex' }
 
-    const state = (await call('project:update-lead-orchestrator-settings', { projectPath: sourcePath, patch })) as Project999State
+    const state = (await call('project:update-lead-orchestrator-settings', { projectPath: sourcePath, patch })) as Phase999State
 
     expect(state.boards?.[sourcePath].leadOrchestratorSettings).toMatchObject(patch)
     expect(state.boards?.[targetPath].leadOrchestratorSettings).toMatchObject({ orchestratorPollMinutes: 2 })
@@ -1168,5 +1184,35 @@ describe('lane text across a workflow switch (#308)', () => {
     call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
 
     expect(promptOf(await activate('default'), targetPath)).toBe('local edit')
+  })
+})
+
+describe('terminal:tabs-alive when the terminal does not list its tabs', () => {
+  const realPlatform = process.platform
+  const setPlatform = (value: NodeJS.Platform) => Object.defineProperty(process, 'platform', { value })
+  beforeEach(() => setPlatform('darwin'))
+  afterEach(() => {
+    setPlatform(realPlatform)
+    vi.mocked(runCommand).mockReset()
+  })
+
+  const listingFailsWhile = (isRunning: 'true' | 'false') =>
+    vi.mocked(runCommand).mockRejectedValueOnce(new Error('not authorized')).mockResolvedValueOnce(isRunning)
+  const checkTabs = (extra = {}) =>
+    setUp().call('terminal:tabs-alive', { targetId: 'ghostty', titles: ['7-Dev'], ...extra })
+
+  it('fails a check that requires the listing', async () => {
+    listingFailsWhile('true')
+    await expect(checkTabs({ requiresListing: true })).rejects.toThrow('did not list its tabs')
+  })
+
+  it('counts a terminal that is not running as having no tabs', async () => {
+    listingFailsWhile('false')
+    expect(await checkTabs({ requiresListing: true })).toEqual(['unknown'])
+  })
+
+  it('answers unknown to every other check', async () => {
+    listingFailsWhile('true')
+    expect(await checkTabs()).toEqual(['unknown'])
   })
 })
