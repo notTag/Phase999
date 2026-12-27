@@ -4613,6 +4613,70 @@ SELECT path FROM projects;
 SELECT * FROM user_paths;
 ```
 
+## 2026-12-27 — ticket #325 Idea (session 5c49448c)
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id='<ticket>';
+PRAGMA table_info(tickets);
+.tables
+PRAGMA table_info(workflows);
+PRAGMA table_info(swim_lanes);
+PRAGMA table_info(workflow_store);
+SELECT id,name,substr(project_path,1,60) FROM workflows LIMIT 20;
+SELECT number,title,description FROM tickets WHERE project_path='<repo>' AND lane_id IN ('prd','b7f35555-ec12-4ded-8094-3a24b30a8510') ORDER BY updated_at DESC LIMIT 1;
+SELECT name, json_array_length(lanes_json), json_array_length(prompts_json), length(prompts_json) FROM workflow_store;
+SELECT substr(prompts_json,1,600) FROM workflow_store LIMIT 1;
+SELECT number,lane_id,substr(description,1,900) FROM tickets WHERE project_path='<repo>' AND number IN (321,322);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t325-desc.md') AS TEXT), labels_json='["feature","workflows","agents"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+```
+
+## 2026-12-27 — ticket #325 Product Requirements Document (session f40ee84b)
+```sql
+PRAGMA table_info(tickets);
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id, branch_name, worktree_path, next_lane_rules_json IS NOT NULL FROM tickets WHERE id='<ticket>';
+SELECT number, instr(description,'## PRD'), instr(description,'# PRD'), instr(description,'Product Requirements') FROM tickets WHERE project_path='<repo>' AND (description LIKE '%## PRD%' OR description LIKE '%Product Requirements%') ORDER BY updated_at DESC LIMIT 3;
+SELECT substr(description,3230,700) FROM tickets WHERE project_path='<repo>' AND number=336;
+PRAGMA table_info(workflow_store);
+SELECT name, json_array_length(lanes_json) FROM workflow_store;
+SELECT substr(lanes_json,1,500), substr(prompts_json,1,400), workflow_id, origin_project_path FROM workflow_store WHERE name='Development Workflow';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET move_to_lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, move_to_lane_id;
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/t325-prd-section.md') AS TEXT), lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+```
+
+## 2026-12-27 — ticket #325 In Development (session 4ce0852f)
+```sql
+-- live DB, read-only
+SELECT name, length(agent_prompt), agent_file_path, next_lane_id, closes_ticket FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id, name, origin_project_path FROM workflow_store;
+-- isolated test-app DB copy, read-only (writes there went through the app's IPC via docs/persona-workflows/publish.mjs)
+SELECT s.name, json_array_length(s.lanes_json), (SELECT count(*) FROM workflow_store_versions v WHERE v.entry_id=s.id), length(s.prompts_json) FROM workflow_store s WHERE s.name IN ('Development Company','Influencer Content Team');
+```
+
+## 2026-12-27 — ticket #325 In Development, live store publish (session 4ce0852f)
+```sql
+-- live DB; store writes went through the running app's IPC via docs/persona-workflows/publish.mjs
+SELECT path FROM user_paths WHERE kind='scan';
+SELECT count(*) FROM projects;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+SELECT sql FROM sqlite_master WHERE name IN ('workflow_store','workflow_store_versions','workflows');
+SELECT s.name, json_array_length(s.lanes_json), (SELECT count(*) FROM workflow_store_versions v WHERE v.entry_id=s.id), s.origin_project_path FROM workflow_store s;
+SELECT name, json_array_length(lanes_json) FROM workflow_store;
+SELECT count(*) FROM projects WHERE path LIKE '%zz-persona%';
+SELECT count(*) FROM workflows WHERE project_path LIKE '%zz-persona%';
+PRAGMA integrity_check;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND name LIKE 'Merge%';
+SELECT id, lane_id, move_to_lane_id, title FROM tickets WHERE project_path='<repo>' AND number=325;
+.backup '<scratchpad>/db-backup2.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
 ## 2026-12-27 — ticket #332 (session 3251f8ca)
 ```sql
 SELECT * FROM tickets WHERE id='3af0386a-0843-4f08-b75e-c79a9a0b8ca9';
@@ -5328,6 +5392,43 @@ PRAGMA integrity_check;
 No live database writes. `<copy>` is a scratch copy made by `bun run test-app` and deleted after testing.
 
 ```sql
+.backup '<copy>/userdata/phase999.sqlite'
+UPDATE user_paths SET path='<copy>/projects' WHERE kind='scan';
+```
+
+## 2026-12-27 — ticket #325 Merge Request Review (session 8eb26574)
+```sql
+-- live DB (Project999)
+SELECT agent_run_json, lane_id FROM tickets WHERE project_path='<repo>' AND number=325;
+PRAGMA table_info(tickets);
+SELECT id,name,origin_project_path,updated_at FROM workflow_store WHERE name IN ('Development Company','Influencer Content Team');
+SELECT path FROM projects WHERE path LIKE '%zz-persona%';
+SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%zz-persona%';
+SELECT count(*) FROM workflows WHERE project_path LIKE '%zz-persona%';
+PRAGMA table_info(workflow_store);
+SELECT substr(lanes_json,1,300) FROM workflow_store WHERE name='Development Company';
+SELECT lanes_json FROM workflow_store WHERE name = ?;  -- read-only diff vs repo sources, both workflows
+-- isolated test-app copy (phase999.sqlite)
+SELECT path FROM projects WHERE path LIKE '%pt-test-app%';
+-- via app IPC on the copy: deleteWorkflowStoreEntry x2, then publish.mjs publish + verify
+```
+
+## 2026-12-27 — ticket #325 Merge Request Review, post-merge (session 8eb26574)
+```sql
+SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), lane_id, pull_request_url FROM tickets WHERE project_path='<repo>' AND number=325;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' AND name LIKE '%Dev Env%';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT project_path,name FROM workflows WHERE store_entry_id IN ('<dev-company-entry>','<influencer-entry>');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-27 — Ticket #333 · PR #367 Merge Request Review (session a23f1350)
+```sql
+-- live DB (Project999)
+SELECT agent_run_json, lane_id, move_to_lane_id FROM tickets WHERE project_path='<repo>' AND number=333;
+-- isolated test-app copies (x3: normal, PHASE999_DISABLE_GPU=1, =false), via bun run test-app
 .backup '<copy>/userdata/phase999.sqlite'
 UPDATE user_paths SET path='<copy>/projects' WHERE kind='scan';
 ```
