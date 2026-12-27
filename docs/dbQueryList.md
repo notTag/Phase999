@@ -4319,3 +4319,31 @@ App check on an isolated copy, deleted afterwards:
 SELECT path FROM projects WHERE path LIKE '%test-board%';
 SELECT id,name,project_path FROM workflows WHERE project_path LIKE '%test-board%';
 ```
+
+## 2026-12-27 — Ticket #320 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `6e0c3c13-0f69-4df9-ab63-3a5e66fa7d04`. `lane_id` `in-dev` is the lane now named "Release".
+
+```sql
+SELECT id,lane_id,move_to_lane_id,move_on_complete,agent_run_json FROM tickets WHERE project_path='<repo>' AND number=320;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%pull%' OR name LIKE '%url%';
+SELECT pull_request_url,pull_request_state,lane_id FROM tickets WHERE id='<ticket>';
+SELECT lane_id,agent_run_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App checks on isolated copies, deleted afterwards:
+
+```sql
+SELECT count(*),count(DISTINCT display_number),min(length(display_number)),max(length(display_number)) FROM workflows;
+SELECT name,display_number FROM workflows WHERE project_path='<repo>';
+SELECT p.path,(SELECT count(*) FROM swim_lanes s WHERE s.project_path=p.path),(SELECT count(*) FROM tickets t WHERE t.project_path=p.path) FROM projects p WHERE p.archived=0 AND NOT EXISTS(SELECT 1 FROM workflows w WHERE w.project_path=p.path) LIMIT 4;
+SELECT kind,path FROM user_paths WHERE kind='scan';
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT count(*),group_concat(name) FROM swim_lanes WHERE project_path='<test-board>';
+SELECT id,name,display_number,json_array_length(lanes_json) FROM workflows WHERE project_path='<test-board>';
+SELECT name,display_number FROM workflows ORDER BY display_number;
+PRAGMA integrity_check;
+```
