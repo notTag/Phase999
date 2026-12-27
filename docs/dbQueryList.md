@@ -4612,3 +4612,22 @@ App check on an isolated copy, deleted afterwards:
 SELECT path FROM projects;
 SELECT * FROM user_paths;
 ```
+
+## 2026-12-27 — Ticket #330 · Product Requirements Document
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `0b7b29c2-2bab-4e5e-8dc6-b3072a619039`. `<design>` is lane `85cbe823-60ff-4ab2-9268-6e025800da00` ("Design").
+
+```sql
+SELECT id, lane_id, move_to_lane_id, title, length(description) FROM tickets WHERE project_path='<repo>' AND number=330;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT group_concat(name) FROM pragma_table_info('tickets');
+SELECT number, substr(description, 1, 300) FROM tickets WHERE project_path='<repo>' AND description LIKE '%## PRD%' ORDER BY updated_at DESC LIMIT 1;
+SELECT branch_name, worktree_path FROM tickets WHERE id='<ticket>';
+SELECT substr(description, instr(description,'## PRD')-5, 400) FROM tickets WHERE description LIKE '%docs/prd/%' ORDER BY updated_at DESC LIMIT 1;
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN;
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/prd-section.md') AS TEXT), move_to_lane_id='<design>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+UPDATE tickets SET lane_id='<design>', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+COMMIT;
+SELECT number, lane_id, move_to_lane_id, typeof(description), length(description) FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+```
