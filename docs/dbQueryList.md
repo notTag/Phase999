@@ -4208,3 +4208,29 @@ SELECT number,lane_id,move_to_lane_id,branch_name,checklist_json,external_links_
 UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — Ticket #322 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `lane_id` `in-dev` is the lane now named "Release". The first SELECT failed (no `github_pr_url` column); it also ran against `project999.pre-wal-backup.sqlite`, read-only.
+
+```sql
+SELECT id,lane_id,agent_run_json,github_pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=322;
+PRAGMA table_info(tickets);
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_to_lane_id,full_auto,move_on_complete,pull_request_url,agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=322;
+SELECT id,name,next_lane_id,full_auto,substr(next_lane_rules_json,1,500) FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id IN ('in-pr','34cd791f-316b-41d6-973d-a59f26f7cb99','383018b4-53a8-4cf2-9de1-d4fe7e094017','in-dev');
+SELECT number,lane_id,pull_request_state,updated_at FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number>=305 ORDER BY updated_at DESC LIMIT 15;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/351', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' RETURNING number, pull_request_url;
+PRAGMA integrity_check;
+SELECT lane_id,agent_run_json FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy, deleted afterwards:
+
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT id,name,project_path FROM workflows WHERE project_path LIKE '%test-board%';
+```

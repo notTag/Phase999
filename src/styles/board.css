@@ -825,3 +825,8 @@ button.default-star-toggle:focus-visible {
   font-size: 0.75em;
   font-weight: 600;
 }
+
+.theme-option.selected .new-workflow-pill {
+  border-color: currentColor;
+  color: currentColor;
+}
