@@ -5542,3 +5542,23 @@ SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — ticket #325 live store republish of "Development Company" (session 8eb26574)
+```sql
+-- live DB; store writes went through the running app's IPC (deleteWorkflowStoreEntry, then create/publish on a scratch board)
+.backup '<scratchpad>/db-backup-republish.sqlite'
+PRAGMA integrity_check;  -- on the backup
+SELECT * FROM workflow_store WHERE name='Development Company';
+SELECT v.* FROM workflow_store_versions v JOIN workflow_store s ON s.id=v.entry_id WHERE s.name='Development Company';
+SELECT path FROM user_paths WHERE kind='scan';
+SELECT count(*) FROM projects;
+SELECT count(*) FROM workflows WHERE store_entry_id=(SELECT id FROM workflow_store WHERE name='Development Company');
+SELECT path FROM projects WHERE path LIKE '%zz-persona%';
+SELECT lanes_json FROM workflow_store WHERE name = ?;  -- read-only diff vs repo sources, both workflows
+SELECT instr(lanes_json,'Do not tick the checklist yet')>0 FROM workflow_store WHERE name='Development Company';
+SELECT count(*) FROM workflow_store WHERE name IN ('Development Company','Influencer Content Team');
+SELECT count(*) FROM projects WHERE path LIKE '%zz-persona%';
+SELECT count(*) FROM workflows WHERE project_path LIKE '%zz-persona%';
+SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%zz-persona%';
+PRAGMA integrity_check;
+```
