@@ -1,20 +1,17 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, protocol, safeStorage, screen, shell } from 'electron'
-// electron-updater exposes `autoUpdater` as a lazy getter on a CommonJS module,
-// which Node's ESM named-export detection cannot see. Default import or bust.
-import electronUpdater from 'electron-updater'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { createApiKeyStore, isApiKeyProvider } from './apiKeys.js'
-import { startUpdateCheck } from './autoUpdate.js'
 import { resolveGithubToken } from './github.js'
 import { createGithubAssetUpload, createGithubRequest } from './githubRequest.js'
 import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { detectModels } from './modelDetection.js'
 import { appVariable } from './legacyNames.js'
 import { watchPageGone } from './pageGone.js'
+import { canOpenBoardAfterNotice } from './phase999Notice.js'
 import { createReleaseService } from './release.js'
 import { isReleaseCommandRunning, readBuildFile, readPackageJson, runGit, runInLoginShell, stopReleaseCommands } from './releaseHost.js'
 import { readActiveSpaceId } from './spaces.js'
@@ -429,6 +426,16 @@ app.whenReady().then(async () => {
   app.setAboutPanelOptions({ applicationName: APP_NAME, iconPath: getIconPath() })
   configureApplicationMenu()
   const userDataPath = app.getPath('userData')
+  const noticeIcon = app.isPackaged ? {} : { icon: getIconPath() }
+  const canOpenBoard = await canOpenBoardAfterNotice({
+    userDataPath,
+    showMessageBox: (options) => dialog.showMessageBox({ ...options, ...noticeIcon }),
+    openExternal: (url) => shell.openExternal(url)
+  })
+  if (!canOpenBoard) {
+    app.quit()
+    return
+  }
   try {
     stateRepository = new StateRepository(userDataPath)
   } catch (error) {
@@ -459,11 +466,6 @@ app.whenReady().then(async () => {
       if (!webContents.isDestroyed() && repository.hasExternalChanges()) webContents.send('project-state:external-change')
     }
   }, EXTERNAL_CHANGE_POLL_MS)
-
-  // ponytail: electron-updater's defaults already download in the background
-  // and swap the app in on quit, with a native notification once it lands.
-  // Add a restart-now prompt if waiting for the next quit proves too slow.
-  if (app.isPackaged) startUpdateCheck(electronUpdater.autoUpdater)
 
   app.on('activate', async () => {
     if (BrowserWindow.getAllWindows().length === 0) await createWindow()
