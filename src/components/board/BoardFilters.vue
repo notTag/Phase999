@@ -8,7 +8,16 @@ import {
   type BoardFilterControl,
   type SwimLane
 } from '@/shared/projectTypes'
+import { BOARD_FILTER_CONTROLS, toggleFilterControl, toggleLaneFilterChip } from '@/shared/preferences'
 import { useBoardContext } from './boardContext'
+import { isContextMenuKey, keyboardMenuPoint } from './contextMenuTrigger'
+import FloatingMenu from './FloatingMenu.vue'
+import { hideThenFocusNeighbour, type MenuPoint } from './useFloatingMenu'
+
+type FilterMenuTarget = { header: string; itemLabel: string; hide: () => unknown }
+type FilterMenuEntry = [key: string, target: FilterMenuTarget]
+
+const MENU_CONTROLS: BoardFilterControl[] = ['query', 'lanes', 'mine']
 
 const props = defineProps<{
   shownLanes: SwimLane[]
@@ -18,7 +27,7 @@ const props = defineProps<{
   filtersActive: boolean
   boardView: 'lanes' | 'graph'
 }>()
-const emit = defineEmits<{ clear: []; switchView: [view: 'lanes' | 'graph']; openWorkflows: [] }>()
+const emit = defineEmits<{ clear: []; switchView: [view: 'lanes' | 'graph']; openWorkflows: []; contextMenu: []; filterControlHidden: [control: BoardFilterControl] }>()
 const query = defineModel<string>('query', { required: true })
 const onlyMine = defineModel<boolean>('onlyMine', { required: true })
 const filterLaneIds = defineModel<string[]>('filterLaneIds', { required: true })
@@ -28,6 +37,7 @@ const {
   laneColumns,
   optionalChipLanes,
   preferences,
+  savePreferences,
   projectPath,
   laneIsHidden,
   toggleLaneVisibility,
@@ -58,6 +68,91 @@ const pickedChipLanes = computed(() =>
 )
 const shownChipLanes = computed(() => [...shownBuiltInChipLanes.value, ...pickedChipLanes.value])
 
+const controlLabel = (control: BoardFilterControl) =>
+  BOARD_FILTER_CONTROLS.find((entry) => entry.id === control)?.label ?? control
+const chipKey = (laneId: string) => `chip:${laneId}`
+const isBuiltInChip = (laneId: string) => builtInChipLanes.value.some((lane) => lane.id === laneId)
+
+const hideControl = (control: BoardFilterControl) => {
+  emit('filterControlHidden', control)
+  return savePreferences(toggleFilterControl(preferences.value, control))
+}
+
+const hideChip = (laneId: string) =>
+  isBuiltInChip(laneId)
+    ? hideControl(columnToggleControl(laneId))
+    : savePreferences(toggleLaneFilterChip(preferences.value, laneId))
+
+const controlMenuEntry = (control: BoardFilterControl): FilterMenuEntry => [
+  control,
+  {
+    header: controlLabel(control),
+    itemLabel: `Hide ${controlLabel(control)}`,
+    hide: () => hideControl(control)
+  }
+]
+
+const chipMenuEntry = (lane: SwimLane): FilterMenuEntry => [
+  chipKey(lane.id),
+  {
+    header: lane.name,
+    itemLabel: `Hide ${lane.name} chip`,
+    hide: () => hideChip(lane.id)
+  }
+]
+
+const filterMenuTargets = computed(
+  () =>
+    new Map([
+      ...MENU_CONTROLS.filter(showsFilterControl).map(controlMenuEntry),
+      ...shownChipLanes.value.map(chipMenuEntry)
+    ])
+)
+
+const contextMenu = ref<{ key: string; position: MenuPoint } | null>(null)
+const contextMenuTarget = computed(() => (contextMenu.value ? filterMenuTargets.value.get(contextMenu.value.key) : undefined))
+
+watch(contextMenuTarget, (target) => {
+  if (!target) contextMenu.value = null
+})
+
+const openContextMenu = (key: string, position: MenuPoint) => {
+  laneFilterMenuOpen.value = false
+  contextMenu.value = { key, position }
+  emit('contextMenu')
+}
+
+const contextMenuTrigger = (key: string) => ({
+  'data-filter-key': key,
+  onContextmenu: (event: MouseEvent) => {
+    event.preventDefault()
+    openContextMenu(key, { x: event.clientX, y: event.clientY })
+  },
+  onKeydown: (event: KeyboardEvent) => {
+    if (!isContextMenuKey(event)) return
+    event.preventDefault()
+    openContextMenu(key, keyboardMenuPoint(event.currentTarget as Element))
+  }
+})
+
+const filterBar = ref<HTMLElement | null>(null)
+const filterControls = () => [...(filterBar.value?.querySelectorAll<HTMLElement>('[data-filter-key]') ?? [])]
+const isFilterControl = (key: string) => (control: HTMLElement) => control.dataset.filterKey === key
+
+const hideContextMenuTarget = () => {
+  const menu = contextMenu.value
+  const target = contextMenuTarget.value
+  contextMenu.value = null
+  if (!menu || !target) return
+  void hideThenFocusNeighbour(filterControls, isFilterControl(menu.key), target.hide)
+}
+
+const closeContextMenuToTrigger = () => {
+  const menu = contextMenu.value
+  contextMenu.value = null
+  if (menu) filterControls().find(isFilterControl(menu.key))?.focus()
+}
+
 const laneFilterLabel = computed(() => {
   const pickedIds = props.activeFilterLaneIds
   if (!props.laneFilterNarrows) return 'All swim lanes'
@@ -75,6 +170,7 @@ const toggleLaneFilter = (laneId: string) => {
 // The view stays mounted across boards; an open menu would carry over to the next board.
 watch(projectPath, () => {
   laneFilterMenuOpen.value = false
+  contextMenu.value = null
 })
 watch(
   () => showsFilterControl('lanes'),
@@ -105,7 +201,15 @@ defineExpose({
     filterQueryInput.value?.focus()
     filterQueryInput.value?.select()
   },
+  contextMenuOpen: () => Boolean(contextMenu.value),
+  closeContextMenu: () => {
+    contextMenu.value = null
+  },
   closeMenuOnEscape: () => {
+    if (contextMenu.value) {
+      closeContextMenuToTrigger()
+      return true
+    }
     if (!laneFilterMenuOpen.value) return false
     laneFilterMenuOpen.value = false
     return true
@@ -119,13 +223,14 @@ defineExpose({
 </script>
 
 <template>
-  <section class="board-filters">
+  <section ref="filterBar" class="board-filters">
     <button type="button" class="workflow-label" title="Browse, switch and create workflows" @click="emit('openWorkflows')">
       {{ activeWorkflowSummary.name }}
     </button>
     <input
       v-if="showsFilterControl('query')"
       ref="filterQueryInput"
+      v-bind="contextMenuTrigger('query')"
       v-model="query"
       type="search"
       class="filter-query"
@@ -137,6 +242,7 @@ defineExpose({
       <button
         type="button"
         class="filter-trigger"
+        v-bind="contextMenuTrigger('lanes')"
         :class="{ active: laneFilterNarrows }"
         aria-haspopup="true"
         :aria-expanded="laneFilterMenuOpen"
@@ -157,6 +263,7 @@ defineExpose({
     </div>
     <button
       v-if="showsFilterControl('mine')"
+      v-bind="contextMenuTrigger('mine')"
       class="secondary"
       :class="{ active: onlyMine }"
       title="Show only tickets assigned to me"
@@ -167,6 +274,7 @@ defineExpose({
     <button
       v-for="lane in shownChipLanes"
       :key="lane.id"
+      v-bind="contextMenuTrigger(chipKey(lane.id))"
       class="secondary"
       :class="{ active: !laneIsHidden(lane.id) }"
       :title="`${laneIsHidden(lane.id) ? 'Show' : 'Hide'} the ${lane.name} column`"
@@ -185,5 +293,16 @@ defineExpose({
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
       </button>
     </div>
+    <FloatingMenu
+      v-if="contextMenu && contextMenuTarget"
+      :key="`${contextMenu.key}:${contextMenu.position.x}:${contextMenu.position.y}`"
+      :header="contextMenuTarget.header"
+      :position="contextMenu.position"
+      @close="contextMenu = null"
+    >
+      <button type="button" role="menuitem" class="theme-option" :title="contextMenuTarget.itemLabel" @click="hideContextMenuTarget">
+        <span class="theme-name">{{ contextMenuTarget.itemLabel }}</span>
+      </button>
+    </FloatingMenu>
   </section>
 </template>

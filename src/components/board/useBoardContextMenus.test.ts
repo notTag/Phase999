@@ -19,4 +19,14 @@ describe('useBoardContextMenus', () => {
     expect(menus.laneMenu.value).toBeNull()
     expect(menus.ticketMenu.value).toEqual({ ticketId: 't1', position: point })
   })
+
+  it('closeMenus closes the ticket and lane menus', () => {
+    const menus = useBoardContextMenus()
+    menus.showLaneMenu(point, 'todo')
+    menus.closeMenus()
+    menus.showTicketMenu(point, 't1')
+    menus.closeMenus()
+    expect(menus.laneMenu.value).toBeNull()
+    expect(menus.ticketMenu.value).toBeNull()
+  })
 })

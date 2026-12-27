@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { createDefaultBoardPreferences, type BoardPreferences } from '@/shared/preferences'
 import { createSeedState } from '@/shared/projects'
 import type { ProjectBoard, SwimLane, Ticket } from '@/shared/projectTypes'
@@ -17,7 +18,7 @@ const lane = (id: string, name: string) => ({ id, name, agentPrompt: '', agentFi
 const lanes = [lane('github-issues', 'GitHub Issues'), lane('idea', 'Idea'), lane('prd', 'PRD'), lane('qa', 'In QA')]
 const ticketInPrd = { id: 'ticket-1', number: 1, title: 'One', laneId: 'prd', labels: [] } as unknown as Ticket
 
-const mountFilters = (preferences: Partial<BoardPreferences>) => {
+const mountFilters = (preferences: Partial<BoardPreferences>, options: { attachTo?: HTMLElement } = {}) => {
   const store = useProjectsStore()
   store.state = {
     ...createSeedState(),
@@ -38,7 +39,8 @@ const mountFilters = (preferences: Partial<BoardPreferences>) => {
       query: '',
       onlyMine: false,
       filterLaneIds: []
-    }
+    },
+    ...options
   })
 }
 
@@ -84,5 +86,134 @@ describe('BoardFilters lane chips', () => {
     })
 
     expect(chipLabels(wrapper)).toEqual(['PRD (1)'])
+  })
+})
+
+const mountAllShown = (preferences: Partial<BoardPreferences>, options: { attachTo?: HTMLElement } = {}) =>
+  mountFilters({ hiddenFilterControls: [], ...preferences }, options)
+
+const savedPreferences = () => useProjectsStore().boardPreferences(PROJECT_PATH)
+const filterControl = (wrapper: ReturnType<typeof mountFilters>, key: string) => wrapper.get(`[data-filter-key="${key}"]`)
+const menuText = (wrapper: ReturnType<typeof mountFilters>) => ({
+  header: wrapper.get('[role="menu"] .context-menu-header').text(),
+  items: wrapper.findAll('[role="menuitem"]').map((item) => item.text())
+})
+
+const openMenuOn = async (wrapper: ReturnType<typeof mountFilters>, key: string) => {
+  await filterControl(wrapper, key).trigger('contextmenu', { clientX: 5, clientY: 5 })
+  return menuText(wrapper)
+}
+
+const hideFromMenu = async (wrapper: ReturnType<typeof mountFilters>, key: string) => {
+  await openMenuOn(wrapper, key)
+  await wrapper.get('[role="menuitem"]').trigger('click')
+  await flushPromises()
+}
+
+describe('BoardFilters right-click menu', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.spyOn(useModelsStore(), 'loadOnce').mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it.each([
+    ['query', 'Ticket filter box'],
+    ['lanes', 'Swim lane filter'],
+    ['mine', 'Assigned to me']
+  ])('hides the %s control', async (control, label) => {
+    const wrapper = mountAllShown({})
+
+    expect(await openMenuOn(wrapper, control)).toEqual({ header: label, items: [`Hide ${label}`] })
+    await hideFromMenu(wrapper, control)
+
+    expect(savedPreferences().hiddenFilterControls).toEqual([control])
+    expect(wrapper.find(`[data-filter-key="${control}"]`).exists()).toBe(false)
+    expect(wrapper.emitted('filterControlHidden')).toEqual([[control]])
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+  })
+
+  it.each([
+    ['unassigned', 'noStatus', 'No status'],
+    ['github-issues', 'githubIssues', 'GitHub Issues']
+  ])('hides the built-in %s chip through its filter control', async (laneId, control, laneName) => {
+    const wrapper = mountAllShown({})
+
+    expect(await openMenuOn(wrapper, `chip:${laneId}`)).toEqual({ header: laneName, items: [`Hide ${laneName} chip`] })
+    await hideFromMenu(wrapper, `chip:${laneId}`)
+
+    expect(savedPreferences().hiddenFilterControls).toEqual([control])
+    expect(savedPreferences().hiddenLaneIds).toEqual([])
+  })
+
+  it('removes a picked lane chip and leaves its column shown', async () => {
+    const wrapper = mountAllShown({ laneFilterChipIds: ['prd', 'qa'] })
+
+    expect(await openMenuOn(wrapper, 'chip:prd')).toEqual({ header: 'PRD', items: ['Hide PRD chip'] })
+    await hideFromMenu(wrapper, 'chip:prd')
+
+    expect(savedPreferences().laneFilterChipIds).toEqual(['qa'])
+    expect(wrapper.emitted('filterControlHidden')).toBeUndefined()
+    expect(savedPreferences().hiddenLaneIds).toEqual([])
+    expect(chipLabels(wrapper)).toEqual(['No status (0)', 'GitHub Issues (0)', 'In QA (0)'])
+  })
+
+  it('focuses the next control after hiding, else the previous one', async () => {
+    const wrapper = mountAllShown({ laneFilterChipIds: ['prd'] }, { attachTo: document.body })
+
+    await hideFromMenu(wrapper, 'mine')
+    expect(document.activeElement).toBe(filterControl(wrapper, 'chip:unassigned').element)
+
+    await hideFromMenu(wrapper, 'chip:prd')
+    expect(document.activeElement).toBe(filterControl(wrapper, 'chip:github-issues').element)
+    wrapper.unmount()
+  })
+
+  it('opens on the context-menu key and announces it so other menus close', async () => {
+    const wrapper = mountAllShown({})
+
+    await filterControl(wrapper, 'mine').trigger('keydown', { key: 'F10', shiftKey: true })
+
+    expect(menuText(wrapper).header).toBe('Assigned to me')
+    expect(wrapper.emitted('contextMenu')).toHaveLength(1)
+  })
+
+  it('closes the open swim lane popover before showing the menu', async () => {
+    const wrapper = mountAllShown({})
+    await filterControl(wrapper, 'lanes').trigger('click')
+    expect(wrapper.find('[aria-label="Swim lanes shown"]').exists()).toBe(true)
+
+    await openMenuOn(wrapper, 'lanes')
+
+    expect(wrapper.find('[aria-label="Swim lanes shown"]').exists()).toBe(false)
+    expect(menuText(wrapper).header).toBe('Swim lane filter')
+  })
+
+  it('Escape closes the menu and returns focus to its control', async () => {
+    const wrapper = mountAllShown({}, { attachTo: document.body })
+    await openMenuOn(wrapper, 'mine')
+    const filters = wrapper.vm as unknown as { closeMenuOnEscape: () => boolean; contextMenuOpen: () => boolean }
+
+    expect(filters.contextMenuOpen()).toBe(true)
+    expect(filters.closeMenuOnEscape()).toBe(true)
+    await nextTick()
+
+    expect(filters.contextMenuOpen()).toBe(false)
+    expect(document.activeElement).toBe(filterControl(wrapper, 'mine').element)
+    wrapper.unmount()
+  })
+
+  it('closes when its control is hidden elsewhere', async () => {
+    const wrapper = mountAllShown({})
+    await openMenuOn(wrapper, 'mine')
+    const store = useProjectsStore()
+
+    await store.saveBoardPreferences(PROJECT_PATH, { ...savedPreferences(), hiddenFilterControls: ['mine'] })
+    await nextTick()
+
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false)
   })
 })
