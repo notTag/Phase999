@@ -4163,3 +4163,22 @@ SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/t322-desc.md') AS TEXT), lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='idea' RETURNING number, lane_id, branch_name, worktree_path;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — Ticket #322 · Product Requirements Document
+Live database `~/Library/Application Support/Project999/project999.sqlite`. The first ticket SELECT failed (no `branch` column).
+
+```sql
+.schema tickets
+SELECT lane_id,move_to_lane_id,branch FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,lane_id,move_to_lane_id,branch_name,worktree_path,images_json,external_links_json,checklist_json,machine FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+SELECT name FROM sqlite_master WHERE type='table';
+SELECT number,substr(external_links_json,1,300),instr(description,'PRD') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (316,310,305,318);
+SELECT description FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=316;
+SELECT description FROM tickets WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t322-description.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='prd' RETURNING number, typeof(description), length(description);
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='prd';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='6ce9e6f9-4d6a-4e0b-827b-3535328d0ba7' AND lane_id='prd' RETURNING number, lane_id, branch_name, worktree_path;
+PRAGMA integrity_check;
+```
