@@ -4647,3 +4647,12 @@ UPDATE tickets SET move_to_lane_id='in-development', updated_at=strftime('%Y-%m-
 UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/t325-prd-section.md') AS TEXT), lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, typeof(description), length(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — ticket #325 In Development (session 4ce0852f)
+```sql
+-- live DB, read-only
+SELECT name, length(agent_prompt), agent_file_path, next_lane_id, closes_ticket FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id, name, origin_project_path FROM workflow_store;
+-- isolated test-app DB copy, read-only (writes there went through the app's IPC via docs/persona-workflows/publish.mjs)
+SELECT s.name, json_array_length(s.lanes_json), (SELECT count(*) FROM workflow_store_versions v WHERE v.entry_id=s.id), length(s.prompts_json) FROM workflow_store s WHERE s.name IN ('Development Company','Influencer Content Team');
+```
