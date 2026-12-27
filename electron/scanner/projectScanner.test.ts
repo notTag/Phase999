@@ -9,7 +9,7 @@ let tempRoot: string | undefined
 const lockedDirectories: string[] = []
 
 const makeTempRoot = () => {
-  tempRoot = mkdtempSync(path.join(os.tmpdir(), 'project999-scanner-'))
+  tempRoot = mkdtempSync(path.join(os.tmpdir(), 'phase999-scanner-'))
   return tempRoot
 }
 

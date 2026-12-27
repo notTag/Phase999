@@ -13,7 +13,7 @@ import {
   UNASSIGNED_LANE_ID,
   ticketAgentPrompt,
   updateLaneInBoard,
-  type Project999State
+  type Phase999State
 } from '../../src/shared/projectTypes.js'
 import { SCHEMA_SQL } from './schema.js'
 import {
@@ -33,10 +33,10 @@ vi.mock('node:crypto', async (importOriginal) => {
 
 const createdUserDataPaths: string[] = []
 
-const workflowIdNamed = (state: Project999State, projectPath: string, name: string) =>
+const workflowIdNamed = (state: Phase999State, projectPath: string, name: string) =>
   state.boards?.[projectPath]?.workflows?.find((workflow) => workflow.name === name)?.id ?? ''
 
-const switchToNamed = (repository: StateRepository, projectPath: string, name: string, state: Project999State) =>
+const switchToNamed = (repository: StateRepository, projectPath: string, name: string, state: Phase999State) =>
   repository.activateWorkflow(projectPath, workflowIdNamed(state, projectPath, name))
 
 const cloneAndSwitch = (repository: StateRepository, projectPath: string, name: string) =>
@@ -46,7 +46,7 @@ const createAndSwitch = (repository: StateRepository, projectPath: string, name:
   switchToNamed(repository, projectPath, name, repository.createEmptyWorkflow(projectPath, name))
 
 const freshUserDataPath = () => {
-  const userDataPath = mkdtempSync(path.join(tmpdir(), 'project999-test-'))
+  const userDataPath = mkdtempSync(path.join(tmpdir(), 'phase999-test-'))
   createdUserDataPaths.push(userDataPath)
   return userDataPath
 }
@@ -57,7 +57,7 @@ afterEach(() => {
   }
 })
 
-const stateWithBoard = (): Project999State => {
+const stateWithBoard = (): Phase999State => {
   const seed = createSeedState()
   const projectPath = seed.snapshot.projects[0].path
   return {
@@ -167,10 +167,10 @@ describe('StateRepository', () => {
     const stateA = windowA.getState()
     const stateB = windowB.getState()
 
-    const ticketsOf = (state: Project999State) => state.boards![projectPath].tickets
-    const movedTicket = (state: Project999State) => ticketsOf(state).map((ticket) => (ticket.id === 'ticket-a' ? { ...ticket, laneId: 'prd' } : ticket))
-    const retitledTicket = (state: Project999State) => ticketsOf(state).map((ticket) => (ticket.id === 'ticket-b' ? { ...ticket, title: 'B renamed' } : ticket))
-    const withTickets = (state: Project999State, tickets: ReturnType<typeof ticketsOf>) => ({
+    const ticketsOf = (state: Phase999State) => state.boards![projectPath].tickets
+    const movedTicket = (state: Phase999State) => ticketsOf(state).map((ticket) => (ticket.id === 'ticket-a' ? { ...ticket, laneId: 'prd' } : ticket))
+    const retitledTicket = (state: Phase999State) => ticketsOf(state).map((ticket) => (ticket.id === 'ticket-b' ? { ...ticket, title: 'B renamed' } : ticket))
+    const withTickets = (state: Phase999State, tickets: ReturnType<typeof ticketsOf>) => ({
       ...state,
       boards: { ...state.boards, [projectPath]: { ...state.boards![projectPath], tickets } }
     })
@@ -1189,7 +1189,7 @@ describe('row-level writes', () => {
       repository.setWorkflowLocked(projectPath, 'default', true)
       return { userDataPath, repository, projectPath, lanesBefore: reopenedBoard(userDataPath, projectPath).lanes }
     }
-    const isLocked = (state: Project999State, projectPath: string, workflowId: string) =>
+    const isLocked = (state: Phase999State, projectPath: string, workflowId: string) =>
       Boolean(state.boards?.[projectPath].workflows?.find((workflow) => workflow.id === workflowId)?.locked)
 
     it('survives reopening and unlocks again', () => {
@@ -1333,7 +1333,7 @@ describe('row-level writes', () => {
       return { repository, projectPath, opsId }
     }
 
-    const workflowNamed = (state: Project999State, projectPath: string, workflowId: string) =>
+    const workflowNamed = (state: Phase999State, projectPath: string, workflowId: string) =>
       state.boards?.[projectPath]?.workflows?.find((workflow) => workflow.id === workflowId)
 
     it('renames in place, trimmed, and survives a reopen', () => {
@@ -2745,7 +2745,7 @@ describe('snapshots', () => {
     const userDataPath = freshUserDataPath()
     const repository = new StateRepository(userDataPath)
     mkdirSync(snapshotsIn(userDataPath), { recursive: true })
-    const oldNames = [1, 2, 3, 4, 5, 6, 7, 8].map((day) => `project999-2000-01-0${day}T00-00-00-000Z.sqlite`)
+    const oldNames = [1, 2, 3, 4, 5, 6, 7, 8].map((day) => `phase999-2000-01-0${day}T00-00-00-000Z.sqlite`)
     for (const name of oldNames) writeFileSync(path.join(snapshotsIn(userDataPath), name), '')
     writeFileSync(path.join(snapshotsIn(userDataPath), 'keep-me.sqlite'), '')
 
@@ -2875,7 +2875,7 @@ describe('workflow store (#204)', () => {
     return rows
   }
 
-  const summaryOf = (state: Project999State, projectPath: string, name: string) =>
+  const summaryOf = (state: Phase999State, projectPath: string, name: string) =>
     state.boards?.[projectPath].workflows?.find((workflow) => workflow.name === name)
 
   afterEach(() => {
@@ -3739,7 +3739,7 @@ describe('moveReleasedTickets', () => {
 
 describe('workflow display numbers', () => {
   const EIGHT_DIGITS = /^\d{8}$/
-  const numbersByName = (state: Project999State, projectPath: string) =>
+  const numbersByName = (state: Phase999State, projectPath: string) =>
     Object.fromEntries(
       (state.boards?.[projectPath]?.workflows ?? []).map((workflow) => [workflow.name, workflow.displayNumber])
     )

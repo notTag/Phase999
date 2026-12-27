@@ -11,7 +11,7 @@ import MachineSelect from '@/components/machines/MachineSelect.vue'
 import RemotePathField from '@/components/machines/RemotePathField.vue'
 import CopyIcon from '@/components/icons/CopyIcon.vue'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
-import { project999Api } from '@/services/project999Api'
+import { phase999Api } from '@/services/phase999Api'
 import { useMachinesStore } from '@/stores/machines'
 import {
   addChecklistItem,
@@ -55,6 +55,7 @@ import {
   type TicketPatch
 } from '@/shared/projectTypes'
 import { useBackdropPress } from './backdropPress'
+import { focusAgentTab } from './focusAgentTab'
 import { useBoardContext } from './boardContext'
 import {
   formatDate,
@@ -355,7 +356,7 @@ const editTicketLinks = (ticket: Ticket, change: (links?: string[]) => string[])
   }))
 }
 
-const ticketImageUrl = (imagePath: string) => project999Api.ticketImageUrl(imagePath)
+const ticketImageUrl = (imagePath: string) => phase999Api.ticketImageUrl(imagePath)
 
 // A later success must not wipe an error another image action raised meanwhile.
 const showImageResult = async (saving: Promise<string | null>, unsupportedError: string | null = null) => {
@@ -365,7 +366,7 @@ const showImageResult = async (saving: Promise<string | null>, unsupportedError:
 }
 
 const pickTicketImages = (ticket: Ticket) =>
-  showImageResult(attachImages(projectPath.value, ticket, [project999Api.pickTicketImages(ticket.id)]))
+  showImageResult(attachImages(projectPath.value, ticket, [phase999Api.pickTicketImages(ticket.id)]))
 
 const pasteTicketImages = (ticket: Ticket, event: ClipboardEvent) => {
   if (isTextFieldPaste(event)) return
@@ -386,14 +387,14 @@ const removeTicketImage = async (ticket: Ticket, imagePath: string) => {
   imageError.value = null
   try {
     await editTicketImages(projectPath.value, ticket, (images) => images.filter((existingPath) => existingPath !== imagePath))
-    await project999Api.removeTicketImage(ticket.id, imagePath)
+    await phase999Api.removeTicketImage(ticket.id, imagePath)
   } catch (error) {
     imageError.value = ipcErrorMessage(error)
   }
 }
 
 const openTicketImage = (imagePath: string) =>
-  project999Api.openTicketImage(imagePath).catch((error) => {
+  phase999Api.openTicketImage(imagePath).catch((error) => {
     imageError.value = ipcErrorMessage(error)
   })
 
@@ -438,12 +439,9 @@ const resumeTicketAgent = (ticket: Ticket) => void store.resumeTicketAgent(proje
 
 const hasLiveAgentInLane = (ticket: Ticket) => runningAgentRuns([ticket]).length > 0
 
-const TAB_GONE_NOTICE = 'That tab is no longer open.'
-const TAB_GONE_OR_RENAMED_NOTICE = "Couldn't find that tab. It may be closed, or the agent renamed it."
-const tabMissNotice = (terminalId: string) => (terminalId === 'iterm2' ? TAB_GONE_OR_RENAMED_NOTICE : TAB_GONE_NOTICE)
 const goingToTab = ref(false)
 const goToTabError = ref<string | null>(null)
-const showsGoToTab = computed(() => project999Api.canFocusTerminalTab() && canGoToAgentTab(props.ticket))
+const showsGoToTab = computed(() => phase999Api.canFocusTerminalTab() && canGoToAgentTab(props.ticket))
 const goToTabTooltip = computed(() =>
   props.ticket.agentRun?.terminalId === 'warp'
     ? "Open Warp — Warp can't focus a specific tab"
@@ -454,14 +452,8 @@ const goToAgentTab = async ({ agentRun }: Ticket) => {
   if (!agentRun?.terminalId || !agentRun.tabTitle) return
   goingToTab.value = true
   goToTabError.value = null
-  try {
-    const focusResult = await project999Api.focusTerminalTab(agentRun.terminalId, agentRun.tabTitle)
-    if (focusResult !== 'focused') goToTabError.value = tabMissNotice(agentRun.terminalId)
-  } catch (error) {
-    goToTabError.value = ipcErrorMessage(error)
-  } finally {
-    goingToTab.value = false
-  }
+  goToTabError.value = await focusAgentTab({ terminalId: agentRun.terminalId, title: agentRun.tabTitle })
+  goingToTab.value = false
 }
 
 const WORKFLOW_MOVE_BLOCK_LABELS: Record<NonNullable<WorkflowMoveBlock>, string> = {
@@ -549,14 +541,7 @@ defineExpose({
     >
       <div class="ticket-modal-header ticket-modal-actions-header">
         <div class="ticket-modal-header-group">
-          <button
-            class="icon-button secondary ticket-delete"
-            title="Delete ticket"
-            aria-label="Delete ticket"
-            @click="emit('delete', ticket)"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
-          </button>
+          <p class="eyebrow">#{{ ticket.number }}</p>
           <ExpandToggle v-if="boardView !== 'graph'" v-model="ticketModalExpanded" />
           <button type="button" class="icon-button" title="Clone ticket" aria-label="Clone ticket" @click="emit('clone', ticket)">
             <CopyIcon />
@@ -584,15 +569,14 @@ defineExpose({
               </label>
             </div>
           </div>
-          <p class="eyebrow">#{{ ticket.number }}</p>
+        </div>
+        <div class="ticket-modal-header-group is-actions">
           <FullAutoToggle
             v-if="!hidesModalField('fullAuto')"
             :pressed="openTicketIsFullAuto"
             :explanation="TICKET_FULL_AUTO_EXPLANATION"
             @toggle="editTicket(ticket, { fullAuto: !openTicketIsFullAuto })"
           />
-        </div>
-        <div class="ticket-modal-header-group is-actions">
           <button
             :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket) || Boolean(openTicketRunBlocker)"
             :title="
@@ -946,14 +930,8 @@ defineExpose({
               :lanes="nextLaneOptionsFor(ticket.laneId)"
               @update:rules="editTicket(ticket, { nextLaneRules: $event, moveToLaneId: undefined })"
             />
-            <p v-if="openTicketNextLaneId" class="field-hint next-lane-hint">
-              <template v-if="openTicketIsFullAuto">
-                Full auto is on: moves to <b>{{ laneName(openTicketNextLaneId) }}</b> when the checklist completes.
-              </template>
-              <template v-else>
-                Full auto is off: when the checklist completes, the ticket stays here and shows ready →
-                {{ laneName(openTicketNextLaneId) }}.
-              </template>
+            <p v-if="openTicketNextLaneId && openTicketIsFullAuto" class="field-hint next-lane-hint">
+              Full auto is on: moves to <b>{{ laneName(openTicketNextLaneId) }}</b> when the checklist completes.
             </p>
           </template>
 
@@ -974,32 +952,42 @@ defineExpose({
       </details>
 
       <div class="modal-actions">
-        <template v-if="showsKillAgent">
-          <button
-            class="secondary danger kill-agent"
-            :disabled="killingAgent"
-            title="Stop this ticket's agent process"
-            @click="emit('killAgent', ticket)"
-          >
-            {{ killingAgent ? 'Killing…' : '■ Kill agent' }}
-          </button>
-          <span class="agent-run-status" :class="{ 'is-stopping': killingAgent }" role="status">{{ agentRunStatusLabel }}</span>
-        </template>
-        <button class="secondary" @click="cancelTicketEdits">Cancel</button>
-        <button class="secondary ticket-done" @click="emit('close')">Done</button>
         <button
-          v-if="ticketCanResume(ticket)"
-          class="secondary"
-          :disabled="store.agentRunning[ticket.id]"
-          title="Resume the interrupted session in a terminal tab, in the directory it started in"
-          @click="resumeTicketAgent(ticket)"
+          class="icon-button secondary ticket-delete"
+          title="Delete ticket"
+          aria-label="Delete ticket"
+          @click="emit('delete', ticket)"
         >
-          ⏯ Resume
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
         </button>
+        <p class="ticket-timestamps">
+          <span>Created {{ formatDate(ticket.createdAt) }}{{ ticket.updatedAt ? ' ·' : '' }}</span> <span v-if="ticket.updatedAt">Updated {{ formatDateTime(ticket.updatedAt) }}</span>
+        </p>
+        <div class="ticket-modal-header-group is-actions">
+          <template v-if="showsKillAgent">
+            <button
+              class="secondary danger kill-agent"
+              :disabled="killingAgent"
+              title="Stop this ticket's agent process"
+              @click="emit('killAgent', ticket)"
+            >
+              {{ killingAgent ? 'Killing…' : '■ Kill agent' }}
+            </button>
+            <span class="agent-run-status" :class="{ 'is-stopping': killingAgent }" role="status">{{ agentRunStatusLabel }}</span>
+          </template>
+          <button class="secondary" @click="cancelTicketEdits">Cancel</button>
+          <button class="secondary ticket-done" @click="emit('close')">Done</button>
+          <button
+            v-if="ticketCanResume(ticket)"
+            class="secondary"
+            :disabled="store.agentRunning[ticket.id]"
+            title="Resume the interrupted session in a terminal tab, in the directory it started in"
+            @click="resumeTicketAgent(ticket)"
+          >
+            ⏯ Resume
+          </button>
+        </div>
       </div>
-      <p class="ticket-timestamps">
-        Created {{ formatDate(ticket.createdAt) }}<template v-if="ticket.updatedAt"> · Updated {{ formatDateTime(ticket.updatedAt) }}</template>
-      </p>
     </section>
     <ModalStepZone
       v-if="showsStepZones"

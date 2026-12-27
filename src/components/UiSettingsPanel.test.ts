@@ -42,7 +42,7 @@ describe('UiSettingsPanel', () => {
     const dashboard = mountPanel()
     expect(uiDemoValues.buttonRadius).toBe(12)
     await dashboard.get('.ui-demo-body button.secondary').trigger('click')
-    const stored = JSON.parse(localStorage.getItem('project999-ui-demo') ?? '{}')
+    const stored = JSON.parse(localStorage.getItem('phase999-ui-demo') ?? '{}')
     expect(stored.values).toEqual({ ...defaultUiDemoValues(), laneRadius: 15 })
     dashboard.unmount()
 
@@ -63,14 +63,52 @@ describe('UiSettingsPanel', () => {
     expect(wrapper.find('.metrics-slot').exists()).toBe(true)
   })
 
-  it('reopens at the stored size, clamped to the viewport', async () => {
-    localStorage.setItem('ui-settings-panel-size', JSON.stringify({ width: 520, height: 99999 }))
+  it('reopens at a stored size that exactly fits the window minus the margin', async () => {
+    const storedSize = { width: window.innerWidth - 32, height: window.innerHeight - 32 }
+    localStorage.setItem('ui-settings-panel-size', JSON.stringify(storedSize))
     const wrapper = mountPanel()
     await flushPromises()
 
     const panelStyle = (wrapper.element as HTMLElement).style
-    expect(panelStyle.width).toBe('520px')
-    expect(panelStyle.height).toBe(`${window.innerHeight}px`)
+    expect(panelStyle.width).toBe(`${storedSize.width}px`)
+    expect(panelStyle.height).toBe(`${storedSize.height}px`)
+    wrapper.unmount()
+    localStorage.clear()
+  })
+
+  it.each([
+    { axis: 'width', storedSize: { width: window.innerWidth - 31, height: 400 } },
+    { axis: 'height', storedSize: { width: 600, height: window.innerHeight - 31 } }
+  ])('opens at the CSS default when the stored $axis exceeds the margin, and restores it in a larger window', async ({ storedSize }) => {
+    const serializedSize = JSON.stringify(storedSize)
+    localStorage.setItem('ui-settings-panel-size', serializedSize)
+    const originalWidth = window.innerWidth
+    const originalHeight = window.innerHeight
+    const resizeWindow = async (width: number, height: number) => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: height })
+      window.dispatchEvent(new Event('resize'))
+      await flushPromises()
+    }
+    const wrapper = mountPanel()
+    await flushPromises()
+    const panelStyle = (wrapper.element as HTMLElement).style
+    expect(panelStyle.width).toBe('')
+    expect(panelStyle.height).toBe('')
+
+    await resizeWindow(originalWidth + 200, originalHeight + 200)
+    expect(panelStyle.width).toBe('')
+    expect(panelStyle.height).toBe('')
+    expect(localStorage.getItem('ui-settings-panel-size')).toBe(serializedSize)
+    wrapper.unmount()
+
+    const reopened = mountPanel()
+    await flushPromises()
+    const reopenedStyle = (reopened.element as HTMLElement).style
+    expect(reopenedStyle.width).toBe(`${storedSize.width}px`)
+    expect(reopenedStyle.height).toBe(`${storedSize.height}px`)
+    reopened.unmount()
+    await resizeWindow(originalWidth, originalHeight)
     localStorage.clear()
   })
 

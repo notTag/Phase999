@@ -17,6 +17,7 @@ import {
   withoutDevServer
 } from './lib/isolated-app.mjs'
 import { appVariable } from './lib/live-data.mjs'
+import { mainCheckoutPath } from './lib/project-path.mjs'
 
 const LOOPBACK = '127.0.0.1'
 const logToStderr = (message) => console.error(`[test-app] ${message}`)
@@ -51,12 +52,6 @@ export const originSpaceOf = (dbPath, ticketRef, projectPath) => {
 export const resolveOriginSpace = ({ ticketId, dbPath, inheritedSpace, projectPath }) =>
   ticketId ? originSpaceOf(dbPath, ticketId, projectPath) : asSpaceId(inheritedSpace)
 
-const mainCheckoutPath = () => {
-  const gitArgs = ['rev-parse', '--path-format=absolute', '--git-common-dir']
-  const commonGitDir = execFileSync('git', gitArgs, { encoding: 'utf8' }).trim()
-  return path.dirname(commonGitDir)
-}
-
 export const testAppLine = ({ port, pid, userData, scratch, space }) =>
   `TEST_APP port=${port} pid=${pid} userData=${userData} scratch=${scratch} space=${space ?? 'none'}`
 
@@ -77,9 +72,9 @@ const build = (dev) => {
 
 export const appEnvironment = ({ dev, userData, space }) => {
   const baseEnv = dev ? { ...process.env, VITE_DEV_SERVER_URL: ownDevServerUrl() } : withoutDevServer(process.env)
-  const { PROJECT999_ORIGIN_SPACE: _inheritedSpace, PROJECT_TRACKER_ORIGIN_SPACE: _legacySpace, ...env } = baseEnv
-  const spaceEnv = space ? { PROJECT999_ORIGIN_SPACE: space } : {}
-  return { ...env, ...spaceEnv, PROJECT999_USER_DATA: userData, PROJECT999_TEST_INSTANCE: '1' }
+  const { PHASE999_ORIGIN_SPACE: _inheritedSpace, PROJECT999_ORIGIN_SPACE: _legacySpace, ...env } = baseEnv
+  const spaceEnv = space ? { PHASE999_ORIGIN_SPACE: space } : {}
+  return { ...env, ...spaceEnv, PHASE999_USER_DATA: userData, PHASE999_TEST_INSTANCE: '1' }
 }
 
 const ownDevServerUrl = () => {

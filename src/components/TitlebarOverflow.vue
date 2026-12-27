@@ -9,6 +9,8 @@ const collapsed = defineModel<boolean>('collapsed', { required: true })
 
 const menuOpen = ref(false)
 const rootRef = ref<HTMLElement | null>(null)
+const toggleRef = ref<HTMLButtonElement | null>(null)
+defineExpose({ focus: () => toggleRef.value?.focus() })
 let titlebar: HTMLElement | null = null
 let widthNeededToExpand = 0
 
@@ -61,6 +63,7 @@ onBeforeUnmount(() => {
 <template>
   <div v-show="collapsed" ref="rootRef" class="titlebar-overflow filter-menu">
     <button
+      ref="toggleRef"
       class="secondary"
       :class="{ active: menuOpen }"
       title="More actions"
