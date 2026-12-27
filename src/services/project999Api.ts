@@ -424,6 +424,22 @@ export const project999Api = {
     return Boolean(window.project999?.apiKeyStatuses)
   },
 
+  canSetHardwareAcceleration() {
+    return Boolean(window.project999?.hardwareAccelerationStatus)
+  },
+
+  hardwareAccelerationStatus() {
+    return bridge().hardwareAccelerationStatus!()
+  },
+
+  setHardwareAcceleration(enabled: boolean) {
+    return bridge().setHardwareAcceleration!(enabled)
+  },
+
+  relaunchApp() {
+    return bridge().relaunchApp!()
+  },
+
   detectedModels() {
     return window.project999?.detectedModels?.()
   },
