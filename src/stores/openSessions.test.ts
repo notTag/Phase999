@@ -1,0 +1,147 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  LEAD_ORCHESTRATOR_RUN_KEY,
+  LOCAL_MACHINE,
+  leadOrchestratorTabTitle,
+  orchestratorTabTitle,
+  type HeadlessOrchestratorRun
+} from '@/shared/projectTypes'
+import { TERMINAL_TARGETS } from '@/shared/openInTargets'
+import { checkOpenSessions } from '@/stores/openSessions'
+import { useProjectsStore } from '@/stores/projects'
+import { api } from '@/stores/projectsApiMock'
+import { mockEntityWrites, openedInProject, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
+
+vi.mock('@/services/phase999Api', async () => ({
+  phase999Api: (await import('@/stores/projectsApiMock')).api
+}))
+
+const LEAD_TITLE = leadOrchestratorTabTitle(PROJECT_PATH)
+const DEV_TITLE = orchestratorTabTitle({ name: 'In Development' }, PROJECT_PATH)
+
+const openTabsIn = (openTerminalId: string, openTitles: string[]) =>
+  api.terminalTabsAlive.mockImplementation(async (terminalId: string, titles: string[]) =>
+    titles.map((title) => (terminalId === openTerminalId && openTitles.includes(title) ? 'alive' : 'unknown'))
+  )
+
+const runOf = (host?: string): HeadlessOrchestratorRun => ({
+  agentId: 'claude-code',
+  backgroundId: 'abc',
+  sessionName: 'x',
+  startedAt: 'then',
+  at: 'then',
+  status: 'running',
+  output: '',
+  host
+})
+
+const headlessLaunch = {
+  headless: { agentId: 'claude-code', prompt: 'lead', sessionName: LEAD_TITLE, machine: LOCAL_MACHINE }
+}
+const tabLaunch = {
+  tab: { title: LEAD_TITLE, command: 'lead' },
+  terminalId: 'iterm2',
+  machine: 'box',
+  remotePaths: { box: '~/app' }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  setActivePinia(createPinia())
+  mockEntityWrites()
+  api.saveProjectState.mockImplementation(async (state: unknown) => state)
+  api.autoRunLane.mockImplementation(openedInProject)
+  api.runningBackgroundAgents.mockResolvedValue([])
+  openTabsIn('ghostty', [])
+  useProjectsStore().state = stateWithTicketIn('dev')
+})
+
+describe('checkOpenSessions', () => {
+  it('asks each terminal once and keeps the terminal that answered', async () => {
+    openTabsIn('iterm2', [LEAD_TITLE, DEV_TITLE])
+    const check = checkOpenSessions(useProjectsStore(), PROJECT_PATH)
+
+    expect((await check.lead)?.tab).toEqual({ terminalId: 'iterm2', title: LEAD_TITLE })
+    expect((await check.lanes).sessions).toMatchObject([{ name: 'In Development', tab: { terminalId: 'iterm2' } }])
+    expect(await check.tickets).toEqual({ sessions: [], isIncomplete: false })
+    expect(api.terminalTabsAlive).toHaveBeenCalledTimes(TERMINAL_TARGETS.length)
+  })
+
+  it('fails the Lead check and marks the lanes incomplete when a machine does not answer', async () => {
+    openTabsIn('ghostty', [DEV_TITLE])
+    api.runningBackgroundAgents.mockRejectedValue(new Error('timed out'))
+    const store = useProjectsStore()
+    await store.saveHeadlessOrchestratorRun(PROJECT_PATH, LEAD_ORCHESTRATOR_RUN_KEY, runOf('box'))
+    await store.saveHeadlessOrchestratorRun(PROJECT_PATH, 'prd', runOf('box'))
+
+    const check = checkOpenSessions(store, PROJECT_PATH)
+
+    await expect(check.lead).rejects.toThrow('timed out')
+    expect(await check.lanes).toMatchObject({ sessions: [{ name: 'In Development' }], isIncomplete: true })
+  })
+
+  it('shows an open Lead tab without asking a silent machine', async () => {
+    openTabsIn('ghostty', [LEAD_TITLE])
+    api.runningBackgroundAgents.mockRejectedValue(new Error('timed out'))
+    const store = useProjectsStore()
+    await store.saveHeadlessOrchestratorRun(PROJECT_PATH, LEAD_ORCHESTRATOR_RUN_KEY, runOf('box'))
+
+    expect((await checkOpenSessions(store, PROJECT_PATH).lead)?.tab).toBeDefined()
+  })
+})
+
+describe('startLeadOrchestrator', () => {
+  it('opens only the Lead tab, on the chosen machine', async () => {
+    const store = useProjectsStore()
+    const session = await store.startLeadOrchestrator(PROJECT_PATH, tabLaunch)
+
+    expect(api.autoRunLane).toHaveBeenCalledExactlyOnceWith(
+      PROJECT_PATH, 'iterm2', [], false, undefined, 'box', { box: '~/app' }, tabLaunch.tab
+    )
+    expect(session.tab).toEqual({ terminalId: 'iterm2', title: LEAD_TITLE })
+    expect(store.notice).toBe('Lead orchestrator started.')
+  })
+
+  it('starts a headless Lead and records its run', async () => {
+    api.startBackgroundAgent.mockResolvedValue({ started: true, backgroundId: 'abc', output: '' })
+    const store = useProjectsStore()
+    const session = await store.startLeadOrchestrator(PROJECT_PATH, headlessLaunch)
+
+    expect(session.tab).toBeUndefined()
+    expect(store.headlessOrchestratorRun(PROJECT_PATH, LEAD_ORCHESTRATOR_RUN_KEY)?.status).toBe('running')
+  })
+
+  it('launches nothing when one is already running', async () => {
+    openTabsIn('ghostty', [LEAD_TITLE])
+    const store = useProjectsStore()
+    const session = await store.startLeadOrchestrator(PROJECT_PATH, tabLaunch)
+
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+    expect(session.tab?.terminalId).toBe('ghostty')
+  })
+
+  it('starts one Lead when asked twice at once, and can start again after a failure', async () => {
+    const store = useProjectsStore()
+    api.autoRunLane.mockRejectedValueOnce(new Error('no terminal'))
+    const both = await Promise.allSettled([
+      store.startLeadOrchestrator(PROJECT_PATH, tabLaunch),
+      store.startLeadOrchestrator(PROJECT_PATH, tabLaunch)
+    ])
+    expect(both.map(({ status }) => status)).toEqual(['rejected', 'rejected'])
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+
+    await store.startLeadOrchestrator(PROJECT_PATH, tabLaunch)
+    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+  })
+
+  it('launches nothing when the running check fails', async () => {
+    api.runningBackgroundAgents.mockRejectedValue(new Error('timed out'))
+    const store = useProjectsStore()
+    await store.saveHeadlessOrchestratorRun(PROJECT_PATH, LEAD_ORCHESTRATOR_RUN_KEY, runOf('box'))
+
+    await expect(store.startLeadOrchestrator(PROJECT_PATH, tabLaunch)).rejects.toThrow('timed out')
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+  })
+})

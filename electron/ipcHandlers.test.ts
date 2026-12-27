@@ -818,6 +818,16 @@ describe('Auto Run with no tickets (#301)', () => {
     expect(openTabs).toHaveBeenCalledOnce()
   })
 
+  it('opens a Lead alone on a remote machine', async () => {
+    const { run, openTabs, sourcePath } = setUpEmptyRun()
+    vi.mocked(prepareRemoteRun).mockResolvedValueOnce({ remoteRoot: '/srv/repo', worktreePaths: [] })
+
+    await run({ leadOrchestrator: leadTab, orchestratorMachine: 'box', remotePaths: { box: '/srv/repo' } })
+
+    const sshLeadTab = { title: leadTab.title, command: expect.stringContaining('ssh') }
+    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [sshLeadTab])
+  })
+
   it.each([{}, { tickets: undefined, orchestrator: laneTab }])('refuses a run with nothing to open: %j', async (payload) => {
     const { run, openTabs } = setUpEmptyRun()
     await expect(run(payload)).rejects.toThrow('No tickets to run.')

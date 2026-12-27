@@ -1103,7 +1103,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const orchestratorMachineRef = orchestratorMachine ?? LOCAL_MACHINE
       if (typeof orchestratorMachineRef !== 'string') throw new Error('Invalid Auto Run orchestrator.')
       const isOrchestratorRemote = isRemoteMachine(orchestratorMachineRef)
-      if (isOrchestratorRemote && !orchestratorLaunch) throw new Error('Invalid Auto Run orchestrator.')
+      if (isOrchestratorRemote && !opensOrchestrator) throw new Error('Invalid Auto Run orchestrator.')
       // hasOwn, not a bare index: 'constructor' would otherwise resolve to Object.
       const isKnownTerminal = typeof targetId === 'string' && Object.hasOwn(COMMAND_RUNNERS, targetId)
       const runCommands = isKnownTerminal ? COMMAND_RUNNERS[targetId] : undefined
