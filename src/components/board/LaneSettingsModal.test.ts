@@ -452,12 +452,15 @@ describe('LaneSettingsModal on a locked workflow', () => {
     const field = modal.get<HTMLTextAreaElement>('#lane-agent-prompt')
     field.element.value = 'typed'
     await field.trigger('input')
+    const savedName = modal.props('lane').name
+    modal.get<HTMLInputElement>('.ticket-title-input').element.value = 'typed name'
 
     lockBoard(true)
     await modal.vm.$nextTick()
-    modal.unmount()
 
+    expect(modal.get<HTMLTextAreaElement>('#lane-agent-prompt').element.value).toBe('')
+    expect(modal.get<HTMLInputElement>('.ticket-title-input').element.value).toBe(savedName)
+    modal.unmount()
     expect(updateWorkflowLane).not.toHaveBeenCalled()
-    expect(field.element.value).toBe('')
   })
 })

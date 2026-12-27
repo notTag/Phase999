@@ -264,6 +264,7 @@ watch(shownLaneKey, () => {
   resetDraftsToSavedText()
 })
 onBeforeUnmount(commitHeldEdits)
+const lockStateKey = computed(() => (activeWorkflowLockedReason.value ? 'locked' : 'unlocked'))
 watch(activeWorkflowLockedReason, (lockedReason) => {
   if (!lockedReason) return
   getUpdateConfirm.cancel()
@@ -388,7 +389,7 @@ defineExpose({
       :target-id="stepTargets.previousId"
       @step="emit('step', $event)"
     />
-    <section v-edge-resize="'lane'" class="modal lane-modal resizable" :class="{ expanded: laneModalExpanded }">
+    <section :key="lockStateKey" v-edge-resize="'lane'" class="modal lane-modal resizable" :class="{ expanded: laneModalExpanded }">
       <div class="ticket-modal-header">
         <p class="eyebrow">Swim lane</p>
         <FullAutoToggle

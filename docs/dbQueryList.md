@@ -4404,3 +4404,29 @@ SELECT id,name,display_number,json_array_length(lanes_json) FROM workflows WHERE
 SELECT name,display_number FROM workflows ORDER BY display_number;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #321 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `63da84f1-fd07-419f-9515-817a4d4e3da7`; `<backlog>` is `af61e99e-30c1-407c-a215-d9b479ab84f9`. `lane_id` `in-dev` is the lane now named "Release".
+
+```sql
+SELECT lane_id,move_to_lane_id,agent_run_json FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT pull_request_url,pull_request_state FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (number IN (311,312,313) OR title LIKE '%prompt file%' OR title LIKE '%shared%');
+SELECT max(number) FROM tickets WHERE project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/353', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, labels_json, checklist_json, full_auto) SELECT <uuid>, '<repo>', '<backlog>', max(number)+1, 'Workflows share prompt files and machine choices, so the lock does not cover them', CAST(readfile('<scratchpad>/backlog.md') AS TEXT), <now>, <now>, '["bug","workflows"]', '[]', 0 FROM tickets WHERE project_path='<repo>'; -- #323
+SELECT number,lane_id,title,typeof(description),pull_request_url FROM tickets WHERE project_path='<repo>' AND (number=321 OR title LIKE 'Workflows share prompt files%');
+SELECT agent_run_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy, deleted afterwards:
+
+```sql
+UPDATE workflows SET locked=1 WHERE id='default' AND project_path LIKE '%/projects/test-board';
+UPDATE workflows SET locked=1 WHERE name='Hotfix Flow' AND project_path LIKE '%/projects/test-board';
+```

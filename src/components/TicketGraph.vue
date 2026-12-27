@@ -386,7 +386,7 @@ function selectLane(id: string | null) {
           <h3 class="graph-details-heading">{{ section.title }}</h3>
           <p v-if="section.additionalContextFile" class="field-hint">Additional context: {{ section.additionalContextFile }}</p>
           <PromptRulesEditor
-            :key="selectedLane.id"
+            :key="`${selectedLane.id}:${activeWorkflowLockedReason}`"
             :prompt="section.prompt"
             :label="section.title"
             :global-rules="boardGlobalRules(board, section.kind)"
