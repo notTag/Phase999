@@ -259,6 +259,8 @@ When nothing matches: "No projects match the current view. Adjust filters or add
 
 Source: `src/views/BoardView.vue` (orchestration), `src/components/board/` (titlebar, filters, lanes, modals) and `src/components/TicketGraph.vue`. The board files are split by job: `board/LaneSettingsModal.vue` (3.9), `board/TicketModal.vue` and `board/NewTicketModal.vue` with shared attachment logic in `board/ticketImages.ts` (3.8, 3.6), `board/ConfirmDeleteModal.vue`, and the composables `board/useLaneDrag.ts`, `board/useLaneResize.ts`, `board/useTicketDrag.ts` and `board/useBoardFilters.ts`; shared state reaches them through `board/boardContext.ts`. There is one board per project. A new board starts with lanes **Idea, PRD, In Development, In PR, In Dev, In QA, In Production**, plus a virtual **No status** column that always exists.
 
+The board loads on demand as its own bundle chunk, so the Dashboard starts without it. The current page stays on screen until the board is ready. If the chunk can't be loaded, the Dashboard stays up with an error banner asking you to reload; the banner clears once a page opens. Opening the app directly on a board whose chunk is missing shows the same banner on an otherwise empty page (`src/navigationErrors.ts`, `src/App.vue`).
+
 ### 3.1 Title strip
 
 From left to right:
