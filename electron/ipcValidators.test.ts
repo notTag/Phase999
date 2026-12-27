@@ -57,7 +57,7 @@ describe('patchRejection', () => {
   })
 
   it('lets optional lane text be null', () => {
-    expect(patchRejection(LANE_PATCH_KEYS, { outputTarget: null })).toBeUndefined()
+    expect(patchRejection(LANE_PATCH_KEYS, { orchestratorPrompt: null })).toBeUndefined()
   })
 
   it('checks graph positions', () => {

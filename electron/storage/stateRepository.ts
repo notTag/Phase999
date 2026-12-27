@@ -158,7 +158,6 @@ const keyBy = <T>(items: T[], keyOf: (item: T) => string) => new Map(items.map((
 const positionedLanes = (board: ProjectBoard): PositionedLane[] => {
   const normalizeLane = (lane: SwimLane): SwimLane => ({
     ...lane,
-    outputTarget: lane.outputTarget ?? '',
     orchestratorPrompt: lane.orchestratorPrompt ?? '',
     orchestratorFilePath: lane.orchestratorFilePath ?? '',
     currentAgentOrchestratorPrompt: lane.currentAgentOrchestratorPrompt ?? ''
@@ -1984,21 +1983,21 @@ export class StateRepository {
   private upsertLaneRow(projectPath: string, lane: SwimLane, position: number) {
     this.run(
       `INSERT INTO swim_lanes (
-         id, project_path, name, agent_prompt, agent_file_path, output_target, orchestrator_prompt,
+         id, project_path, name, agent_prompt, agent_file_path, orchestrator_prompt,
          current_agent_orchestrator_prompt,
-         auto_run_agent_id, auto_run_terminal_id, auto_run_worktrees, full_auto, agent_sets_version, closes_ticket, position, is_unassigned,
+         auto_run_agent_id, auto_run_terminal_id, auto_run_worktrees, full_auto, closes_ticket, position, is_unassigned,
          auto_run_model, orchestrator_agent_id, orchestrator_model, next_lane_id,
          orchestrator_poll_minutes, orchestrator_poll_active, orchestrator_file_path, graph_position_json, stacks_below_previous,
          auto_run_host, auto_run_remote_paths_json, orchestrator_host, next_lane_rules_json
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(project_path, id) DO UPDATE SET
          name = excluded.name, agent_prompt = excluded.agent_prompt,
-         agent_file_path = excluded.agent_file_path, output_target = excluded.output_target,
+         agent_file_path = excluded.agent_file_path,
          orchestrator_prompt = excluded.orchestrator_prompt,
          current_agent_orchestrator_prompt = excluded.current_agent_orchestrator_prompt,
          auto_run_agent_id = excluded.auto_run_agent_id, auto_run_terminal_id = excluded.auto_run_terminal_id,
          auto_run_worktrees = excluded.auto_run_worktrees, full_auto = excluded.full_auto,
-         agent_sets_version = excluded.agent_sets_version, closes_ticket = excluded.closes_ticket, position = excluded.position, is_unassigned = excluded.is_unassigned,
+         closes_ticket = excluded.closes_ticket, position = excluded.position, is_unassigned = excluded.is_unassigned,
          auto_run_model = excluded.auto_run_model, orchestrator_agent_id = excluded.orchestrator_agent_id,
          orchestrator_model = excluded.orchestrator_model, next_lane_id = excluded.next_lane_id,
          orchestrator_poll_minutes = excluded.orchestrator_poll_minutes, orchestrator_poll_active = excluded.orchestrator_poll_active,
@@ -2012,14 +2011,12 @@ export class StateRepository {
         lane.name,
         lane.agentPrompt,
         lane.agentFilePath,
-        lane.outputTarget ?? '',
         lane.orchestratorPrompt ?? '',
         lane.currentAgentOrchestratorPrompt ?? '',
         lane.autoRunAgentId ?? null,
         lane.autoRunTerminalId ?? null,
         lane.autoRunWorktrees === false ? 0 : 1,
         lane.fullAuto ? 1 : 0,
-        lane.agentSetsVersion ? 1 : 0,
         lane.closesTicket ? 1 : 0,
         position,
         lane.id === UNASSIGNED_LANE_ID ? 1 : 0,

@@ -253,15 +253,6 @@ const ticketMetadataLines = (ticket: Ticket, lane: SwimLane, context: TicketProm
   return lines.filter(Boolean).join('\n')
 }
 
-// Stated as a standing permission because the agent would otherwise stop to ask
-// whether writing into an existing folder is OK — the lane already answered that.
-const outputInstruction = (outputTarget: string) =>
-  [
-    `Output: ${outputTarget}`,
-    'Put your work there. Paths are relative to the project directory unless absolute. ' +
-      'If that location already exists, use it as-is without asking; otherwise create it.'
-  ].join('\n')
-
 // The prompt reaches the agent as a CLI argument, and Claude Code's parser
 // reads an argument starting with "-" as an option: a lane prompt written as a
 // bullet list ("- Create a PRD…") failed with `error: unknown option`.
@@ -314,18 +305,6 @@ export const normalizeSemanticVersion = (input: string): string | undefined | nu
 // The default keeps double quotes so $HOME expands; an injected path is literal.
 export const quotedTrackerDatabasePath = (databasePath?: string): string =>
   databasePath ? shellQuote(databasePath) : `"${TRACKER_DATABASE_PATH}"`
-
-const versionInstruction = (ticket: Ticket, context: TicketPromptContext): string => {
-  const sentence =
-    "Semantic version: you decide whether this ticket's work needs a version and what it is (MAJOR.MINOR.PATCH). Leave it unset if it doesn't apply yet."
-  if (!context.projectPath) return sentence
-  const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)
-  const updateSql =
-    "UPDATE tickets SET version = '<X.Y.Z>', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') " +
-    `WHERE id = ${sqlStringLiteral(ticket.id)};`
-  const command = `sqlite3 ${quotedDatabasePath} ${shellQuote(updateSql)}`
-  return [`${sentence} To set or change it:`, command].join('\n')
-}
 
 const nextLaneRulesInstruction = (
   ticket: Ticket,
@@ -430,9 +409,6 @@ export const filledMarkdownContext = <Key extends string>(
 ): LaneMarkdownContext | undefined =>
   markdownContext && { ...markdownContext, content: fillTokens(markdownContext.content, tokens, values) }
 
-// The lane prompt comes first because it is the standing instruction for every
-// ticket in that column; the ticket is the specific work it applies to, and the
-// output location closes it out as the last thing the agent reads.
 export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext = {}): string => {
   const nextLaneId = effectiveNextLaneId(ticket, lane)
   const nextLaneValues = nextLaneTokenValues(nextLaneId, context.lanes)
@@ -447,9 +423,6 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const metadataTicket = isLocal ? ticket : withoutLocalPaths(ticket)
   const ticketMetadata = ticketMetadataLines(metadataTicket, lane, context)
   const ticketDescription = ticket.description.trim()
-  const outputTarget = lane.outputTarget?.trim() ?? ''
-  const output = outputTarget ? outputInstruction(outputTarget) : ''
-  const versionSection = lane.agentSetsVersion && isLocal ? versionInstruction(ticket, context) : ''
   const localFullAutoInstruction = context.headlessSessionName ? HEADLESS_FULL_AUTO_INSTRUCTION : FULL_AUTO_INSTRUCTION
   const fullAutoInstruction = isLocal ? localFullAutoInstruction : REMOTE_FULL_AUTO_INSTRUCTION
   const fullAuto = isFullAuto(ticket) ? fullAutoInstruction : ''
@@ -464,10 +437,8 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
     sessionIdentity,
     ticketDescription,
     nextLaneRules,
-    versionSection,
     fullAuto,
-    remoteNotice,
-    output
+    remoteNotice
   ]
   const prompt = sections.filter(Boolean).join('\n\n')
   return guardAgainstOptionParsing(prompt)

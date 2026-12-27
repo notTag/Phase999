@@ -59,7 +59,6 @@ export type TicketModalSection = Exclude<(typeof TICKET_MODAL_FIELDS)[number]['s
 export const LANE_MODAL_FIELDS = [
   { id: 'agentPrompt', label: 'Agent prompt', section: 'agent' },
   { id: 'agentFile', label: 'Agent markdown file', section: 'agent' },
-  { id: 'output', label: 'Output', section: 'agent' },
   { id: 'orchestratorPrompt', label: 'Orchestrator prompt', section: 'orchestrator' },
   { id: 'orchestratorFile', label: 'Agent Orchestrator markdown file', section: 'orchestrator' },
   { id: 'orchestratorPoll', label: 'Orchestrator poll', section: 'orchestrator' },
@@ -72,7 +71,6 @@ export const LANE_MODAL_FIELDS = [
   { id: 'worktrees', label: 'Worktree and branch per ticket', section: 'autoRun' },
   { id: 'fullAuto', label: 'Full auto', section: 'header' },
   { id: 'nextLane', label: 'Next Lane', section: 'autoRun' },
-  { id: 'agentSetsVersion', label: 'Agent sets semantic version', section: 'autoRun' },
   { id: 'closesTicket', label: 'Counts as closed', section: 'autoRun' }
 ] as const
 
@@ -103,6 +101,7 @@ export interface BoardPreferences {
   // Lane settings modal fields hidden in every lane (Display modal). Hidden list
   // for the same reason as hiddenModalFields.
   hiddenLaneModalFields: LaneModalField[]
+  knownLaneModalFields?: LaneModalField[]
   // laneId → lane settings fields hidden in that lane only, on top of
   // hiddenLaneModalFields (the eye button in that lane's settings).
   hiddenLaneModalFieldsByLane: Record<string, LaneModalField[]>
@@ -118,6 +117,10 @@ const ALL_CARD_FIELDS = TICKET_CARD_FIELDS.map((field) => field.id)
 const ALL_MODAL_FIELDS = TICKET_MODAL_FIELDS.map((field) => field.id)
 
 const MODAL_FIELDS_HIDDEN_BY_DEFAULT: TicketModalField[] = ['laneTimes']
+
+const ALL_LANE_MODAL_FIELDS = LANE_MODAL_FIELDS.map((field) => field.id)
+
+const LANE_MODAL_FIELDS_HIDDEN_BY_DEFAULT: LaneModalField[] = ['closesTicket']
 
 const ALL_FILTER_CONTROLS = BOARD_FILTER_CONTROLS.map((control) => control.id)
 
@@ -140,7 +143,8 @@ export const createDefaultBoardPreferences = (): BoardPreferences => ({
   knownCardFields: [...ALL_CARD_FIELDS],
   hiddenModalFields: [...MODAL_FIELDS_HIDDEN_BY_DEFAULT],
   knownModalFields: [...ALL_MODAL_FIELDS],
-  hiddenLaneModalFields: [],
+  hiddenLaneModalFields: [...LANE_MODAL_FIELDS_HIDDEN_BY_DEFAULT],
+  knownLaneModalFields: [...ALL_LANE_MODAL_FIELDS],
   hiddenLaneModalFieldsByLane: {},
   hiddenFilterControls: [...FILTER_CONTROLS_HIDDEN_BY_DEFAULT],
   knownFilterControls: [...ALL_FILTER_CONTROLS],
@@ -166,6 +170,12 @@ const withNewDefaultHidden = (preferences: BoardPreferences, saved: Partial<Boar
     MODAL_FIELDS_HIDDEN_BY_DEFAULT,
     ALL_MODAL_FIELDS
   )
+  const laneModalFields = hideNewDefaultHidden(
+    saved.hiddenLaneModalFields,
+    saved.knownLaneModalFields,
+    LANE_MODAL_FIELDS_HIDDEN_BY_DEFAULT,
+    ALL_LANE_MODAL_FIELDS
+  )
   const filterControls = hideNewDefaultHidden(
     saved.hiddenFilterControls,
     saved.knownFilterControls,
@@ -175,6 +185,10 @@ const withNewDefaultHidden = (preferences: BoardPreferences, saved: Partial<Boar
   return {
     ...preferences,
     ...(modalFields.hidden && { hiddenModalFields: modalFields.hidden, knownModalFields: modalFields.known }),
+    ...(laneModalFields.hidden && {
+      hiddenLaneModalFields: laneModalFields.hidden,
+      knownLaneModalFields: laneModalFields.known
+    }),
     ...(filterControls.hidden && {
       hiddenFilterControls: filterControls.hidden,
       knownFilterControls: filterControls.known
