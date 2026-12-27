@@ -4653,6 +4653,8 @@ Run right after this entry was committed, because the move starts the next agent
 
 ```sql
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='8dca1dc8-83b8-49e2-92d7-173c069e1a42' AND lane_id='prd' RETURNING number,lane_id,move_to_lane_id,branch_name,worktree_path;
+```
+
 ## 2026-12-27 — ticket #332 (session 3251f8ca)
 ```sql
 SELECT * FROM tickets WHERE id='3af0386a-0843-4f08-b75e-c79a9a0b8ca9';
