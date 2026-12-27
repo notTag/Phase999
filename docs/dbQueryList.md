@@ -4612,3 +4612,22 @@ App check on an isolated copy, deleted afterwards:
 SELECT path FROM projects;
 SELECT * FROM user_paths;
 ```
+
+## 2026-12-27 — ticket #325 Idea (session 5c49448c)
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id='<ticket>';
+PRAGMA table_info(tickets);
+.tables
+PRAGMA table_info(workflows);
+PRAGMA table_info(swim_lanes);
+PRAGMA table_info(workflow_store);
+SELECT id,name,substr(project_path,1,60) FROM workflows LIMIT 20;
+SELECT number,title,description FROM tickets WHERE project_path='<repo>' AND lane_id IN ('prd','b7f35555-ec12-4ded-8094-3a24b30a8510') ORDER BY updated_at DESC LIMIT 1;
+SELECT name, json_array_length(lanes_json), json_array_length(prompts_json), length(prompts_json) FROM workflow_store;
+SELECT substr(prompts_json,1,600) FROM workflow_store LIMIT 1;
+SELECT number,lane_id,substr(description,1,900) FROM tickets WHERE project_path='<repo>' AND number IN (321,322);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t325-desc.md') AS TEXT), labels_json='["feature","workflows","agents"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+```
