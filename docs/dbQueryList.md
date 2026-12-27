@@ -4631,3 +4631,19 @@ SELECT number,lane_id,substr(description,1,900) FROM tickets WHERE project_path=
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/t325-desc.md') AS TEXT), labels_json='["feature","workflows","agents"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description), length(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — ticket #325 Product Requirements Document (session f40ee84b)
+```sql
+PRAGMA table_info(tickets);
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id, branch_name, worktree_path, next_lane_rules_json IS NOT NULL FROM tickets WHERE id='<ticket>';
+SELECT number, instr(description,'## PRD'), instr(description,'# PRD'), instr(description,'Product Requirements') FROM tickets WHERE project_path='<repo>' AND (description LIKE '%## PRD%' OR description LIKE '%Product Requirements%') ORDER BY updated_at DESC LIMIT 3;
+SELECT substr(description,3230,700) FROM tickets WHERE project_path='<repo>' AND number=336;
+PRAGMA table_info(workflow_store);
+SELECT name, json_array_length(lanes_json) FROM workflow_store;
+SELECT substr(lanes_json,1,500), substr(prompts_json,1,400), workflow_id, origin_project_path FROM workflow_store WHERE name='Development Workflow';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET move_to_lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, move_to_lane_id;
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/t325-prd-section.md') AS TEXT), lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+```
