@@ -4151,3 +4151,18 @@ App check on an isolated copy, deleted afterwards:
 UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','t316-review-no-such-tab') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' RETURNING number;
 SELECT path FROM projects WHERE path LIKE '%test-board%';
 ```
+
+## 2026-12-26 — Ticket #319 · Idea
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+.schema tickets
+SELECT * FROM tickets WHERE id='b26c45bd-5ce7-4c98-890e-c1e6ac23a892';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, substr(description,1,1500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='prd' AND description<>'' ORDER BY updated_at DESC LIMIT 1;
+SELECT number, lane_id, substr(description,1,1200) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND description<>'' ORDER BY updated_at DESC LIMIT 1;
+SELECT DISTINCT labels_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND labels_json<>'' LIMIT 8;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t319-description.md') AS TEXT), labels_json='["bug","ui","settings","navigation"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='b26c45bd-5ce7-4c98-890e-c1e6ac23a892' AND lane_id='idea' RETURNING number, lane_id, labels_json, branch_name, worktree_path;
+PRAGMA integrity_check;
+```
