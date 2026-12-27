@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<!-- #320 Design 1: workflow numbers in Settings → Workflows, on the app's real CSS. Open from the repo so ../src/styles resolves. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#320 Workflow unique id</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Mock scaffolding. Theme values copied from @nick_tag_tech/themes (solarized-dark) */
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847; --color-text: #839496; --color-text-muted: #657B83;
+    --color-accent: #2AA198; --color-destructive: #DC322F; --color-border: #2B3C41; --color-hover: #073642CC;
+  }
+  body { width: 1440px; min-height: 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; }
+  .frame { padding: 14px 16px 22px; color: var(--color-text); background: color-mix(in srgb, var(--color-surface) 58%, #000); }
+  .frame-name { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #fff; }
+  .frame .ui-demo-panel { position: static; width: 688px; height: auto; }
+  .frame.narrow .ui-demo-panel { width: 480px; min-width: 0; }
+  .notes { padding: 14px 16px 22px; background: color-mix(in srgb, var(--color-surface) 58%, #000); color: #fff; font-size: 14px; }
+  .notes ul { margin: 0; padding-left: 20px; }
+  .notes li { margin-bottom: 8px; }
+  /* Copied from DefaultWorkflowStar.vue's scoped styles */
+  .default-workflow-star { width: 1em; height: 1em; flex: none; vertical-align: -0.125em; fill: none; stroke: var(--color-text-muted); stroke-width: 2; stroke-linejoin: round; }
+  .default-workflow-star.filled { fill: var(--color-accent-yellow); stroke: var(--color-accent-yellow); }
+
+  /* Proposed CSS starts here */
+  .workflows-list .theme-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .workflow-number {
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+  .theme-option.selected .workflow-number { color: inherit; }
+</style>
+</head>
+<body>
+<script>
+  const SIDEBAR = [['▤', 'Display'], ['▶', 'Auto Run'], ['⑂', 'Workflows']]
+  const star = (filled) => `<button class="default-star-toggle"><svg class="default-workflow-star ${filled ? 'filled' : ''}" viewBox="0 0 24 24"><path d="M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95z"/></svg></button>`
+  const rowButton = (label, danger) => `<button class="secondary ${danger ? 'danger' : ''} workflow-row-button">${label}</button>`
+
+  const nameButton = ({ name, number, active, isNew, tickets }) => `<button class="theme-option ${active ? 'selected' : ''}">
+      <span class="theme-name">${name}<span class="workflow-number">#${number}</span>${isNew ? ' <span class="new-workflow-pill">New</span>' : ''}</span>
+      ${tickets ? `<span class="workflow-ticket-count">${tickets}</span>` : ''}${active ? '<span class="theme-check">✓</span>' : ''}</button>`
+  const renameForm = ({ name }) => `<form class="workflow-rename"><input value="${name}"><button class="secondary workflow-row-button">✓</button></form>`
+
+  const row = (workflow) => `<li class="workflow-row">${star(workflow.isDefault)}
+    ${workflow.renaming ? renameForm(workflow) : nameButton(workflow)}
+    ${rowButton('History')}${workflow.renaming ? '' : rowButton('Rename')}${workflow.builtIn ? '' : rowButton('Delete', true)}</li>`
+
+  const panel = (workflows) => `<section class="ui-demo-panel">
+    <header class="ui-demo-titlebar"><strong>⚙ Settings</strong><button class="secondary">✕</button></header>
+    <div class="settings-layout">
+      <nav class="settings-sidebar">${SIDEBAR.map(([icon, label]) => `<button class="settings-sidebar-item ${label === 'Workflows' ? 'selected' : ''}"><span class="settings-sidebar-icon">${icon}</span>${label}</button>`).join('')}</nav>
+      <div class="ui-demo-body"><section class="workflows-settings"><h2>Workflows</h2>
+        <ul class="workflows-list">${workflows.map(row).join('')}</ul></section></div>
+    </div></section>`
+
+  const development = { name: 'Development Workflow', number: '40718265', active: true, isDefault: true, builtIn: true }
+  const myFlow = { name: 'myFlow', number: '08923482', tickets: 3 }
+  const cloned = { name: 'myFlow copy', number: '71150926', isNew: true }
+  const longName = { name: 'Release train for the desktop and web apps', number: '00391754', tickets: 12 }
+  const unbrokenName = { name: 'release_train_desktop_and_web_hotfixes', number: '55820017' }
+
+  const frame = (name, className, workflows) => `<div class="frame ${className}"><p class="frame-name">${name}</p>${panel(workflows)}</div>`
+
+  document.body.innerHTML = `<div class="grid">
+    ${frame('Default panel width, light', '', [development, myFlow, cloned, longName])}
+    ${frame('Default panel width, dark', 'dark', [development, myFlow, cloned, longName])}
+    ${frame('Rename: the field holds the name alone', '', [development, { ...myFlow, renaming: true }, cloned])}
+    ${frame('Narrowest panel (480px): names wrap, numbers stay whole', 'narrow', [development, myFlow, longName, unbrokenName])}
+  </div>
+  <div class="notes"><ul>
+    <li>The number follows the name with no space, at the same size and weight, in the muted text color.</li>
+    <li>On the active row it uses the row's own text color at full strength. Muted on accent is close to invisible in every theme, and dimming would lower contrast further.</li>
+    <li>Long names wrap instead of being cut off. The number never breaks across lines.</li>
+    <li>New pill, ticket count and ✓ keep their places after it.</li>
+  </ul></div>`
+</script>
+</body>
+</html>

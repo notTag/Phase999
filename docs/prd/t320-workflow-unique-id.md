@@ -12,7 +12,7 @@ Workflow names are only unique within a board, and nearly every board has a "Dev
 ## How it should work
 1. The number is 8 random digits, leading zeros kept, unique across every workflow in the database.
 2. In the Settings → Workflows list, `#` and the number follow the name with no space. The New pill, ticket count and ✓ come after it.
-3. The number uses `--color-text-muted`. The name keeps its color.
+3. The number uses `--color-text-muted`, except on the active row, where it uses the row's own text color. The name keeps its color.
 4. The number never changes: not on rename, switch, publish, restore or Get update.
 5. Create, Clone, Add from store and Copy to board each make a workflow with its own new number.
 6. It shows only in that list. The board titlebar, workflow picker, tickets, move dialogs, tooltips, notices, store lists and history show the name alone.
@@ -42,7 +42,7 @@ This replaces the ticket's "gets a number on first launch after upgrade" for the
 5. `src/components/WorkflowsSettings.vue`
 	- On mount, call the store action when `board.workflows` is empty
 	- Render the number in its own span inside `.theme-name`, only when there is one. Keep `{{ workflow.name }}` and the span on the same line: Vue turns a line break there into a visible space
-6. `src/styles/board.css`: one rule for the number's color
+6. `src/styles/board.css`: the rules marked "Proposed CSS" in `Design/t320-workflow-unique-id.html`
 7. `feature-map.md`: describe the number in the workflows section. No ticket numbers in that file
 
 ## Tests
@@ -60,7 +60,8 @@ This replaces the ticket's "gets a number on first launch after upgrade" for the
 
 ## Acceptance criteria
 - [ ] Each row in Settings → Workflows reads `<name>#<8 digits>` with no space
-- [ ] The number uses the theme's muted color and stays readable on the highlighted active row, in light and dark themes
+- [ ] The number uses the theme's muted color, and the row's own text color on the highlighted active row, in light and dark themes
+- [ ] Long names wrap and the number never breaks across lines
 - [ ] The number appears nowhere else in the app
 - [ ] After upgrade, workflows that already have a row have a number at launch
 - [ ] A board with no stored workflow shows its number when Settings → Workflows opens, and keeps its lanes and tickets
@@ -74,9 +75,15 @@ This replaces the ticket's "gets a number on first launch after upgrade" for the
 - Numbers for lanes, store entries or versions
 - Changing `workflows.id`
 
-## For Design
-- **The active row.** It is filled with `--color-accent`, where `--color-text-muted` may be hard to read. Suggested: use the row's own text color, dimmed, on that row only. The default-workflow star already switches to the row's text color there
-- Long names: whether the name truncates or wraps. The number should always stay whole
+## Design
+Design 1: `Design/t320-workflow-unique-id.html`, attached to the ticket as "Design 1". It uses the app's real CSS, and its `<style>` block marks the proposed CSS.
+
+- **Normal rows:** `<span class="workflow-number">` inside `.theme-name`, same size and weight as the name, `--color-text-muted`.
+- **Active row:** the number uses the row's own text color (`color: inherit`), not dimmed. Muted on accent measures 1.02:1 to 2.29:1 across the 17 themes. White on accent is already only 2.72:1 in solarized-light, so dimming would make it worse.
+- **Long names wrap, never truncate.** `.workflows-list .theme-name` gets `min-width: 0` and `overflow-wrap: anywhere`; the number gets `white-space: nowrap`, so it always stays whole. Checked at the default 688px panel and the 480px minimum, including a name with no spaces.
+- **No tooltip, copy button, placeholder or animation.** On a board with no stored workflow the number appears once the row is stored.
+
+Stitch (project 11619235795664756494, screen `a15e208f166948a19c6c5ed7d24f8763`) redrew the panel with controls the app doesn't have, so it isn't the reference.
 
 ## Overlap
 #322 (`t322-workflow-settings-updates`) also changes the workflow rows in `WorkflowsSettings.vue`, `board.css` and `feature-map.md`. Whichever merges second will need to resolve small conflicts.
