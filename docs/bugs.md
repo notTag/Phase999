@@ -6,6 +6,14 @@
 - Renderer and main apply different rules to the same action (#263, #309). The UI offers something main then refuses. Mitigation: #312, use main's running-agents check for the workflow actions that stay blocked.
 - A lane id alone does not name a workflow, because clones share lane ids (#308, both causes and the review finding below). A window that has not refreshed can write to the wrong workflow. Mitigation: #313, send the workflow id with every lane write and refuse stale ones.
 - Workflows on one board share prompt files (by lane name) and machine choices (by lane id), so a change made through one shows up in another (#308 clones, #321 review: both get around the workflow lock). Mitigation: #323, decide whether each belongs to the workflow or the board.
+- Settings panel state outlives the context it was set in (#319 open flag kept across screens, #331 size kept across window sizes). Mitigation: re-check kept state against the current screen and window before using it. The other kept widths were checked in #331 and are already bounded: ticket and lane modals by CSS `max-width`, the graph side panel re-clamped when the window shrinks. No ticket needed.
+
+## #331 — Settings opens almost as large as the window (fixed 2026-12-27)
+
+- Symptom: ⚙ Settings covered nearly the whole window, with no margin, when its size had been saved in a larger window.
+- Cause: on open, the saved size was clamped to the full window, which skipped the 32px margin the CSS default keeps.
+- Fix: the saved size is reused only when it fits the window minus 32px per axis. Otherwise the panel opens at the default 688×520 and the saved size stays in `localStorage` for a larger window.
+- Tests: `src/components/UiSettingsPanel.test.ts`
 
 ## #319 — Settings stays open after leaving a screen (2026-12-26)
 
