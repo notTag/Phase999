@@ -362,10 +362,6 @@
   padding: 0 12px;
 }
 
-.hardware-acceleration-note code {
-  overflow-wrap: anywhere;
-}
-
 .panel-resize-handle {
   position: absolute;
   z-index: 2;

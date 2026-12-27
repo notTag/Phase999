@@ -5323,3 +5323,11 @@ INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at
 COMMIT;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #333 · hide the setting when forced off (session 4ba3fea9)
+No live database writes. `<copy>` is a scratch copy made by `bun run test-app` and deleted after testing.
+
+```sql
+.backup '<copy>/userdata/phase999.sqlite'
+UPDATE user_paths SET path='<copy>/projects' WHERE kind='scan';
+```

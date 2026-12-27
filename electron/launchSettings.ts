@@ -5,7 +5,6 @@ import { appVariable } from './legacyNames.js'
 
 export const LAUNCH_SETTINGS_FILE_NAME = 'launch-settings.json'
 
-const DISABLE_GPU_VARIABLE = 'PHASE999_DISABLE_GPU'
 const DISABLE_GPU_FLAG = '--disable-gpu'
 
 interface StoredLaunchSettings {
@@ -14,7 +13,7 @@ interface StoredLaunchSettings {
 
 export interface LaunchSettings extends StoredLaunchSettings {
   savedHardwareAcceleration: boolean
-  override: string | null
+  forcedOff: boolean
 }
 
 const settingsPathIn = (userDataPath: string) => path.join(userDataPath, LAUNCH_SETTINGS_FILE_NAME)
@@ -28,17 +27,14 @@ const readSavedHardwareAcceleration = (userDataPath: string): boolean => {
   }
 }
 
-const activeOverride = (env: NodeJS.ProcessEnv, argv: string[]): string | null => {
-  if (appVariable(env, 'DISABLE_GPU') === '1') return DISABLE_GPU_VARIABLE
-  if (argv.includes(DISABLE_GPU_FLAG)) return DISABLE_GPU_FLAG
-  return null
-}
+const isForcedOff = (env: NodeJS.ProcessEnv, argv: string[]): boolean =>
+  appVariable(env, 'DISABLE_GPU') === '1' || argv.includes(DISABLE_GPU_FLAG)
 
 export const readLaunchSettings = (userDataPath: string, env: NodeJS.ProcessEnv, argv: string[]): LaunchSettings => {
   const savedHardwareAcceleration = readSavedHardwareAcceleration(userDataPath)
-  const override = activeOverride(env, argv)
-  const hardwareAcceleration = savedHardwareAcceleration && override === null
-  return { hardwareAcceleration, savedHardwareAcceleration, override }
+  const forcedOff = isForcedOff(env, argv)
+  const hardwareAcceleration = savedHardwareAcceleration && !forcedOff
+  return { hardwareAcceleration, savedHardwareAcceleration, forcedOff }
 }
 
 export const writeLaunchSettings = (userDataPath: string, settings: StoredLaunchSettings) => {

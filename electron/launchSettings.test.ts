@@ -17,7 +17,7 @@ describe('launch settings', () => {
 
   afterEach(() => rmSync(userDataPath, { recursive: true, force: true }))
 
-  const allOn = { hardwareAcceleration: true, savedHardwareAcceleration: true, override: null }
+  const allOn = { hardwareAcceleration: true, savedHardwareAcceleration: true, forcedOff: false }
 
   it('is on when there is no file', () => {
     expect(readLaunchSettings(userDataPath, {}, [])).toEqual(allOn)
@@ -28,7 +28,7 @@ describe('launch settings', () => {
     expect(readLaunchSettings(userDataPath, {}, [])).toEqual({
       hardwareAcceleration: false,
       savedHardwareAcceleration: false,
-      override: null
+      forcedOff: false
     })
     expect(existsSync(`${settingsPath}.partial`)).toBe(false)
 
@@ -52,19 +52,19 @@ describe('launch settings', () => {
   it.each([
     ['PHASE999_DISABLE_GPU', { PHASE999_DISABLE_GPU: '1' }, []],
     ['--disable-gpu', {}, ['Phase999', '--disable-gpu']]
-  ])('%s forces it off and leaves the file alone', (override, env, argv) => {
+  ])('%s forces it off and leaves the file alone', (_override, env, argv) => {
     writeLaunchSettings(userDataPath, { hardwareAcceleration: true })
     const fileBefore = readFileSync(settingsPath, 'utf8')
     expect(readLaunchSettings(userDataPath, env, argv)).toEqual({
       hardwareAcceleration: false,
       savedHardwareAcceleration: true,
-      override
+      forcedOff: true
     })
     expect(readFileSync(settingsPath, 'utf8')).toBe(fileBefore)
   })
 
-  it('ignores an override variable set to 0', () => {
-    expect(readLaunchSettings(userDataPath, { PHASE999_DISABLE_GPU: '0' }, [])).toEqual(allOn)
+  it.each(['0', 'false'])('ignores an override variable set to %s', (value) => {
+    expect(readLaunchSettings(userDataPath, { PHASE999_DISABLE_GPU: value }, [])).toEqual(allOn)
   })
 
   it('throws when the value cannot be saved', () => {

@@ -8,7 +8,7 @@ import { selectedSettingsSection } from '@/uiDemo'
 import UiSettingsPanel from './UiSettingsPanel.vue'
 
 const stubBridge = (initial: Partial<HardwareAccelerationStatus> = {}) => {
-  let status: HardwareAccelerationStatus = { saved: true, launchedWith: true, override: null, canRelaunch: true, ...initial }
+  let status: HardwareAccelerationStatus = { saved: true, launchedWith: true, forcedOff: false, canRelaunch: true, ...initial }
   const bridge = {
     hardwareAccelerationStatus: vi.fn(async () => status),
     setHardwareAcceleration: vi.fn(async (saved: boolean) => (status = { ...status, saved })),
@@ -82,16 +82,11 @@ describe('hardware acceleration setting', () => {
     expect(buttonNamed(panel, 'Restart now')).toBeUndefined()
   })
 
-  it('is unchecked, disabled and names the override', async () => {
-    stubBridge({ launchedWith: false, override: '--disable-gpu' })
+  it.each([true, false])('is hidden when forced off at launch, whatever was saved (%s)', async (saved) => {
+    stubBridge({ saved, launchedWith: false, forcedOff: true })
     const panel = await openUiSettings()
-    const checkbox = checkboxOf(panel)
-    expect(checkbox.element.checked).toBe(false)
-    expect(checkbox.element.disabled).toBe(true)
-    expect(panel.find('[role="status"]').exists()).toBe(false)
-    const describedByIds = checkbox.attributes('aria-describedby')!.split(' ')
-    const description = describedByIds.map((id) => panel.get(`#${id}`).text()).join(' ')
-    expect(description).toContain('Off for this launch: --disable-gpu is set.')
+    expect(panel.find('.hardware-acceleration').exists()).toBe(false)
+    expect(panel.get('.ui-demo-body .eyebrow').text()).toBe('Appearance')
   })
 
   it('reverts a failed save, keeps a pending restart note, and clears the error on the next change', async () => {
