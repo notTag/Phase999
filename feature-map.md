@@ -594,9 +594,9 @@ One section, two captioned groups laid out in wrapping rows that span the modal 
 
 **Actions**
 
-- **Trash icon** (left) asks "Are you sure you want to delete ticket #N?". Delete removes it, and Cancel, Escape or a backdrop click keep it.
+- **Trash icon** (top left of the header) asks "Are you sure you want to delete ticket #N?". Delete removes it, and Cancel, Escape or a backdrop click keep it.
 - **Cancel** undoes the edits made since the modal opened, then closes it.
-- Closing with ✕, a backdrop click or Escape keeps edits; there is no Done button, since every field saves on change.
+- **Done** closes the modal and keeps edits, as do ✕, a backdrop click and Escape. Every field saves on change.
 
 ### 3.9 Lane settings modal (⚙ on a lane)
 
@@ -910,7 +910,7 @@ Things in the code worth knowing, or fixing:
 
 - **The Scan button's tooltip is wrong.** It says a `.git` must be present, but the scanner accepts any of 9 markers (see 4.1).
 - **"N open" on the Dashboard links to `/pulls`,** but the count is GitHub's `open_issues_count`, which counts issues and PRs together.
-- **Deleting a ticket doesn't ask for confirmation,** and there's no undo.
+- **Deleting a ticket can't be undone.** It asks for confirmation first (see 3.8).
 - **Skip in the first-launch modal lasts only until the app reloads.** The modal comes back on the next launch until a scan succeeds or a scan directory is added.
 - **Hiding then un-hiding a project resets its status to `unknown`.** Its previous status isn't restored.
 - **Background agent runs can't be cancelled.** They time out after 30 minutes.
