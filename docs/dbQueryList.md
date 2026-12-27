@@ -5239,3 +5239,19 @@ SELECT number, substr(description,1,900), labels_json FROM tickets WHERE project
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/t337-desc.md') AS TEXT), labels_json='["chore","agents"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63' AND lane_id='idea' RETURNING number, lane_id, length(description), branch_name, worktree_path;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #337 · PRD → In Development
+Read the ticket and board lanes, appended the PRD to the description, set the Next Lane, and moved the ticket.
+
+```sql
+.schema tickets
+.schema swim_lanes
+SELECT * FROM tickets WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT CAST(description AS TEXT) FROM tickets WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), move_to_lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63' AND lane_id='prd' RETURNING number,length(description),move_to_lane_id,branch_name,worktree_path;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='7f4399da-d980-411f-8bc8-562fb2760b63' AND lane_id='prd' RETURNING number,lane_id;
+PRAGMA integrity_check;
+```
