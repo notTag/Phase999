@@ -5589,3 +5589,17 @@ SELECT position,id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY pos
 UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, images_json;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — ticket #330 · In Development (session dc2dad4f)
+Live database: `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`, `<ticket>` = `0b7b29c2-2bab-4e5e-8dc6-b3072a619039`. Moved In Development → Merge Request Review (`in-pr`), PR #372. The live-app check ran on an isolated copy made by `bun run test-app` (its queries are in that script).
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT id, lane_id, title, move_to_lane_id FROM tickets WHERE project_path = '<repo>' AND number = 330;
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT pull_request_json, branch, worktree FROM tickets WHERE id = '<ticket>'; -- failed: no such column
+SELECT pull_request_url, pull_request_state, branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/372', pull_request_state = 'open', updated_at = '2026-12-27T23:51:14.000Z' WHERE id = '<ticket>';
+SELECT lane_id, pull_request_url, pull_request_state, updated_at FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
