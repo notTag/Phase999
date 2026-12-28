@@ -12,7 +12,10 @@ import (
 	"github.com/notTag/Phase999/server/internal/adapter"
 )
 
-type fakeGateway struct{ err error }
+type fakeGateway struct {
+	adapter.Gateway
+	err error
+}
 
 func (gateway fakeGateway) SchemaVersion(context.Context) (int64, error) {
 	return 12, gateway.err

@@ -149,6 +149,7 @@ go run . serve
 | `PHASE999_USER_DATA` | `~/Library/Application Support/Phase999`, where the server creates `api-token` |
 
 - `GET /v1/health` reports the schema version. Every request needs `Authorization: Bearer <contents of api-token>`.
+- Ticket and lane endpoints are listed in `server/internal/api/routes.go`. Projects are named by path, in the query or body.
 - `migrate-sqlite` only reads the SQLite file. It copies everything or nothing, and each refusal says how to fix it.
 - `docker compose down` stops Postgres and keeps its data; add `-v` to delete the data too.
 
@@ -157,6 +158,36 @@ Run the Go tests, which create and drop their own databases:
 ```bash
 TEST_DATABASE_URL=postgres://phase999:phase999@127.0.0.1:55432/phase999 go test ./...
 ```
+
+`scripts/ticket-cli-suite.mjs` holds the tests both ticket CLIs must pass. `bun run test` runs them against `pt`. Run them against the Go CLI from the repo root:
+
+```bash
+TEST_DATABASE_URL=postgres://phase999:phase999@127.0.0.1:55432/phase999 bun run test:go-cli
+```
+
+### Go ticket CLI
+
+The server binary is also a ticket CLI that talks to the running server. It reads and writes Postgres, so the app doesn't show its changes yet. Until the app uses the server, agents keep using [`bun run pt`](#ticket-cli).
+
+```bash
+go build -o server . && ./server --help
+```
+
+It takes `pt`'s commands and options, and prints the same output, plus:
+
+| Command | Description |
+|---------|-------------|
+| `ticket list` | Filter with `--lane`, `--watch-lane`, `--numbers 1,2`, `--search <text>` and `--limit`. `--fields` also takes `agentRun.status` and other run values |
+| `ticket checklist <n>` | Print the checklist, or change it with `--add <text>`, `--done 1,3`, `--undone 2` or `--file <json>` |
+| `ticket version <version> <n>...` | Set one version on many tickets, or on none if a number is missing |
+| `ticket update <n> --title <t>` | Change the title |
+| `ticket pr <n> --url <url> --to <lane>` | Save the pull request and move in one step |
+| `lanes list --lane <lane> --fields a,b` | One lane, or any lane fields, such as `agentPrompt` |
+
+- `--from <lane>` guards any update, not only a move.
+- It reads the token from `api-token` in the `--user-data` folder and connects to `127.0.0.1` on `PHASE999_API_PORT`.
+
+### Schema changes
 
 After a change to `electron/storage/schema.ts`, refresh the copy they compare with (`bun run test schemaFixture -u`, from the repo root), then make the same change in `server/internal/postgres/schema.sql`.
 

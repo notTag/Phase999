@@ -7318,3 +7318,80 @@ INSERT INTO ticket_lane_visits (ticket_id,lane_id,entered_at) SELECT id,lane_id,
 SELECT number,lane_id,ready_lane_id,pull_request_state,pull_request_merged_at,json_extract(agent_run_json,'$.status') FROM tickets ORDER BY number;
 UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.status','interrupted') WHERE id='t5';
 ```
+
+## 2026-12-28 — ticket #339 Idea lane (session 621c5624)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `dc75c4d5-ec1c-4d52-846e-1e64b760c33c`. No app queries changed.
+```sql
+.schema tickets
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (14,20,52,329,335,336,337,338,339,340,341,342);
+SELECT lane_id, branch_name, worktree_path, pull_request_url, json_extract(agent_run_json,'$.status'), description FROM tickets WHERE project_path='<repo>' AND number=<n>; -- 14, 20, 52, 338, 340
+SELECT lane_id,updated_at,length(description),branch_name FROM tickets WHERE project_path='<repo>' AND number IN (338,340,341,342);
+SELECT description FROM tickets WHERE project_path='<repo>' AND number IN (341,342);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = rtrim(description, char(10)) || char(10) || CAST(readfile('<scratchpad>/details.md') AS TEXT), branch_name='t339-go-backend-3', worktree_path='<repo>/.worktrees/t339', lane_id='prd', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path, move_to_lane_id FROM tickets WHERE id='<ticket>';
+```
+
+## 2026-12-28 — ticket #339 Product Requirements Document lane (session 4233176d)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `dc75c4d5-ec1c-4d52-846e-1e64b760c33c`. No app queries changed.
+```sql
+SELECT number, lane_id, length(description), updated_at, title FROM tickets WHERE project_path='<repo>' AND number IN (14,20,52,335,336,337,338,339,340,341,342);
+SELECT description FROM tickets WHERE project_path='<repo>' AND number IN (338);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = rtrim(replace(description, '- Depends on: #338', '<start gate>'), char(10)) || char(10,10) || CAST(readfile('<scratchpad>/ticket-prd.md') AS TEXT), branch_name='t339-go-backend-3', worktree_path='<repo>/.worktrees/t339', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## Ticket #339, In Development lane, 2026-12-28 (session 8c6ba57d)
+
+Go server, Postgres (`server/internal/postgres/tickets.go`). `<columns>` are the ones the request needs; lane visits are read with the ticket.
+```sql
+SELECT path FROM projects WHERE path = $1;
+SELECT path FROM projects WHERE path = $1 FOR NO KEY UPDATE;                                   -- create
+SELECT <columns> FROM swim_lanes WHERE project_path = $1 ORDER BY position, id;
+SELECT id, full_auto FROM swim_lanes WHERE project_path = $1 AND id = $2 FOR KEY SHARE;        -- create, move, next lane
+SELECT <columns> FROM tickets WHERE project_path = $1 [AND number = $n] [AND lane_id = $n] [AND (lane_id = $n OR number = ANY($n))]
+  [AND (strpos(lower(title), lower($n::text COLLATE "C")) > 0 OR <description, labels_json, images_json, external_links_json>)]
+  ORDER BY COALESCE(updated_at, created_at) DESC, number [LIMIT $n];
+SELECT <columns> FROM tickets WHERE id = $1;
+(SELECT json_agg(json_strip_nulls(json_build_object('laneId', lane_id, …)) ORDER BY entered_at, id)::text FROM ticket_lane_visits WHERE ticket_id = tickets.id) AS lane_visits_json;
+SELECT * FROM tickets WHERE id = $1 FOR UPDATE;                                                -- edit, move, next lane, create
+SELECT * FROM tickets WHERE project_path = $1 AND number = ANY($2) ORDER BY id FOR UPDATE;     -- version
+SELECT COALESCE(MAX(number), 0) + 1 AS next FROM tickets WHERE project_path = $1;
+INSERT INTO users (id, name, created_at) VALUES ($1, $1, statement_time_text()) ON CONFLICT (id) DO NOTHING;
+INSERT INTO tickets (<sent and default columns>) VALUES (…);
+UPDATE tickets SET <changed columns> WHERE id = $1;
+DELETE FROM tickets WHERE id = $1;
+```
+Tests create and drop databases named `t338_<random>` (Go) and `t339_<random>` (`scripts/go-cli.test.mjs`), and seed, read or change `projects`, `swim_lanes`, `tickets` and `ticket_lane_visits` in them.
+
+Live database, SQLite. The copy was compared with the API in a temporary Postgres database `t339_parity`, through `getState`, `lanesOf`, `ticket get` and `lanes list`:
+```sql
+.backup '<scratchpad>/parity/phase999.sqlite'
+-- last step of the lane, through `bun run pt ticket pr` and `ticket move --to in-pr --from in-development`
+UPDATE tickets SET pull_request_url=?, pull_request_state='open', updated_at=? WHERE id=?;
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at=? WHERE id=?;
+```
+
+## Ticket #339, Merge Request Review lane, 2026-12-28 (session f9c0b7a2)
+
+`<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`. The only app query added is the CLI's lookup of a lane that is off the board: the ticket list above with `lane_id = $n` and `LIMIT 1`.
+
+Live database, SQLite:
+```sql
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), json_extract(agent_run_json,'$.status') FROM tickets WHERE project_path='<repo>' AND number=339; -- ownership check, at start and before the merge
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pull%' OR name LIKE '%pr%';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (339,340,341);
+SELECT pull_request_url, pull_request_state FROM tickets WHERE project_path='<repo>' AND number=339;
+.backup '<scratchpad>/t339-copy.sqlite'
+-- after the merge, through `bun run pt ticket pr --state merged` and `ticket move --to in-dev --from in-pr`
+UPDATE tickets SET pull_request_state='merged', pull_request_merged_at=?, updated_at=? WHERE id=?;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at=? WHERE id=?;
+```
+The copy was migrated into a temporary Postgres database `t339_manual`. The Go CLI created, edited, moved and versioned one test ticket there.

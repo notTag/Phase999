@@ -9,22 +9,26 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"regexp"
 	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/notTag/Phase999/server/internal/adapter"
 	"github.com/notTag/Phase999/server/internal/api"
+	"github.com/notTag/Phase999/server/internal/cli"
 	"github.com/notTag/Phase999/server/internal/migration"
 	"github.com/notTag/Phase999/server/internal/postgres"
 	"github.com/notTag/Phase999/server/internal/token"
 )
 
 const (
-	usage             = "usage: server serve | server migrate-sqlite <file>"
+	usage             = "usage: server serve | server migrate-sqlite <file> | server ticket … | server lanes … (see server --help)"
 	readHeaderTimeout = 10 * time.Second
 	shutdownTimeout   = 5 * time.Second
 )
+
+var lineBreaks = regexp.MustCompile(`\s*\n\s*`)
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
@@ -36,8 +40,14 @@ func main() {
 	}
 }
 
+func onOneLine(text string) string {
+	return lineBreaks.ReplaceAllString(text, " ")
+}
+
 func run(ctx context.Context, arguments []string, getenv func(string) string, output io.Writer) error {
 	switch {
+	case cli.Handles(arguments):
+		return runCLI(ctx, arguments, getenv, output)
 	case len(arguments) == 1 && arguments[0] == "serve":
 		return serve(ctx, getenv, output)
 	case len(arguments) == 2 && arguments[0] == "migrate-sqlite":
@@ -45,6 +55,22 @@ func run(ctx context.Context, arguments []string, getenv func(string) string, ou
 	default:
 		return errors.New(usage)
 	}
+}
+
+func runCLI(ctx context.Context, arguments []string, getenv func(string) string, output io.Writer) error {
+	port, err := portFrom(getenv("PHASE999_API_PORT"))
+	if err != nil {
+		return err
+	}
+	dataFolder, err := dataFolderFrom(getenv("PHASE999_USER_DATA"))
+	if err != nil {
+		return err
+	}
+	err = cli.Run(ctx, arguments, cli.Settings{Port: port, DataFolder: dataFolder}, output)
+	if err != nil {
+		return errors.New(onOneLine(err.Error()))
+	}
+	return nil
 }
 
 func serve(ctx context.Context, getenv func(string) string, output io.Writer) error {
