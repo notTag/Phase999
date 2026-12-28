@@ -120,7 +120,7 @@ taken the server exits with a message instead of picking one.
 ## Releasing
 
 The packaged app updates itself from
-[GitHub Releases](https://github.com/notTag/ProjectTrackerElectronApp/releases)
+[GitHub Releases](https://github.com/notTag/Phase999/releases)
 using `electron-updater`. On launch it checks for a newer release, downloads it
 in the background, and installs it when you quit. The check is skipped in
 development, and a failed check (offline, no release yet, bad signature) is
@@ -297,7 +297,7 @@ The app saves its data outside the repository, in Electron's `userData` director
 
 ### Coming from Project999
 
-The app was called Project999 before, with a different bundle id, so auto-update can't bring it over: download Phase999 from the [releases page](https://github.com/notTag/ProjectTrackerElectronApp/releases) once. The first launch of the packaged Phase999 copies `~/Library/Application Support/Project999/` into the new folder, once. If the copy fails, a dialog says why and no empty board opens.
+The app was called Project999 before, with a different bundle id, so auto-update can't bring it over: download Phase999 from the [releases page](https://github.com/notTag/Phase999/releases) once. The first launch of the packaged Phase999 copies `~/Library/Application Support/Project999/` into the new folder, once. If the copy fails, a dialog says why and no empty board opens.
 
 - Quit Project999 and let running agents finish first. The copy refuses to run while anything has the old database open.
 - The old folder stays as a rollback copy. Its `project999.sqlite` becomes read-only, so an agent still using the old path fails instead of writing to a database nobody reads. Once Phase999 shows your tickets, you can delete Project999.app.
