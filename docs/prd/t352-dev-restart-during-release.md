@@ -23,7 +23,7 @@ The release is left half done: version bumped and tagged locally, nothing publis
 | Clean compile while a release runs | No restart. Log once that restarts are on hold |
 | Release succeeded, main-process output differs from what the app launched with | Restart once |
 | Release succeeded, output is the same (only the version changed) | No restart |
-| Release failed | No restart, so the error stays on screen. The next clean compile restarts as usual |
+| Release failed | No restart, so the error stays on screen. If `out/` was wiped, the watcher writes it again without a restart. A compile the release triggered is ignored; the next save restarts as usual |
 | Restart due, but `out/main/electron/main.js` is missing or `out/` was wiped by a failed build | Do not launch Electron. Restart the `tsc` watcher, which writes everything again, then restart Electron on its first clean compile |
 | User quits the app during a release | As today: the release is stopped |
 
@@ -37,7 +37,7 @@ The release is left half done: version bumped and tagged locally, nothing publis
    - Reset the status to "not running" each time Electron launches.
 2. **Decide in one pure, exported function** in `scripts/dev-electron.mjs`, next to `compileSucceeded`. Inputs: the event (clean compile or release ended), release status, whether the output is complete, whether it changed. Output: restart Electron, restart the watcher, or do nothing.
 3. **Detect changed output by content, not modified time**, since the release build rewrites every file. At launch, store a hash per `.js`/`.cjs` file in `out/main`. After a successful release, restart if any file there now is new or has a different hash. Ignore files that disappeared: the clean build removes stale leftovers. `filesUnder` in `scripts/build.mjs` can list the files.
-4. **Remember a wiped `out/`.** If `main.js` is missing when a release ends, the next clean compile must restart the watcher even if `main.js` exists by then. `tsc --watch` writes only changed files, so saving `main.ts` alone would bring back `main.js` without its imports.
+4. **Detect a partial `out/`.** If a release fails and `main.js` is missing, restart the watcher straight away. If `main.js` is missing when a compile starts, restart the watcher after it, even if `main.js` exists by then. `tsc --watch` writes only changed files, so saving `main.ts` alone would bring back `main.js` without its imports.
 5. **Check `main.js` again right before each launch**, since the file can disappear between the kill and the launch. A deliberate watcher restart must not go through the `tsc` exit handler that shuts everything down.
 
 ## Decisions

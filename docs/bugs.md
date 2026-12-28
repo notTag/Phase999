@@ -16,6 +16,7 @@
 - Symptom: a release started from the `bun run dev` app closed the app after the version bump, with "Unable to find Electron app … Cannot find module `out/main/electron/main.js`". The release stopped half done.
 - Cause: the version bump made `tsc --watch` recompile, and `scripts/dev-electron.mjs` restarted Electron on every clean compile. Quitting stopped the release, and its build had already deleted `out/`.
 - Fix: the app reports the release status to the dev script, which holds restarts until the release ends. It then restarts once, only after a success that changed the main-process output. Electron is never launched without `main.js`; the watcher is restarted to write everything again.
+- Review findings, fixed: a compile triggered by the release but finishing after it failed restarted the app and erased the error; a failed build left the open app without its preload until the next save; a successful retry after a failed build restarted without need; a file deleted while being hashed stopped the dev script; `out/` wiped outside a release, then saving `main.ts`, launched `main.js` without its imports.
 - Tests: `scripts/dev-electron.test.mjs`
 
 ## #351 — Adding a published workflow fails over a leftover prompt folder (2026-12-28)

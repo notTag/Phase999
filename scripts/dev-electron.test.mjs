@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -45,7 +45,8 @@ describe('nextAction', () => {
     ['release succeeded while the last compile had errors', { ...releaseSucceeded, hasCompileErrors: true }, 'none'],
     ['release succeeded without output', { ...releaseSucceeded, isOutputComplete: false }, 'restart-watcher'],
     ['release failed', { ...releaseSucceeded, releaseStatus: 'failed' }, 'none'],
-    ['release failed and wiped output', { ...releaseSucceeded, releaseStatus: 'failed', isOutputComplete: false }, 'none'],
+    ['release failed and wiped output', { ...releaseSucceeded, releaseStatus: 'failed', isOutputComplete: false }, 'restore-output'],
+    ['release compile finishing after the release failed', { ...cleanCompile, releaseStatus: 'failed', isReleaseCompile: true }, 'none'],
     ['clean compile after a failed release', { ...cleanCompile, releaseStatus: 'failed' }, 'restart-electron'],
     ['clean compile with wiped output', { ...cleanCompile, isOutputComplete: false }, 'restart-watcher']
   ])('%s', (_situation, input, expected) => {
@@ -80,5 +81,9 @@ describe('hasNewOutput', () => {
     const launchedHashes = hashOutput(outputDir)
     changeOutput()
     expect(hasNewOutput(launchedHashes, hashOutput(outputDir))).toBe(expected)
+  })
+  it('skips a file that disappears before it is read', () => {
+    symlinkSync(path.join(outputDir, 'deleted.js'), path.join(outputDir, 'electron/vanished.js'))
+    expect(hashOutput(outputDir).size).toBe(2)
   })
 })

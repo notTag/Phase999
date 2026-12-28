@@ -111,3 +111,14 @@ None
 	- Answer: no restart, same as outside a release. The next clean compile restarts the app
 - `v0.16.0` is on the local `main` only (checked 2026-12-28): publish it before this pull request merges?
 	- Answer: yes, the user publishes it first. If the merge comes first, the app refuses to resume that release
+
+## Ticket #352, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What should happen to a wiped `out/` after a failed release?
+	- Answer (review agent): compile it again straight away, without a restart, so the open app can still reload with its error on screen
