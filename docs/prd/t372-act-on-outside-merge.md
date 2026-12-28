@@ -67,7 +67,21 @@ The app saves that a PR merged and does nothing with it. The ticket sits in its 
 - A lane setting to turn this on or off, or to hold tickets until merge (removed in #127)
 
 ## Design
-Needed. The ready label appears in a new situation and its tooltip text changes. Design settles the tooltip wording, and whether a merge needs its own words or one sentence covers every cause.
+Mock: `Design/t372-merged-outside-agent.html`, 8 frames on the app's real CSS. Attached to the ticket as "Design 1". First pass: Stitch project `11619235795664756494`, screen `eeb2dc8617074dc997bf1faf0dc51c9b`; the mock is the reference.
+
+**One sentence covers every cause.** The label only stores that the ticket is ready, not why, so a sentence per cause would need new data. The purple dot on the card's PR link already shows the merge.
+
+| Where | Today | New |
+|---|---|---|
+| Ready label tooltip (`TicketCard.vue`) | Move rules and checklist pass; ready to move to `<lane>` | Finished in this lane. Ready to move to `<lane>` |
+| Full auto hint under "When it's done" (`TicketModal.vue`) | Full auto is on: moves to `<lane>` when the checklist completes. | Full auto is on: moves to `<lane>` when the work in this lane is finished. |
+| Full auto tooltip, last sentence (`LaneSettingsModal.vue`) | … set where a ticket moves when its checklist is done. | … set where a ticket moves when its work in the lane is finished. |
+| Notice after a full auto move | Moved #364 to Release. | No change |
+
+- **Look:** no new CSS, colors, icons or motion. The label keeps its place after the title and wraps with long lane names as today
+- **While an agent runs:** only the running dot shows, with nothing to say a merge is waiting
+- **Re-check every 5 minutes:** no spinner, message or "last checked" text
+- **Not part of this ticket:** the label's fixed green has 2.1:1 contrast on Solarized Light cards (6.6:1 on Solarized Dark, 9.2:1 on Dark High Contrast). It already looks this way today
 
 ## Acceptance criteria
 - [ ] Every row of the behaviour table holds
@@ -76,7 +90,7 @@ Needed. The ready label appears in a new situation and its tooltip text changes.
 - [ ] Leaving or switching the board stops its timer, and passes never overlap
 - [ ] The ticket's own Next Lane wins over the lane's
 - [ ] No "Full auto paused" notice for a ticket the merge moved
-- [ ] The label's tooltip is true after a merge
+- [ ] The label's tooltip is true after a merge, and the three texts in the Design table match it word for word
 
 ## Testing
 - `moveRules.test.ts`: one test per table row, plus own Next Lane, missing lane visit, and a second pass after the move doing nothing

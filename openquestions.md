@@ -767,3 +767,16 @@ None
 	- Answer (PRD agent, from the code): yes, as a completed run does today
 - Does the ticket need Design?
 	- Answer (PRD agent): yes. The ready label shows in a new situation and its tooltip text changes
+
+## Ticket #372, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does a merge need its own tooltip words, or does one sentence cover every cause?
+	- Answer (Design agent): one sentence, "Finished in this lane. Ready to move to <lane>". The label doesn't store why the ticket is ready, and the PR dot already shows the merge
+- Does other text become wrong after a merge?
+	- Answer (Design agent, from the code): yes, the Full auto hint in the ticket modal and the Full auto tooltip in lane settings. Both name only the checklist, so both change
