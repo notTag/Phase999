@@ -16,8 +16,16 @@ const (
 	ownerOnlyDir  = 0o700
 )
 
+func Path(dataFolder string) string {
+	return filepath.Join(dataFolder, fileName)
+}
+
+func Read(dataFolder string) (string, error) {
+	return read(Path(dataFolder))
+}
+
 func Ensure(dataFolder string) (string, error) {
-	tokenPath := filepath.Join(dataFolder, fileName)
+	tokenPath := Path(dataFolder)
 	existing, err := read(tokenPath)
 	if !errors.Is(err, fs.ErrNotExist) {
 		return existing, err

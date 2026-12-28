@@ -48,19 +48,35 @@ func (gateway *Gateway) Close() {
 func (gateway *Gateway) SchemaVersion(ctx context.Context) (int64, error) {
 	var version int64
 	err := gateway.pool.QueryRow(ctx, "SELECT version FROM schema_meta").Scan(&version)
-	return version, markOutage(err)
+	return version, classify(err)
 }
 
 func (gateway *Gateway) inTransaction(ctx context.Context, work func(tx pgx.Tx) error) error {
 	options := pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
-	return markOutage(pgx.BeginTxFunc(ctx, gateway.pool, options, work))
+	return classify(pgx.BeginTxFunc(ctx, gateway.pool, options, work))
 }
 
-func markOutage(err error) error {
-	if err == nil || !isOutage(err) {
+func classify(err error) error {
+	if err == nil {
+		return nil
+	}
+	var refusal *adapter.Refusal
+	if errors.As(err, &refusal) {
 		return err
 	}
-	return fmt.Errorf("%w: %w", adapter.ErrDatabaseUnavailable, err)
+	if isUnstorableText(err) {
+		return adapter.Refuse(adapter.ErrInvalid, "Text can't contain NUL characters or invalid UTF-8.")
+	}
+	if isOutage(err) {
+		return fmt.Errorf("%w: %w", adapter.ErrDatabaseUnavailable, err)
+	}
+	return err
+}
+
+func isUnstorableText(err error) bool {
+	const characterNotInRepertoire = "22021"
+	var postgresError *pgconn.PgError
+	return errors.As(err, &postgresError) && postgresError.Code == characterNotInRepertoire
 }
 
 func isOutage(err error) bool {

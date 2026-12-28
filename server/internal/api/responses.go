@@ -46,12 +46,20 @@ func respondJSON(respond responder) http.Handler {
 func writeFailure(writer http.ResponseWriter, err error) {
 	for _, response := range errorResponses {
 		if errors.Is(err, response.cause) {
-			writeError(writer, response.status, response.code, response.cause.Error())
+			writeError(writer, response.status, response.code, messageOf(err, response.cause))
 			return
 		}
 	}
 	log.Printf("request failed: %v", err)
 	writeError(writer, http.StatusInternalServerError, "internal_error", "the server could not complete the request")
+}
+
+func messageOf(err, cause error) string {
+	var refusal *adapter.Refusal
+	if errors.As(err, &refusal) {
+		return refusal.Error()
+	}
+	return cause.Error()
 }
 
 func writeError(writer http.ResponseWriter, status int, code, message string) {
@@ -61,7 +69,9 @@ func writeError(writer http.ResponseWriter, status int, code, message string) {
 func writeJSON(writer http.ResponseWriter, status int, body any) {
 	writer.Header().Set("Content-Type", "application/json")
 	writer.WriteHeader(status)
-	if err := json.NewEncoder(writer).Encode(body); err != nil {
+	encoder := json.NewEncoder(writer)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(body); err != nil {
 		log.Printf("write response: %v", err)
 	}
 }

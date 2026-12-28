@@ -668,7 +668,6 @@ None
 - Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
 
-## Ticket #339, Idea lane, 2026-12-28
 ## Ticket #379, Idea lane, 2026-12-28
 
 ### Open
@@ -677,14 +676,6 @@ None
 
 ### Answered
 
-- Does `bun run pt` switch to the API in this slice?
-	- Answer (Idea agent, from the PRD): no. The app stays on SQLite until #341, so agents' writes to Postgres would never reach the board. This slice ships the Go CLI with the same commands, and #341's setting switches `bun run pt` to it
-- Do `pt`'s current options cover every agent query in the audit?
-	- Answer (Idea agent): no. Search, lane fields, title, checklist, version, a PR write with a move, and a guarded next-lane write are missing. The ticket lists what to add
-- Does this cover #14, #20 and #52?
-	- Answer (Idea agent): #14 yes, once #342 is done. #20 all but the environment variables that name an agent's ticket. #52 all but saving a run's result when its window closes. Close none of them now
-
-## Ticket #339, Product Requirements Document lane, 2026-12-28
 - Which headers get the Support button?
 	- Answer (Idea agent, from the title): the projects dashboard and the ticket board
 - Which Stripe account?
@@ -702,14 +693,6 @@ None
 
 ### Answered
 
-- Can development start before #338 is merged?
-	- Answer (Lead orchestrator): no. The order is #338, #339, #340, #341, #342. The PRD and the ticket both say so
-- Should `PATCH /v1/tickets/{id}` accept a lane change?
-	- Answer (PRD agent, from `StateRepository.updateTicket`): yes, as a plain field with no move rules, because #341 needs the app's current behavior. The CLI always uses the move endpoint
-- Does `--from` guard only next-lane writes?
-	- Answer (PRD agent, from audit row A15): no, it guards any `ticket update`
-- How do the `pt` test cases run against the Go CLI without making `bun run test` need Docker?
-	- Answer (PRD agent): a separate script, run in the Go CI job
 - Link element or button?
 	- Answer (PRD agent): a button that calls `window.open`. All header styles target `button`, and the main process already sends web URLs to the browser
 - Where does the button sit, and what happens in a narrow window?
@@ -929,3 +912,129 @@ None
 	- Answer (review agent, tested): yes. All 15 table counts match, and ticket and lane visit checksums are the same in both databases
 - Can the `DATABASE_URL` password reach an error message?
 	- Answer (review agent, tested): it could when the password held an unescaped `/`. Such URLs are now refused with a fixed message
+
+## Ticket #372, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Move the ticket after an outside merge, or only flag it?
+	- Answer (Idea agent, from the code): both, by the existing rule. Full auto tickets move to their Next Lane, the others get the `ready → <Next Lane>` label
+- Do `move_rules` and `move_on_complete` already cover this?
+	- Answer (Idea agent, from the code): no. `move_on_complete` is a leftover column and `move_rules` is only stored and loaded
+
+## Ticket #372, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How often should open PRs be re-checked while a board is open?
+	- Answer (PRD agent): every 5 minutes after the last pass finishes, also when the window is in the background
+- Does a failed, blocked or interrupted run stop the merge from counting?
+	- Answer (PRD agent): no. Only a run still marked running holds it back
+- Does the merge count with unticked checklist items?
+	- Answer (PRD agent, from the code): yes, as a completed run does today
+- Does the ticket need Design?
+	- Answer (PRD agent): yes. The ready label shows in a new situation and its tooltip text changes
+
+## Ticket #372, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does a merge need its own tooltip words, or does one sentence cover every cause?
+	- Answer (Design agent): one sentence, "Finished in this lane. Ready to move to <lane>". The label doesn't store why the ticket is ready, and the PR dot already shows the merge
+- Does other text become wrong after a merge?
+	- Answer (Design agent, from the code): yes, the Full auto hint in the ticket modal and the Full auto tooltip in lane settings. Both name only the checklist, so both change
+
+## Ticket #372, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should a write to one board also act on merged tickets on other boards, as the PRD says?
+	- Answer (dev agent, from the code): no. A board write saves only its own board, so another board's ticket would move on screen and start an agent without being saved. Each board is checked on its own writes and on every outside refresh
+- Unticking a checklist item clears the ready label. Should it after a merge?
+	- Answer (dev agent): no. The merge still counts, and clearing it would let a Full auto ticket move on the next write
+- What does the notice say when killing an agent moves a merged ticket?
+	- Answer (dev agent): both, "Agent on #N killed. Moved #N to <lane>."
+
+## Ticket #372, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should the review's remaining findings hold up the merge?
+	- Answer (review agent): no. Resuming an agent as its merge is noticed, and a merge counted for the wrong lane, are short windows and went to #384
+- Setting a Next Lane moves merged Full auto tickets that were waiting in that lane. Is that right?
+	- Answer (review agent, from the PRD): yes. The rule checks the current state, and a missing Next Lane was the only thing holding them
+- Is a full PR check on every board switch too much?
+	- Answer (review agent, from the PRD): no. The board check on open stays, and the busiest board makes 17 lookups against 5000 an hour
+
+## Ticket #339, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does `bun run pt` switch to the API in this slice?
+	- Answer (Idea agent, from the PRD): no. The app stays on SQLite until #341, so agents' writes to Postgres would never reach the board. This slice ships the Go CLI with the same commands, and #341's setting switches `bun run pt` to it
+- Do `pt`'s current options cover every agent query in the audit?
+	- Answer (Idea agent): no. Search, lane fields, title, checklist, version, a PR write with a move, and a guarded next-lane write are missing. The ticket lists what to add
+- Does this cover #14, #20 and #52?
+	- Answer (Idea agent): #14 yes, once #342 is done. #20 all but the environment variables that name an agent's ticket. #52 all but saving a run's result when its window closes. Close none of them now
+
+## Ticket #339, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Can development start before #338 is merged?
+	- Answer (Lead orchestrator): no. The order is #338, #339, #340, #341, #342. The PRD and the ticket both say so
+- Should `PATCH /v1/tickets/{id}` accept a lane change?
+	- Answer (PRD agent, from `StateRepository.updateTicket`): yes, as a plain field with no move rules, because #341 needs the app's current behavior. The CLI always uses the move endpoint
+- Does `--from` guard only next-lane writes?
+	- Answer (PRD agent, from audit row A15): no, it guards any `ticket update`
+- How do the `pt` test cases run against the Go CLI without making `bun run test` need Docker?
+	- Answer (PRD agent): a separate script, run in the Go CI job
+
+## Ticket #339, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- `pt`'s tests expect `--title`, and `--from` without `--to`, to be refused. The Go CLI has to accept both. Which cases are shared?
+	- Answer (In Development agent): all but those two and the SQLite file checks, which stay in `scripts/pt.test.mjs`
+- Does a new ticket get an `updatedAt`? The app leaves it empty
+	- Answer (In Development agent): yes, the creation time, since the PRD stamps it unless the caller sends it. Lists sort a ticket without one by `createdAt`
+- Can a caller send its own `id` and `createdAt` when it creates a ticket?
+	- Answer (In Development agent): yes, because the app picks both today and #341 needs that. An id already in use gets 409
+- Which `updatedAt` wins when a move's edit sends one?
+	- Answer (In Development agent): the caller's, by the PRD's general rule. The CLI never sends one
+- What if the stored checklist is malformed and someone adds or ticks an item?
+	- Answer (In Development agent): refused, so the stored text isn't lost. Replacing the whole checklist works
+- Does a search for `"` or `\` match the JSON around labels and links?
+	- Answer (In Development agent): no. Those columns are searched with the text escaped the way JSON stores it

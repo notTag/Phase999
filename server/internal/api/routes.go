@@ -15,6 +15,15 @@ type route struct {
 func routes(handlers handlers) []route {
 	return []route{
 		{http.MethodGet, "/v1/health", handlers.health},
+		{http.MethodGet, "/v1/tickets", handlers.listTickets},
+		{http.MethodPost, "/v1/tickets", handlers.createTicket},
+		{http.MethodPost, "/v1/tickets/version", handlers.setVersion},
+		{http.MethodGet, "/v1/tickets/{id}", handlers.readTicket},
+		{http.MethodPatch, "/v1/tickets/{id}", handlers.editTicket},
+		{http.MethodDelete, "/v1/tickets/{id}", handlers.deleteTicket},
+		{http.MethodPost, "/v1/tickets/{id}/move", handlers.moveTicket},
+		{http.MethodPut, "/v1/tickets/{id}/next-lane", handlers.setNextLane},
+		{http.MethodGet, "/v1/lanes", handlers.listLanes},
 	}
 }
 

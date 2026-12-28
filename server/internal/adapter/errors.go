@@ -1,6 +1,9 @@
 package adapter
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 var (
 	ErrInvalid             = errors.New("the request is invalid")
@@ -9,3 +12,16 @@ var (
 	ErrWorkflowLocked      = errors.New("the workflow is locked")
 	ErrDatabaseUnavailable = errors.New("the database is unavailable")
 )
+
+type Refusal struct {
+	cause   error
+	message string
+}
+
+func Refuse(cause error, format string, arguments ...any) error {
+	return &Refusal{cause: cause, message: fmt.Sprintf(format, arguments...)}
+}
+
+func (refusal *Refusal) Error() string { return refusal.message }
+
+func (refusal *Refusal) Unwrap() error { return refusal.cause }

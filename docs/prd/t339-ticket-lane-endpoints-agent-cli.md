@@ -122,29 +122,29 @@ Move the cases in `scripts/pt.test.mjs` into a shared suite that runs against ei
 
 ## Acceptance criteria
 **Server**
-- [ ] `routes.go` lists every endpoint; handlers contain no SQL; only the gateway imports `pgx`
-- [ ] Every new endpoint has a test, and returns 401 without the token
-- [ ] The token file is mode 0600
-- [ ] A move clears `move_to_lane_id` and `ready_lane_id`, drops an unconditional next-lane rule, keeps a conditional one, and records a lane visit
-- [ ] A wrong `from`, or a move to the current lane, returns 409 and changes nothing
-- [ ] A move to a lane that isn't on the board fails and changes nothing; `unassigned` works without a row
-- [ ] Two simultaneous creates on one board get different numbers
-- [ ] Two simultaneous description appends both land
-- [ ] Editing one field leaves malformed JSON in another column, and unknown keys in `agent_run_json`, as they were
-- [ ] Text with `<`, `>`, `&`, quotes and emoji is stored and returned unchanged
-- [ ] A ticket whose lane is missing comes back with its stored `lane_id`
-- [ ] One malformed `agent_run_json` doesn't break `ticket list --watch-lane`
+- [x] `routes.go` lists every endpoint; handlers contain no SQL; only the gateway imports `pgx`
+- [x] Every new endpoint has a test, and returns 401 without the token
+- [x] The token file is mode 0600
+- [x] A move clears `move_to_lane_id` and `ready_lane_id`, drops an unconditional next-lane rule, keeps a conditional one, and records a lane visit
+- [x] A wrong `from`, or a move to the current lane, returns 409 and changes nothing
+- [x] A move to a lane that isn't on the board fails and changes nothing; `unassigned` works without a row
+- [x] Two simultaneous creates on one board get different numbers
+- [x] Two simultaneous description appends both land
+- [x] Editing one field leaves malformed JSON in another column, and unknown keys in `agent_run_json`, as they were
+- [x] Text with `<`, `>`, `&`, quotes and emoji is stored and returned unchanged
+- [x] A ticket whose lane is missing comes back with its stored `lane_id`
+- [x] One malformed `agent_run_json` doesn't break `ticket list --watch-lane`
 
 **CLI**
-- [ ] The cases in `scripts/pt.test.mjs` pass against the Go CLI, and CI runs them
-- [ ] Every agent ticket or lane query in the audit whose verdict is E1–E9 has a command, and every row in the ticket's gaps table has a test
-- [ ] `ticket version` with one unknown number changes nothing and names it
-- [ ] The token never appears in output, errors, logs or arguments
-- [ ] `bun run pt` still reads and writes SQLite
+- [x] The cases in `scripts/pt.test.mjs` pass against the Go CLI, and CI runs them
+- [x] Every agent ticket or lane query in the audit whose verdict is E1–E9 has a command, and every row in the ticket's gaps table has a test
+- [x] `ticket version` with one unknown number changes nothing and names it
+- [x] The token never appears in output, errors, logs or arguments
+- [x] `bun run pt` still reads and writes SQLite
 
 **Checks**
-- [ ] `bun run test`, `bun run typecheck` and `go test ./...` pass, with Postgres in Docker
-- [ ] No test touches the live database or the real token file
+- [x] `bun run test`, `bun run typecheck` and `go test ./...` pass, with Postgres in Docker
+- [x] No test touches the live database or the real token file
 
 ## Out of scope
 - Releases (E14), lane edits, state, workflows, stores and the change stream (#340)
