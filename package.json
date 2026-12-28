@@ -77,6 +77,7 @@
       "sign": true,
       "writeUpdateInfo": false
     },
+    "afterPack": "./scripts/notarize-progress.mjs",
     "artifactBuildCompleted": "./scripts/notarize-dmg.mjs",
     "electronFuses": {
       "runAsNode": false,
