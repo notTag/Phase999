@@ -917,6 +917,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return toPlainJson(repository.setGlobalRules(normalizePath(projectPath), kind, rules))
     },
 
+    'project:set-standing-answers': (payload, { repository }) => {
+      const { projectPath, answers } = (payload ?? {}) as { projectPath?: unknown; answers?: unknown }
+      const isAnswerList = Array.isArray(answers) && answers.every((answer) => typeof answer === 'string')
+      if (typeof projectPath !== 'string' || !isAnswerList) throw new Error('Invalid standing answers payload.')
+      return toPlainJson(repository.setStandingAnswers(normalizePath(projectPath), answers))
+    },
+
     'project:set-lead-orchestrator-prompt': (payload, { repository }) => {
       const { projectPath, prompt } = (payload ?? {}) as { projectPath?: unknown; prompt?: unknown }
       if (typeof projectPath !== 'string' || typeof prompt !== 'string') throw new Error('Invalid Lead orchestrator prompt payload.')

@@ -72,6 +72,7 @@ export const IPC_CHANNELS = [
   'workflow:setDefault',
   'workflow:setLocked',
   'project:set-global-rules',
+  'project:set-standing-answers',
   'project:set-lead-orchestrator-prompt',
   'project:update-lead-orchestrator-settings',
   'workflow:rename',
@@ -207,6 +208,7 @@ export interface Phase999Bridge {
   setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<Phase999State>
   setWorkflowLocked(projectPath: string, workflowId: string, locked: boolean): Promise<Phase999State>
   setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<Phase999State>
+  setStandingAnswers(projectPath: string, answers: string[]): Promise<Phase999State>
   setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<Phase999State>
   updateLeadOrchestratorSettings(projectPath: string, patch: LeadOrchestratorSettings): Promise<Phase999State>
   renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<Phase999State>

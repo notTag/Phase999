@@ -198,6 +198,10 @@ export const phase999Api = {
     return bridge().setGlobalRules(projectPath, kind, rules)
   },
 
+  setStandingAnswers(projectPath: string, answers: string[]): Promise<Phase999State> {
+    return bridge().setStandingAnswers(projectPath, answers)
+  },
+
   setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<Phase999State> {
     return bridge().setLeadOrchestratorPrompt(projectPath, prompt)
   },

@@ -554,6 +554,10 @@ export const useProjectsStore = defineStore('projects', {
       return this.writeWorkflow(projectPath, () => phase999Api.setGlobalRules(projectPath, kind, rules))
     },
 
+    async setStandingAnswers(projectPath: string, answers: string[]) {
+      return this.writeWorkflow(projectPath, () => phase999Api.setStandingAnswers(projectPath, answers))
+    },
+
     async setLeadOrchestratorPrompt(projectPath: string, prompt: string) {
       return this.writeWorkflow(projectPath, () => phase999Api.setLeadOrchestratorPrompt(projectPath, prompt))
     },
@@ -899,9 +903,9 @@ export const useProjectsStore = defineStore('projects', {
       const assignee = this.state.users.find((user) => user.id === ticket.assigneeId)
       const board = this.board(projectPath)
       const lanes = boardLanesWithUnassigned(board)
-      const globalAgentRules = board.globalAgentRules
+      const { globalAgentRules, standingAnswers } = board
       const projectName = this.projectName(projectPath)
-      return { assigneeName: assignee?.name, projectPath, projectName, lanes, globalAgentRules, databasePath: this.databasePath }
+      return { assigneeName: assignee?.name, projectPath, projectName, lanes, globalAgentRules, standingAnswers, databasePath: this.databasePath }
     },
 
     projectName(projectPath: string): string {

@@ -10,6 +10,7 @@ import MetricsPanel from '@/components/MetricsPanel.vue'
 import UiSettingsPanel from '@/components/UiSettingsPanel.vue'
 import AutoRunConfirmModal from '@/components/board/AutoRunConfirmModal.vue'
 import LeadOrchestratorSettings from '@/components/board/LeadOrchestratorSettings.vue'
+import StandingAnswersSettings from '@/components/board/StandingAnswersSettings.vue'
 import AutoRunDefaultsSettings from '@/components/board/AutoRunDefaultsSettings.vue'
 import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunChoice, type AutoRunPicks } from '@/shared/autoRun'
 import BoardFilters from '@/components/board/BoardFilters.vue'
@@ -848,6 +849,9 @@ const launchTerminalAutoRun = async (
     </template>
     <template #leadOrchestrator>
       <LeadOrchestratorSettings />
+    </template>
+    <template #standingAnswers>
+      <StandingAnswersSettings :key="projectPath" />
     </template>
     <template #workflows>
       <WorkflowsSettings :project-path="projectPath" />

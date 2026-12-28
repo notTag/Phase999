@@ -132,6 +132,7 @@ export const webBridge = {
   setDefaultWorkflow: (projectPath, workflowId) => invoke('workflow:setDefault', { projectPath, workflowId }),
   setWorkflowLocked: (projectPath, workflowId, locked) => invoke('workflow:setLocked', { projectPath, workflowId, locked }),
   setGlobalRules: (projectPath, kind, rules) => invoke('project:set-global-rules', { projectPath, kind, rules }),
+  setStandingAnswers: (projectPath, answers) => invoke('project:set-standing-answers', { projectPath, answers }),
   setLeadOrchestratorPrompt: (projectPath, prompt) => invoke('project:set-lead-orchestrator-prompt', { projectPath, prompt }),
   updateLeadOrchestratorSettings: (projectPath, patch) =>
     invoke('project:update-lead-orchestrator-settings', { projectPath, patch }),
