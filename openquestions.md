@@ -569,3 +569,76 @@ None
 	- Answer (review agent): here. The eval board now has the two rules and a Design lane, and the two shortcut cases expect Design because they add visible menu text
 - Is the feature map up to date, and does `docs/bugs.md` show a new pattern?
 	- Answer (review agent, user allowed the check): added the PRD lane's Design decision to the feature map. No new bug pattern, so no new backlog ticket
+
+## Ticket #365, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What does "match the rest of our buttons" mean for Done?
+	- Answer (Idea agent, from the CSS and tests): bordered secondary, like the ticket modal's header buttons. Cancel gets the same style
+- Do Publish and Get update move to the footer too?
+	- Answer (Idea agent): no, the ticket names only Delete and Done
+- What does Cancel do in the swimlane modal, where fields save as you change them?
+	- Answer (Idea agent, from the ticket modal's Cancel): undo the lane edits made since the modal opened, then close. Publish, Get update and app-wide settings are not undone
+
+## Ticket #365, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does it need a PRD?
+	- Answer: yes, `docs/prd/t365-swimlane-modal-footer.md`. Cancel has to undo edits saved by several routes
+- Does it need design?
+	- Answer: yes, it changes two modals' buttons and layout, so it goes to Design next
+- Do Resume and Kill agent in the ticket modal's footer get the border too?
+	- Answer (PRD agent): yes, otherwise they look unfinished beside a bordered Done
+- What about a global rule or a remote repo path typed before Cancel?
+	- Answer (PRD agent): both stay saved, they reach beyond the lane
+
+## Ticket #365, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- May a prompt box sit partly behind the footer after tabbing to it?
+	- Answer (Design agent, measured in headless Chrome): yes. Chrome scrolls to the text cursor, so the first line stays visible. Every other field lands fully clear
+- Do Publish and Get update get a border too, now that they sit beside bordered buttons?
+	- Answer (from the ticket): no, restyling them is out of scope
+
+## Ticket #365, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should a failed Get update also clear what Cancel can undo?
+	- Answer (from the PRD): no, only a successful one does
+- Does the header still clear focused fields on very narrow windows?
+	- Answer (measured in the running app): yes from 480px wide up. At 420px the header is 211px tall and can cover a field. The desktop window cannot go below 960px, so left as is
+
+## Ticket #365, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What does Cancel do after a rule was moved between global and lane-only (code review)?
+	- Answer (review agent): the move stays, because global rules belong to every lane. Cancel takes the prompt back only to just after the move, so the rule is neither lost nor doubled
+- Can an edit made while Get update is still running be undone (code review)?
+	- Answer (review agent, from the code): no. The window is one local save, so it is left as a known limit
+- Does Cancel bring back closing dates after "Counts as closed" was unchecked (code review)?
+	- Answer (review agent, from the database trigger): no. Unchecking the box already clears them today, so it is left as a known limit
