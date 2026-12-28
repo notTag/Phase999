@@ -49,6 +49,30 @@ Existing dialog, new wording only; Design settles the final copy. It must say:
 
 Tickets that ship and stay are already listed; A and B fill those lists as in the table. Text lives in `releaseCheckSummary`, `buildStepDetail` and `movedOnProblem`.
 
+## Design
+Mock: `Design/t353-resume-pending-release.html` (Design 1). Wording only: no new layout or CSS, and `ReleaseDialog.vue` needs no change.
+
+| Case | Where | Text |
+|---|---|---|
+| A | Summary | v0.16.0 is tagged but not fully built. main has newer commits, so the tag moves to main and v0.16.0 builds from there. 5 of 5 tickets ship. |
+| A | Build step | Moves the tag to main, then builds |
+| B | Summary | v0.16.0 is built but not published. Continues at step 4 with the 3 tickets already in it. Anything merged later waits for the next version. |
+| B | Build step | Already built and tagged. Not built again |
+| C | Problem title | v0.16.0 is on origin but has no complete draft |
+| C | Problem fix | main has newer commits, and a tag on origin is never moved. To build v0.16.0 from the current main, delete its tag on origin (git push origin :refs/tags/v0.16.0), then check again. |
+| D | Problem title | origin/main conflicts with the local main in: |
+| D | Problem detail | feature-map.md, package.json |
+| D | Problem fix | The merge was undone, so main and the v0.16.0 tag are unchanged. Merge origin/main into main by hand. |
+
+- **A:** the last sentence is the one a new batch uses, including its open questions note
+- **B:** use the same summary for every resume with a complete draft, with or without newer commits. It is true for both, so the dialog needs no extra flag. The build step text also covers `stamp-only`
+- **Resume with no complete draft and no newer commits:** keeps today's text
+- **C:** today's "publish or delete the tag by hand" no longer fits. Deleting only the tag on origin turns it into case A, so v0.16.0 is kept. The local tag must stay
+- **D:** the existing "Run again to resume from this step" line follows the fix, so the fix does not repeat it
+- **Tag reaches origin after the check (A):** title "The v0.16.0 tag is now on origin, so it was not moved.", fix "Check again before releasing."
+- **Merge fails without starting:** title "Could not merge origin/main into main.", detail is git's own message
+- The ticket lists keep their labels. In B, "Merged after v0.16.0 was tagged" already marks each ticket that stays
+
 ## Agent prompts
 - `SwimlaneAgentPrompt/Merge-Request/AgentPrompt.md`, Merge section, and the same lane's `agent_prompt` in the database (`in-pr`): "A pending release never holds up a merge. Don't ask. Never move, delete or push its tag."
 - `SwimlaneAgentPrompt/In-Dev-Env/AgentOrchestratorPrompt.md`, Release step 1: `git pull --ff-only` fails on a diverged `main`. Use `git pull --no-rebase --no-edit`, and on conflict abort and report it

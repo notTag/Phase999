@@ -152,3 +152,16 @@ None
 	- Answer (PRD agent): merge. A rebase rewrites the tagged bump commit
 - Does it need design?
 	- Answer (PRD agent): yes, for the wording on the release confirmation screen. No new layout
+
+## Ticket #353, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does today's "publish or delete the tag by hand" still fit when the tag is on origin?
+	- Answer (Design agent, from `electron/release.ts`): no. Deleting only the tag on origin makes it case A, so the text now says that and gives the command
+- Does the dialog need a flag to tell a built release with newer merges from one without?
+	- Answer (Design agent): no. One sentence is true for both
