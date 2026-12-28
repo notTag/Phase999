@@ -10,6 +10,7 @@
     {
       "id": "idea",
       "name": "Idea",
+      "nextLaneId": "prd",
       "fullAuto": true,
       "promptFile": "SwimlaneAgentPrompt/Idea/AgentPrompt.md"
     },
