@@ -39,7 +39,11 @@ func lockBoard(ctx context.Context, tx Transaction, projectPath string) (board, 
 	if !projectExists {
 		return board{}, noProject(projectPath)
 	}
-	return board{boardReader: boardReader{Reader: tx, projectPath: projectPath}, tx: tx}, nil
+	return boardIn(tx, projectPath), nil
+}
+
+func boardIn(tx Transaction, projectPath string) board {
+	return board{boardReader: boardReader{Reader: tx, projectPath: projectPath}, tx: tx}
 }
 
 func lockProjects(ctx context.Context, tx Transaction, projectPaths []string) (existing map[string]bool, err error) {

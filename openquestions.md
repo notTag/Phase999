@@ -1111,3 +1111,11 @@ None
 	- Answer (dev agent): nothing
 - What if a stored workflow's lanes can't be read?
 	- Answer (dev agent): as today. Lists show it with no lanes, and switching to it is refused
+- What if a store entry's lanes can't be read?
+	- Answer (review agent): adding, updating or restoring from it is refused with 409. The app treats them as an empty list, which deletes the live lanes
+- Do Go and the app agree on which linked workflows have local edits?
+	- Answer (dev agent, tested): yes, on all 6 linked workflows in a copy of the live database (2 unedited, 4 edited). Both were given the prompts saved in the store, not the prompt files on disk. No live lane is linked to the lane store, so lanes are covered only by the tests
+- What does a store save return?
+	- Answer (dev agent): E31 and E32 return the lane, and E39-E41 the workflow summary. The first call returns `revision`, `workflowName`, `lanes`, `prompts` and `replacedLanes`
+- Does a store save fail if another workflow on the board changes in between?
+	- Answer (dev agent): no. The revision covers the board's lanes, the target workflow, which one is active, and the store entry with its versions

@@ -34,6 +34,11 @@ func TestEveryNewRouteNeedsTheToken(t *testing.T) {
 		"GET /v1/state", "POST /v1/state/changes", "GET /v1/events", "GET /v1/projects", "PATCH /v1/projects",
 		"GET /v1/settings/x", "PUT /v1/settings/x", "GET /v1/workflows", "POST /v1/workflows", "PATCH /v1/workflows/x",
 		"DELETE /v1/workflows/x", "POST /v1/workflows/x/activate", "PATCH /v1/workflows/x/lanes/y",
+		"POST /v1/lanes/x/store-update", "GET /v1/lane-store", "POST /v1/lane-store", "GET /v1/lane-store/updates",
+		"DELETE /v1/lane-store/x", "POST /v1/lane-store/x/add", "GET /v1/lane-store/x/versions",
+		"POST /v1/lane-store/x/versions/y/restore", "POST /v1/workflows/x/store-restore", "POST /v1/workflows/x/store-update",
+		"GET /v1/workflow-store", "POST /v1/workflow-store", "GET /v1/workflow-store/updates", "DELETE /v1/workflow-store/x",
+		"POST /v1/workflow-store/x/add", "GET /v1/workflow-store/x/versions",
 		"GET /v1/metrics/closed", "GET /v1/metrics/completed",
 	}
 	for _, route := range routes {

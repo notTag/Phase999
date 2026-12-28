@@ -21,7 +21,8 @@
 ## #340 — Go lane and workflow API review findings (2026-12-28, never released)
 
 - Switching to a workflow whose stored lanes had text after the list, such as `[] [...]`, read only the first value and emptied the board. Fix: the whole text must be one valid JSON list, as `JSON.parse` requires.
-- Tests: `server/internal/api/board_test.go`
+- Updating or restoring from a store entry whose lanes can't be read treated them as an empty list and deleted the live lanes. Fix: the Go API refuses, as switching workflows does. The app's `parseLaneRows` still does this on SQLite.
+- Tests: `server/internal/api/board_test.go`, `server/internal/api/stores_test.go`
 
 ## #339 — Go ticket CLI and API review findings (2026-12-28, never released)
 

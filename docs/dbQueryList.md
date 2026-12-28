@@ -7477,6 +7477,34 @@ DELETE FROM <table> WHERE <column> = $1;
 
 E43 counts closed tickets with one grouped `SELECT` over `projects`, `project_members`, `tickets` and `swim_lanes` (`server/internal/postgres/metrics.go`).
 
+Stores (E27-E42), Go server on Postgres. Same statement shapes as above:
+| Tables | Read | Insert | Update | Delete |
+|---|---|---|---|---|
+| `lane_store` | E27-E32, E34 | E28 | E28, E30 | E29 |
+| `lane_store_versions` | E30-E33 | E28, E30 | | cascade |
+| `workflow_store` | E35, E36, E39-E42 | E36 | E36, E40 | E37 |
+| `workflow_store_versions` | E38-E41 | E36, E40 | | cascade |
+| `swim_lanes` | E27-E32, E34, E36, E39-E41 | E31, E40, E41 | E28, E29, E31, E32 | E40, E41 |
+| `workflows` | E27-E32, E35-E42 | E36, E39-E41 | E28, E29, E31, E32, E36, E37, E39-E41 | |
+| `tickets` | | | E40, E41 (clears `closed_at` in open lanes) | |
+| `projects` | E28-E33, E36-E41 | | E36, E39-E41 | |
+
+Run on the temporary database `t340_live`, to compare "has local edits" with the app's code:
+```sql
+UPDATE workflows SET synced_at = NULL, locked = 0 WHERE store_entry_id IS NOT NULL;
+UPDATE swim_lanes SET synced_at = NULL WHERE store_entry_id IS NOT NULL;
+UPDATE workflows SET locked = 0;
+```
+
+Ticket move at the end, live database. `<ticket>` = `6621c369-d88d-4d80-b955-f46744de60db`:
+```sql
+SELECT id, lane_id, move_to_lane_id, ready_lane_id, next_lane_rules_json, branch_name FROM tickets WHERE project_path='<repo>' AND number=340;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
 ## 2026-12-28 — ticket #340 Merge Request Review lane (session 6b6c5e1a)
 
 App database (`phase999.sqlite`), read-only:
@@ -7487,4 +7515,12 @@ SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY p
 SELECT name FROM pragma_table_info('tickets');
 -- count stored lanes that still hold a filled legacy orchestrator default; repeated for workflow_store and workflow_store_versions
 SELECT w.project_path, w.id, length(json_extract(j.value,'$.default_agent_orchestrator_prompt')), count(*) FROM workflows w, json_each(w.lanes_json) j WHERE trim(coalesce(json_extract(j.value,'$.default_agent_orchestrator_prompt'),''))<>'' GROUP BY 1,2,3;
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), pull_request_url FROM tickets WHERE id='<ticket>';
+```
+
+At the end, after a `.backup`:
+
+```sql
+UPDATE tickets SET pull_request_url='https://github.com/notTag/Phase999/pull/398', lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
 ```
