@@ -252,7 +252,10 @@ const runIsOver = (
   if (run.mode !== 'terminal') return startedBeforeApp
   const sessionLiveness = livenessBySessionId[run.sessionId ?? ''] ?? 'unknown'
   if (sessionLiveness === 'alive') return false
-  if (sessionLiveness === 'gone') return age > SESSION_START_GRACE_MS
+  if (sessionLiveness === 'gone') {
+    const launchedAt = Date.parse(run.launchedAt ?? run.startedAt ?? run.at)
+    return now - launchedAt > SESSION_START_GRACE_MS
+  }
   const liveness = livenessByTicketId[ticket.id] ?? 'unknown'
   if (liveness === 'alive') return false
   if (liveness === 'gone') return startedBeforeApp || isStale || (run.agentId === 'hermes' && age > HERMES_EXIT_GRACE_MS)

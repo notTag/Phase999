@@ -36,7 +36,7 @@ Runs with `mode: 'terminal'`, a `sessionId` and no `host`. All others keep today
 | Missing | Over 3 min | Over, even if a tab with that title is still open |
 | Process list unreadable | Any | Today's title and 45-minute rules |
 
-Age counts from `startedAt`, which Resume resets, so a resumed run gets a new grace period.
+Age counts from `launchedAt`, saved when the launch finishes and reset by Resume, so a slow launch or a resumed run gets a full grace period. A run without it keeps today's rules.
 
 An ended run is recorded as today: `succeeded` if the ticket left the run's lane, otherwise `interrupted` with Resume offered and the "Full auto paused" notice when it applies.
 

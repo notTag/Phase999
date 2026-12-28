@@ -512,7 +512,8 @@ describe('mid-session failure recovery', () => {
     ], true)
 
     expect(runDuringLaunch!).toMatchObject({ status: 'running', mode: 'terminal', terminalId: 'ghostty' })
-    expect(storedRun(store)).toMatchObject({ status: 'running', cwd: '/code/app/.worktrees/t7' })
+    expect(runDuringLaunch!.launchedAt).toBeUndefined()
+    expect(storedRun(store)).toMatchObject({ status: 'running', cwd: '/code/app/.worktrees/t7', launchedAt: expect.any(String) })
   })
 
   it.each([
@@ -663,7 +664,7 @@ describe('reconcileAgentRuns session check (#378)', () => {
     api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
   })
 
-  const reconciledRun = async (run: Partial<TicketAgentRun> = {}, laneIsLaunching = false) => {
+  const reconciledRun = async (run: Partial<TicketAgentRun> = {}, isBeingKilled = false) => {
     const store = useProjectsStore()
     const state = stateWithTicketIn('dev')
     const startedAt = run.startedAt ?? minutesAgo(10)
@@ -671,6 +672,7 @@ describe('reconcileAgentRuns session check (#378)', () => {
     ticket.agentRun = {
       at: startedAt,
       startedAt,
+      launchedAt: startedAt,
       laneId: 'dev',
       output: '',
       status: 'running',
@@ -681,7 +683,7 @@ describe('reconcileAgentRuns session check (#378)', () => {
       ...run
     }
     store.state = state
-    store.autoRunning[`${PROJECT_PATH}\ndev`] = laneIsLaunching
+    store.agentKilling[ticket.id] = isBeingKilled
     await store.reconcileAgentRuns()
     return getBoard(store.state, PROJECT_PATH).tickets[0].agentRun
   }
@@ -698,6 +700,11 @@ describe('reconcileAgentRuns session check (#378)', () => {
     expect(await reconciledRun({ startedAt: minutesAgo(90) })).toMatchObject({ status: 'running' })
   })
 
+  it('counts the grace period from the end of a slow launch', async () => {
+    expect(await reconciledRun({ launchedAt: minutesAgo(1) })).toMatchObject({ status: 'running' })
+    expect(await reconciledRun({ launchedAt: minutesAgo(4) })).toMatchObject({ status: 'interrupted' })
+  })
+
   it('falls back to the tab title when the process check fails', async () => {
     api.agentSessionsAlive.mockRejectedValue(new Error('ps failed'))
     expect(await reconciledRun()).toMatchObject({ status: 'running' })
@@ -707,13 +714,14 @@ describe('reconcileAgentRuns session check (#378)', () => {
   it.each([
     ['a remote run', { host: 'box' }],
     ['a run without a session id', { sessionId: undefined }],
-    ['a custom agent', { agentId: 'my-agent' }]
+    ['a custom agent', { agentId: 'my-agent' }],
+    ['a run whose tabs are still opening', { launchedAt: undefined }]
   ])('never checks processes for %s', async (_name, run) => {
     expect(await reconciledRun(run)).toMatchObject({ status: 'running' })
     expect(api.agentSessionsAlive).not.toHaveBeenCalled()
   })
 
-  it('leaves a run alone while its lane is still opening tabs', async () => {
+  it('leaves a run being killed to the kill', async () => {
     expect(await reconciledRun({}, true)).toMatchObject({ status: 'running' })
     expect(api.agentSessionsAlive).not.toHaveBeenCalled()
   })
@@ -721,7 +729,7 @@ describe('reconcileAgentRuns session check (#378)', () => {
   it('leaves a run restarted during the check alone', async () => {
     api.agentSessionsAlive.mockImplementation(async () => {
       const ticket = getBoard(useProjectsStore().state, PROJECT_PATH).tickets[0]
-      ticket.agentRun = { ...ticket.agentRun!, startedAt: minutesAgo(0) }
+      ticket.agentRun = { ...ticket.agentRun!, startedAt: minutesAgo(0), launchedAt: undefined }
       return ['gone']
     })
     expect(await reconciledRun()).toMatchObject({ status: 'running' })

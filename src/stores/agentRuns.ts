@@ -436,7 +436,7 @@ export async function autoRunLane(
       const launchedRun = runByTicketId.get(ticket.id)
       const runIsOurs = launchedRun !== undefined && isSameRun(ticket, launchedRun)
       if (!runIsOurs || !ticket.agentRun) return ticket
-      return { ...ticket, agentRun: { ...ticket.agentRun, cwd: directory } }
+      return { ...ticket, agentRun: { ...ticket.agentRun, cwd: directory, launchedAt: updatedAt } }
     }
     const updatedAt = new Date().toISOString()
     const launchedPlacementByTicketId = new Map(
@@ -980,16 +980,17 @@ const sessionCheckableAgentIds = new Set(
 
 const checkableSessionId = ({ agentRun: run }: Ticket): string | undefined => {
   const isLocalTerminalRun = run?.status === 'running' && run.mode === 'terminal' && !run.host
+  const hasFinishedLaunching = run?.launchedAt !== undefined
   const hasCheckableAgent = sessionCheckableAgentIds.has(run?.agentId ?? DEFAULT_AGENT.id)
-  return isLocalTerminalRun && hasCheckableAgent && isUuid(run.sessionId) ? run.sessionId : undefined
+  return isLocalTerminalRun && hasFinishedLaunching && hasCheckableAgent && isUuid(run.sessionId) ? run.sessionId : undefined
 }
 
 const checkLocalSessions = async (store: ProjectsStore): Promise<Record<string, TabLiveness>> => {
-  const sessionIds = Object.entries(store.state.boards ?? {}).flatMap(([projectPath, board]) =>
+  const sessionIds = Object.values(store.state.boards ?? {}).flatMap((board) =>
     board.tickets.flatMap((ticket) => {
       const sessionId = checkableSessionId(ticket)
-      const isLaneLaunching = store.autoRunning[autoRunKey(projectPath, ticket.agentRun?.laneId ?? '')]
-      return sessionId && !isLaneLaunching ? [sessionId] : []
+      const isBeingKilled = store.agentKilling[ticket.id]
+      return sessionId && !isBeingKilled ? [sessionId] : []
     })
   )
   if (sessionIds.length === 0) return {}
@@ -1059,6 +1060,7 @@ export async function resumeTicketAgent(store: ProjectsStore, projectPath: strin
       ...run,
       at: startedAt,
       startedAt,
+      launchedAt: startedAt,
       status: 'running',
       mode: 'terminal',
       succeeded: undefined,
