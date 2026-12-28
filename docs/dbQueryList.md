@@ -7062,6 +7062,144 @@ UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WH
 PRAGMA integrity_check;
 ```
 
+## 2026-12-28 — ticket #338 Idea lane (session 69639e75)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `70b86a8d-01fd-4018-b0ba-a2c493a06c01`. No app queries changed.
+```sql
+.schema tickets
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (335,338,339,340,341,342,78,14);
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+PRAGMA user_version;
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number,project_path,lane_id,substr(images_json,1,400) FROM tickets WHERE images_json LIKE '%Project999%';
+SELECT id,name,created_at FROM users;
+SELECT name FROM sqlite_master WHERE type='table'; -- fresh in-memory schema only
+SELECT name,type,"notnull",dflt_value,pk FROM pragma_table_info('<table>'); -- all 15 tables, compared with schema.ts
+SELECT count(*),count(auto_run_json),sum(coalesce(auto_run_json,'')<>'') FROM swim_lanes;
+SELECT count(*) FROM lane_store WHERE updated_at IS NULL;
+SELECT count(*) FROM workflows WHERE display_number IS NULL;
+SELECT count(*) FROM lane_store e WHERE NOT EXISTS (SELECT 1 FROM lane_store_versions v WHERE v.entry_id=e.id); -- same for workflow_store
+SELECT min(length(created_at)),max(length(created_at)),max(length(updated_at)) FROM tickets;
+SELECT count(*) FROM (SELECT 1 FROM lane_store_versions GROUP BY entry_id,published_at HAVING count(*)>1);
+VACUUM INTO '<scratchpad>/v.sqlite'; -- from a read-only connection
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<file>') AS TEXT), branch_name='t338-go-backend-2', worktree_path='<repo>/.worktrees/t338', lane_id='prd', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+SELECT lane_id,branch_name,worktree_path,typeof(description),length(description),description LIKE '%row replaces it%' FROM tickets WHERE id='<ticket>';
+```
+Temporary snapshot, deleted afterwards, checked for values Postgres would reject:
+```sql
+SELECT * FROM schema_meta;
+PRAGMA journal_mode;
+PRAGMA foreign_key_check;
+SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'; -- also indexes and triggers
+PRAGMA table_info(<table>);
+SELECT count(*) FROM <table>;
+SELECT typeof(<column>),count(*) FROM <table> GROUP BY 1;
+SELECT <column> FROM <table> WHERE <column> IS NOT NULL; -- text columns
+SELECT min(<column>),max(<column>) FROM <table>; -- integer columns
+SELECT count(*) FROM ticket_lane_visits WHERE ticket_id NOT IN (SELECT id FROM tickets);
+SELECT count(*) FROM tickets WHERE images_json LIKE '%Project999%';
+```
+
+## Ticket #338, Product Requirements Document lane, 2026-12-28
+Live DB, by the PRD agent. `<ticket>` is `70b86a8d-01fd-4018-b0ba-a2c493a06c01`. No app queries changed.
+```sql
+SELECT number,lane_id,move_to_lane_id,length(description) FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT count(*) FROM schema_meta;
+SELECT count(*) FROM <table> WHERE <text primary key> IS NULL; -- users, projects, tickets, both stores and their versions
+SELECT id FROM users;
+SELECT count(*) FROM tickets;
+SELECT count(*) FROM tickets WHERE images_json LIKE '%/Project999/attachments/%' OR images_json LIKE '%/Project Tracker/attachments/%';
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<prd>') AS TEXT), branch_name='t338-go-backend-2', worktree_path='<repo>/.worktrees/t338', move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd';
+PRAGMA integrity_check;
+SELECT lane_id,move_to_lane_id,branch_name,worktree_path,typeof(description),length(description) FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+```
+Throwaway database in the scratchpad, through `modernc.org/sqlite`:
+```sql
+PRAGMA journal_mode=WAL;
+CREATE TABLE t(a);
+INSERT INTO t VALUES(1);
+PRAGMA wal_checkpoint(TRUNCATE);
+VACUUM INTO ?; -- from a read-only connection
+SELECT count(*) FROM t;
+```
+
+## 2026-12-28 — ticket #338 In Development lane (session f63656f5)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`. No app queries changed.
+```sql
+.backup '<scratchpad>/t338-real.sqlite' -- the real-data copy for the migration test, deleted afterwards
+.backup '<scratchpad>/db-backup.sqlite'
+-- via `bun run pt ticket pr 338` and `bun run pt ticket move 338 --from in-development --to in-pr`
+UPDATE tickets SET pull_request_url=<url>, pull_request_state='open' WHERE project_path='<repo>' AND number=338;
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE project_path='<repo>' AND number=338 AND lane_id='in-development';
+SELECT lane_id, move_to_lane_id, pull_request_url FROM tickets WHERE project_path='<repo>' AND number=338;
+PRAGMA integrity_check;
+```
+Go server, Postgres (`server/internal/postgres/`). The table and trigger definitions are in `schema.sql`.
+```sql
+SELECT version FROM schema_meta;                          -- health and startup
+SELECT pg_advisory_xact_lock(<id>);                       -- startup and migration
+SHOW server_encoding;
+SELECT tablename FROM pg_tables WHERE schemaname = current_schema();
+INSERT INTO schema_meta (version) VALUES (12);
+INSERT INTO users (id, name, created_at) VALUES ('local', 'Local', statement_time_text());
+-- migration only
+SELECT column_name, data_type, is_nullable FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = <table>;
+ALTER TABLE <table> DISABLE TRIGGER USER;                 -- ENABLE before commit
+SELECT EXISTS (SELECT 1 FROM <table>);                    -- users: WHERE id <> 'local'
+DELETE FROM users; DELETE FROM schema_meta;               -- the startup rows, replaced by the source's
+COPY <table> (<columns>) FROM STDIN BINARY;
+SELECT count(*) FROM <table>;
+SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema() AND is_identity = 'YES';
+SELECT GREATEST(COALESCE(max(<identity>), 0) + 1, 1) FROM <table>;
+ALTER TABLE <table> ALTER COLUMN <identity> RESTART WITH <next>;
+```
+`migrate-sqlite`, SQLite (`server/internal/migration/`). Only the first statement touches the source file; the rest read the temporary snapshot.
+```sql
+VACUUM INTO '<snapshot>';
+SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='schema_meta';
+SELECT CAST(version AS TEXT) FROM schema_meta;
+SELECT count(*) FROM schema_meta WHERE version > 12;
+SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\' ORDER BY name;
+SELECT name FROM pragma_table_xinfo(<table>);
+SELECT name FROM pragma_table_info(<table>) WHERE pk > 0 ORDER BY pk;
+SELECT count(*) FROM <table> WHERE <unknown column> <> '';
+SELECT violation."table", violation.rowid, violation.parent, foreign_key."from", foreign_key."to" FROM pragma_foreign_key_check AS violation JOIN pragma_foreign_key_list(violation."table") AS foreign_key ON foreign_key.id = violation.fkid;
+SELECT count(*) FROM <parent> WHERE CAST(<parent column> AS TEXT) = (SELECT CAST(<column> AS TEXT) FROM <table> WHERE rowid = ?);
+SELECT CAST(id AS TEXT) FROM tickets WHERE instr(CAST(images_json AS TEXT), '/Project999/attachments/') > 0 OR instr(CAST(images_json AS TEXT), '/Project Tracker/attachments/') > 0 ORDER BY id;
+SELECT count(*) FROM workflows WHERE display_number IS NULL;
+SELECT count(*) FROM <lane_store|workflow_store> AS entry WHERE NOT EXISTS (SELECT 1 FROM <versions table> WHERE CAST(entry_id AS TEXT) = CAST(entry.id AS TEXT));
+SELECT count(*) FROM users WHERE CAST(id AS TEXT) = 'local';
+SELECT <key column> FROM <table> WHERE rowid = ?;
+SELECT rowid, <columns> FROM <table> ORDER BY rowid;
+SELECT count(*) FROM <table>;
+```
+Tests create and drop databases named `t338_<random>` (`CREATE DATABASE`, `DROP DATABASE … WITH (FORCE)`).
+
+## Ticket #338, Merge Request Review lane, 2026-12-28 (session 0919daf9)
+
+App database, SQLite:
+```sql
+SELECT name FROM pragma_table_info('tickets');
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=338;   -- ownership check, again before the merge
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/t338-copy.sqlite'
+-- after the merge, via `bun run pt ticket move 338 --from in-pr --to in-dev`
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE project_path='<repo>' AND number=338 AND lane_id='in-pr';
+SELECT lane_id, move_to_lane_id, pull_request_url FROM tickets WHERE project_path='<repo>' AND number=338;
+PRAGMA integrity_check;
+```
+Migration check, run on the copy and on a temporary Postgres database `t338_real` (`createdb`, `dropdb`), comparing checksums:
+```sql
+SELECT id, project_path, lane_id, number, title, description, closed_at, updated_at FROM tickets ORDER BY id;
+SELECT id, ticket_id, lane_id, entered_at, left_at, backfilled FROM ticket_lane_visits ORDER BY id;
+```
+
 ## 2026-12-28 — ticket #372 Idea lane (session a07838f0)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `568005bb-c324-4862-802e-f6c79ab425fc`. No app queries changed.
 ```sql
