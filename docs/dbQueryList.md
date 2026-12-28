@@ -5900,3 +5900,11 @@ SELECT agent_file_path FROM swim_lanes WHERE id='collide';
 SELECT prompts_json FROM workflow_store WHERE name=?;
 SELECT lanes_json FROM workflows WHERE name=? AND project_path LIKE '%test-board';
 ```
+
+Merge, live database
+```sql
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), pull_request_url FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

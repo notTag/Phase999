@@ -48,9 +48,7 @@
 
 ### Open
 
-- Merge PR #379 now, or publish v0.16.0 first?
-	- The 0.16.0 commit and tag are only on local main. From `electron/release.ts` and #352, any new commit on origin/main stops that release from resuming
-	- Recommended: publish first, then merge
+None
 
 ### Answered
 
@@ -66,3 +64,5 @@
 	- Answer (PRD agent): no, there is no new or changed UI. Goes to In Development
 - Who owns a prompt file when a republish renames one lane and gives another lane its old name?
 	- Answer (In Development agent): the lane whose own file path it was. The other lane gets its own folder
+- Merge PR #379 before v0.16.0 is published?
+	- Answer: yes, a pending release should not hold up the pipeline. Until 0.16.0 is published, its local tag needs sorting out by hand before that release can continue
