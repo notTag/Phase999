@@ -58,3 +58,20 @@ None
 	- Answer: no. The dialog comes from `electron .`, which only the dev app uses
 - Which fix?
 	- Left to the PRD lane. Suggested: hold dev restarts while a release runs
+
+## Ticket #352, PRD lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which fix?
+	- Answer: hold dev restarts while a release runs, then restart once if main-process output changed. See `docs/prd/t352-dev-restart-during-release.md`
+- Can the dev script know that a release is running?
+	- Answer: yes, over a Node IPC channel. Tested with this repo's Electron
+- Restart after a failed release?
+	- Answer: no. The run lives only in memory, so a restart would erase the error
+- Does it need design?
+	- Answer: no. Dev script only, no screen changes
