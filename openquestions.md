@@ -754,3 +754,20 @@ None
 	- Answer (Idea agent): not for real work. Their prompts still name the SQLite file, so the README says so
 - Do all storage tests run against both backends?
 	- Answer (Idea agent): the behavior tests do. Migration, backfill and snapshot tests are about the SQLite file and stay SQLite-only
+
+## Ticket #341, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- When can development start?
+	- Answer (Lead orchestrator): only after #340 is merged. Order: #338, #339, #340, #341, #342
+- Does `bun run pt` follow the backend setting?
+	- Answer (PRD agent): yes. #339 leaves it on SQLite and expects this ticket to switch it, so API mode runs the Go CLI. `set-ticket-version` does the same
+- Does Show Backups in Finder stay on in API mode?
+	- Answer (PRD agent): no. Its snapshots are of the stale SQLite file, so it is disabled along with Back Up Database Now
+- How does a window reload after a failed write, a reconnect or an outside change?
+	- Answer (PRD agent): all three set the same "changed" mark, and the existing poll retries until the state is read
