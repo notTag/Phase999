@@ -152,3 +152,18 @@ None
 	- Answer (PRD agent): no, only when there was no usable anchor. A second Shift-click measures from the same card, as on macOS
 - What does Command-Shift-click do?
 	- Answer (PRD agent): the same as Shift-click
+
+## Ticket #362, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do checked cards need a stronger look than the checkbox?
+	- Answer (Design agent): yes, a 4px accent bar on the left edge. The border stays for hover and focus, and a tinted fill would cost title contrast
+- Are the shortcuts hinted anywhere?
+	- Answer (Design agent): only in the checkbox tooltip
+- How is text highlight stopped?
+	- Answer (Design agent, tested in headless Chrome): `user-select: none` on the card, so no mousedown handling

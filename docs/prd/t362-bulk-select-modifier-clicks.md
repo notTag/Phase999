@@ -50,6 +50,24 @@ The **anchor** is the last card picked by Command-click, Shift-click with no usa
 ## Design
 Needed. It adds new click interactions to the board cards. Design should settle whether checked cards need a stronger look than the checkbox alone, and whether the shortcuts are hinted anywhere (such as the checkbox tooltip).
 
+## Design
+Mock: `Design/t362-bulk-select-modifier-clicks.html`, 8 frames on the app's real CSS. The lanes respond to real clicks. Its `<style id="proposed">` block goes in `src/styles/board.css`. Attached to the ticket as "Design 1". Made as an HTML mock, not in Stitch.
+
+- **Checked cards get a stronger look:** a 4px `--color-accent` bar inside the left edge, on top of the checkbox. A checked range then reads as one run down the lane
+- **How:** `TicketCard.vue` adds `'ticket-selected': selected` to the card's class. One rule: `.ticket-selected::before { box-shadow: inset 4px 0 0 var(--color-accent) }`. It follows the card radius setting, stays solid when card opacity is 0, and shows on the drag ghost, which clones the card
+- **Border and fill don't change.** The accent border already means hover or focus, so a focused checked card stays easy to spot. A tinted fill was rejected: at 12% accent, title contrast in Solarized Dark drops from 4.7 to 4.0
+- **No mark on the anchor**, as in Finder
+- **Hint:** only in the checkbox tooltip, three lines. The `aria-label` stays as it is
+  - `Select (run / move)`
+  - `⌘-click a card to add or remove it`
+  - `⇧-click a card to select a range`
+- **Text highlight:** `user-select: none` on `.ticket`. Use this instead of `preventDefault` on mousedown. Nothing is needed in the mouse handlers, so dragging is untouched. Card text can no longer be highlighted or copied from the board; it still can in the ticket modal
+- **Motion:** none. The bar appears at once
+
+Measured in headless Chrome with real mouse events: with `user-select: none`, Shift-click and Command-click highlighted nothing, even with the text cursor already in the lane heading. Without it, Shift-click highlighted the cards in between. A page text search still found card text.
+
+Check in the running app: dragging alone and in bulk, Find on page, Control-click, and the three-line tooltip.
+
 ## Out of scope
 - Keyboard-only selection (Shift+arrows, Command+A, Escape to clear)
 - Dragging a box around cards
