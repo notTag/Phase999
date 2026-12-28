@@ -737,3 +737,20 @@ None
 
 - Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
+
+## Ticket #379, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which headers get the Support button?
+	- Answer (Idea agent, from the title): the projects dashboard and the ticket board
+- Which Stripe account?
+	- Answer (Idea agent, from the ticket's example): East End Systems, which the Stripe CLI is logged in to
+- What is the live product called?
+	- Answer (agent default): "Support Phase999"
+- When are the live product, price and payment link created?
+	- Answer (Idea agent): in the In Development lane. The ticket already approves creating them live
