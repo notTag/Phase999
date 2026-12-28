@@ -66,3 +66,61 @@ None
 	- Answer (In Development agent): the lane whose own file path it was. The other lane gets its own folder
 - Merge PR #379 before v0.16.0 is published?
 	- Answer: yes, a pending release should not hold up the pipeline. Until 0.16.0 is published, its local tag needs sorting out by hand before that release can continue
+
+## Ticket #352, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Why did the app crash during a release?
+	- Answer: `bun run dev` restarted Electron when the release bumped `package.json`, while the release's build had deleted `out/`. Reproduced the recompile and the missing `main.js` in a scratch copy
+- Does it affect the packaged app?
+	- Answer: no. The dialog comes from `electron .`, which only the dev app uses
+- Which fix?
+	- Left to the PRD lane. Suggested: hold dev restarts while a release runs
+
+## Ticket #352, PRD lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which fix?
+	- Answer: hold dev restarts while a release runs, then restart once if main-process output changed. See `docs/prd/t352-dev-restart-during-release.md`
+- Can the dev script know that a release is running?
+	- Answer: yes, over a Node IPC channel. Tested with this repo's Electron
+- Restart after a failed release?
+	- Answer: no. The run lives only in memory, so a restart would erase the error
+- Does it need design?
+	- Answer: no. Dev script only, no screen changes
+
+## Ticket #352, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What if the last compile had errors when the release succeeds?
+	- Answer: no restart, same as outside a release. The next clean compile restarts the app
+- `v0.16.0` is on the local `main` only (checked 2026-12-28): publish it before this pull request merges?
+	- Answer: yes, the user publishes it first. If the merge comes first, the app refuses to resume that release
+
+## Ticket #352, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What should happen to a wiped `out/` after a failed release?
+	- Answer (review agent): compile it again straight away, without a restart, so the open app can still reload with its error on screen
+- Merge PR #380 before v0.16.0 is published?
+	- Answer (review agent): yes, following the later #351 decision that a pending release should not hold up the pipeline. PR #379 had already merged ahead of v0.16.0, so its tag needs sorting out by hand either way
