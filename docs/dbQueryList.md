@@ -7495,3 +7495,12 @@ UPDATE workflows SET synced_at = NULL, locked = 0 WHERE store_entry_id IS NOT NU
 UPDATE swim_lanes SET synced_at = NULL WHERE store_entry_id IS NOT NULL;
 UPDATE workflows SET locked = 0;
 ```
+
+Ticket move at the end, live database. `<ticket>` = `6621c369-d88d-4d80-b955-f46744de60db`:
+```sql
+SELECT id, lane_id, move_to_lane_id, ready_lane_id, next_lane_rules_json, branch_name FROM tickets WHERE project_path='<repo>' AND number=340;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
