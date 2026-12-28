@@ -6798,3 +6798,26 @@ SELECT group_concat(lane_id) FROM (SELECT lane_id FROM tickets WHERE id IN (<ids
 PRAGMA journal_mode;
 PRAGMA wal_checkpoint;
 ```
+
+## 2026-12-28 — ticket #362 Merge Request Review lane (session 1d40f3d4)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `0873b767-e315-4c24-84eb-22276f1a3496`. No app queries changed.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=362; -- again just before the merge
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT pull_request_url, move_to_lane_id FROM tickets WHERE id='<ticket>';
+SELECT id,next_lane_id FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';
+-- after the merge
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Throwaway test app copy (`scripts/test-app.mjs`), deleted afterwards. `<board>` = its `projects/test-board`:
+```sql
+.schema tickets
+INSERT OR IGNORE INTO projects(path,name,status,priority,notes,source,has_git,has_package_json,has_readme,last_scanned_at) SELECT '<board>','test-362',... FROM projects LIMIT 1;
+INSERT OR IGNORE INTO project_members(project_path,user_id,joined_at) SELECT '<board>',id,'<now>' FROM users;
+INSERT OR REPLACE INTO swim_lanes(id,project_path,name,agent_prompt,agent_file_path,position) VALUES('idea','<board>','Lane A','','',0),('backlog2','<board>','Lane B','','',1);
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,pull_request_url) SELECT ... FROM c; -- 65 test tickets
+SELECT path,name FROM projects WHERE path LIKE '%test-board%';
+SELECT project_path,count(*) FROM tickets WHERE project_path LIKE '%test-board%' GROUP BY 1;
+```

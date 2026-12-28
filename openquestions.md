@@ -726,3 +726,14 @@ None
 	- Answer (In Development agent, tested in the app): yes. The ticket stays closed and the selection is unchanged
 - Do dragging and Find on page still work with `user-select: none` on cards?
 	- Answer (In Development agent, tested in the app): yes, single and bulk drag both move tickets, and Find still matches card text
+
+## Ticket #362, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
+	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
