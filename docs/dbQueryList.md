@@ -6022,4 +6022,7 @@ SELECT lane_id,move_to_lane_id FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
+SELECT number,lane_id,move_to_lane_id,updated_at FROM tickets WHERE project_path='<repo>' AND (number=354 OR lane_id='in-pr') ORDER BY updated_at DESC LIMIT 8;
+UPDATE tickets SET move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' AND move_to_lane_id='in-development' RETURNING number, lane_id, move_to_lane_id IS NULL;
+PRAGMA integrity_check;
 ```
