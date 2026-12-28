@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<!-- #366: "Open Tab" on the Project Dashboard, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#366 Dashboard Open Tab</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS: modal.css, after the .open-tab-* rules */
+  .open-tab-list h3.open-tab-project { gap: 12px; font-size: 0.875rem; }
+  .open-tab-project span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .modal p.open-tab-empty.field-error { color: var(--color-destructive); }
+  .modal p.open-tab-failure { margin: 0; padding: 0 24px 8px; color: var(--color-destructive); font-size: 0.75rem; }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1328px; padding: 24px; }
+  .frames { display: grid; grid-template-columns: repeat(2, 640px); gap: 28px 48px; align-items: start; }
+  .wide { grid-column: 1 / -1; width: 1280px; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .stage { position: relative; overflow: hidden; outline: 1px solid var(--color-border); background: var(--color-surface); }
+  .stage .modal-backdrop { position: absolute; }
+  .stage.bare .modal-backdrop { position: static; padding: 16px 40px; }
+  .stage.bare .open-tab-modal { margin-top: 0; max-height: none; }
+  .stage .titlebar { position: relative; z-index: 1; }
+  .dashboard { display: grid; gap: 14px; padding: 16px 24px; }
+  .dashboard .metrics { grid-template-columns: repeat(8, minmax(0, 1fr)); margin: 0; }
+  .forced-focus { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const FAILED = "Couldn't check. Reopen this window to try again."
+  const CHECKING = '<p class="open-tab-empty" role="status">Checking…</p>'
+  const PROJECT_FAILED = `<p class="open-tab-empty field-error" role="alert">${FAILED}</p>`
+
+  const pill = (text) => (text ? `<span class="open-tab-pill" title="${text}">${text}</span>` : '')
+  const error = (text) => (text ? `<p class="open-tab-note field-error" role="alert">${text}</p>` : '')
+
+  const row = ({ number, name, label, machine, headless, focusing, missing, focused }) => {
+    const content = `${number ? `<span class="open-tab-number">#${number}</span>` : ''}<span class="open-tab-name" title="${name}">${name}</span>${pill(headless && 'headless')}${pill(machine)}${label ? `<span class="open-tab-lane" title="${label}">${label}</span>` : ''}`
+    const element = headless
+      ? `<div class="open-tab-row">${content}<span class="open-tab-go"></span></div>`
+      : `<button type="button" class="open-tab-row${focused ? ' forced-focus' : ''}"${focusing ? ' disabled aria-busy="true"' : ''}>${content}<span class="open-tab-go" aria-hidden="true">${focusing ? '…' : '↗'}</span></button>`
+    return `<li>${element}${error(missing)}</li>`
+  }
+  const lead = (extra) => row({ name: 'Lead orchestrator', ...extra })
+  const lane = (name, extra) => row({ name, label: 'Lane orchestrator', ...extra })
+  const ticket = (number, name, label, extra) => row({ number, name, label, ...extra })
+
+  const group = ({ name, rows, isChecking, hasFailed }) => {
+    const count = rows.length ? `<span>${rows.length}</span>` : ''
+    const status = isChecking ? CHECKING : hasFailed ? PROJECT_FAILED : ''
+    const list = rows.length ? `<ul>${rows.join('')}</ul>` : ''
+    return `<section class="open-tab-list" aria-label="${name}"><h3 class="open-tab-project"><span title="${name}">${name}</span>${count}</h3>${status}${list}</section>`
+  }
+  const modal = ({ groups = [], message, terminalFailed }) => `<div class="modal-backdrop"><section class="modal open-tab-modal" role="dialog" aria-modal="true" aria-label="Open Tab">
+    <header class="open-tab-header"><h2>Open Tab</h2><button type="button" class="secondary icon-button" title="Close (Esc)" aria-label="Close">×</button></header>
+    ${terminalFailed ? `<p class="open-tab-failure" role="alert">${FAILED}</p>` : ''}
+    <div class="open-tab-lists">${message ? `<p class="open-tab-empty" role="status">${message}</p>` : groups.map(group).join('')}</div></section></div>`
+
+  const button = (label, extra = '') => `<button class="secondary"${extra}>${label}</button>`
+  const OPEN_TAB = button('<span class="open-tab-glyph" aria-hidden="true">&gt;_</span> Open Tab', ' title="See and jump to running agent tabs in the projects shown"')
+  const picker = (label, value) => `<div class="filter-menu"><button class="filter-trigger"><span>${label}</span><strong>${value}</strong></button></div>`
+  const collapsible = `${picker('Open In', 'Ghostty')}${picker('Theme', 'Solarized Light')}${button('+ New project')}${OPEN_TAB}${button('Add')}${button('Dirs')}`
+  const titlebar = (actions) => `<header class="titlebar"><span class="titlebar-title">Phase999</span><div class="titlebar-actions">${button('📊 Metrics')}${actions}</div></header>`
+  const wideTitlebar = titlebar(`${collapsible}<button>Scan</button>${button('⚙ Settings')}`)
+  const narrowTitlebar = titlebar(`<button>Scan</button>${button('⚙ Settings')}<div class="titlebar-overflow filter-menu">${button('⋯', ' aria-label="More actions"')}<div class="filter-popover titlebar-overflow-menu">${collapsible}</div></div>`)
+
+  const tile = ([label, value]) => `<button class="metric${label === 'Active' ? ' selected' : ''}"><span>${label}</span><strong>${value}</strong></button>`
+  const TILES = [['Total', 34], ['Visible', 29], ['Active', 7], ['Ongoing', 9], ['Completed', 6], ['High Priority', 4], ['Third Party', 3], ['Hidden', 5]]
+  const PROJECTS = ['Phase999/electron-app', 'acme-web', 'data-pipeline', 'mobile-app', 'notes-cli', 'themes', 'website']
+  const card = (name) => `<article class="project-card"><div class="project-heading"><div><h2>${name}</h2><code>/Users/you/Code/${name}</code></div></div><div class="project-meta"><span>active</span><span>high priority</span><span>git</span></div></article>`
+  const dashboard = `<div class="dashboard"><section class="metrics">${TILES.map(tile).join('')}</section><section class="project-list">${PROJECTS.map(card).join('')}</section></div>`
+
+  const APP = { name: 'Phase999/electron-app', rows: [lead(), lane('Merge Request Review'), lane('Design'), ticket(366, 'Add "Open Tab" to the Project Dashboard', 'Design', { focused: true }), ticket(335, 'Build Go backend API from the DB query list, one endpoint group at a time', 'Product Requirements Document')] }
+  const PIPELINE = { name: 'data-pipeline', rows: [lane('Design', { headless: true, machine: 'mac-mini' }), ticket(41, 'Retry failed loads', 'In Development')] }
+  const MOBILE = { name: 'mobile-app', rows: [ticket(12, 'Offline mode', 'In Development', { headless: true })] }
+  const TITLES = ['Bundling chunks too large', 'Ticket modal updates', 'Review the query list', 'Every workflow should have a unique id']
+  const many = (first, count) => Array.from({ length: count }, (_, index) => ticket(first - index, TITLES[index % 4], index % 3 ? 'In Development' : 'Release'))
+
+  const FRAMES = [
+    { name: '1 · Default window, 1280px. Active filter: 7 projects shown, 3 have open tabs. First ticket row shows keyboard focus', wide: true, height: 840, before: wideTitlebar + dashboard, modal: { groups: [APP, PIPELINE, MOBILE] } },
+    { name: '2 · Just opened', modal: { message: 'Checking…' } },
+    { name: '3 · Nothing open, or no projects match the filters', modal: { message: 'None active' } },
+    { name: "4 · data-pipeline's machine hasn't answered: its place is held", modal: { groups: [{ name: 'acme-web', rows: [lead(), ticket(88, 'Checkout redesign', 'Design')] }, { name: 'data-pipeline', rows: [ticket(41, 'Retry failed loads', 'In Development')], isChecking: true }, MOBILE] } },
+    { name: "5 · That machine didn't answer: the message replaces that line. notes-cli has no rows, but still shows the failure", modal: { groups: [{ name: 'acme-web', rows: [lead(), ticket(88, 'Checkout redesign', 'Design')] }, { name: 'data-pipeline', rows: [ticket(41, 'Retry failed loads', 'In Development')], hasFailed: true }, { name: 'notes-cli', rows: [], hasFailed: true }] } },
+    { name: "6 · A terminal didn't list its tabs: one message, above the scrolling list", modal: { terminalFailed: true, groups: [PIPELINE, MOBILE] } },
+    { name: '7 · Same lane in two projects: the message stays under the clicked row', modal: { groups: [{ name: 'acme-web', rows: [lane('Design', { missing: 'That tab is no longer open.' }), ticket(88, 'Checkout redesign', 'Design')] }, { name: 'data-pipeline', rows: [lane('Design'), ticket(41, 'Retry failed loads', 'In Development', { focusing: true })] }] } },
+    { name: '8 · Dark; long names; headless Lead on another machine', dark: true, modal: { groups: [{ name: 'clients/northwind-trading-company/internal-tools/warehouse-scheduling-service', rows: [lead({ headless: true, machine: 'mac-mini' }), lane('Product Requirements Document', { headless: true, machine: 'mac-mini' }), ticket(1204, 'Move the warehouse scheduling rules into the shared package', 'Product Requirements Document', { machine: 'mac-mini' })] }, MOBILE] } },
+    { name: '9 · Many tabs: the list scrolls, the header and failure message stay', height: 620, modal: { terminalFailed: true, groups: [{ name: 'Phase999/electron-app', rows: [lead(), lane('Design'), ...many(366, 7)] }, { name: 'acme-web', rows: many(88, 9) }] } },
+    { name: '10 · Narrow title bar: the button moves into the ⋯ menu', height: 320, before: narrowTitlebar }
+  ]
+  const frame = ({ name, wide, height, dark, before = '', modal: content }) => `<div class="${wide ? 'wide' : ''}"><p class="frame-name">${name}</p>
+    <div class="stage${dark ? ' dark' : ''}${height ? '' : ' bare'}" style="${height ? `height:${height}px` : ''}">${before}${content ? modal(content) : ''}</div></div>`
+  document.querySelector('.frames').innerHTML = FRAMES.map(frame).join('')
+
+  const wideBar = document.querySelector('.titlebar')
+  const lastButton = wideBar.querySelector('.titlebar-actions').lastElementChild
+  const firstAction = wideBar.querySelector('.titlebar-actions').firstElementChild
+  document.body.dataset.titlebar = `client ${wideBar.clientWidth} scroll ${wideBar.scrollWidth} actions ${Math.round(lastButton.getBoundingClientRect().right - firstAction.getBoundingClientRect().left)}`
+</script>
+</body>
+</html>
