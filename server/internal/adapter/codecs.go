@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,9 +19,16 @@ type codec struct {
 	store func(value json.RawMessage) (any, error)
 }
 
+const (
+	defaultPollMinutes = 2
+	maxSafeInteger     = 1<<53 - 1
+)
+
 var PullRequestStates = []string{"open", "draft", "merged", "closed"}
 
 var semanticVersion = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$`)
+
+var jsonEscape = regexp.MustCompile(`\\(?:u202[89]|.)`)
 
 var (
 	errNeedsText        = errors.New("must be text")
@@ -46,6 +54,12 @@ var (
 	checklist    = storedJSON(isChecklist, "must be a list of items like {\"text\": \"…\", \"done\": false}")
 	laneVisits   = storedJSON(isJSONObject, "can't be edited")
 	rules        = codec{read: readNextLaneRules, store: optional(storeNextLaneRules)}
+
+	textOrEmpty   = codec{read: readValue, store: storeTextOrBlank}
+	flagUnlessOff = codec{read: readFlag, store: storeFlagUnlessOff}
+	pollMinutes   = codec{read: readValue, store: storePollMinutes}
+	graphPoint    = storedJSON(isGraphPoint, "must be an object like {\"x\": 0, \"y\": 0}")
+	remotePaths   = storedJSON(decodes[map[string]string], "must be an object of text values")
 )
 
 func encodeJSON(value any) json.RawMessage {
@@ -55,7 +69,19 @@ func encodeJSON(value any) json.RawMessage {
 	if err := encoder.Encode(value); err != nil {
 		panic(err)
 	}
-	return bytes.TrimSpace(encoded.Bytes())
+	return withLiteralLineSeparators(bytes.TrimSpace(encoded.Bytes()))
+}
+
+func withLiteralLineSeparators(encoded []byte) []byte {
+	return jsonEscape.ReplaceAllFunc(encoded, func(escape []byte) []byte {
+		switch string(escape) {
+		case `\u2028`:
+			return []byte("\u2028")
+		case `\u2029`:
+			return []byte("\u2029")
+		}
+		return escape
+	})
 }
 
 func JSONTextContent(text string) string {
@@ -157,6 +183,33 @@ func storeFlag(value json.RawMessage) (any, error) {
 		return int64(1), nil
 	}
 	return int64(0), nil
+}
+
+func storeFlagUnlessOff(value json.RawMessage) (any, error) {
+	if isNull(value) {
+		return int64(1), nil
+	}
+	return storeFlag(value)
+}
+
+func storePollMinutes(value json.RawMessage) (any, error) {
+	if isNull(value) {
+		return int64(defaultPollMinutes), nil
+	}
+	minutes, valid := decode[float64](value)
+	if !valid {
+		return nil, errNeedsWholeNumber
+	}
+	isWholeMinutes := minutes >= 1 && minutes == math.Trunc(minutes) && minutes <= maxSafeInteger
+	if !isWholeMinutes {
+		return int64(defaultPollMinutes), nil
+	}
+	return int64(minutes), nil
+}
+
+func isGraphPoint(value json.RawMessage) bool {
+	point, valid := decode[map[string]json.RawMessage](value)
+	return valid && decodes[float64](point["x"]) && decodes[float64](point["y"])
 }
 
 func storePullRequestState(value json.RawMessage) (any, error) {

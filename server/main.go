@@ -98,8 +98,10 @@ func serve(ctx context.Context, getenv func(string) string, output io.Writer) er
 		return err
 	}
 
+	boardAdapter := adapter.New(gateway)
+	go boardAdapter.RelayChanges(ctx)
 	fmt.Fprintf(output, "Listening on http://%s\n", address)
-	return serveUntilDone(ctx, listener, api.NewHandler(adapter.New(gateway), apiToken))
+	return serveUntilDone(ctx, listener, api.NewHandler(boardAdapter, apiToken))
 }
 
 func serveUntilDone(ctx context.Context, listener net.Listener, handler http.Handler) error {

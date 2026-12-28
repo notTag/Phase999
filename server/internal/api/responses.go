@@ -39,7 +39,14 @@ func respondJSON(respond responder) http.Handler {
 			writeFailure(writer, err)
 			return
 		}
-		writeJSON(writer, http.StatusOK, body)
+		switch body := body.(type) {
+		case nil:
+			writer.WriteHeader(http.StatusNoContent)
+		case http.Handler:
+			body.ServeHTTP(writer, request)
+		default:
+			writeJSON(writer, http.StatusOK, body)
+		}
 	})
 }
 

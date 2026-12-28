@@ -7395,3 +7395,96 @@ UPDATE tickets SET pull_request_state='merged', pull_request_merged_at=?, update
 UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at=? WHERE id=?;
 ```
 The copy was migrated into a temporary Postgres database `t339_manual`. The Go CLI created, edited, moved and versioned one test ticket there.
+
+
+## 2026-12-28 — ticket #340 Idea lane (session c6273c9b)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `6621c369-d88d-4d80-b955-f46744de60db`. No app queries changed.
+```sql
+.schema tickets
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (335,336,337,338,339,340,341,342);
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (338,339,343,344);
+SELECT number||': '||description FROM tickets WHERE project_path='<repo>' AND number IN (338,339);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t340-description.md') AS TEXT), branch_name='t340-go-backend-4', worktree_path='<repo>/.worktrees/t340', lane_id='prd', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, branch_name, worktree_path, typeof(description), length(description);
+PRAGMA integrity_check;
+```
+
+## 2026-12-28 — ticket #340 Product Requirements Document lane (session d12e88fc)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `6621c369-d88d-4d80-b955-f46744de60db`. No app queries changed.
+```sql
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (335,336,337,338,339,340,341,342,343,344,351);
+SELECT length(description), updated_at, lane_id, move_to_lane_id FROM tickets WHERE id='<ticket>';
+.schema tickets
+SELECT number||' '||lane_id||': '||description FROM tickets WHERE project_path='<repo>' AND number IN (338,339,344);
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=341; -- same for 338 and 339
+SELECT description FROM tickets WHERE id='<ticket>';
+SELECT lane_id, next_lane_rules_json FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-development';
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+UPDATE tickets SET move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t340-new.md') AS TEXT), lane_id='in-development', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, typeof(description), length(description), branch_name, worktree_path;
+COMMIT;
+PRAGMA integrity_check;
+```
+Scratch copy of the live database (`.backup`), read only by the fingerprint check and deleted afterwards:
+```sql
+PRAGMA table_info(swim_lanes);
+SELECT * FROM swim_lanes WHERE store_entry_id IS NOT NULL;
+SELECT * FROM workflows WHERE store_entry_id IS NOT NULL;
+SELECT * FROM workflow_store WHERE id='<entry>';
+SELECT lanes_json FROM workflows;
+SELECT count(*) FROM lane_store WHERE lane_json LIKE '%auto_run_json%'; -- same for workflow_store and workflows on lanes_json
+SELECT count(*) FROM swim_lanes WHERE auto_run_json IS NOT NULL AND auto_run_json<>'';
+```
+
+## 2026-12-28 — ticket #340 In Development lane (session cd0e7d59)
+Live database, read only: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`. No app queries changed.
+```sql
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (338,339,340,341,342,344);
+-- counts stored lanes that hold default_agent_orchestrator_prompt or auto_run_json, same for workflow_store, workflow_store_versions, lane_store and lane_store_versions
+SELECT count(*), sum(lane.value->>'default_agent_orchestrator_prompt' <> ''), sum(lane.value->>'auto_run_json' IS NOT NULL) FROM workflows, json_each(workflows.lanes_json) lane;
+.backup '<scratchpad>/live/phase999.sqlite'
+```
+The copy was migrated into a temporary Postgres database `t340_live`, to compare `GET /v1/state` with `peekState`.
+
+New Go server queries (Postgres). Every write takes the first lock, then the project rows, in one transaction:
+```sql
+SELECT pg_advisory_xact_lock($1);        -- E10-E26 writes
+SELECT pg_advisory_xact_lock_shared($1); -- E3-E8
+SELECT path FROM projects WHERE path = $1 FOR NO KEY UPDATE;
+SELECT pg_notify($1, $2);                -- once per write that changed a row
+LISTEN phase999_changes;
+-- table and column names come from constants in server/internal/adapter
+SELECT <columns> FROM <table> WHERE <column> = $1 AND <column> = ANY($2) ORDER BY <column> NULLS FIRST;
+INSERT INTO <table> (<columns>) VALUES (...);
+INSERT INTO <table> (<columns>) VALUES (...) ON CONFLICT DO NOTHING;
+INSERT INTO <table> (<columns>) VALUES (...) ON CONFLICT (<key>) DO UPDATE SET <column> = excluded.<column>;
+UPDATE <table> SET <column> = $1 WHERE <column> = $2;
+DELETE FROM <table> WHERE <column> = $1;
+```
+| Tables | Read | Insert or upsert | Update | Delete |
+|---|---|---|---|---|
+| `swim_lanes` | E10-E13, E15, E16, E21-E26 | E10, E11, E16, E22, E23, E25, E26 | E11, E12, E26 | E13, E16, E23, E25 |
+| `tickets` | E14-E16, E44 | E16 | E14, E16, E23, E25 | E7, E16 |
+| `projects`, `project_members` | E10-E26, E43, E44 | E16 | E19, E22-E25 | E16 |
+| `workflows` | E10-E13, E15, E16, E19, E21-E26 | E19, E22-E25 | E10-E13, E16, E23, E24, E26 | E25 |
+| `user_settings` | E15, E20 | E16, E20 | | |
+| `user_paths`, `project_paths` | E15 | E16 | | E16 |
+| `lane_store`, `workflow_store` | E15, E21-E25 | | | |
+
+E43 counts closed tickets with one grouped `SELECT` over `projects`, `project_members`, `tickets` and `swim_lanes` (`server/internal/postgres/metrics.go`).
+
+## 2026-12-28 — ticket #340 Merge Request Review lane (session 6b6c5e1a)
+
+App database (`phase999.sqlite`), read-only:
+
+```sql
+SELECT id, lane_id, title, agent_run_json, updated_at FROM tickets WHERE project_path='<repo>' AND number=340;
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+-- count stored lanes that still hold a filled legacy orchestrator default; repeated for workflow_store and workflow_store_versions
+SELECT w.project_path, w.id, length(json_extract(j.value,'$.default_agent_orchestrator_prompt')), count(*) FROM workflows w, json_each(w.lanes_json) j WHERE trim(coalesce(json_extract(j.value,'$.default_agent_orchestrator_prompt'),''))<>'' GROUP BY 1,2,3;
+```

@@ -1051,3 +1051,63 @@ None
 	- Answer (review agent): it lists the tickets that still store that lane id. An id no ticket holds is refused as unknown, so a typo doesn't look like an empty lane
 - What does appending a blank file do?
 	- Answer (review agent): nothing is appended, and the command's other edits are saved
+
+
+## Ticket #340, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Can store add, update and restore be one request each?
+	- Answer (Idea agent, from the code): no. The files written can differ from the text the server returned (an app-written copy is kept, or a clashing lane gets its own folder), so the ticket proposes two calls: get the text, then save what was read back
+- Will Go produce the same store fingerprints as the app?
+	- Answer (Idea agent, tested on Go 1.27.1): not by default. Go escapes `<`, `>`, `&`, U+2028 and U+2029 in JSON, and JavaScript does not. The ticket asks for a comparison test first
+- Can #340 go to PRD before #338 and #339 are built?
+	- Answer (Idea agent): yes. The PRD only needs the audit. Development waits for both to merge
+- Does the release fix in E14 replace #344?
+	- Answer (Idea agent): no. #344 fixes the SQLite code, and should land before #341 runs the same tests on both backends
+
+## Ticket #340, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the ticket need Design?
+	- Answer (PRD agent): no. It is server only
+- Will fingerprints still match after #338's migration drops `swim_lanes.auto_run_json`?
+	- Answer (PRD agent, tested on a copy of the live database): not by themselves. 2 of 6 linked workflows match with the column and none without it, so the PRD has Go accept both forms
+- How does the server know that the store entry or board changed between the two calls?
+	- Answer (PRD agent): the first call returns a hash of everything the save depends on, and the second sends it back. `updated_at` alone would miss a change on the board
+- Which endpoints skip the workflow lock check?
+	- Answer (PRD agent, from the code): the audit's table left out E14, E20, E29, E30, E37 and E39. Added
+- When can development start?
+	- Answer (Lead orchestrator, passed on by the PRD orchestrator): after #339 is merged
+
+## Ticket #340, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- One PR or two?
+	- Answer (dev agent): two, as the PRD allows. E10-E26, E43, E44 and the fingerprints come first, then the stores (E27-E42)
+- Does E15 return what the app loads today?
+	- Answer (dev agent, tested): yes. On a migrated copy of the live database it matched `peekState` in every field, in about 220 ms
+- Older stored lanes can hold a filled `default_agent_orchestrator_prompt`. Does Go need the app's old template to decide whether to keep it?
+	- Answer (dev agent, checked in the live database): no. It is blank everywhere. If one is ever filled and the lane has no current prompt, Go copies it across
+- What happens to a board's ticket when E16 deletes it on one board and saves it on another?
+	- Answer (dev agent): the save wins. E16 saves tickets on every board first, then deletes only from the board named in the request
+- Does E16 set `updatedAt`?
+	- Answer (dev agent): no, as today. The app sends it as a changed field
+- What does a write that changes nothing send on the stream?
+	- Answer (dev agent): nothing
+- What if a stored workflow's lanes can't be read?
+	- Answer (dev agent): as today. Lists show it with no lanes, and switching to it is refused
