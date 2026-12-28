@@ -668,7 +668,6 @@ None
 - Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
 
-## Ticket #338, Idea lane, 2026-12-28
 ## Ticket #379, Idea lane, 2026-12-28
 
 ### Open
@@ -677,14 +676,6 @@ None
 
 ### Answered
 
-- Would the live database migrate, given that #302 has "project999" in an attachment path?
-	- Answer (Idea agent, checked on a snapshot): yes. Only the file name matches, so the check looks for the old attachments folder instead
-- What happens to a source column Postgres doesn't have, such as the leftover `swim_lanes.auto_run_json`?
-	- Answer (Idea agent): skipped and reported when empty, refused when it holds data. It is empty in the live file
-- Which route tests the token, with no ticket endpoints yet?
-	- Answer (Idea agent): `GET /v1/health`
-
-## Ticket #338, Product Requirements Document lane, 2026-12-28
 - Which headers get the Support button?
 	- Answer (Idea agent, from the title): the projects dashboard and the ticket board
 - Which Stripe account?
@@ -702,16 +693,6 @@ None
 
 ### Answered
 
-- Does the ticket need Design?
-	- Answer (PRD agent): no. Server, schema and a command-line tool; the app's UI doesn't change
-- Does a read-only `VACUUM INTO` through `modernc.org/sqlite` leave a WAL source untouched?
-	- Answer (PRD agent, tested on a small database): the database file and existing `-wal` stay byte-identical and uncheckpointed rows are copied. `-shm` changes, and an empty `-wal` and a `-shm` can be left beside a source that had none
-- Does opening the file in the app repair every foreign key violation?
-	- Answer (PRD agent, from `removeRowsOfDeletedProjects`): no, only rows of deleted projects. The migration lists the others instead
-- What does `/v1/health` return when Postgres is down?
-	- Answer (PRD agent): 503 with code `database_unavailable`
-- How do the Postgres and SQLite schemas stay in step until SQLite is dropped?
-	- Answer (PRD agent): a SQL file generated from `schema.ts`, checked by `bun run test`, and a Go test that compares Postgres with it
 - Link element or button?
 	- Answer (PRD agent): a button that calls `window.open`. All header styles target `button`, and the main process already sends web URLs to the browser
 - Where does the button sit, and what happens in a narrow window?
@@ -812,7 +793,6 @@ None
 - Can a saved agent with a built-in id and other session flags be marked ended (code review)?
 	- Answer (review agent, from the code): not today. Nothing in the app writes `state.agents`
 
-## Ticket #338, In Development lane, 2026-12-28
 ## Ticket #370, Idea lane, 2026-12-28
 
 ### Open
@@ -821,14 +801,6 @@ None
 
 ### Answered
 
-- What does the migration do with a source that lacks a table or column Postgres has, or has no `local` user?
-	- Answer (In Development agent): refuses it with "open the file in the current app once". A launch adds all three
-- What about a table Postgres doesn't have?
-	- Answer (In Development agent): same rule as an unknown column. Data in it is refused; an empty one is skipped and reported
-- When is an unknown column empty?
-	- Answer (In Development agent): when every row is NULL or an empty string
-- Which Postgres version and development port?
-	- Answer (In Development agent): 17, on 55432
 - Where should orchestrators keep open questions so the main checkout stays clean?
 	- Answer (Idea agent; the ticket left the choice to this lane): one file per project in the app data folder. Ticket agents keep using `openquestions.md` in their worktree
 - Why not the database, or a commit and push per edit?
@@ -876,3 +848,54 @@ None
 	- Answer (review agent): yes, if both save at the same moment, and there is no git history to recover from. Kept as the PRD has it: the rule says to read again right before each edit and change only your own entries. If an entry is ever lost, give each orchestrator its own file
 - Does anything from the old "Lead orchestrator" section still need copying?
 	- Answer (Lead, via the review orchestrator, and a line-by-line compare): no. Only the two open entries differ, and the new file has newer wording for both
+
+## Ticket #338, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Would the live database migrate, given that #302 has "project999" in an attachment path?
+	- Answer (Idea agent, checked on a snapshot): yes. Only the file name matches, so the check looks for the old attachments folder instead
+- What happens to a source column Postgres doesn't have, such as the leftover `swim_lanes.auto_run_json`?
+	- Answer (Idea agent): skipped and reported when empty, refused when it holds data. It is empty in the live file
+- Which route tests the token, with no ticket endpoints yet?
+	- Answer (Idea agent): `GET /v1/health`
+
+## Ticket #338, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the ticket need Design?
+	- Answer (PRD agent): no. Server, schema and a command-line tool; the app's UI doesn't change
+- Does a read-only `VACUUM INTO` through `modernc.org/sqlite` leave a WAL source untouched?
+	- Answer (PRD agent, tested on a small database): the database file and existing `-wal` stay byte-identical and uncheckpointed rows are copied. `-shm` changes, and an empty `-wal` and a `-shm` can be left beside a source that had none
+- Does opening the file in the app repair every foreign key violation?
+	- Answer (PRD agent, from `removeRowsOfDeletedProjects`): no, only rows of deleted projects. The migration lists the others instead
+- What does `/v1/health` return when Postgres is down?
+	- Answer (PRD agent): 503 with code `database_unavailable`
+- How do the Postgres and SQLite schemas stay in step until SQLite is dropped?
+	- Answer (PRD agent): a SQL file generated from `schema.ts`, checked by `bun run test`, and a Go test that compares Postgres with it
+
+## Ticket #338, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What does the migration do with a source that lacks a table or column Postgres has, or has no `local` user?
+	- Answer (In Development agent): refuses it with "open the file in the current app once". A launch adds all three
+- What about a table Postgres doesn't have?
+	- Answer (In Development agent): same rule as an unknown column. Data in it is refused; an empty one is skipped and reported
+- When is an unknown column empty?
+	- Answer (In Development agent): when every row is NULL or an empty string
+- Which Postgres version and development port?
+	- Answer (In Development agent): 17, on 55432
