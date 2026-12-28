@@ -1,6 +1,8 @@
 import { notarize } from '@electron/notarize'
 import macTargetHelperModule from 'app-builder-lib/out/mac/MacTargetHelper.js'
 
+import { withNotarizeProgress } from './notarize-progress.mjs'
+
 const { MacTargetHelper } = macTargetHelperModule
 
 // electron-builder's artifactBuildCompleted hook. It is awaited before the
@@ -17,6 +19,6 @@ export default async function notarizeDmg(context) {
     throw new Error(`No notarization credentials for ${artifactPath}; the dist/release preflight should have caught this`)
   }
 
-  await notarize(notarizeOptions)
+  await withNotarizeProgress('DMG', () => notarize(notarizeOptions))
   console.log(`Notarized and stapled ${artifactPath}`)
 }
