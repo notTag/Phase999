@@ -5980,3 +5980,17 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/t356.md') AS TEXT), b
 PRAGMA integrity_check;
 SELECT typeof(description), length(description), branch_name, worktree_path, lane_id FROM tickets WHERE id='<ticket>';
 ```
+
+## 2026-12-28 — ticket #356 Product Requirements Document lane (session 6550cd36)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `166761f3-cbe1-4cdc-9b8a-7779171d0008`, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. No app queries changed.
+```sql
+SELECT id,name,length(agent_prompt) FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,move_to_lane_id,branch_name,worktree_path,updated_at,length(description) FROM tickets WHERE id='<ticket>';
+PRAGMA table_info(tickets);
+SELECT number, substr(description, max(1,instr(description,'PRD')-60),160) FROM tickets WHERE project_path='<repo>' AND description LIKE '%docs/prd/%' ORDER BY number DESC LIMIT 3;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/t356-prd.md') AS TEXT), move_to_lane_id='<design>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, move_to_lane_id;
+UPDATE tickets SET lane_id='<design>', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+SELECT typeof(description), length(description), lane_id, branch_name, worktree_path FROM tickets WHERE id='<ticket>';
+```

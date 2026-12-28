@@ -141,3 +141,22 @@ None
 	- Answer (Idea agent): no, the list starts empty so the app never grants permissions by itself
 - Does a standing answer let an orchestrator start a release?
 	- Answer (Idea agent): it can give the go-ahead, but the way to start one is #345
+
+## Ticket #356, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is a PRD required?
+	- Answer (PRD agent): yes, `docs/prd/t356-standing-answers.md`
+- Does the ticket need Design?
+	- Answer (PRD agent): yes, the list needs a place to be edited
+- Where does the section go in each prompt?
+	- Answer (PRD agent): ticket agent, before the full auto text. Lane orchestrator, last. Lead orchestrator, just before the app's safety rules
+- What wins when a standing answer conflicts with something else?
+	- Answer (PRD agent): other rules from the app, and newer instructions from the user
+- Are `{{tokens}}` in an entry filled in?
+	- Answer (PRD agent): no, entries are inserted as typed
