@@ -752,3 +752,22 @@ None
 	- Answer (Idea agent): skipped and reported when empty, refused when it holds data. It is empty in the live file
 - Which route tests the token, with no ticket endpoints yet?
 	- Answer (Idea agent): `GET /v1/health`
+
+## Ticket #338, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the ticket need Design?
+	- Answer (PRD agent): no. Server, schema and a command-line tool; the app's UI doesn't change
+- Does a read-only `VACUUM INTO` through `modernc.org/sqlite` leave a WAL source untouched?
+	- Answer (PRD agent, tested on a small database): the database file and existing `-wal` stay byte-identical and uncheckpointed rows are copied. `-shm` changes, and an empty `-wal` and a `-shm` can be left beside a source that had none
+- Does opening the file in the app repair every foreign key violation?
+	- Answer (PRD agent, from `removeRowsOfDeletedProjects`): no, only rows of deleted projects. The migration lists the others instead
+- What does `/v1/health` return when Postgres is down?
+	- Answer (PRD agent): 503 with code `database_unavailable`
+- How do the Postgres and SQLite schemas stay in step until SQLite is dropped?
+	- Answer (PRD agent): a SQL file generated from `schema.ts`, checked by `bun run test`, and a Go test that compares Postgres with it

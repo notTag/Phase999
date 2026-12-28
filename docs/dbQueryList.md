@@ -6861,3 +6861,30 @@ SELECT min(<column>),max(<column>) FROM <table>; -- integer columns
 SELECT count(*) FROM ticket_lane_visits WHERE ticket_id NOT IN (SELECT id FROM tickets);
 SELECT count(*) FROM tickets WHERE images_json LIKE '%Project999%';
 ```
+
+## Ticket #338, Product Requirements Document lane, 2026-12-28
+Live DB, by the PRD agent. `<ticket>` is `70b86a8d-01fd-4018-b0ba-a2c493a06c01`. No app queries changed.
+```sql
+SELECT number,lane_id,move_to_lane_id,length(description) FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT count(*) FROM schema_meta;
+SELECT count(*) FROM <table> WHERE <text primary key> IS NULL; -- users, projects, tickets, both stores and their versions
+SELECT id FROM users;
+SELECT count(*) FROM tickets;
+SELECT count(*) FROM tickets WHERE images_json LIKE '%/Project999/attachments/%' OR images_json LIKE '%/Project Tracker/attachments/%';
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<prd>') AS TEXT), branch_name='t338-go-backend-2', worktree_path='<repo>/.worktrees/t338', move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd';
+PRAGMA integrity_check;
+SELECT lane_id,move_to_lane_id,branch_name,worktree_path,typeof(description),length(description) FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+```
+Throwaway database in the scratchpad, through `modernc.org/sqlite`:
+```sql
+PRAGMA journal_mode=WAL;
+CREATE TABLE t(a);
+INSERT INTO t VALUES(1);
+PRAGMA wal_checkpoint(TRUNCATE);
+VACUUM INTO ?; -- from a read-only connection
+SELECT count(*) FROM t;
+```
