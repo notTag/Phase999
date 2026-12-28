@@ -7022,3 +7022,26 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/t370-description.md')
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## Ticket #370, In Development lane, 2026-12-28
+
+`<repo>` = the main checkout path, `<ticket>` = the ticket id. No app queries changed.
+```sql
+SELECT lead_orchestrator_prompt FROM projects WHERE path='<repo>';
+SELECT id,name,length(current_agent_orchestrator_prompt) FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT current_agent_orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='in-dev';
+SELECT global_orchestrator_rules_json FROM projects WHERE path='<repo>';
+SELECT key,value FROM json_each((SELECT global_agent_rules_json FROM projects WHERE path='<repo>'));
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+UPDATE projects SET lead_orchestrator_prompt=replace(lead_orchestrator_prompt,'<old line>','<new line>') WHERE path='<repo>' AND instr(lead_orchestrator_prompt,'<old line>')>0;
+UPDATE projects SET global_orchestrator_rules_json=json_insert(global_orchestrator_rules_json,'$[#]','<new rule>') WHERE path='<repo>' AND instr(global_orchestrator_rules_json,'orchestrator-notes')=0;
+UPDATE swim_lanes SET current_agent_orchestrator_prompt=replace(current_agent_orchestrator_prompt,'<old line>','<new line>') WHERE project_path='<repo>' AND id='in-dev' AND instr(current_agent_orchestrator_prompt,'<old line>')>0;
+COMMIT;
+PRAGMA integrity_check;
+.backup '<scratchpad>/db-live.sqlite' -- read below to check the built prompts
+SELECT * FROM projects WHERE path='<repo>';
+SELECT * FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,pull_request_url FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+```

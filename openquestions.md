@@ -1,76 +1,6 @@
 # Open Questions
 
-## Lead orchestrator, 2026-12-27
-
-### Open
-
-1. #367: start its Design agent from the app? (Design orchestrator, 2026-12-28)
-	- The app missed its move from PRD to Design at 19:09 UTC, so no Design agent started and it won't retry by itself
-	- The "running" status is left over from the PRD run. Nothing from PRD needs redoing
-2. #366: include it in the next release? (Release orchestrator, 2026-12-28)
-	- Its words: "#366 is in the Release lane with PR #382 merged, but the app started no Release run for it, so the launch query skips it. Stamp it with this release's version and move it to Done with the others?"
-	- Recommended: yes. Its code is on `origin/main`, so it ships in that release either way
-	- Same for #354, #363 and #365: in Release, merged, but no Release run started. One answer covers all four
-
-### Answered
-
-- #364: which lane should it move to now that PR #378 is merged?
-	- Answer (user): the lead's call. Release, like the other merged tickets
-- #362: may its PRD agent write to the ticket database?
-	- Answer (user): yes. Add the PRD and Design sections and move it to Design
-- Commit the lead's `openquestions.md` edits in the main checkout?
-	- Answer (user): yes. Commit, merge `origin/main` and push; the Release orchestrator then releases
-- #354: may its review agent read `feature-map.md` and `docs/bugs.md`?
-	- Answer (user, in its tab): yes. PR #381 merged and the ticket moved to Release
-- May a lane orchestrator file a backlog ticket for the Terminal tab bug?
-	- Answer: not needed. #363's review agent filed it as #376
-- #355: answer the prompt in its Merge Request Review tab?
-	- Answer: nothing needed. Its agent went on and merges PR #384 once CI passes
-- When should the board switch to Phase999?
-	- Answer: already done, 2026-12-27 19:10 local. The old Project999 database is read-only since then, and the board runs from the Phase999 one
-- #367: start an Idea agent for it now?
-	- Answer: started. The Idea orchestrator reports it running
-- #362: which key toggles single tickets, Command or Control?
-	- Answer (user, via the Idea agent): Command-click toggles single tickets, Control-click keeps opening the ticket menu
-- #366: answer the prompt in its In Development tab?
-	- Answer: cleared. The agent went on, opened PR #382 and moved to Merge Request Review
-- Which of the two Merge Request Review orchestrators should stay?
-	- Answer (the newer one, fa1b95): the older one (a9b0e1). The newer one said it is a duplicate and is ending its session
-- #364: start a Merge Request Review agent for PR #378?
-	- Answer: not needed. PR #378 merged 2026-12-28 17:17 UTC from the user's account
-- #327 merged (PR #371): which lane is "In Dev Env"?
-	- Answer (Merge Request Review orchestrator, from board settings): `in-dev` ("Release"), Merge Request Review's Next Lane; #325, #333, #335 went there too. Moved. User told about Design Match Review / Merge into Main to redirect if meant
-- Start review agents for #327, #328 and #330?
-	- Answer: the lead started them from the app (filtered Auto Run per ticket)
-- #333: delete the local branch `t333-add-a-use`?
-	- Answer: yes. Content verified on main; the lead removed `.worktrees/t333` and the branch
-
-- Uncommitted changes in the main checkout: what are they?
-	- Answer: commit the 3 edited files, delete the 2 old FEATURES notes and `SwimlaneAgentPrompt/Human-Spot-Check/`. Done in PR #365
-- #333: show or lock the hardware acceleration checkbox when GPU is forced off?
-	- Answer: hide it. PR #367. Only `PHASE999_DISABLE_GPU=1` hides it; `false` does nothing
-- #322/#327: how should the hover highlight look?
-	- Answer: highlight only the workflow name, up to the buttons, without the star and without the buttons. Sent to #327's agent
-- #318–#322: tag them 0.15.0 by hand?
-	- Answer: no, use the Release button. It moved them to Done, stamped 0.15.0
-- 0.14.1 bridge: was it published?
-	- Answer: published and marked Latest, 23:25 UTC
-- #334: run the packaged-app hand-off test?
-	- Answer: yes. Passed on an isolated copy of the data
-- #325: start a Merge Request Review agent, and republish the store workflow?
-	- Answer: yes to both. Merged as PR #366; republish done
-- #327, #328, #330: start Design agents, then move them to In Development?
-	- Answer: yes. Done
-- #330: give the ticket filter box the custom right-click menu?
-	- Answer: yes
-- Lane Full auto didn't start agents: is it a bug?
-	- Answer: investigated. By design since #315. Filed #346 (label/behavior), #347 (possible creation-default bug)
-- Let the Release orchestrator start a release itself?
-	- Answer: filed #345
-- Can the lead orchestrator file tickets?
-	- Answer: yes. Filed #345–#348
-- #328 moved back to In Development by itself
-	- Answer: lines up with the app restart; filed #348
+Orchestrators keep their questions outside the repo, in `~/Library/Application Support/Phase999/orchestrator-notes<project path>/openquestions.md`. This file is for ticket agents.
 
 ## Ticket #351, 2026-12-28
 
@@ -894,3 +824,14 @@ None
 	- Answer (PRD agent): `openquestions.md` in `~/Library/Application Support/Phase999/orchestrator-notes<project path>/`. The full path as folders keeps projects apart
 - Does it need Design?
 	- Answer (PRD agent): no, no app UI changes. Goes to In Development
+
+## Ticket #370, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Did the app's prompt builder change the new path in any prompt?
+	- Answer (In Development agent, from the built prompts): no. The Lead, lane and Release prompts all name the full path
