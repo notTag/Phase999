@@ -7544,3 +7544,20 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), l
 UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #385 PRD lane (session 1f2d8e02)
+
+App database (`phase999.sqlite`), read-only:
+
+```sql
+SELECT lane_id, move_to_lane_id, updated_at, length(description), description FROM tickets WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95';
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+```
+
+At the end, after a `.backup`. The description is the PRD file, and the lane move is a separate, last write:
+
+```sql
+UPDATE tickets SET description=CAST(readfile('<worktree>/docs/prd/t385-open-tab-close-agent.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95' AND lane_id='prd' RETURNING number, lane_id, move_to_lane_id, branch_name, worktree_path, length(description), typeof(description);
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at='<now>' WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

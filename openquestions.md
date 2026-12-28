@@ -1138,3 +1138,24 @@ None
 	- Answer (Idea agent, from the code): no. Only the orchestrator prompt has close commands, so this needs a new IPC call
 - Is Warp covered?
 	- Answer (Idea agent): no. Warp can't list its tabs, so its sessions never appear in these modals
+
+## Ticket #385, PRD lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does it need Design?
+	- Answer (PRD agent, Next Lane rule 1): yes. New button, confirmation, closing state and error message
+- How is an orchestrator in a tab ended without a saved session id?
+	- Answer (PRD agent): by the processes on its tab's tty. Its session name is on the process too, but a headless orchestrator of the same lane can share it
+- Does Terminal need the ⌘W keystroke?
+	- Answer (PRD agent): only when the tab is still open and shares its window. It needs the Accessibility permission Auto Run already needs there
+- Does closing a tab end an orchestrator on another machine?
+	- Answer (PRD agent): expected yes. Claude Code exited about 2 s after its terminal went away in a local test. Development must check it over ssh
+- Do terminals ask about a running process on close?
+	- Answer (PRD agent): the session is ended first, so there should be nothing to ask about. Development must check it in all three terminals
+- Does the confirmation warn that a closed orchestrator leaves its ticket agents unwatched?
+	- Answer (PRD agent): yes
