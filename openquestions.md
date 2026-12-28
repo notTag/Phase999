@@ -139,3 +139,16 @@ None
 	- Answer (agent default): no. Shift-click in another lane checks just that card and makes it the new anchor
 - Does a range replace the existing selection?
 	- Answer (agent default): no, it adds to it
+
+## Ticket #362, PRD lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does Shift-click move the anchor?
+	- Answer (PRD agent): no, only when there was no usable anchor. A second Shift-click measures from the same card, as on macOS
+- What does Command-Shift-click do?
+	- Answer (PRD agent): the same as Shift-click
