@@ -739,6 +739,7 @@ None
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
 
 ## Ticket #338, Idea lane, 2026-12-28
+## Ticket #379, Idea lane, 2026-12-28
 
 ### Open
 
@@ -754,6 +755,16 @@ None
 	- Answer (Idea agent): `GET /v1/health`
 
 ## Ticket #338, Product Requirements Document lane, 2026-12-28
+- Which headers get the Support button?
+	- Answer (Idea agent, from the title): the projects dashboard and the ticket board
+- Which Stripe account?
+	- Answer (Idea agent, from the ticket's example): East End Systems, which the Stripe CLI is logged in to
+- What is the live product called?
+	- Answer (agent default): "Support Phase999"
+- When are the live product, price and payment link created?
+	- Answer (Idea agent): in the In Development lane. The ticket already approves creating them live
+
+## Ticket #379, Product Requirements Document lane, 2026-12-28
 
 ### Open
 
@@ -771,3 +782,102 @@ None
 	- Answer (PRD agent): 503 with code `database_unavailable`
 - How do the Postgres and SQLite schemas stay in step until SQLite is dropped?
 	- Answer (PRD agent): a SQL file generated from `schema.ts`, checked by `bun run test`, and a Go test that compares Postgres with it
+- Link element or button?
+	- Answer (PRD agent): a button that calls `window.open`. All header styles target `button`, and the main process already sends web URLs to the browser
+- Where does the button sit, and what happens in a narrow window?
+	- Answer (PRD agent): last in the group that collapses into the `⋯` menu, in both headers. Design can change the position
+- What happens offline?
+	- Answer (PRD agent): the button stays enabled and the browser shows its own error
+
+## Ticket #379, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Where does the button sit?
+	- Answer (Design agent): last in the group that collapses, in both headers, as the PRD suggested
+- Does it need its own colour or style?
+	- Answer (Design agent): no. It's a plain secondary button with a full-colour cup, and needs no new CSS
+- Is it OK that both headers now collapse into `⋯` at the default 1280px window?
+	- Answer (Design agent default): yes, the ticket asks for the button in both headers. The alternative is to keep Support permanently in `⋯` on the board
+
+## Ticket #379, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the Stripe CLI have live write access?
+	- Answer (In Development agent): yes. The product, price and payment link were created live in East End Systems
+- Does the live link enforce the amounts?
+	- Answer (In Development agent, checked on the page): yes. It suggests $20.00 and rejects $4.99 with "The minimum amount is $5.00."
+
+## Ticket #379, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the button open the link from both headers in the running app?
+	- Answer (review agent): yes, at 1600px, 1280px and 960px, by click, Enter and Space. The call that opens the browser was replaced with a recorder, so no browser tab opened
+
+## Ticket #378, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is this a real bug?
+	- Answer (Idea agent, from #367's saved run and the code): yes. Once a Ghostty tab is closed, its run stays marked running until it is 45 minutes old
+- Can a missing tab title simply count as "agent gone"?
+	- Answer (Idea agent): no. Agents can rename Ghostty and iTerm2 tabs, so a live agent would be marked ended. Check for the agent's process by session id instead
+- How long should a new run wait before a missing process counts as ended?
+	- Answer (Idea agent, suggested default for the PRD): 3 minutes. One process in today's 10-ticket Auto Run started 51 s after its run was recorded
+
+## Ticket #378, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is a PRD required?
+	- Answer (PRD agent): yes. The fix changes how every terminal run is judged finished. See `docs/prd/t378-closed-tab-still-running.md`
+- Which wins when the tab title and the process disagree?
+	- Answer (PRD agent): the process. Titles can be renamed, and a tab can stay open after its agent quits
+- Can the check reuse Kill agent's session matching as is?
+	- Answer (PRD agent, from the code): not fully. Kill agent matches built-in agents only, so a live custom agent would look ended. Match saved agents too
+
+## Ticket #378, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How does the check match custom agents (PRD R2)?
+	- Answer (In Development agent, from the code): it skips them, so they keep the 45-minute rule and a live one is never marked ended. `agents` in the app state is never saved to the database, so main has no saved agents to match
+
+## Ticket #378, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- When does the 3-minute grace period start (code review)?
+	- Answer (review agent): when the launch finishes, saved on the run as `launchedAt`. Counting from `startedAt` could end agents whose lane took over 3 minutes to open its tabs
+- Can a saved agent with a built-in id and other session flags be marked ended (code review)?
+	- Answer (review agent, from the code): not today. Nothing in the app writes `state.agents`
