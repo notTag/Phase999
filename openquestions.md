@@ -737,3 +737,18 @@ None
 
 - Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
+
+## Ticket #339, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does `bun run pt` switch to the API in this slice?
+	- Answer (Idea agent, from the PRD): no. The app stays on SQLite until #341, so agents' writes to Postgres would never reach the board. This slice ships the Go CLI with the same commands, and #341's setting switches `bun run pt` to it
+- Do `pt`'s current options cover every agent query in the audit?
+	- Answer (Idea agent): no. Search, lane fields, title, checklist, version, a PR write with a move, and a guarded next-lane write are missing. The ticket lists what to add
+- Does this cover #14, #20 and #52?
+	- Answer (Idea agent): #14 yes, once #342 is done. #20 all but the environment variables that name an agent's ticket. #52 all but saving a run's result when its window closes. Close none of them now
