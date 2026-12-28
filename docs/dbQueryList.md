@@ -5972,4 +5972,9 @@ SELECT number,description,labels_json,checklist_json,branch_name,worktree_path F
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["feature"]', branch_name='t362-bulk-select-keyboard', worktree_path='<repo>/.worktrees/t362', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, branch_name, typeof(description);
 PRAGMA integrity_check;
+-- after the user answered the open question
+SELECT description FROM tickets WHERE id='<ticket>' AND lane_id='idea';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description);
+PRAGMA integrity_check;
 ```

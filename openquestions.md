@@ -129,11 +129,12 @@ None
 
 ### Open
 
-- Which key toggles single tickets: Command or Control? The request says Control "like native macOS", but native macOS uses Command, and Control-click is right-click, which opens the ticket menu
-	- Recommended: Command-click toggles, Control-click keeps opening the menu
+None
 
 ### Answered
 
+- Which key toggles single tickets: Command or Control?
+	- Answer (user): Command-click. Control-click keeps opening the ticket menu
 - Can a Shift range cross lanes?
 	- Answer (agent default): no. Shift-click in another lane checks just that card and makes it the new anchor
 - Does a range replace the existing selection?
