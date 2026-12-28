@@ -7504,3 +7504,23 @@ SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';
 UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #340 Merge Request Review lane (session 6b6c5e1a)
+
+App database (`phase999.sqlite`), read-only:
+
+```sql
+SELECT id, lane_id, title, agent_run_json, updated_at FROM tickets WHERE project_path='<repo>' AND number=340;
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+-- count stored lanes that still hold a filled legacy orchestrator default; repeated for workflow_store and workflow_store_versions
+SELECT w.project_path, w.id, length(json_extract(j.value,'$.default_agent_orchestrator_prompt')), count(*) FROM workflows w, json_each(w.lanes_json) j WHERE trim(coalesce(json_extract(j.value,'$.default_agent_orchestrator_prompt'),''))<>'' GROUP BY 1,2,3;
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), pull_request_url FROM tickets WHERE id='<ticket>';
+```
+
+At the end, after a `.backup`:
+
+```sql
+UPDATE tickets SET pull_request_url='https://github.com/notTag/Phase999/pull/398', lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

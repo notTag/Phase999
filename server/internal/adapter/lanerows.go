@@ -73,10 +73,13 @@ func isSet(flag any) bool {
 }
 
 func storedLanes(lanesJSON any) ([]Row, error) {
-	decoder := json.NewDecoder(strings.NewReader(textOf(lanesJSON)))
+	text := textOf(lanesJSON)
+	decoder := json.NewDecoder(strings.NewReader(text))
 	decoder.UseNumber()
 	var lanes []Row
-	if err := decoder.Decode(&lanes); err != nil || lanes == nil || slices.ContainsFunc(lanes, isMissing) {
+	err := decoder.Decode(&lanes)
+	isOneList := err == nil && lanes != nil && json.Valid([]byte(text))
+	if !isOneList || slices.ContainsFunc(lanes, isMissing) {
 		return nil, Refuse(ErrGuardFailed, "Workflow lanes are not a list.")
 	}
 	return mapRows(lanes, currentLaneShape), nil

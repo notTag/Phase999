@@ -287,8 +287,10 @@ func TestActivatingAWorkflowSwapsTheBoard(t *testing.T) {
 		t.Error("#340: activating the active workflow changed something")
 	}
 	server.rejects("POST", "/v1/workflows/none/activate", `{"project":"/repo-a"}`, 404, "Workflow none does not exist.")
-	server.exec("UPDATE workflows SET lanes_json = '{broken' WHERE id = 'live'")
-	server.rejects("POST", "/v1/workflows/live/activate", `{"project":"/repo-a"}`, 409, "Workflow lanes are not a list.")
+	for _, brokenLanes := range []string{"{broken", `[] [{"id":"prd"}]`} {
+		server.exec("UPDATE workflows SET lanes_json = $1 WHERE id = 'live'", brokenLanes)
+		server.rejects("POST", "/v1/workflows/live/activate", `{"project":"/repo-a"}`, 409, "Workflow lanes are not a list.")
+	}
 }
 
 func TestWorkflowsAreRenamedAndLockedOneAtATime(t *testing.T) {
