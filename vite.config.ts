@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => ({
     // Behavioral evals run real agents; they're opt-in via `bun run eval`.
     // .worktrees/ holds full checkouts of other branches; collecting them runs
     // every suite once per worktree and hangs the run.
-    exclude: [...configDefaults.exclude, 'evals/behavioral/**', '.worktrees/**']
+    exclude: [...configDefaults.exclude, 'evals/behavioral/**', 'scripts/go-cli.test.mjs', '.worktrees/**']
   },
   server: {
     host: '127.0.0.1',

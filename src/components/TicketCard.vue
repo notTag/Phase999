@@ -157,7 +157,7 @@ const showsLaneTime = computed(() => showsField('laneTime') && timeInLane.value 
       <span
         v-if="readyLaneName"
         class="full-auto-badge ready-badge"
-        :title="`Move rules and checklist pass; ready to move to ${readyLaneName}`"
+        :title="`Finished in this lane. Ready to move to ${readyLaneName}`"
       >ready → {{ readyLaneName }}</span>
     </h3>
     <p v-if="showsField('description') && ticket.description" class="ticket-preview">

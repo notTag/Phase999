@@ -1,0 +1,328 @@
+{
+  "userId": "local",
+  "users": [
+    {
+      "id": "ana",
+      "name": "Ana"
+    },
+    {
+      "id": "local",
+      "name": "Nick"
+    }
+  ],
+  "version": 4,
+  "updatedAt": "2026-01-05T00:00:00.000Z",
+  "scanDirectories": [
+    "/A",
+    "/z"
+  ],
+  "hiddenPaths": [
+    "/hidden"
+  ],
+  "thirdPartyPaths": [
+    "/vendor"
+  ],
+  "snapshot": {
+    "projects": [
+      {
+        "path": "/tickets-only",
+        "name": "Mango",
+        "status": "unknown",
+        "priority": "low",
+        "notes": "",
+        "source": "scan",
+        "hasGit": true,
+        "hasPackageJson": false,
+        "hasReadme": false,
+        "lastScannedAt": "2026-01-03T00:00:00.000Z",
+        "archived": false
+      },
+      {
+        "path": "/full",
+        "name": "Zebra",
+        "status": "active",
+        "priority": "high",
+        "notes": "Notes <b> & \"quotes\"",
+        "source": "scan",
+        "packageManager": "bun",
+        "githubUrl": "https://github.com/a/b",
+        "github": {
+          "stars": 1.5,
+          "topics": [
+            "x"
+          ]
+        },
+        "hasGit": true,
+        "hasPackageJson": true,
+        "hasReadme": false,
+        "lastModifiedAt": "2026-01-02T00:00:00.000Z",
+        "lastScannedAt": "2026-01-03T00:00:00.000Z",
+        "archived": false
+      },
+      {
+        "path": "/empty",
+        "name": "apple",
+        "status": "paused",
+        "priority": "none",
+        "notes": "",
+        "source": "manual",
+        "hasGit": false,
+        "hasPackageJson": false,
+        "hasReadme": true,
+        "lastScannedAt": "2026-01-03T00:00:00.000Z",
+        "archived": true
+      }
+    ],
+    "scannedAt": "2026-01-04T00:00:00.000Z",
+    "failures": [
+      {
+        "path": "/bad",
+        "message": "no"
+      }
+    ]
+  },
+  "boards": {
+    "/full": {
+      "lanes": [
+        {
+          "id": "done",
+          "name": "Done",
+          "agentPrompt": "",
+          "agentFilePath": "",
+          "orchestratorPrompt": "",
+          "orchestratorFilePath": "",
+          "currentAgentOrchestratorPrompt": "",
+          "autoRunWorktrees": true,
+          "fullAuto": false,
+          "closesTicket": true,
+          "orchestratorPollMinutes": 2,
+          "orchestratorPollActive": true,
+          "stacksBelowPrevious": false
+        },
+        {
+          "id": "dev",
+          "name": "Dev",
+          "agentPrompt": "Build it",
+          "agentFilePath": "/dev.md",
+          "orchestratorPrompt": "Watch it",
+          "orchestratorFilePath": "/orc.md",
+          "currentAgentOrchestratorPrompt": "Now",
+          "autoRunAgentId": "claude",
+          "autoRunTerminalId": "ghostty",
+          "autoRunWorktrees": false,
+          "fullAuto": true,
+          "closesTicket": false,
+          "autoRunModel": "opus",
+          "orchestratorAgentId": "codex",
+          "orchestratorModel": "gpt",
+          "nextLaneId": "done",
+          "graphPosition": {
+            "x": 1.5,
+            "y": -2
+          },
+          "orchestratorPollMinutes": 7,
+          "orchestratorPollActive": false,
+          "stacksBelowPrevious": true,
+          "autoRunHost": "mini",
+          "autoRunRemotePaths": {
+            "/full": "/srv/full"
+          },
+          "orchestratorHost": "mini",
+          "nextLaneRules": [
+            {
+              "rule": "",
+              "laneId": "done"
+            }
+          ]
+        }
+      ],
+      "tickets": [
+        {
+          "id": "t1",
+          "number": 1,
+          "laneId": "gone",
+          "title": "Bare",
+          "description": "",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "fullAuto": false
+        },
+        {
+          "id": "t2",
+          "number": 2,
+          "laneId": "dev",
+          "title": "Everything <&>",
+          "description": "line one\nline two 🚀",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-02T00:00:00.000Z",
+          "branchName": "branch",
+          "worktreePath": "/tree",
+          "pullRequestUrl": "https://github.com/a/b/pull/1",
+          "pullRequestState": "merged",
+          "pullRequestMergedAt": "2026-01-02T00:00:00.000Z",
+          "assigneeId": "ana",
+          "labels": [
+            "a",
+            "b"
+          ],
+          "checklist": [
+            {
+              "text": "one",
+              "done": true
+            }
+          ],
+          "agentRun": {
+            "at": "2026-01-01",
+            "succeeded": true,
+            "attempts": 2
+          },
+          "externalId": "EXT-1",
+          "externalUrl": "https://example.com",
+          "fullAuto": true,
+          "externalLinks": [
+            "https://example.com"
+          ],
+          "moveToLaneId": "done",
+          "version": "1.2.3",
+          "agentId": "claude",
+          "model": "opus",
+          "images": [
+            "/image.png"
+          ],
+          "moveRules": "when green",
+          "moveRulesPassedLaneId": "dev",
+          "readyLaneId": "done",
+          "lanePosition": 3,
+          "lanePositionLaneId": "dev",
+          "machine": "mini",
+          "nextLaneRules": [
+            {
+              "rule": "r",
+              "laneId": "done"
+            }
+          ],
+          "laneVisits": [
+            {
+              "laneId": "gone",
+              "enteredAt": "2026-01-01T00:00:00.000Z",
+              "leftAt": "2026-01-02T00:00:00.000Z",
+              "backfilled": true
+            },
+            {
+              "laneId": "dev",
+              "enteredAt": "2026-01-02T00:00:00.000Z"
+            }
+          ]
+        }
+      ],
+      "unassignedLane": {
+        "id": "unassigned",
+        "name": "No status",
+        "agentPrompt": "",
+        "agentFilePath": "",
+        "orchestratorPrompt": "",
+        "orchestratorFilePath": "",
+        "currentAgentOrchestratorPrompt": "",
+        "autoRunWorktrees": true,
+        "fullAuto": false,
+        "closesTicket": false,
+        "orchestratorPollMinutes": 2,
+        "orchestratorPollActive": true,
+        "stacksBelowPrevious": false
+      },
+      "laneStoreLinks": {
+        "dev": {
+          "storeEntryId": "lane-entry",
+          "publishedAt": "2026-02-01T00:00:00.000Z",
+          "updatePending": true
+        }
+      },
+      "workflows": [
+        {
+          "id": "held",
+          "name": "Held",
+          "displayNumber": "00000002",
+          "lanes": [
+            {
+              "id": "a",
+              "name": "A"
+            },
+            {
+              "id": "b",
+              "name": "B",
+              "orchestratorHost": "mini"
+            }
+          ],
+          "storeEntryId": "workflow-entry",
+          "publishedAt": "2026-02-01T00:00:00.000Z",
+          "updatePending": false
+        },
+        {
+          "id": "live",
+          "name": "Live",
+          "displayNumber": "00000001",
+          "lanes": [
+            {
+              "id": "done",
+              "name": "Done"
+            },
+            {
+              "id": "dev",
+              "name": "Dev",
+              "orchestratorHost": "mini"
+            }
+          ],
+          "locked": true
+        },
+        {
+          "id": "broken",
+          "name": "Broken",
+          "displayNumber": "00000003",
+          "lanes": []
+        }
+      ],
+      "activeWorkflowId": "live",
+      "defaultWorkflowId": "held",
+      "globalAgentRules": [
+        "Be kind"
+      ],
+      "globalOrchestratorRules": [],
+      "standingAnswers": [
+        "Yes"
+      ],
+      "leadOrchestratorPrompt": "",
+      "leadOrchestratorSettings": {
+        "orchestratorFilePath": "/lead.md",
+        "orchestratorPollMinutes": 5,
+        "orchestratorPollActive": false,
+        "orchestratorAgentId": "claude",
+        "orchestratorModel": "opus"
+      }
+    },
+    "/tickets-only": {
+      "lanes": [],
+      "tickets": [
+        {
+          "id": "t3",
+          "number": 1,
+          "laneId": "todo",
+          "title": "Only ticket",
+          "description": "",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "fullAuto": false
+        }
+      ],
+      "leadOrchestratorSettings": {
+        "orchestratorFilePath": "",
+        "orchestratorPollMinutes": 2,
+        "orchestratorPollActive": true
+      }
+    }
+  },
+  "boardPreferences": {
+    "/full": {
+      "view": "graph"
+    }
+  },
+  "themeId": "dark",
+  "defaultAgentOrchestratorPrompt": "Watch {{lane}} & report"
+}

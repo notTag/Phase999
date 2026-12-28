@@ -13,8 +13,53 @@
 - A name copied as text goes stale when the thing it names is renamed (#355: "In Dev Env" in saved lane prompts and prompt files; #327: nobody could tell which lane that was). Mitigation: name lanes with the prompt tokens plus the id. #368 covers the two agent prompts that still name the next lane as text.
 - A settings editor with its own copy of a value treats its own earlier save as an outside change (#356 review, also in the Lead Orchestrator and global rule editors). Overlapping saves bring back older text, and a failed save looks stored. Mitigation: #369, ignore updates while saves are pending, then sync to what is stored.
 - A window holding old state writes it back over newer data (#308: a window that has not refreshed writes to the wrong workflow; #348 and #361: a save put an agent's lane move back). Mitigation: #361 stops internal reads from marking outside edits as seen, #313 refuses lane writes from a stale window.
-- A release builds in the shared main checkout (#352: the dev watcher restarted the app during a build; #353 review: a pull can change files during a build, and packages are not installed after a merge). Mitigation: #375, build in a temporary worktree at the tagged commit.
+- Several writers share the main checkout (#352: the dev watcher restarted the app during a build; #353 review: a pull can change files during a build, and packages are not installed after a merge; #370: orchestrators' uncommitted notes blocked pulls and releases). Mitigation: #375, build in a temporary worktree at the tagged commit. #370 moved orchestrator notes outside the repo.
 - A save sends a whole object copied before an earlier save finished, so the later one undoes the earlier (#363 review: the window choice could erase a headless orchestrator record; same family as #356). Mitigation: #377, build board preference saves from the current state inside the save queue.
+- An in-progress flag lives in one window's memory while the run it guards is saved for every window (#378 review: a second window could end runs still launching; #241: a headless run stays running when its window misses the result). Mitigation: save the state on the run, as #378 does with `launchedAt`. #381 covers the remaining launch and kill flags, #384 the resume flag (#372 review).
+- A rule written again in Go drifts from the TypeScript one (#339 review: a blank append and a lane no longer on the board were refused; #338 review: rows SQLite accepts were refused; #340 review: `[] [...]` in stored lanes was read as an empty list). Mitigation: put each shared case in `scripts/ticket-cli-suite.mjs`, which runs against both CLIs. No ticket needed: CI runs it.
+
+## #340 — Go lane and workflow API review findings (2026-12-28, never released)
+
+- Switching to a workflow whose stored lanes had text after the list, such as `[] [...]`, read only the first value and emptied the board. Fix: the whole text must be one valid JSON list, as `JSON.parse` requires.
+- Updating or restoring from a store entry whose lanes can't be read treated them as an empty list and deleted the live lanes. Fix: the Go API refuses, as switching workflows does. The app's `parseLaneRows` still does this on SQLite.
+- Tests: `server/internal/api/board_test.go`, `server/internal/api/stores_test.go`
+
+## #339 — Go ticket CLI and API review findings (2026-12-28, never released)
+
+- `ticket update --append-description-file` with a blank file refused the whole command, so its other edits and move were lost. Fix: blank text appends nothing and the rest is saved, as `pt` does.
+- `ticket list --lane` and `--watch-lane` refused a lane that is no longer on the board, though tickets still store it. Fix: a lane id that tickets still hold is accepted; an id nothing holds is still refused.
+- Search missed labels, images and links sent with `\u` escapes, because they were stored as sent. Fix: text lists are stored in one encoding.
+- Tests: `scripts/ticket-cli-suite.mjs`, `scripts/go-cli.test.mjs`, `server/internal/api/tickets_test.go`
+
+## #372 — A PR saved as merged without a merge time was never acted on (2026-12-28, found in review, never released)
+
+- Symptom: a ticket whose agent wrote `pull_request_state = 'merged'` but no merge time got no ready label and did not move. 14 tickets on this machine are saved that way, all in closed lanes.
+- Cause: the merge rule needs the merge time, and the board's PR check skipped every merged ticket, so the time was never fetched.
+- Fix: `checkBoardPullRequests` skips a merged ticket only once its merge time is saved.
+- Tests: `src/stores/githubSync.test.ts`
+
+## #338 — A malformed DATABASE_URL could print the Postgres password (2026-12-28, found in review, never released)
+
+- Symptom: with an unescaped `/` in the password, such as `postgres://user:12/secret@host/db`, the server's connection error contained the rest of the password.
+- Cause: the URL still parses, with `secret@host/db` as the database name, and pgx prints the database name in connection errors.
+- Fix: `postgres.Open` refuses a database name containing `@` with a fixed message that says to percent-encode the password.
+- Tests: `server/internal/postgres/schema_test.go`
+
+## #338 — SQLite migration review findings (2026-12-28, never released)
+
+- A ticket whose `project_path` was stored as a BLOB was refused as belonging to a deleted project, with advice to open the app, which deletes such rows. Fix: keys are compared as text, and the message for real orphans says the launch deletes them.
+- An old attachment path outside the app's own parent folder was refused with advice that doesn't repair it. Fix: the message lists the tickets and says to correct the paths if they stay listed.
+- Stopping the server with an open, unused connection exited with an error after 5 seconds. Fix: remaining connections are closed when the wait ends.
+- Tests: `server/internal/migration/migration_test.go`, `server/main_test.go`
+
+## #378 — A closed agent tab still shows as running (2026-12-28)
+
+- Symptom: after an agent's tab closed, its ticket showed **■ Kill agent** and **Agent running · terminal** for up to 45 minutes, while **↗ Go to tab** said the tab was gone.
+- Cause: a missing Ghostty or iTerm2 title proves nothing, because agents rename their tabs, so the run waited for the 45-minute stale rule.
+- Fix: `agent:sessions-alive` looks for each local run's process by session id, with one `ps` read per check. A run with no process ends 3 minutes after its launch finished (`launchedAt` on the run). If `ps` can't be read, the title and 45-minute rules apply. A Go to tab miss runs the check at once.
+- Limits: remote runs, runs without a session id and custom agents keep the old rules. Saved custom agents are not stored in the database, so main cannot know their session flags. Ghostty keeps a closed tab's process for a few seconds, so a Go to tab click right after closing can still find it; the next 60 s check clears it. A run without `launchedAt` (its tabs are still opening, or it started before this fix) keeps the 45-minute rule.
+- Found in review, never released: a launch slower than 3 minutes could end its own agents, also from a second window, because the grace period counted from `startedAt`. A check during Kill agent could record the kill as a success; runs being killed are now skipped.
+- Tests: `electron/agentSessionKill.test.ts`, `electron/ipcHandlers.test.ts`, `src/shared/agentSession.test.ts`, `src/stores/agentRuns.test.ts`, `src/components/board/focusAgentTab.test.ts`
 
 ## #362 — Shift-click could re-check a ticket Auto Run had just launched (2026-12-28, found in review, never released)
 

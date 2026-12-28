@@ -12,6 +12,7 @@ import MessageBanners from '@/components/MessageBanners.vue'
 import NewProjectModal from '@/components/NewProjectModal.vue'
 import OpenInPicker from '@/components/OpenInPicker.vue'
 import ProjectToolbar from '@/components/ProjectToolbar.vue'
+import SupportButton from '@/components/SupportButton.vue'
 import ThemePicker from '@/components/ThemePicker.vue'
 import TitlebarOverflow, { TITLEBAR_OVERFLOW_MENU } from '@/components/TitlebarOverflow.vue'
 import UiSettingsPanel from '@/components/UiSettingsPanel.vue'
@@ -492,6 +493,7 @@ const renderMarkdown = (markdown: string | null) => {
         </button>
         <button class="secondary" :disabled="store.scanning" @click="addScanDirectory">Add</button>
         <button class="secondary" @click="showDirs = !showDirs">Dirs</button>
+        <SupportButton />
       </Teleport>
       <span v-if="store.scanning" class="scan-progress" :title="store.scanProgress?.currentPath">
         <span>{{ scanProgressLabel }}</span>

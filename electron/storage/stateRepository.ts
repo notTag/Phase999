@@ -287,7 +287,7 @@ const withPreV9FingerprintShape = (row: Row): Row => ({ [LEGACY_DEFAULT_ORCHESTR
 const withSortedKeys = (row: Row): Row =>
   Object.fromEntries(Object.entries(row).sort(([first], [second]) => first.localeCompare(second)))
 
-const sharedLanesFingerprint = (sharedLanes: Row[], prompts: PromptsByLaneId): string => {
+export const sharedLanesFingerprint = (sharedLanes: Row[], prompts: PromptsByLaneId): string => {
   const canonicalLanes = sharedLanes.map(withPreV9FingerprintShape).map(withSortedKeys)
   const laneIds = Object.keys(prompts).sort()
   const canonicalPrompts = laneIds.map((laneId) => [laneId, prompts[laneId].agent, prompts[laneId].orchestrator])
