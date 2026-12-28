@@ -116,9 +116,11 @@ export async function refreshPullRequest(store: ProjectsStore, projectPath: stri
 // in-flight tickets against the 5000/h authed limit; batch via GraphQL if
 // boards grow into the hundreds.
 const checkBoardPullRequests = async (store: ProjectsStore, projectPath: string): Promise<void> => {
-  const ticketsToCheck = store.board(projectPath).tickets.filter(
-    (ticket) => (ticket.branchName || ticket.pullRequestUrl) && !isPullRequestSettled(ticket.pullRequestState)
-  )
+  const ticketsToCheck = store.board(projectPath).tickets.filter((ticket) => {
+    const mayHavePullRequest = Boolean(ticket.branchName || ticket.pullRequestUrl)
+    const mergeIsRecorded = isPullRequestSettled(ticket.pullRequestState) && Boolean(ticket.pullRequestMergedAt)
+    return mayHavePullRequest && !mergeIsRecorded
+  })
   for (const ticket of ticketsToCheck) {
     try {
       await store.refreshPullRequest(projectPath, ticket)

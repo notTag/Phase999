@@ -386,6 +386,26 @@ describe('refreshBoardPullRequests', () => {
     expect(api.fetchTicketPullRequest).toHaveBeenCalledTimes(2)
   })
 
+  it('checks a merged ticket only while its merge time is missing (#372)', async () => {
+    const store = storeWithProject(PROJECT_PATH, 'https://github.com/o/r')
+    const { boards } = stateWithTicketIn('dev')
+    const url = 'https://github.com/o/r/pull/7'
+    const mergedAt = '2026-01-05T00:00:00Z'
+    Object.assign(getBoard({ ...store.state, boards }, PROJECT_PATH).tickets[0], {
+      pullRequestUrl: url,
+      pullRequestState: 'merged'
+    })
+    store.state = { ...store.state, boards }
+    mockEntityWrites()
+    api.fetchTicketPullRequest.mockResolvedValue({ url, state: 'merged', mergedAt })
+
+    await store.refreshBoardPullRequests(PROJECT_PATH)
+    await store.refreshBoardPullRequests(PROJECT_PATH)
+
+    expect(getBoard(store.state, PROJECT_PATH).tickets[0].pullRequestMergedAt).toBe(mergedAt)
+    expect(api.fetchTicketPullRequest).toHaveBeenCalledTimes(1)
+  })
+
   it('stops after the first request during a GitHub outage', async () => {
     const store = storeWithProject(PROJECT_PATH, 'https://github.com/o/r')
     const { boards } = stateWithTicketIn('dev')

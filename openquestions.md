@@ -906,3 +906,18 @@ None
 	- Answer (dev agent): no. The merge still counts, and clearing it would let a Full auto ticket move on the next write
 - What does the notice say when killing an agent moves a merged ticket?
 	- Answer (dev agent): both, "Agent on #N killed. Moved #N to <lane>."
+
+## Ticket #372, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should the review's remaining findings hold up the merge?
+	- Answer (review agent): no. Resuming an agent as its merge is noticed, and a merge counted for the wrong lane, are short windows and went to #384
+- Setting a Next Lane moves merged Full auto tickets that were waiting in that lane. Is that right?
+	- Answer (review agent, from the PRD): yes. The rule checks the current state, and a missing Next Lane was the only thing holding them
+- Is a full PR check on every board switch too much?
+	- Answer (review agent, from the PRD): no. The board check on open stays, and the busiest board makes 17 lookups against 5000 an hour

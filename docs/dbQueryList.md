@@ -7151,3 +7151,32 @@ UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.status','interrupte
 UPDATE tickets SET branch_name='t362-bulk-select-keyboard' WHERE id='f';
 SELECT coalesce(ready_lane_id,'') FROM tickets WHERE id='f';
 ```
+
+## 2026-12-28 — ticket #372 Merge Request Review lane (session f2b8a8f7)
+`<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `568005bb-c324-4862-802e-f6c79ab425fc`. Created #384 in backlog. After the merge: moved Merge Request Review (`in-pr`) → Release (`in-dev`).
+```sql
+SELECT lane_id, full_auto, pull_request_url, move_to_lane_id, substr(agent_run_json,1,900) FROM tickets WHERE id='<ticket>'; -- also at the ownership check
+SELECT id,name,position,closes_ticket,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT group_concat(name) FROM pragma_table_info('<table>'); -- tickets, ticket_lane_visits, projects, swim_lanes
+SELECT t.pull_request_state, t.pull_request_merged_at IS NULL, l.closes_ticket, count(*) FROM tickets t LEFT JOIN swim_lanes l ON l.id=t.lane_id AND l.project_path=t.project_path WHERE t.pull_request_state IS NOT NULL GROUP BY 1,2,3;
+SELECT t.project_path,t.number,t.lane_id,t.full_auto,t.ready_lane_id,v.entered_at,l.next_lane_id FROM tickets t JOIN swim_lanes l ON l.id=t.lane_id AND l.project_path=t.project_path LEFT JOIN ticket_lane_visits v ON v.ticket_id=t.id AND v.left_at IS NULL WHERE t.pull_request_state='merged' AND l.closes_ticket=0 AND julianday(t.pull_request_merged_at)>julianday(v.entered_at); -- no rows
+SELECT number,lane_id,title,substr(description,1,1800) FROM tickets WHERE project_path='<repo>' AND number=381;
+.backup '<scratchpad>/db-backup.sqlite'
+-- bun run pt ticket create (INSERT INTO tickets, #384)
+SELECT number,lane_id,labels_json FROM tickets WHERE project_path='<repo>' ORDER BY number DESC LIMIT 2;
+-- bun run pt ticket move 372 --from in-pr --to in-dev (UPDATE tickets, after the merge)
+PRAGMA integrity_check;
+```
+Test app only, on a throwaway copy of the database (deleted):
+```sql
+.backup '<copy>'
+PRAGMA integrity_check;
+SELECT count(*) FROM tickets; -- on the live database and the copy
+DELETE FROM user_paths WHERE kind='scan';
+INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<scratch>/projects' FROM users;
+DELETE FROM tickets; DELETE FROM ticket_lane_visits; DELETE FROM swim_lanes; DELETE FROM project_members; DELETE FROM projects;
+INSERT INTO projects (...) VALUES (...); INSERT INTO project_members (...) SELECT ... FROM users; INSERT INTO swim_lanes (...) VALUES (...); INSERT INTO tickets (...) VALUES (...); -- 3 lanes, 6 tickets
+INSERT INTO ticket_lane_visits (ticket_id,lane_id,entered_at) SELECT id,lane_id,'<time>' FROM tickets;
+SELECT number,lane_id,ready_lane_id,pull_request_state,pull_request_merged_at,json_extract(agent_run_json,'$.status') FROM tickets ORDER BY number;
+UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.status','interrupted') WHERE id='t5';
+```
