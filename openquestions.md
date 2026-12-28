@@ -122,3 +122,5 @@ None
 
 - What should happen to a wiped `out/` after a failed release?
 	- Answer (review agent): compile it again straight away, without a restart, so the open app can still reload with its error on screen
+- Merge PR #380 before v0.16.0 is published?
+	- Answer (review agent): yes, following the later #351 decision that a pending release should not hold up the pipeline. PR #379 had already merged ahead of v0.16.0, so its tag needs sorting out by hand either way
