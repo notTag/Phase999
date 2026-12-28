@@ -34,6 +34,22 @@ export const withGlobalRules = (globalRules: string[] | undefined, prompt: strin
   return [globalPrompt, prompt.trim()].filter(Boolean).join('\n')
 }
 
+const LINE_BREAKS = /\s*[\r\n\u2028\u2029]+\s*/g
+
+export const standingAnswerLine = (answer: string): string => answer.trim().replace(LINE_BREAKS, ' ')
+
+export const keptStandingAnswers = (answers: string[]): string[] => answers.map(standingAnswerLine).filter(Boolean)
+
+export const standingAnswersSection = (answers: string[] = []): string => {
+  if (answers.length === 0) return ''
+  const answerLines = answers.map((answer) => `- ${answer}`)
+  return [
+    'Standing answers (the user already decided these for this board):',
+    ...answerLines,
+    "Act on them without asking again, and don't list them as open questions. Each one covers only what it says: anything beyond it is still a question for the user. Other rules from the app, and newer instructions from the user, win over a standing answer."
+  ].join('\n')
+}
+
 export const GLOBAL_RULES_FIELD = { agent: 'globalAgentRules', orchestrator: 'globalOrchestratorRules' } as const
 
 export const boardGlobalRules = (board: ProjectBoard, kind: LaneMarkdownKind): string[] => board[GLOBAL_RULES_FIELD[kind]] ?? []

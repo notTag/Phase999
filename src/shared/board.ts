@@ -112,6 +112,7 @@ export interface ProjectBoard {
   defaultWorkflowId?: string
   globalAgentRules?: string[]
   globalOrchestratorRules?: string[]
+  standingAnswers?: string[]
   leadOrchestratorPrompt?: string
   leadOrchestratorSettings?: LeadOrchestratorSettings
   laneStoreLinks?: Record<string, LaneStoreLink>

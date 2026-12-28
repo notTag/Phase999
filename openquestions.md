@@ -125,6 +125,135 @@ None
 - Merge PR #380 before v0.16.0 is published?
 	- Answer (review agent): yes, following the later #351 decision that a pending release should not hold up the pipeline. PR #379 had already merged ahead of v0.16.0, so its tag needs sorting out by hand either way
 
+## Ticket #355, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Why does the orchestrator prompt still say "In Dev Env" after the lane was renamed?
+	- Answer (Idea agent, from the code and the database): the app's default prompt fills in the current name, but this lane's saved prompt has the old name typed in
+- Is a new token needed?
+	- Answer (Idea agent): no. `{{lane_name}}`, `{{lane_id}}`, `{{next_lane}}` and `{{next_lane_id}}` already exist
+- Should other boards' saved prompts change too?
+	- Answer (Idea agent): not in this ticket. The syzr board has the same stale text on its Release lane
+
+## Ticket #355, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does this ticket need design?
+	- Answer (PRD agent): no. It changes prompt text, a doc heading and tests, so it goes to In Development
+- Are there stale lane names the Idea lane missed?
+	- Answer (PRD agent, from the database): yes. Five other lanes' orchestrators say "this Idea Swimlane", and the In Development agent prompt names the Merge request lane. Both are in the PRD
+
+## Ticket #355, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Are tokens in the "Additional context" file text filled at launch?
+	- Answer (In Development agent, from the code): yes, by `filledMarkdownContext`, for lane agents and lane orchestrators
+- Does the app still read `orchestrator_prompt_override`?
+	- Answer (In Development agent, from the code): only when upgrading a database older than schema 7, so its text was left alone
+- Why do the In Development and Merge Request Review agent prompts name the next lane as text instead of `{{next_lane}}`?
+	- Answer (In Development agent, from the code and the database): the PRD lane writes a pick to `move_to_lane_id`, and a ticket an agent moves with SQL keeps it. `{{next_lane}}` would then send a merged ticket back to In Development or Design. The prompts use the current name plus the id. Once a lane change clears the pick, they can use the tokens
+
+## Ticket #355, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Could `{{next_lane}}` in the Idea agent prompt follow a leftover pick (code review)?
+	- Answer (review agent, from the code): only after a plain SQL move back to Idea. Moves made in the app or with `pt` clear the pick, and a pick set on purpose should win. Kept, as the PRD asks
+- Do the In Development and Merge Request Review agent prompts follow a rename of the next lane?
+	- Answer (review agent, tested in the app): no, the name is text, but the id stays right. #368 covers it
+
+## Ticket #356, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do the existing global rules already cover standing answers?
+	- Answer (Idea agent, from the code): partly. Agent and orchestrator rules are separate lists, and the Lead orchestrator gets neither
+- One list or one per kind of agent?
+	- Answer (Idea agent): one per board, added to ticket agent, lane orchestrator and Lead orchestrator prompts
+- Should the app ship with answers already filled in?
+	- Answer (Idea agent): no, the list starts empty so the app never grants permissions by itself
+- Does a standing answer let an orchestrator start a release?
+	- Answer (Idea agent): it can give the go-ahead, but the way to start one is #345
+
+## Ticket #356, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is a PRD required?
+	- Answer (PRD agent): yes, `docs/prd/t356-standing-answers.md`
+- Does the ticket need Design?
+	- Answer (PRD agent): yes, the list needs a place to be edited
+- Where does the section go in each prompt?
+	- Answer (PRD agent): ticket agent, before the full auto text. Lane orchestrator, last. Lead orchestrator, just before the app's safety rules
+- What wins when a standing answer conflicts with something else?
+	- Answer (PRD agent): other rules from the app, and newer instructions from the user
+- Are `{{tokens}}` in an entry filled in?
+	- Answer (PRD agent): no, entries are inserted as typed
+
+## Ticket #356, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Where is the list edited?
+	- Answer (Design agent): Settings → Board Settings → Standing Answers, its own section after Lead Orchestrator, because the list reaches every agent
+- Does deleting an answer ask for confirmation?
+	- Answer (Design agent): no, same as deleting a rule
+
+## Ticket #356, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which board gets an answer still being typed when the user switches boards?
+	- Answer (In Development agent): the board it was typed on
+
+## Ticket #356, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What should the list show after a failed save?
+	- Answer (review agent): what is stored, with the app's error message, so a deleted permission never looks gone while agents still get it
+- Is the same save problem in the other settings editors fixed here?
+	- Answer (review agent): no, they were not part of this ticket. Filed as #369
+
 ## Ticket #353, Idea lane, 2026-12-28
 
 ### Open

@@ -27,7 +27,7 @@
 2. Merge the branch into Main.
 3. A pending release never holds up a merge. Don't ask. Never move, delete or push its tag.
 - Post Merge:
-1. Move the ticket to "In Dev Env".
+1. Move the ticket to "Release" (in-dev).
 2. git worktree remove <path>, or git worktree prune if the folder is already gone.
 3. git branch -d <branch> without asking.
 4. if the branch has been merged into the MAIN branch then delete it locally and on origin.
