@@ -752,3 +752,20 @@ None
 	- Answer (Idea agent): no. Search, lane fields, title, checklist, version, a PR write with a move, and a guarded next-lane write are missing. The ticket lists what to add
 - Does this cover #14, #20 and #52?
 	- Answer (Idea agent): #14 yes, once #342 is done. #20 all but the environment variables that name an agent's ticket. #52 all but saving a run's result when its window closes. Close none of them now
+
+## Ticket #339, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Can development start before #338 is merged?
+	- Answer (Lead orchestrator): no. The order is #338, #339, #340, #341, #342. The PRD and the ticket both say so
+- Should `PATCH /v1/tickets/{id}` accept a lane change?
+	- Answer (PRD agent, from `StateRepository.updateTicket`): yes, as a plain field with no move rules, because #341 needs the app's current behavior. The CLI always uses the move endpoint
+- Does `--from` guard only next-lane writes?
+	- Answer (PRD agent, from audit row A15): no, it guards any `ticket update`
+- How do the `pt` test cases run against the Go CLI without making `bun run test` need Docker?
+	- Answer (PRD agent): a separate script, run in the Go CI job
