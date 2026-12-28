@@ -784,3 +784,16 @@ None
 	- Answer (Design agent): no. It's a plain secondary button with a full-colour cup, and needs no new CSS
 - Is it OK that both headers now collapse into `⋯` at the default 1280px window?
 	- Answer (Design agent default): yes, the ticket asks for the button in both headers. The alternative is to keep Support permanently in `⋯` on the board
+
+## Ticket #379, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the Stripe CLI have live write access?
+	- Answer (In Development agent): yes. The product, price and payment link were created live in East End Systems
+- Does the live link enforce the amounts?
+	- Answer (In Development agent, checked on the page): yes. It suggests $20.00 and rejects $4.99 with "The minimum amount is $5.00."
