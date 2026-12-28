@@ -41,9 +41,7 @@ const folderUser = (
   folderPath: string,
   deletedLaneId?: string
 ): LanePromptFolderUser | undefined => {
-  const board = repository.getState().boards?.[projectPath]
-  const unassignedLanes = board?.unassignedLane ? [board.unassignedLane] : []
-  const liveLanes = [...(board?.lanes ?? []), ...unassignedLanes]
+  const liveLanes = repository.lanesOf(projectPath).map(({ lane }) => lane)
   const otherLiveLanes = liveLanes.filter((lane) => lane.id !== deletedLaneId)
   const liveLane = laneUsingFolder(otherLiveLanes, projectPath, laneName, folderPath)
   if (liveLane) return { kind: 'lane', name: liveLane.name }

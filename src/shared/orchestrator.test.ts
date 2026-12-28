@@ -141,6 +141,15 @@ describe('Auto Run orchestrator', () => {
       expect(launch.command).toContain('Never close any tab')
     })
 
+    it('puts standing answers between the poll step and the app safety rules (#356)', () => {
+      const standingAnswers = ['Start {{next_lane}}: yes']
+      const prompt = leadOrchestratorPrompt({ ...leadContext, standingAnswers }, {})
+      const positions = ['Polling (from the app', '- Start {{next_lane}}: yes', 'Rules from the app'].map((text) => prompt.indexOf(text))
+      expect(positions).not.toContain(-1)
+      expect(positions).toEqual([...positions].sort((first, second) => first - second))
+      expect(leadOrchestratorPrompt({ ...leadContext, standingAnswers: [] }, {})).toBe(leadOrchestratorPrompt(leadContext, {}))
+    })
+
     it('points a Lead on another machine at the lane orchestrators, not the local ticket DB', () => {
       const remoteContext = { ...leadContext, placement: { orchestratorHost: 'build-box' } }
 
@@ -424,6 +433,18 @@ describe('Auto Run orchestrator', () => {
       const launched = orchestratorPrompt(inDev, entries, { ...context('ghostty', 'Ghostty'), globalRules: boardContext.globalRules })
       expect(withoutProjectIdentity(launched).startsWith('- Log every DB query.\n')).toBe(true)
       expect(launched).not.toContain('Agent only.')
+    })
+
+    it('ends with the standing answers, after the markdown file and with tokens untouched (#356)', () => {
+      const board = { ...createDefaultBoard(), standingAnswers: ['Close {{tickets}}: yes'] }
+      const { standingAnswers } = orchestratorPromptContext(board, '/code/app', { id: 'ghostty', label: 'Ghostty' }, '')
+      const additionalContext = { filePath: '/code/app/Orchestrator.md', content: 'From the file.' }
+      const plainContext = { ...context('ghostty', 'Ghostty'), additionalContext }
+      const plainPrompt = orchestratorPrompt(inDev, entries, plainContext)
+      const prompt = orchestratorPrompt(inDev, entries, { ...plainContext, standingAnswers })
+      expect(prompt.startsWith(`${plainPrompt}\n\nStanding answers (`)).toBe(true)
+      expect(prompt).toContain('- Close {{tickets}}: yes\n')
+      expect(orchestratorPrompt(inDev, entries, { ...plainContext, standingAnswers: [] })).toBe(plainPrompt)
     })
 
     it('keeps an app-default lane on the default when globals exist', () => {

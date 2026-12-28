@@ -172,7 +172,7 @@ All of these run in APP. Those `pt` also uses are listed above. Method names are
 |---|---|---|---|---|---|---|
 | S37 | `INSERT INTO projects (15 columns) ON CONFLICT(path) DO UPDATE`, `INSERT OR IGNORE INTO project_members` | `writeProjectRow`, `upsertProject`, `addProjectMember` | write | projects, project_members | Save a scan or an edit, and join the user | E16, E19 |
 | S38 | `DELETE FROM projects WHERE path=?` | `writeChanges` | write | projects | Remove a project | E16 |
-| S39 | `UPDATE projects SET global_agent_rules_json=?` (or `global_orchestrator_rules_json`, `lead_orchestrator_prompt`, or the lead settings columns) `WHERE path=?` | `setGlobalRules`, `setLeadOrchestratorPrompt`, `updateLeadOrchestratorSettings` | write | projects | Board-wide rules and Lead settings | E19 |
+| S39 | `UPDATE projects SET global_agent_rules_json=?` (or `global_orchestrator_rules_json`, `standing_answers_json`, `lead_orchestrator_prompt`, or the lead settings columns) `WHERE path=?` | `setGlobalRules`, `setStandingAnswers`, `setLeadOrchestratorPrompt`, `updateLeadOrchestratorSettings` | write | projects | Board-wide rules, standing answers and Lead settings | E19 |
 | S40 | `INSERT INTO user_settings … ON CONFLICT DO UPDATE` | `setSetting`; called by `electron/machines.ts` | write | user_settings | Save a setting | E20, E16 |
 | S41 | `SELECT value FROM user_settings WHERE user_id=? AND key=?` | `readSetting`; called by `electron/machines.ts` | read | user_settings | Read a setting | E20, E15 |
 | S42 | `INSERT OR IGNORE INTO user_paths` or `DELETE FROM user_paths WHERE user_id=? AND kind=? AND path=?` | `writeChanges` | write | user_paths | Scan folders | E16 |
@@ -335,7 +335,7 @@ Projects are identified by path, sent as `project` in the query or body. "From" 
 | E16 | `POST /v1/state/changes` | One set of changed rows | S4, S7, S8, S10, S15, S17, S37, S38, S40, S42, S43 |
 | E17 | `GET /v1/events` | Change stream | S51 |
 | E18 | `GET /v1/projects` | Visible projects, optional `path` | S45, S46 |
-| E19 | `PATCH /v1/projects` | Notes, priority, status, global rules, Lead settings, default workflow | S28, S37, S39 |
+| E19 | `PATCH /v1/projects` | Notes, priority, status, global rules, standing answers, Lead settings, default workflow | S28, S37, S39 |
 | E20 | `GET` and `PUT /v1/settings/{key}` | One setting | S40, S41, S75 |
 | E21 | `GET /v1/workflows` | A board's workflows, optional full lanes | S21, S34, S35 |
 | E22 | `POST /v1/workflows` | Create empty, clone (with the copied prompt paths), or store the default | S24, S33, S36 |
@@ -371,7 +371,7 @@ Projects are identified by path, sent as `project` in the query or body. "From" 
 | `lane`, `lanesOf`; `createSwimLane`; `updateSwimLane`; `reorderSwimLanes`; `deleteSwimLane` | E9; E10; E11; E12; E13 |
 | `moveReleasedTickets` | E14 |
 | `getState`; `saveState`; `hasExternalChanges` | E15; E16; E17 |
-| `readProject`; `updateProject`, `setGlobalRules`, `setLeadOrchestratorPrompt`, `updateLeadOrchestratorSettings`, `setDefaultWorkflow` | E18; E19 |
+| `readProject`; `updateProject`, `setGlobalRules`, `setStandingAnswers`, `setLeadOrchestratorPrompt`, `updateLeadOrchestratorSettings`, `setDefaultWorkflow` | E18; E19 |
 | `readSetting`, `setSetting` | E20 |
 | `workflowSummaries`, `inactiveWorkflowLanes`, `isActiveWorkflowLocked`; `createEmptyWorkflow`, `cloneWorkflow`, `ensureWorkflow`; `activateWorkflow`; `renameWorkflow`, `setWorkflowLocked`; `deleteWorkflow`; `updateWorkflowLane` | E21; E22; E23; E24; E25; E26 |
 | `listLaneStore`; `publishLane`; `deleteLaneStoreEntry`; `restoreLaneStoreVersion`; `addLaneFromStore`; `pullLaneUpdate`, `forceLaneUpdate`; `laneStoreHistory`; `boardsWithLaneUpdates`, `outdatedLinkedLaneIds` | E27; E28; E29; E30; E31; E32; E33; E34 |

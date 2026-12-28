@@ -51,15 +51,28 @@ describe('release decisions', () => {
     expect(hasOpenQuestions(description)).toBe(expected)
   })
 
+  const positionFacts = {
+    isTagged: true,
+    isPublished: false,
+    hasCommitsAfterTag: true,
+    isUntaggedBump: false,
+    isTagOnOrigin: false,
+    isBuilt: false
+  }
+
   it.each([
-    [{ isTagged: true, isPublished: true, hasCommitsAfterTag: true, isUntaggedBump: false }, 'new-batch'],
-    [{ isTagged: true, isPublished: true, hasCommitsAfterTag: false, isUntaggedBump: true }, 'stamp-only'],
-    [{ isTagged: true, isPublished: false, hasCommitsAfterTag: false, isUntaggedBump: true }, 'resume'],
-    [{ isTagged: true, isPublished: false, hasCommitsAfterTag: true, isUntaggedBump: false }, 'needs-person'],
-    [{ isTagged: false, isPublished: false, hasCommitsAfterTag: true, isUntaggedBump: false }, 'new-batch'],
-    [{ isTagged: false, isPublished: false, hasCommitsAfterTag: true, isUntaggedBump: true }, 'needs-person']
-  ])('position of %j → %s', (facts, expected) => {
-    expect(releasePositionOf(facts)).toBe(expected)
+    [{ isPublished: true, isBuilt: true, isTagOnOrigin: true }, 'new-batch'],
+    [{ isPublished: true, isBuilt: true, isTagOnOrigin: true, hasCommitsAfterTag: false }, 'stamp-only'],
+    [{ hasCommitsAfterTag: false }, 'resume'],
+    [{ hasCommitsAfterTag: false, isTagOnOrigin: true }, 'resume'],
+    [{}, 'resume'],
+    [{ isBuilt: true }, 'resume'],
+    [{ isBuilt: true, isTagOnOrigin: true }, 'resume'],
+    [{ isTagOnOrigin: true }, 'needs-person'],
+    [{ isTagged: false }, 'new-batch'],
+    [{ isTagged: false, isUntaggedBump: true }, 'needs-person']
+  ])('position with %j → %s', (facts, expected) => {
+    expect(releasePositionOf({ ...positionFacts, ...facts })).toBe(expected)
   })
 
   it('matches whole ticket numbers in feature map commits', () => {
@@ -116,6 +129,8 @@ describe('release service', { timeout: 30_000 }, () => {
   let progress: ReleaseRun[]
   let mergedInto: Record<number, string>
   let failingRequest: string | undefined
+  let beforeBuild: () => void
+  let onFeatureMapStep: () => void
   let onTicketsMoved: ReturnType<typeof vi.fn<() => void>>
 
   const gitIn = (directory: string, ...args: string[]) =>
@@ -160,6 +175,23 @@ describe('release service', { timeout: 30_000 }, () => {
     tickets.push(ticket(number))
   }
 
+  const cloneOrigin = () => {
+    const otherClone = path.join(root, 'other')
+    execFileSync('git', ['clone', path.join(root, 'origin.git'), otherClone], { stdio: 'ignore' })
+    configureAuthor(otherClone)
+    return otherClone
+  }
+
+  const mergeOnGithub = (number: number, fileName = 'feature-map.md') => {
+    const otherClone = cloneOrigin()
+    writeFileSync(path.join(otherClone, fileName), `entry ${number}`)
+    gitIn(otherClone, 'add', fileName)
+    gitIn(otherClone, 'commit', '-m', `docs: feature map for #${number}`)
+    gitIn(otherClone, 'push')
+    mergeCommits[number] = gitIn(otherClone, 'rev-parse', 'HEAD')
+    tickets.push(ticket(number))
+  }
+
   const fakeCommands: Record<ReleaseCommand, () => void> = {
     [RELEASE_COMMANDS.checkCredentials]: () => undefined,
     [RELEASE_COMMANDS.releaseMinor]: () => {
@@ -168,6 +200,7 @@ describe('release service', { timeout: 30_000 }, () => {
       git('push', '--follow-tags')
     },
     [RELEASE_COMMANDS.publishDraft]: () => {
+      beforeBuild()
       addDraft('1.1.0')
     }
   }
@@ -226,7 +259,7 @@ describe('release service', { timeout: 30_000 }, () => {
       },
       resolveToken: async () => token,
       repository: {
-        getState: () => ({ boards: { [projectPath]: { lanes, tickets } } }) as unknown as Phase999State,
+        peekState: () => ({ boards: { [projectPath]: { lanes, tickets } } }) as unknown as Phase999State,
         moveReleasedTickets: (_path, ticketIds, version) => {
           const isInLane = (id: string) => tickets.some((candidate) => candidate.id === id && candidate.laneId === 'in-dev')
           if (!ticketIds.every(isInLane)) throw new Error('tickets left the lane')
@@ -235,7 +268,11 @@ describe('release service', { timeout: 30_000 }, () => {
           )
         }
       },
-      onProgress: (run) => progress.push(structuredClone(run)),
+      onProgress: (run) => {
+        progress.push(structuredClone(run))
+        const featureMapStep = run.steps.find((step) => step.id === 'feature-map')
+        if (featureMapStep?.state === 'current') onFeatureMapStep()
+      },
       onTicketsMoved,
       now: () => 0
     })
@@ -287,6 +324,8 @@ describe('release service', { timeout: 30_000 }, () => {
     githubWrites = []
     progress = []
     failingRequest = undefined
+    beforeBuild = () => undefined
+    onFeatureMapStep = () => undefined
     onTicketsMoved = vi.fn<() => void>()
   })
 
@@ -377,9 +416,7 @@ describe('release service', { timeout: 30_000 }, () => {
     mergeTicket(1)
     const service = createService()
     const { id } = await service.check(projectPath)
-    const otherClone = path.join(root, 'other')
-    execFileSync('git', ['clone', path.join(root, 'origin.git'), otherClone], { stdio: 'ignore' })
-    configureAuthor(otherClone)
+    const otherClone = cloneOrigin()
     gitIn(otherClone, 'commit', '--allow-empty', '-m', 'elsewhere')
     gitIn(otherClone, 'push')
     await service.start(projectPath, id)
@@ -389,15 +426,7 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('sees commits that are only on GitHub as a new batch', async () => {
-    const otherClone = path.join(root, 'other')
-    execFileSync('git', ['clone', path.join(root, 'origin.git'), otherClone], { stdio: 'ignore' })
-    configureAuthor(otherClone)
-    writeFileSync(path.join(otherClone, 'feature-map.md'), 'entry')
-    gitIn(otherClone, 'add', 'feature-map.md')
-    gitIn(otherClone, 'commit', '-m', 'docs: feature map for #1')
-    gitIn(otherClone, 'push')
-    mergeCommits[1] = gitIn(otherClone, 'rev-parse', 'HEAD')
-    tickets.push(ticket(1))
+    mergeOnGithub(1)
     const { check, run } = await releaseNow()
     expect(check).toMatchObject({ position: 'new-batch', version: '1.1.0', blockers: [] })
     expect(run.status).toBe('released')
@@ -521,14 +550,219 @@ describe('release service', { timeout: 30_000 }, () => {
     expect(() => service.start(projectPath, shown.id)).toThrow('checked again in another window')
   })
 
-  it('needs a person when an unpublished tag has newer commits', async () => {
-    setVersion('1.1.0')
+  describe('a pending release with newer merges', () => {
+    const bumpWithTicketOne = () => {
+      mergeTicket(1)
+      git('push')
+      setVersion('1.1.0')
+    }
+    const pushTag = () => git('push', 'origin', 'refs/tags/v1.1.0')
+    const taggedCommit = () => git('rev-parse', 'refs/tags/v1.1.0^{commit}')
+    const originCommit = (ref: string) => gitIn(path.join(root, 'origin.git'), 'rev-parse', `${ref}^{commit}`)
+    const draftsForVersion = () => releases.filter((release) => release.tag_name === 'v1.1.0')
+    const laneAndVersion = () => tickets.map(({ laneId, version }) => [laneId, version])
+    const startChecked = async (changeAfterCheck: () => void) => {
+      const service = createService()
+      const { id } = await service.check(projectPath)
+      changeAfterCheck()
+      await service.start(projectPath, id)
+      return service.status(projectPath).run!
+    }
+
+    it.each([
+      ['only on origin', () => mergeOnGithub(2)],
+      ['already in local main', () => mergeTicket(2)]
+    ])('moves the tag and ships every ticket when nothing was built and the merge is %s', async (_place, mergeNewer) => {
+      bumpWithTicketOne()
+      const bumpCommit = taggedCommit()
+      addDraft('1.1.0', ['latest-mac.yml'])
+      const leftoverDraft = releases.at(-1)!
+      leftoverDraft.id = 70
+      mergeNewer()
+      let draftsAtBuild = -1
+      let tagAtBuild = ''
+      beforeBuild = () => {
+        draftsAtBuild = draftsForVersion().length
+        tagAtBuild = taggedCommit()
+      }
+      const { check, run } = await releaseNow()
+      expect(check).toMatchObject({ position: 'resume', movesTag: true, version: '1.1.0', stepsAlreadyDone: ['preflight'], blockers: [] })
+      expect(run.failure).toBeUndefined()
+      expect(run.status).toBe('released')
+      expect(draftsAtBuild).toBe(0)
+      expect(githubWrites.filter((write) => write.startsWith('DELETE'))).toEqual([`DELETE ${REPO_API}/releases/70`])
+      expect(tagAtBuild).toBe(git('rev-parse', 'main'))
+      expect(tagAtBuild).not.toBe(bumpCommit)
+      expect(git('cat-file', '-t', 'refs/tags/v1.1.0')).toBe('tag')
+      expect(originCommit('refs/tags/v1.1.0')).toBe(tagAtBuild)
+      expect(originCommit('main')).toBe(tagAtBuild)
+      expect(bumpCount()).toBe(0)
+      expect(laneAndVersion()).toEqual([['in-production', '1.1.0'], ['in-production', '1.1.0']])
+      expect(releases.some((release) => release.tag_name === 'v0.7.0')).toBe(true)
+    })
+
+    it('blocks a rebuild that would ship no tickets', async () => {
+      bumpWithTicketOne()
+      mergeOnGithub(2)
+      tickets.length = 0
+      const check = await createService().check(projectPath)
+      expect(check).toMatchObject({ position: 'resume', movesTag: true })
+      expect(check.blockers.map(({ title }) => title)).toEqual(['No ticket is ready. Merge a pull request first.'])
+    })
+
+    it('rebuilds when two drafts both look complete', async () => {
+      bumpWithTicketOne()
+      addDraft('1.1.0')
+      addDraft('1.1.0')
+      mergeOnGithub(2)
+      const { check, run } = await releaseNow()
+      expect(check.movesTag).toBe(true)
+      expect(run.status).toBe('released')
+      expect(draftsForVersion()).toHaveLength(1)
+    })
+
+    it('stops before touching the tag or the draft when a newer ticket has no feature map entry', async () => {
+      bumpWithTicketOne()
+      addDraft('1.1.0', ['latest-mac.yml'])
+      const tagBefore = git('rev-parse', 'refs/tags/v1.1.0')
+      mergeOnGithub(2, 'code.ts')
+      const { run } = await releaseNow()
+      expect(failedStepOf(run)).toBe('feature-map')
+      expect(run.failure).toMatchObject({ detail: '#2' })
+      expect(git('rev-parse', 'refs/tags/v1.1.0')).toBe(tagBefore)
+      expect(githubWrites).toEqual([])
+    })
+
+    it('resumes again after the rebuild fails', async () => {
+      bumpWithTicketOne()
+      mergeOnGithub(2)
+      const service = createService()
+      commandFailures = { [RELEASE_COMMANDS.publishDraft]: 'Exit code 1' }
+      const stopped = await releaseNow(service)
+      expect(failedStepOf(stopped.run)).toBe('build')
+      commandFailures = {}
+      const resumed = await releaseNow(service)
+      expect(resumed.check).toMatchObject({ position: 'resume', movesTag: false })
+      expect(resumed.run.status).toBe('released')
+      expect(laneAndVersion()).toEqual([['in-production', '1.1.0'], ['in-production', '1.1.0']])
+    })
+
+    it.each([
+      ['only on origin, tag not pushed', false, () => mergeOnGithub(2)],
+      ['only on origin, tag pushed', true, () => mergeOnGithub(2)],
+      ['already in local main, tag not pushed', false, () => mergeTicket(2)],
+      ['already in local main, tag pushed', true, () => mergeTicket(2)]
+    ])('publishes the built commit and keeps later tickets when the merge is %s', async (_place, isTagPushed, mergeNewer) => {
+      bumpWithTicketOne()
+      addDraft('1.1.0')
+      if (isTagPushed) pushTag()
+      const builtCommit = taggedCommit()
+      mergeNewer()
+      const { check, run } = await releaseNow()
+      expect(check).toMatchObject({ position: 'resume', movesTag: false, stepsAlreadyDone: ['preflight', 'feature-map', 'build'] })
+      expect(run.failure).toBeUndefined()
+      expect(run.status).toBe('released')
+      expect(commandsRun).toEqual([])
+      expect(taggedCommit()).toBe(builtCommit)
+      expect(originCommit('refs/tags/v1.1.0')).toBe(builtCommit)
+      expect(originCommit('main')).toBe(git('rev-parse', 'main'))
+      expect(laneAndVersion()).toEqual([['in-production', '1.1.0'], ['in-dev', undefined]])
+    })
+
+    it('resumes as built when a merge during the build made the push fail', async () => {
+      bumpWithTicketOne()
+      const builtCommit = taggedCommit()
+      beforeBuild = () => mergeOnGithub(2)
+      const service = createService()
+      const stopped = await releaseNow(service)
+      expect(failedStepOf(stopped.run)).toBe('publish')
+      beforeBuild = () => undefined
+      const resumed = await releaseNow(service)
+      expect(resumed.check).toMatchObject({ position: 'resume', movesTag: false })
+      expect(resumed.run.status).toBe('released')
+      expect(originCommit('refs/tags/v1.1.0')).toBe(builtCommit)
+      expect(laneAndVersion()).toEqual([['in-production', '1.1.0'], ['in-dev', undefined]])
+    })
+
+    it('needs a person when the tag is on origin without a complete draft', async () => {
+      bumpWithTicketOne()
+      pushTag()
+      mergeOnGithub(2)
+      const service = createService()
+      const check = await service.check(projectPath)
+      expect(check).toMatchObject({ position: 'needs-person', movesTag: false, version: '1.1.0' })
+      expect(check.blockers[0].title).toBe('v1.1.0 is on origin but has no complete draft')
+      expect(check.blockers[0].fix).toContain('git push origin :refs/tags/v1.1.0')
+      expect(() => service.start(projectPath, check.id)).toThrow('is on origin')
+
+      git('push', 'origin', ':refs/tags/v1.1.0')
+      expect(await service.check(projectPath)).toMatchObject({ position: 'resume', movesTag: true, blockers: [] })
+    })
+
+    it.each([
+      ['not built', () => undefined],
+      ['built', () => addDraft('1.1.0')]
+    ])('undoes a conflicting merge and names the files when the release is %s', async (_state, prepareDraft) => {
+      bumpWithTicketOne()
+      prepareDraft()
+      commitFile('code.ts', 'local', 'feat: local')
+      mergeOnGithub(2, 'code.ts')
+      const mainBefore = git('rev-parse', 'main')
+      const tagBefore = git('rev-parse', 'refs/tags/v1.1.0')
+      const { run } = await releaseNow()
+      expect(failedStepOf(run)).toBe('preflight')
+      expect(run.failure).toMatchObject({ title: 'origin/main conflicts with the local main in:', detail: 'code.ts' })
+      expect(run.failure?.fix).toContain('v1.1.0 tag are unchanged')
+      expect(git('rev-parse', 'main')).toBe(mainBefore)
+      expect(git('rev-parse', 'refs/tags/v1.1.0')).toBe(tagBefore)
+      expect(git('status', '--porcelain')).toBe('')
+      expect(() => git('rev-parse', '--verify', '--quiet', 'MERGE_HEAD')).toThrow()
+      expect(githubWrites).toEqual([])
+    })
+
+    it("shows git's own message when the merge cannot start", async () => {
+      bumpWithTicketOne()
+      mergeOnGithub(2)
+      git('config', 'merge.ff', 'only')
+      const { run } = await releaseNow()
+      expect(failedStepOf(run)).toBe('preflight')
+      expect(run.failure?.title).toBe('Could not merge origin/main into main.')
+      expect(run.failure?.detail).toContain('git merge:')
+    })
+
+    it.each([
+      ['before the run starts', 'preflight', () => pushTag(), () => undefined],
+      ['during the feature map check', 'build', () => undefined, () => pushTag()]
+    ])('never moves a tag that reaches origin %s', async (_moment, failedStep, changeAfterCheck, duringFeatureMapStep) => {
+      bumpWithTicketOne()
+      mergeOnGithub(2)
+      const tagBefore = git('rev-parse', 'refs/tags/v1.1.0')
+      onFeatureMapStep = duringFeatureMapStep
+      const run = await startChecked(changeAfterCheck)
+      expect(failedStepOf(run)).toBe(failedStep)
+      expect(run.failure?.title).toBe('The v1.1.0 tag is now on origin, so it was not moved.')
+      expect(git('rev-parse', 'refs/tags/v1.1.0')).toBe(tagBefore)
+      expect(commandsRun).not.toContain(RELEASE_COMMANDS.publishDraft)
+    })
+
+    it('asks for a new check when a merge changes whether the tag moves', async () => {
+      bumpWithTicketOne()
+      const run = await startChecked(() => mergeOnGithub(2))
+      expect(failedStepOf(run)).toBe('preflight')
+      expect(run.failure?.title).toBe('main changed since this release was checked.')
+    })
+  })
+
+  it('publishes when another merge lands right after main and the tag were pushed', async () => {
     mergeTicket(1)
-    const service = createService()
-    const check = await service.check(projectPath)
-    expect(check).toMatchObject({ position: 'needs-person', version: '1.1.0' })
-    expect(check.blockers[0].fix).toContain('1 newer commit.')
-    expect(() => service.start(projectPath, check.id)).toThrow('main has moved on')
+    const pushRelease = fakeCommands[RELEASE_COMMANDS.releaseMinor]
+    vi.spyOn(fakeCommands, RELEASE_COMMANDS.releaseMinor).mockImplementation(() => {
+      pushRelease()
+      mergeOnGithub(2)
+    })
+    const { run } = await releaseNow()
+    vi.restoreAllMocks()
+    expect(run.status).toBe('released')
   })
 
   it('reports a finished release with nothing new as having no ready ticket', async () => {

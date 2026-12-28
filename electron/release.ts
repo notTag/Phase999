@@ -29,6 +29,7 @@ export const RELEASE_COMMANDS = {
 export type ReleaseCommand = (typeof RELEASE_COMMANDS)[keyof typeof RELEASE_COMMANDS]
 
 const MAIN_BRANCH = 'main'
+const REMOTE_MAIN = `origin/${MAIN_BRANCH}`
 const FEATURE_MAP_FILE = 'feature-map.md'
 const UPDATE_MANIFEST = 'latest-mac.yml'
 const BLOCKMAP_SUFFIX = '.blockmap'
@@ -74,7 +75,7 @@ export interface ReleaseDependencies {
   requestGithub: GithubRequest
   uploadAsset: GithubAssetUpload
   resolveToken: () => Promise<string | undefined>
-  repository: Pick<StateRepository, 'getState' | 'moveReleasedTickets'>
+  repository: Pick<StateRepository, 'peekState' | 'moveReleasedTickets'>
   onProgress: (run: ReleaseRun) => void
   onTicketsMoved: () => void
   now: () => number
@@ -123,10 +124,13 @@ export const releasePositionOf = (facts: {
   isPublished: boolean
   hasCommitsAfterTag: boolean
   isUntaggedBump: boolean
+  isTagOnOrigin: boolean
+  isBuilt: boolean
 }): ReleasePosition => {
   if (!facts.isTagged) return facts.isUntaggedBump ? 'needs-person' : 'new-batch'
   if (facts.isPublished) return facts.hasCommitsAfterTag ? 'new-batch' : 'stamp-only'
-  return facts.hasCommitsAfterTag ? 'needs-person' : 'resume'
+  const needsPushedTagMoved = facts.hasCommitsAfterTag && facts.isTagOnOrigin && !facts.isBuilt
+  return needsPushedTagMoved ? 'needs-person' : 'resume'
 }
 
 export const ticketsMissingFromFeatureMap = (tickets: ReleaseTicket[], commitSubjects: string[]): ReleaseTicket[] =>
@@ -208,10 +212,10 @@ interface TicketWithPullRequest {
 interface RepoFacts {
   position: ReleasePosition
   isPublished: boolean
+  isBuilt: boolean
+  movesTag: boolean
   currentVersion: string
   tag: string
-  releases: GithubRelease[]
-  commitsAfterTag: number
 }
 
 const TREE_IS_DIRTY = 'The main checkout has uncommitted changes. Commit or discard them:'
@@ -262,29 +266,31 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     const currentVersion = await versionOnMain(projectPath)
     const tag = `v${currentVersion}`
     const mainRef = `refs/heads/${MAIN_BRANCH}`
-    const [releases, tagCommit, mainCommit, mainSubject, remoteMain] = await Promise.all([
+    const [releases, tagCommit, mainCommit, mainSubject, remoteMain, remoteTag] = await Promise.all([
       listReleases(projectPath),
       gitOrUndefined(projectPath, ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`]),
       git(projectPath, ['rev-parse', mainRef]),
       git(projectPath, ['log', '-1', '--format=%s', mainRef]),
-      remoteRef(projectPath, mainRef)
+      remoteRef(projectPath, mainRef),
+      remoteRef(projectPath, `refs/tags/${tag}`)
     ])
     const remoteIsKnown = !remoteMain || (await isAncestor(projectPath, remoteMain, mainRef))
     const hasCommitsAfterTag = tagCommit !== mainCommit || !remoteIsKnown
-    const commitCount = tagCommit
-      ? await git(projectPath, ['rev-list', '--count', `refs/tags/${tag}..${mainRef}`])
-      : '0'
     const isPublished = releases.some((release) => !release.draft && release.tag_name === tag)
+    const isBuilt = isPublished || hasCompleteDraft(releases, tag)
     const position = releasePositionOf({
       isTagged: Boolean(tagCommit),
       isPublished,
       hasCommitsAfterTag,
-      isUntaggedBump: mainSubject === currentVersion
+      isUntaggedBump: mainSubject === currentVersion,
+      isTagOnOrigin: Boolean(remoteTag),
+      isBuilt
     })
-    return { position, isPublished, currentVersion, tag, releases, commitsAfterTag: Number(commitCount) }
+    const movesTag = position === 'resume' && hasCommitsAfterTag && !isBuilt
+    return { position, isPublished, isBuilt, movesTag, currentVersion, tag }
   }
 
-  const boardOf = (projectPath: string) => repository.getState().boards?.[projectPath] ?? { lanes: [], tickets: [] }
+  const boardOf = (projectPath: string) => repository.peekState().boards?.[projectPath] ?? { lanes: [], tickets: [] }
 
   const laneTicketsOf = (projectPath: string) =>
     boardOf(projectPath)
@@ -358,13 +364,10 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
       ? undefined
       : { title: `This board has no "${RELEASED_LANE_ID}" lane to move tickets to.`, fix: 'Add or switch to a workflow that has it.' }
 
-  const movedOnProblem = ({ tag, commitsAfterTag }: RepoFacts): ReleaseProblem => {
-    const newerCommits = commitsAfterTag > 0 ? `${commitsAfterTag} newer commit${commitsAfterTag === 1 ? '' : 's'}` : 'newer commits'
-    return {
-      title: `main has moved on since ${tag} was tagged`,
-      fix: `The tag was never published, and main has ${newerCommits}. Publish or delete the ${tag} tag by hand, then check again.`
-    }
-  }
+  const movedOnProblem = ({ tag }: RepoFacts): ReleaseProblem => ({
+    title: `${tag} is on origin but has no complete draft`,
+    fix: `main has newer commits, and a tag on origin is never moved. To build ${tag} from the current main, delete its tag on origin (git push origin :refs/tags/${tag}), then check again.`
+  })
 
   const untaggedBumpProblem = ({ tag }: RepoFacts): ReleaseProblem => ({
     title: `main was bumped to ${tag} but has no tag`,
@@ -379,9 +382,13 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
   const presentProblems = (problems: (ReleaseProblem | undefined)[]) =>
     problems.filter((problem): problem is ReleaseProblem => problem !== undefined)
 
+  const noneReadyProblem = (tickets: ReleaseTicket[]): ReleaseProblem | undefined =>
+    tickets.some((ticket) => ticket.ready) ? undefined : { title: 'No ticket is ready. Merge a pull request first.' }
+
   const checkWithoutToken = async (projectPath: string, releasedLaneName: string): Promise<UnidentifiedCheck> => ({
     position: 'new-batch',
     version: nextMinorVersion(await versionOnMain(projectPath)),
+    movesTag: false,
     tickets: laneTicketsOf(projectPath).map((ticket) => releaseTicketOf(ticket, null, 'Needs a GitHub token to check')),
     releasedLaneName,
     stepsAlreadyDone: [],
@@ -394,17 +401,17 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     entries: TicketWithPullRequest[]
   ): Promise<UnidentifiedCheck> => {
     const tickets = entries.map(({ ticket, pullRequest, reason }) => releaseTicketOf(ticket, pullRequest, reason))
-    const hasReadyTicket = tickets.some((ticket) => ticket.ready)
+    const noneReady = noneReadyProblem(tickets)
     const hasNothingNew = facts.position === 'stamp-only'
     const [dirtyTree, credentials] = await Promise.all([
       dirtyTreeProblem(projectPath),
       credentialsProblem(projectPath)
     ])
-    const noneReady = hasReadyTicket ? undefined : { title: 'No ticket is ready. Merge a pull request first.' }
-    const nothingNew = hasReadyTicket && hasNothingNew ? { title: `main has nothing new since ${facts.tag}.` } : undefined
+    const nothingNew = !noneReady && hasNothingNew ? { title: `main has nothing new since ${facts.tag}.` } : undefined
     return {
       position: 'new-batch',
       version: nextMinorVersion(facts.currentVersion),
+      movesTag: false,
       tickets,
       releasedLaneName: releasedLaneNameOf(projectPath) ?? RELEASED_LANE_ID,
       stepsAlreadyDone: [],
@@ -412,27 +419,34 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     }
   }
 
+  const lastStepDone = ({ isPublished, isBuilt, movesTag }: RepoFacts): ReleaseStepId => {
+    if (isPublished) return 'publish'
+    if (isBuilt) return 'build'
+    return movesTag ? 'preflight' : 'feature-map'
+  }
+
   const checkUnfinishedRelease = async (
     projectPath: string,
     facts: RepoFacts,
     entries: TicketWithPullRequest[]
   ): Promise<UnidentifiedCheck> => {
-    const { isPublished } = facts
-    const isBuilt = isPublished || hasCompleteDraft(facts.releases, facts.tag)
-    const doneThroughStep: ReleaseStepId = isPublished ? 'publish' : isBuilt ? 'build' : 'feature-map'
+    const { isPublished, isBuilt, movesTag } = facts
+    const doneThroughStep = lastStepDone(facts)
     const doneStepCount = RELEASE_STEP_IDS.indexOf(doneThroughStep) + 1
     const tickets = entries.map(({ ticket, pullRequest, reason }) => releaseTicketOf(ticket, pullRequest, reason))
     const [dirtyTree, credentials] = await Promise.all([
       isPublished ? undefined : dirtyTreeProblem(projectPath),
       isBuilt ? undefined : credentialsProblem(projectPath)
     ])
+    const noneReady = movesTag ? noneReadyProblem(tickets) : undefined
     return {
       position: isPublished ? 'stamp-only' : 'resume',
       version: facts.currentVersion,
+      movesTag,
       tickets,
       releasedLaneName: releasedLaneNameOf(projectPath) ?? RELEASED_LANE_ID,
       stepsAlreadyDone: RELEASE_STEP_IDS.slice(0, doneStepCount),
-      blockers: presentProblems([dirtyTree, credentials, missingLaneProblem(projectPath)])
+      blockers: presentProblems([dirtyTree, credentials, missingLaneProblem(projectPath), noneReady])
     }
   }
 
@@ -445,12 +459,15 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
       return {
         position: 'needs-person',
         version: facts.currentVersion,
+        movesTag: false,
         tickets: [],
         releasedLaneName: releasedLaneNameOf(projectPath) ?? RELEASED_LANE_ID,
         stepsAlreadyDone: [],
         blockers: [await needsPersonProblem(projectPath, facts)]
       }
     }
+
+    if (facts.movesTag) return checkUnfinishedRelease(projectPath, facts, entries)
 
     const taggedEntries = await keepOnlyTagged(projectPath, facts.tag, entries)
     const hasTaggedTicket = taggedEntries.some((entry) => !entry.reason)
@@ -527,19 +544,50 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     })
   }
 
+  const mergeRemoteMain = async ({ projectPath, version }: ReleaseRun) => {
+    await git(projectPath, ['fetch', 'origin', MAIN_BRANCH])
+    try {
+      await git(projectPath, ['merge', '--no-edit', REMOTE_MAIN])
+    } catch (error) {
+      const conflictingFiles = await git(projectPath, ['diff', '--name-only', '--diff-filter=U'])
+      const unfinishedMerge = await gitOrUndefined(projectPath, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD'])
+      if (unfinishedMerge) await git(projectPath, ['merge', '--abort'])
+      if (!conflictingFiles) {
+        throw new ReleaseError({ title: `Could not merge ${REMOTE_MAIN} into ${MAIN_BRANCH}.`, detail: messageOf(error) })
+      }
+      throw new ReleaseError({
+        title: `${REMOTE_MAIN} conflicts with the local ${MAIN_BRANCH} in:`,
+        detail: conflictingFiles.split('\n').join(', '),
+        fix: `The merge was undone, so main and the v${version} tag are unchanged. Merge ${REMOTE_MAIN} into ${MAIN_BRANCH} by hand.`
+      })
+    }
+  }
+
+  const refuseMovingPushedTag = async ({ projectPath, version }: ReleaseRun) => {
+    const tag = `v${version}`
+    if (!(await remoteRef(projectPath, `refs/tags/${tag}`))) return
+    throw new ReleaseError({
+      title: `The ${tag} tag is now on origin, so it was not moved.`,
+      fix: 'Check again before releasing.'
+    })
+  }
+
   const preflight = async (run: ReleaseRun) => {
     const { projectPath } = run
+    const isNewBatch = run.position === 'new-batch'
     throwIfProblem(await dirtyTreeProblem(projectPath))
     await git(projectPath, ['switch', MAIN_BRANCH])
-    await git(projectPath, ['pull', '--ff-only'])
+    if (run.movesTag) await refuseMovingPushedTag(run)
+    if (isNewBatch) await git(projectPath, ['pull', '--ff-only'])
+    else await mergeRemoteMain(run)
     await requireToken()
     const willBuild = !run.stepsAlreadyDone.includes('build')
     if (willBuild) throwIfProblem(await credentialsProblem(projectPath))
 
     const facts = await readRepoFacts(projectPath)
-    const isNewBatch = run.position === 'new-batch'
     const versionNow = isNewBatch ? nextMinorVersion(facts.currentVersion) : facts.currentVersion
-    const isAsConfirmed = facts.position === run.position && versionNow === run.version
+    const isSamePosition = facts.position === run.position && facts.movesTag === run.movesTag
+    const isAsConfirmed = isSamePosition && versionNow === run.version
     if (!isAsConfirmed) {
       throw new ReleaseError({ title: 'main changed since this release was checked.', fix: 'Check again before releasing.' })
     }
@@ -557,7 +605,24 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     })
   }
 
+  const deleteDraft = (projectPath: string, draft: GithubRelease) =>
+    requestGithub(`${repoApiPath(projectPath)}/releases/${draft.id}`, undefined, 'DELETE')
+
+  const moveTagToMain = async (run: ReleaseRun) => {
+    const { projectPath, version } = run
+    const tag = `v${version}`
+    await refuseMovingPushedTag(run)
+    const releases = await listReleases(projectPath)
+    for (const draft of draftsOf(releases, tag)) {
+      await deleteDraft(projectPath, draft)
+      appendOutput(run, `✓ removed the old ${tag} draft ${draft.id}`)
+    }
+    await git(projectPath, ['tag', '-f', '-a', tag, '-m', version, MAIN_BRANCH])
+    appendOutput(run, `✓ tag ${tag} moved to ${MAIN_BRANCH}`)
+  }
+
   const buildAndTag = async (run: ReleaseRun) => {
+    if (run.movesTag) await moveTagToMain(run)
     if (run.position === 'resume') return runReleaseCommand(run, RELEASE_COMMANDS.publishDraft)
     await runReleaseCommand(run, RELEASE_COMMANDS.releaseMinor)
     const builtVersion = await versionOnMain(run.projectPath)
@@ -571,7 +636,10 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     const { projectPath } = run
     const tagRef = `refs/tags/${tag}`
     const localTag = await git(projectPath, ['rev-parse', tagRef])
-    if (!(await remoteRef(projectPath, tagRef))) {
+    await git(projectPath, ['fetch', 'origin', MAIN_BRANCH])
+    const originHasMain = await isAncestor(projectPath, MAIN_BRANCH, REMOTE_MAIN)
+    const originHasTag = Boolean(await remoteRef(projectPath, tagRef))
+    if (!originHasMain || !originHasTag) {
       await git(projectPath, ['push', '--follow-tags', 'origin', MAIN_BRANCH])
     }
     const pushedTag = await remoteRef(projectPath, tagRef)
@@ -603,7 +671,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     appendOutput(run, `✓ draft with ${UPDATE_MANIFEST} found`)
     await addMissingBlockmap(run, mainDraft)
     for (const strayDraft of strayBlockmapDrafts(releases, tag, mainDraft)) {
-      await requestGithub(`${releasesPath}/${strayDraft.id}`, undefined, 'DELETE')
+      await deleteDraft(run.projectPath, strayDraft)
       appendOutput(run, `✓ removed the extra blockmap draft ${strayDraft.id}`)
     }
     const publication = { draft: false, make_latest: 'true' }

@@ -25,6 +25,7 @@
 - Merge:
 1. If the code-review passed and the security review passed and you deem the MR/PR worthy, approve it.
 2. Merge the branch into Main.
+3. A pending release never holds up a merge. Don't ask. Never move, delete or push its tag.
 - Post Merge:
 1. Move the ticket to "Release" (in-dev).
 2. git worktree remove <path>, or git worktree prune if the folder is already gone.
