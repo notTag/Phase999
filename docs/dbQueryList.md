@@ -6856,3 +6856,16 @@ SELECT description FROM tickets WHERE id='<ticket>';
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/t371.md') AS TEXT), lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND updated_at='2026-12-28T21:36:48.813Z' RETURNING number, lane_id, typeof(description), length(description), branch_name, worktree_path;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #371 Product Requirements Document lane (session 69dd8d4b)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed.
+```sql
+SELECT global_agent_rules_json, global_orchestrator_rules_json FROM projects WHERE path='<repo>';
+SELECT lane_id, move_to_lane_id, length(description), updated_at FROM tickets WHERE id='<ticket>';
+SELECT id, name, instr(COALESCE(agent_prompt,''),'grep'), instr(COALESCE(orchestrator_prompt,''),'grep') FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t371-new.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND updated_at='2026-12-28T23:23:36.000Z' RETURNING number, lane_id, move_to_lane_id, typeof(description), length(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+```

@@ -754,3 +754,16 @@ None
 	- Answer (Idea agent): no. It would not have caught these cases, and the app cannot predict the commands an agent writes
 - Does RTK's `exclude_commands` also cover a grep after a pipe?
 	- Answer (Idea agent, dry run of `rtk hook claude` 0.48.0 with a throwaway config): yes, and after `&&` and `;` too. Other commands in the same line are still rewritten
+
+## Ticket #371, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do orchestrators need the no-grep rule too?
+	- Answer (PRD agent, from the code and transcripts): yes. They have their own rules list, so the agent rule never reaches them, and an orchestrator command with a search word was denied too
+- Is fixing the repo's `CLAUDE.md` enough?
+	- Answer (PRD agent): no. Agents also load `/Users/nicktag/Code/Projects/Phase999/CLAUDE.md`, an identical copy outside git, so both get the same edit
