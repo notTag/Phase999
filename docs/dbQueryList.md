@@ -5825,3 +5825,19 @@ SELECT '#'||number||char(10)||description FROM tickets WHERE project_path='<repo
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/t351.md') AS TEXT), branch_name='t351-issue-when-adding', worktree_path='<repo>/.worktrees/t351', lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, branch_name, worktree_path, typeof(description), length(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #351 PRD (session cb18898f)
+`<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `be37da9e-9f05-4436-ad78-67601c2c7555`. Reads used `-readonly`.
+```sql
+SELECT lane_id, move_to_lane_id, updated_at, length(description), substr(description,1,300) FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT branch_name, worktree_path, move_rules, next_lane_rules_json, checklist_json FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id FROM tickets WHERE project_path='<repo>' AND number IN (312,323);
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/after.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING lane_id, move_to_lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, branch_name, worktree_path;
+PRAGMA integrity_check;
+```

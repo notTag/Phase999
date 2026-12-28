@@ -56,3 +56,9 @@ None
 	- Answer (Idea agent, from how Clone already works): keep both. The added lane gets its own folder and the existing file is never touched
 - What safeguards exist when swapping between workflows?
 	- Answer (Idea agent, from the code): listed in the ticket under "Safeguards today". Known gaps are #323 and #312
+- Should old app-written orchestrator copies count as no clash (Idea) if existing files must stay unchanged?
+	- Answer (PRD agent): no. They count as different and the lane gets its own folder, so nothing is overwritten
+- Does adding a published swimlane still get refused when the active workflow already has a lane using that folder name?
+	- Answer (PRD agent, from `assertPromptFolderFree`): yes, that separate rule stays
+- Does it need Design?
+	- Answer (PRD agent): no, there is no new or changed UI. Goes to In Development
