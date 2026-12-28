@@ -254,6 +254,64 @@ None
 - Is the same save problem in the other settings editors fixed here?
 	- Answer (review agent): no, they were not part of this ticket. Filed as #369
 
+## Ticket #366, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which projects count as "visible"?
+	- Answer (ticket): the ones showing under the current filter. Search and the other filters count too
+- How are tabs from several projects arranged?
+	- Answer (agent default): grouped by project in the Dashboard's sort order; projects with no open tabs are left out
+- Can the Lead orchestrator be started from the Dashboard's modal?
+	- Answer (agent default): no, the ticket only asks for a list. "Run" stays on the board
+
+## Ticket #366, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What shows when a check fails, given that projects with no tabs are left out?
+	- Answer (agent default): a terminal that doesn't answer gives one message for the whole modal. A silent remote machine gives a message in its own project's group, even if that group has no rows
+- Do rows wait until every project has been checked?
+	- Answer (agent default): no. Finished projects are listed while "Checking…" stays up for the rest
+- Does an expanded card, which can shift position on the Dashboard, change the group order?
+	- Answer (agent default): no, groups follow the sort order
+
+## Ticket #366, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How are the three kinds of session told apart inside a project's group?
+	- Answer (agent default): by the row's own text, with no subheadings. The Lead's row reads "Lead orchestrator"; a lane's row has "Lane orchestrator" on the right
+- Where does "Checking…" go so late results don't push rows around?
+	- Answer (agent default): a waiting project keeps its place in the list, with a "Checking…" line the height of a row that the result replaces
+- Where does the failure message for the whole modal go?
+	- Answer (agent default): between the header and the list, where it doesn't scroll away
+- Where does the button go in the title bar?
+	- Answer (agent default): right after "+ New project", as it follows "+ Ticket" on the board
+
+## Ticket #366, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What does the button do before the projects have loaded?
+	- Answer (review agent): it is disabled, so the modal can't say "None active" about projects it hasn't seen
+
 ## Ticket #363, Idea lane, 2026-12-28
 
 ### Open

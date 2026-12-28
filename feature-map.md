@@ -131,12 +131,26 @@ From left to right:
 | **Open In** picker | See 1.6 |
 | **Theme** picker | See 1.5 |
 | **+ New project** | Opens a modal (`src/components/NewProjectModal.vue`) with **Name**, **Parent directory** (prefilled with the first scan directory, typed or picked with **Browse**) and a live `<parent>/<name>` preview. **Create** makes the folder, runs `git init` in it and rescans, so the project shows up without a manual Scan. The main process (`electron/newProject.ts`) refuses, with an inline error and nothing created: a name that isn't one folder (`/`, `\`, leading `.`, over 255 bytes), a parent that isn't absolute or doesn't exist, a real (symlink-resolved) parent outside every scan directory, a target Scan wouldn't find (over 4 levels deep, under a dot or skipped folder, inside an existing project or a hidden path), or a target that already exists. If `git init` fails the new folder is removed. Escape, **Cancel** or a backdrop click closes it. Disabled while scanning ("Scanning…") or with no scan directories ("Add a scan directory first") |
+| **>_ Open Tab** | Desktop app only. Opens the Dashboard's Open Tab modal (2.1a): every running agent session of the projects shown, one click from its terminal tab. Disabled until the projects have loaded. Moves into ⋯ when the strip is narrow |
 | **Add** | Opens the native folder dialog, adds the chosen folder to the scan directories, then runs a full scan. Disabled while a scan is running |
 | **Dirs** | Shows or hides the Scan directories panel (2.2) |
 | **📊 Metrics** | Popover table for exactly the projects the filtered list shows (`src/components/MetricsPanel.vue`): tickets closed and PRs merged per time window, PRs open, agents running, plus a totals row. Follows every list filter (metric tiles, status, priority, search, hidden) through the shared `projectMatchesFilters` (`src/shared/projectFilters.ts`); reloads 300 ms after filters settle; a 0-match filter shows "No projects match the current filters." **↻** pulls fresh numbers. Its open state is remembered per view |
 | **Scan** / **Scanning...** | Rescans every scan directory. Disabled while scanning or when there are no scan directories. Tooltip: "A '.git' must be present in order for the project to appear." (see 5) |
 | Scan progress + **Cancel** | While a scan runs, shows "Scanned N folders" and the folder being read (ellipsized, full path on hover; "Scanning..." until the first update). **Cancel** stops the scan, keeps nothing and shows "Scan cancelled." |
 | **⚙ Settings** | Rightmost. Toggles the floating Settings panel (see Settings panel under 3) with only UI Settings and App Settings (Machine); no Board Settings group. Escape closes it |
+
+### 2.1a Open Tab modal
+
+The board's Open Tab modal (3.1a) for several projects at once. Same window, rows, focus and closing; only the differences are listed here.
+
+- Lists the projects left after every filter (status, priority, metric tile, search), fixed when the modal opens. Groups follow the Dashboard's sort order and use the name on the card, with the number of rows on the right. Projects without sessions are left out
+- Inside a group, with no subheadings: "Lead orchestrator", lanes marked "Lane orchestrator" on the right, then tickets. There is no "Not running" or **Run** for a Lead
+- Each terminal is asked once for all projects. Until they answer, one "Checking…" line shows. A project still waiting on a headless check then keeps its place with a "Checking…" line above the rows already found
+- "None active" when nothing is found or no project matches the filters
+- A terminal that doesn't list its tabs shows "Couldn't check. Reopen this window to try again." once, above the list. A machine that doesn't answer shows it under its own project's heading. Rows that were found stay
+- While it is open, Esc closes only the modal and arrow keys don't move between cards
+
+(`src/components/DashboardOpenTabModal.vue`; shared with the board: `OpenTabDialog.vue`, `OpenTabRows.vue`, `openTabFocus.ts`)
 
 ### 2.2 Scan directories panel (toggled by Dirs)
 
@@ -294,7 +308,7 @@ Answers "which agents are running on this project, and where?" and takes you to 
 - An empty list says "None active". A failed check says "Couldn't check. Reopen this window to try again.", next to any rows that were found
 - Each terminal is asked once for all titles. A terminal that is running but doesn't list its tabs counts as a failed check, and Run stays unavailable. Warp can't list its tabs, so sessions there never appear: a Lead started in Warp shows as "Not running" the next time, and Run would start another
 
-(`OpenTabModal.vue`, `leadLaunch.ts`, `src/shared/openSessions.ts`, `src/stores/openSessions.ts`)
+(`OpenTabModal.vue`, `OpenTabDialog.vue`, `OpenTabRows.vue`, `openTabFocus.ts`, `leadLaunch.ts`, `src/shared/openSessions.ts`, `src/stores/openSessions.ts`)
 
 ### 3.2 Notices and errors
 
