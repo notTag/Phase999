@@ -6019,3 +6019,24 @@ SELECT name FROM pragma_table_info('tickets');
 UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #366 Merge Request Review lane (session 2e95cfcf)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `043628f8-801c-4d3e-b298-ed3f28077608`. No app queries changed.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=366;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT agent_run_json, pull_request_url FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_url='<pr-url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+On the test app's copy of the database (`scripts/test-app.mjs --ticket 366`), to show a machine that doesn't answer:
+```sql
+SELECT name FROM sqlite_master WHERE type='table';
+SELECT name FROM pragma_table_info('<table>');
+SELECT count(*) FROM <table> WHERE <column> LIKE '%headlessOrch%' OR <column> LIKE '%autoRunDefaults%';
+SELECT path FROM projects WHERE path LIKE '%<name>%' LIMIT 1;
+SELECT key, value FROM user_settings WHERE value LIKE '%autoRunDefaults%';
+SELECT value FROM user_settings WHERE key='board_preferences';
+UPDATE user_settings SET value='<json>' WHERE key='board_preferences';
+```

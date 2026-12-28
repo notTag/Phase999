@@ -53,6 +53,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   const store = useProjectsStore()
   vi.spyOn(store, 'load').mockResolvedValue(undefined)
+  store.loaded = true
   const seed = createSeedState()
   store.state = { ...seed, scanDirectories: ['/code'], snapshot: { ...seed.snapshot, projects } }
   vi.spyOn(phase999Api, 'canFocusTerminalTab').mockReturnValue(true)
@@ -102,6 +103,17 @@ describe('Dashboard Open Tab', () => {
     const focusedBefore = document.activeElement
     await pressKey('ArrowDown')
     expect(document.activeElement).toBe(focusedBefore)
+  })
+
+  it('waits for the projects to load before it can be opened', async () => {
+    const store = useProjectsStore()
+    store.loaded = false
+    mounted = await mountDashboard()
+    expect(openTabButton(mounted)!.attributes('disabled')).toBeDefined()
+
+    store.loaded = true
+    await flushPromises()
+    expect(openTabButton(mounted)!.attributes('disabled')).toBeUndefined()
   })
 
   it('hides the button when terminal tabs cannot be focused', async () => {

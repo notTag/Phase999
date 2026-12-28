@@ -152,6 +152,20 @@ describe('DashboardOpenTabModal', () => {
     expect(app.get('.open-tab-pill').text()).toBe('headless')
   })
 
+  it('checks a remote machine at its saved repo path, before any board has loaded the machines', async () => {
+    api.listMachines.mockResolvedValueOnce({
+      machines: [],
+      sshConfigPath: '',
+      configHosts: ['box'],
+      remoteRepoPaths: { [PROJECT_PATH]: { box: '~/repo' } }
+    })
+    api.runningBackgroundAgents.mockResolvedValue(['abc'])
+    await useProjectsStore().saveHeadlessOrchestratorRun(PROJECT_PATH, LEAD_ORCHESTRATOR_RUN_KEY, headlessRun)
+    const app = group(await mountModal(), 'app')
+    expect(api.runningBackgroundAgents).toHaveBeenCalledWith(PROJECT_PATH, 'claude-code', { machine: 'box', remotePath: '~/repo' })
+    expect(app.findAll('.open-tab-pill').map((pill) => pill.text())).toEqual(['headless', 'box'])
+  })
+
   it('shows a missing tab only under the clicked row when projects share a lane', async () => {
     focusTerminalTab.mockResolvedValue('not-found')
     openTabs([devTitleOf(PROJECT_PATH), devTitleOf(WEB_PATH)])

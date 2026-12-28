@@ -171,3 +171,14 @@ None
 	- Answer (agent default): between the header and the list, where it doesn't scroll away
 - Where does the button go in the title bar?
 	- Answer (agent default): right after "+ New project", as it follows "+ Ticket" on the board
+
+## Ticket #366, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What does the button do before the projects have loaded?
+	- Answer (review agent): it is disabled, so the modal can't say "None active" about projects it hasn't seen

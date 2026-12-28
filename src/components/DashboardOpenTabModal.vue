@@ -5,6 +5,7 @@ import OpenTabRows from '@/components/OpenTabRows.vue'
 import { useOpenTabFocus } from '@/components/openTabFocus'
 import type { OpenSession } from '@/shared/openSessions'
 import type { TabCheck } from '@/stores/agentRuns'
+import { useMachinesStore } from '@/stores/machines'
 import { checkOpenSessions, checkTabsOfProjects, laneTabSessionsOf } from '@/stores/openSessions'
 import { useProjectsStore } from '@/stores/projects'
 
@@ -25,6 +26,7 @@ const props = defineProps<{ projects: ShownProject[] }>()
 const emit = defineEmits<{ close: [] }>()
 
 const store = useProjectsStore()
+const machines = useMachinesStore()
 const tabFocus = useOpenTabFocus(() => emit('close'))
 
 const projectsAtOpen = [...props.projects]
@@ -73,7 +75,8 @@ const checkProject = async (project: ProjectSessions, tabCheck: Promise<TabCheck
 }
 
 const checkSessions = async () => {
-  await store.refresh()
+  const machinesLoaded = machines.loadOnce().catch(() => undefined)
+  await Promise.all([store.refresh(), machinesLoaded])
   const paths = projectsAtOpen.map(({ path }) => path)
   const tabCheck = checkTabsOfProjects(store, paths)
   const { openTabs, hasFailedCheck } = await tabCheck

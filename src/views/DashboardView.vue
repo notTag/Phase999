@@ -484,6 +484,7 @@ const renderMarkdown = (markdown: string | null) => {
           v-if="showsOpenTab"
           ref="openTabButton"
           class="secondary"
+          :disabled="!store.loaded"
           title="See and jump to running agent tabs in the projects shown"
           @click="openTabModalOpen = true"
         >

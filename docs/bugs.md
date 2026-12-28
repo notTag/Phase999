@@ -11,6 +11,13 @@
 - A side effect runs before the save it depends on succeeds (#330 review: hiding a filter control cleared its filter even when the preference save failed, in both the new right-click menu and Display). `store.persist` returns `false` instead of throwing, so a caller that ignores the result carries on. Mitigation: #350, audit save callers and gate side effects on the result.
 - Theme-dependent visuals checked in one theme or one size only (#307 icon garbled at small sizes, #322 → #327 row hover invisible in Theme+ and Gruvbox). Mitigation: #349, a contrast test over every theme for state tokens against the surfaces they sit on.
 
+## #366 — Dashboard Open Tab wrong right after launch (found in review, fixed 2026-12-28)
+
+- Symptom: before any board had been opened, a headless orchestrator on a remote machine showed "Couldn't check" and machine names were missing. Opened before the projects had loaded, the modal said "None active" and stayed that way.
+- Cause: only `BoardView` loaded the machines store on mount, so code moved to the Dashboard ran with empty machine settings. The modal copies the project list when it opens, and the button was clickable before there was one.
+- Fix: the modal loads the machines before checking. The button is disabled until the projects have loaded.
+- Tests: `src/components/DashboardOpenTabModal.test.ts`, `src/views/DashboardView.test.ts`
+
 ## #352 — Dev app crashes while it runs a release (2026-12-28)
 
 - Symptom: a release started from the `bun run dev` app closed the app after the version bump, with "Unable to find Electron app … Cannot find module `out/main/electron/main.js`". The release stopped half done.
