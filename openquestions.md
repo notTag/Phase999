@@ -162,3 +162,16 @@ None
 	- Answer: yes, from the code. The recipes check every tab of every window
 - Does it need design?
 	- Answer: yes, two checkboxes and a hint in the Auto Run modal
+
+## Ticket #363, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- When does the "already open" hint show, given the dialog doesn't know if the lane orchestrator is open?
+	- Answer (Design agent): in Terminal, iTerm2 and Warp whenever a visible window box is unchecked, once, under the first unchecked box
+- Where does the Lead window box go?
+	- Answer (Design agent): indented under "Start a Lead orchestrator", shown only while that box is ticked and usable

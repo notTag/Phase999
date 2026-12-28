@@ -94,5 +94,20 @@ A group with no tabs opens nothing.
 - Remembering Ghostty windows across app restarts
 - A setting for this in Auto-Run defaults
 
+## Design
+Mock: `Design/t363-auto-run-separate.html`, on the app's real CSS, showing 8 states. Its "NEW CSS" block goes in `src/styles/ticket-modal.css`. Attached to the ticket as "Design 1". Stitch screen `584324f9c6574179939b6a67ebe5c747` shows state 1 only; the mock wins where they differ.
+
+- **Ticket box:** "Open ticket agents in a separate window from the orchestrator". Under the worktree hint, above "Start a Lead orchestrator"
+- **Lead box:** "Open the Lead in a separate window from the orchestrator". Under the Lead hint, indented so it reads as part of "Start a Lead orchestrator". Appears when that box is ticked, goes away when it is unticked, locked or already running
+- **Style:** the existing `.checkbox-label` and `.field-hint`. The only new class is `.auto-run-lead-window`, for the indent
+- **"Already open" hint:** the PRD's text, in Terminal, iTerm2 and Warp, whenever a visible box is unchecked. The dialog doesn't check whether the lane orchestrator is open, so the hint doesn't depend on it
+	- Shown once, under the first unchecked box: the ticket box, else the Lead box (indented with it)
+	- Every unchecked box points to it with `aria-describedby`. No hint in Ghostty, or when every visible box is checked
+- **Hiding a box** keeps its value: untick and re-tick the Lead, or go to Headless and back, and a changed box stays as the user left it
+- **Terminal switch:** an untouched box changes to the new terminal's default at once, with no message
+- **Motion:** none added. The dialog is centred, so it grows a little both ways when the Lead box appears, as it already does when switching to Headless
+
+Checked as a static mock in headless Chrome: Solarized Light and Solarized Dark. Not checked: the running app, high-contrast themes, windows under 640px, keyboard and screen reader use.
+
 ## Open questions
 None
