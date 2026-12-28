@@ -15,3 +15,6 @@ assets/app-icon.iconset/
 
 # Behavioral eval output (#46)
 evals/results/
+
+# Go API server binary from `go build`
+/server/server

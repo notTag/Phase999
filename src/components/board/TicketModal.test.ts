@@ -395,7 +395,7 @@ describe('TicketModal sections', () => {
     })
 
     it('says the ticket moves when the ticket\'s Full auto is on', () => {
-      expect(hintOf(routedWith(true)).text()).toMatch(/^Full auto is on: moves to Build when the checklist completes\.$/)
+      expect(hintOf(routedWith(true)).text()).toMatch(/^Full auto is on: moves to Build when the work in this lane is finished\.$/)
     })
 
     it('is absent when only the lane\'s Full auto is on', () => {
