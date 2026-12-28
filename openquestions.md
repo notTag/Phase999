@@ -1159,3 +1159,18 @@ None
 	- Answer (PRD agent): the session is ended first, so there should be nothing to ask about. Development must check it in all three terminals
 - Does the confirmation warn that a closed orchestrator leaves its ticket agents unwatched?
 	- Answer (PRD agent): yes
+
+## Ticket #385, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does retrying a tab that wouldn't close ask for confirmation again?
+	- Answer (Design agent): no. The agent has already ended, so there is nothing left to lose
+- How does the Dashboard tell apart two projects with the same lane name or ticket number?
+	- Answer (Design agent): the confirmation names the project
+- Should the confirm button be red?
+	- Answer (Design agent): `ConfirmDeleteModal` means it to be, but `button.secondary` overrides `.danger`. Left alone because it also affects the delete and Kill agent dialogs

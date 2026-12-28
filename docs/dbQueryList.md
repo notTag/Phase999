@@ -7561,3 +7561,24 @@ UPDATE tickets SET description=CAST(readfile('<worktree>/docs/prd/t385-open-tab-
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at='<now>' WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #385 Design lane (session a0720777)
+
+App database (`phase999.sqlite`), read-only:
+
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95';
+SELECT number, images_json FROM tickets WHERE project_path='<repo>' AND number IN (366,379,336,385);
+SELECT t.lane_id, t.move_to_lane_id, t.full_auto, t.images_json, t.next_lane_rules_json AS ticket_rules, l.next_lane_id, l.next_lane_rules_json AS lane_rules FROM tickets t JOIN swim_lanes l ON l.id=t.lane_id AND l.project_path=t.project_path WHERE t.id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95';
+SELECT lane_id, updated_at, length(description) FROM tickets WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95';
+```
+
+At the end, after a `.backup`. The description is the PRD file, and the lane move is a separate, last write:
+
+```sql
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), description=CAST(readfile('<worktree>/docs/prd/t385-open-tab-close-agent.md') AS TEXT), updated_at='<now>' WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id, images_json, length(description), typeof(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

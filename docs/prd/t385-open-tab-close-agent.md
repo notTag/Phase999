@@ -4,10 +4,46 @@ Branch `t385-open-tab-updates` · worktree `.worktrees/t385` (`/Users/nicktag/Co
 
 ## Verdicts
 - PRD required: yes. The app gets its first command that closes a terminal tab, and a wrong match would end the wrong agent
-- Next lane: Design (Next Lane rule 1)
+- Next lane: In Development (design done)
 
 ## Design
-Needed. Every row gets a new x button, a confirmation, a closing state and an error message.
+Mock: `Design/t385-open-tab-close-agent.html`, on the app's real CSS, 11 frames. Its "NEW CSS" block goes in `src/styles/modal.css`, after the `.open-tab-*` rules. Attached to the ticket as "Design 1". Stitch timed out with no screen. Where wording here differs from the tables below, this section wins.
+
+- **x button:** `×`, 40×40 secondary icon button, 4px to the right of the row and outside its border, on every running row, headless too. Red on hover and keyboard focus. The Lead's "Not running" row has none
+- **Label and tooltip:** "Close agent on #385", "Close Design orchestrator", "Close Lead orchestrator". Headless rows say "End" instead of "Close"
+- **Confirmation:** the existing `ConfirmDeleteModal` on top of the Open Tab modal, focus on Cancel. Cancel and Esc put focus back on the x
+- **Which text:** read the run's status when the confirmation opens
+- **Dashboard:** the question adds the project, since two projects can share a lane name or ticket number: "Close the Design orchestrator in acme-web?" In both modals a row on another machine adds "on mac-mini"
+
+| Row | Heading and button | Question | Detail |
+|---|---|---|---|
+| Ticket, running | Close agent | Close the agent on #N? | Ends this ticket's agent session and closes its tab. The run is saved as interrupted; Resume stays available. |
+| Ticket, run over | Close tab | Close the tab of the agent on #N? | This agent's run is over. Its recorded result doesn't change. |
+| Lane orchestrator | Close orchestrator | Close the `<lane>` orchestrator? | Ends the orchestrator and closes its tab. Its ticket agents keep running with nothing watching them. |
+| Lead | Close orchestrator | Close the Lead orchestrator? | Ends the Lead and closes its tab. Lane orchestrators and ticket agents keep running. |
+| Headless | End agent / End orchestrator | End the … ? | The same, without "and closes its tab" |
+
+- **Closing:** "Closing…" ("Ending…" for headless) replaces the lane name and ↗. The row's go-to-tab is disabled but not dimmed, so the text stays readable. The x is dimmed with `aria-disabled="true"` and ignores presses, not `disabled`, which would drop keyboard focus. Its label becomes "Closing agent on #385". Several rows can close at once
+- **Row gone:** if focus was on that row, it goes to the x of the next row in the section, else the previous one, else Run for the Lead, else the modal's Close button. If focus was elsewhere, leave it there
+- **Errors:** under the row in the existing red note, `role="alert"`, one per row; a new go-to-tab or close attempt on that row replaces it. Focus stays on the x
+
+| Case | Text |
+|---|---|
+| Process survives | Couldn't end this agent: it's still running. Its tab was left open. Press × to try again. |
+| Machine silent | mac-mini didn't answer, so the agent wasn't ended. Its tab was left open. Check that machine, then press × to try again. |
+| Tab still open | The agent has ended, but its tab is still open. Press × to close the tab, or close it by hand. |
+| Same, no Accessibility permission | The agent has ended, but its tab is still open. Allow Phase999 in System Settings > Privacy & Security > Accessibility, then press × again. |
+| Same title twice | More than one Ghostty tab has this name, so nothing was closed. Close the right one by hand. |
+| Split panes | This tab has split panes that Phase999 didn't open, so nothing was closed. Close it by hand. |
+
+Headless rows leave out "Its tab was left open."
+
+- **Retrying the tab only:** no second confirmation, since nothing is left to end. The x is labelled "Close tab of the agent on #385"
+- **Motion:** none added
+
+Existing issue, left alone: the confirm button in `ConfirmDeleteModal` is meant to be red, but `button.secondary` overrides `.danger`. It affects the delete and Kill agent dialogs too.
+
+Checked as a static mock in headless Chrome, Solarized Light and Dark. Not checked: the running app, real focus movement, high-contrast themes, a 960px window.
 
 ## What we're building
 An x at the right end of every agent row in both Open Tab modals: the board's (#336) and the Dashboard's (#366). After a confirmation, it ends that agent's session and closes its terminal tab.
