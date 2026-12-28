@@ -43,3 +43,18 @@
 	- Answer: yes. Filed #345–#348
 - #328 moved back to In Development by itself
 	- Answer: lines up with the app restart; filed #348
+
+## Ticket #352, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Why did the app crash during a release?
+	- Answer: `bun run dev` restarted Electron when the release bumped `package.json`, while the release's build had deleted `out/`. Reproduced the recompile and the missing `main.js` in a scratch copy
+- Does it affect the packaged app?
+	- Answer: no. The dialog comes from `electron .`, which only the dev app uses
+- Which fix?
+	- Left to the PRD lane. Suggested: hold dev restarts while a release runs

@@ -5804,3 +5804,20 @@ SELECT pull_request_state, pull_request_merged_at, count(*) FROM tickets WHERE p
 UPDATE tickets SET pull_request_merged_at='2026-12-28T00:08:30Z' WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3' RETURNING lane_id, pull_request_state, pull_request_merged_at;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #352 Idea lane (session 3f7dff8a)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `86060bd9-12e6-48ef-aa92-a4f36cb5aab7`.
+```sql
+SELECT * FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT position,id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,number,title,description,created_at,updated_at,branch_name,worktree_path,labels_json,checklist_json,substr(agent_run_json,1,500),version,move_to_lane_id,substr(move_rules,1,500) FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%determin%' OR title LIKE '%release%' OR title LIKE '%build%' OR title LIKE '%crash%');
+SELECT number,title,substr(description,1,1800) FROM tickets WHERE project_path='<repo>' AND number IN (337,336);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t352-desc.md') AS TEXT), branch_name='t352-bug-app-crashed', worktree_path='<repo>/.worktrees/t352', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND description='' RETURNING number, lane_id;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+SELECT typeof(description), length(description), branch_name, worktree_path, lane_id FROM tickets WHERE id='<ticket>';
+```
