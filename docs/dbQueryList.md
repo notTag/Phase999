@@ -5983,3 +5983,19 @@ SELECT typeof(description), length(description), branch_name, worktree_path, lan
 UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #355 PRD lane (session b2159b26)
+Live database, `<repo>` and `<ticket>` as in the Idea lane entry above. No app queries changed.
+```sql
+.schema swim_lanes
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT sql FROM sqlite_master WHERE name='tickets';
+SELECT id,lane_id,move_to_lane_id,length(description) FROM tickets WHERE id='<ticket>';
+SELECT id, next_lane_id, agent_file_path, orchestrator_file_path, agent_prompt, current_agent_orchestrator_prompt, orchestrator_prompt_override, orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description||char(10)||char(10)||CAST(readfile('docs/prd/t355-lane-names-in-agent-prompts.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+SELECT typeof(description), length(description), branch_name, worktree_path, move_to_lane_id FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

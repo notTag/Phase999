@@ -139,3 +139,16 @@ None
 	- Answer (Idea agent): no. `{{lane_name}}`, `{{lane_id}}`, `{{next_lane}}` and `{{next_lane_id}}` already exist
 - Should other boards' saved prompts change too?
 	- Answer (Idea agent): not in this ticket. The syzr board has the same stale text on its Release lane
+
+## Ticket #355, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does this ticket need design?
+	- Answer (PRD agent): no. It changes prompt text, a doc heading and tests, so it goes to In Development
+- Are there stale lane names the Idea lane missed?
+	- Answer (PRD agent, from the database): yes. Five other lanes' orchestrators say "this Idea Swimlane", and the In Development agent prompt names the Merge request lane. Both are in the PRD
