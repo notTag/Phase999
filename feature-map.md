@@ -100,7 +100,7 @@ Overlay toasts in the top-right corner, just below the title strip, in both view
 
 ### 1.9 Auto-update — `electron/autoUpdate.ts`
 
-- Packaged builds only. On launch, electron-updater checks GitHub releases for `notTag/ProjectTrackerElectronApp`.
+- Packaged builds only. On launch, electron-updater checks GitHub releases for `notTag/Phase999`.
 - An update downloads in the background and is installed when you quit. macOS shows a notification when it's ready.
 - A failed check (offline, no release published) is logged and otherwise ignored, so the app still launches.
 - The bundle id is `com.nottag.phase999`. macOS rejects an update whose bundle id differs from the installed app's, so Project999 (`com.projecttracker.desktop`) can't update to Phase999; people download it once.
