@@ -87,11 +87,29 @@ Failure text: the board modal's "Couldn't check. Reopen this window to try again
 - Warp sessions: Warp can't list its tabs
 - Live refresh while the modal is open
 
-## For Design to settle
-- How the project heading and the three kinds of session are told apart inside a group
-- Where "Checking…" sits, so that late results don't push rows under the pointer
-- Where the modal-wide failure message sits
-- The button's position in the title bar
+## Design
+Mock: `Design/t366-dashboard-open-tab.html`, on the app's real CSS, showing 10 states. Its "NEW CSS" block goes in `src/styles/modal.css`, after the existing `.open-tab-*` rules. Attached to the ticket as "Design 1". Stitch timed out with no screen.
+
+- **Button:** `>_ Open Tab`, secondary, right after "+ New project" and before "Add", inside the existing overflow `Teleport`. This matches the board, where it follows "+ Ticket", and keeps it away from "Open In". Tooltip: "See and jump to running agent tabs in the projects shown"
+- **Modal:** the board modal's shell unchanged: 560px, title "Open Tab", × at the top right, pinned near the top, list scrolling under a fixed header
+- **Project heading:** `h3`, 14px bold in the project's own case, not an uppercase eyebrow. Number of rows on the right, left out at 0. A long name is cut with "…", full name on hover
+- **Session kinds:** no subheadings inside a project; the row says what it is
+	- Lead: "Lead orchestrator" in place of "Running"
+	- Lane orchestrator: lane name, with "Lane orchestrator" on the right where a ticket row shows its lane
+	- Ticket: `#number`, title, lane, as on the board
+- **Rows otherwise:** same as the board's modal: fill, ↗, "headless" and machine pills, "…" while focusing, red message under the row when the tab is gone
+- **Checking:**
+	- Until the shared terminal check answers: one "Checking…" line and no groups
+	- After that, all groups appear together. A project still waiting on a headless check holds its place in the sort order: heading, a "Checking…" line the height of a row, then the rows already found
+	- When it answers, that line becomes the found row or the failure message in the same place, so nothing below moves
+	- Rows can still move in two cases: the check finds nothing (the line goes, and so does the group if it's empty), or it finds more than one session
+	- Only projects with a headless orchestrator recorded as running can be waiting; the rest never show the line
+- **A project's check failed:** "Couldn't check. Reopen this window to try again." in red directly under that project's heading, above its rows, `role="alert"`. This differs from the board, which puts it below the rows
+- **A terminal didn't list its tabs:** the same text once, in red between the header and the list. It doesn't scroll away. If no rows were found, it shows alone, without "None active"
+- **None active:** one line in place of the list
+- **Motion:** none added
+
+Checked as a static mock in headless Chrome: Solarized Light and Dark, and a 1280px title bar, where every button fits with "Solarized Light" as the theme name. Not checked: the running app, longer theme names, the title bar during a scan, high-contrast themes and hover.
 
 ## Open questions
 None
