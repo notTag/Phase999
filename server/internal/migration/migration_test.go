@@ -162,9 +162,9 @@ func TestMigrationRefusesUnsoundSources(t *testing.T) {
 		{"newer version", "UPDATE schema_meta SET version = 13", []string{"[13]", "server build that matches"}},
 		{"no version", "DROP TABLE schema_meta", []string{"no schema version"}},
 		{"orphaned lane visit", orphanVisit, []string{"ticket_lane_visits", openInApp}},
-		{"ticket of a deleted project", "PRAGMA foreign_keys = OFF; UPDATE tickets SET project_path = '/gone' WHERE id = 'open'", []string{`tickets row id="open"`, openInApp}},
+		{"ticket of a deleted project", "PRAGMA foreign_keys = OFF; UPDATE tickets SET project_path = '/gone' WHERE id = 'open'", []string{`tickets row id="open"`, openInApp, deletesTheRow}},
 		{"unknown assignee", "PRAGMA foreign_keys = OFF; UPDATE tickets SET assignee_id = 'ghost' WHERE id = 'open'", []string{`tickets row id="open"`, "assignee_id", "does not repair"}},
-		{"old attachments folder", `UPDATE tickets SET images_json = '["/x/Project999/attachments/a.png"]' WHERE id = 'open'`, []string{"attachments folder", openInApp}},
+		{"old attachments folder", `UPDATE tickets SET images_json = '["/x/Project999/attachments/a.png"]' WHERE id = 'open'`, []string{`tickets ["open"]`, "attachments folder", openInApp, correctThePath}},
 		{"oldest attachments folder", `UPDATE tickets SET images_json = CAST('["/x/Project Tracker/attachments/a.png"]' AS BLOB) WHERE id = 'open'`, []string{"attachments folder"}},
 		{"unnumbered workflow", "UPDATE workflows SET display_number = NULL", []string{"display number", openInApp}},
 		{"unversioned store entry", "DELETE FROM lane_store_versions", []string{"lane store entries have no version", openInApp}},
@@ -198,6 +198,21 @@ func TestMigrationRefusesUnsoundSources(t *testing.T) {
 			fixture.requireEmptyTarget(t)
 			requireNoSnapshot(t)
 		})
+	}
+}
+
+func TestMigrationDecodesKeysStoredAsBlobs(t *testing.T) {
+	fixture := newFixture(t)
+	testsupport.ExecSQLite(t, fixture.source, `
+		PRAGMA foreign_keys = OFF;
+		UPDATE tickets SET project_path = CAST(project_path AS BLOB) WHERE id = 'open';
+		UPDATE lane_store_versions SET entry_id = CAST(entry_id AS BLOB)`)
+	if err := Run(ctx, fixture.sourcePath, fixture.gateway, io.Discard); err != nil {
+		t.Fatalf("#338: %v", err)
+	}
+	decodedKeys := fixture.query(t, "SELECT project_path FROM tickets WHERE id = 'open' UNION ALL SELECT DISTINCT entry_id FROM lane_store_versions")
+	if !slices.Equal(decodedKeys, []string{"/p", "entry"}) {
+		t.Fatalf("#338: decoded keys are %q", decodedKeys)
 	}
 }
 

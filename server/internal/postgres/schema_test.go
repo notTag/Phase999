@@ -327,6 +327,7 @@ func TestConnectionErrorsHideThePassword(t *testing.T) {
 		"postgres://user:hunter2@127.0.0.1:1/none",
 		"postgres://user:hunter2@127.0.0.1:port/none",
 		"postgres://user:hunter2%zz@127.0.0.1/none",
+		"postgres://user:12/hunter2@127.0.0.1:1/none",
 	} {
 		gateway, err := postgres.Open(ctx, databaseURL)
 		if err == nil {

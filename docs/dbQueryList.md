@@ -7169,13 +7169,33 @@ SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite\_%' 
 SELECT name FROM pragma_table_xinfo(<table>);
 SELECT name FROM pragma_table_info(<table>) WHERE pk > 0 ORDER BY pk;
 SELECT count(*) FROM <table> WHERE <unknown column> <> '';
-SELECT violation."table", violation.rowid, violation.parent, foreign_key."from" FROM pragma_foreign_key_check AS violation JOIN pragma_foreign_key_list(violation."table") AS foreign_key ON foreign_key.id = violation.fkid;
-SELECT count(*) FROM tickets WHERE instr(CAST(images_json AS TEXT), '/Project999/attachments/') > 0 OR instr(CAST(images_json AS TEXT), '/Project Tracker/attachments/') > 0;
+SELECT violation."table", violation.rowid, violation.parent, foreign_key."from", foreign_key."to" FROM pragma_foreign_key_check AS violation JOIN pragma_foreign_key_list(violation."table") AS foreign_key ON foreign_key.id = violation.fkid;
+SELECT count(*) FROM <parent> WHERE CAST(<parent column> AS TEXT) = (SELECT CAST(<column> AS TEXT) FROM <table> WHERE rowid = ?);
+SELECT CAST(id AS TEXT) FROM tickets WHERE instr(CAST(images_json AS TEXT), '/Project999/attachments/') > 0 OR instr(CAST(images_json AS TEXT), '/Project Tracker/attachments/') > 0 ORDER BY id;
 SELECT count(*) FROM workflows WHERE display_number IS NULL;
-SELECT count(*) FROM <lane_store|workflow_store> AS entry WHERE NOT EXISTS (SELECT 1 FROM <versions table> WHERE entry_id = entry.id);
+SELECT count(*) FROM <lane_store|workflow_store> AS entry WHERE NOT EXISTS (SELECT 1 FROM <versions table> WHERE CAST(entry_id AS TEXT) = CAST(entry.id AS TEXT));
 SELECT count(*) FROM users WHERE CAST(id AS TEXT) = 'local';
 SELECT <key column> FROM <table> WHERE rowid = ?;
 SELECT rowid, <columns> FROM <table> ORDER BY rowid;
 SELECT count(*) FROM <table>;
 ```
 Tests create and drop databases named `t338_<random>` (`CREATE DATABASE`, `DROP DATABASE … WITH (FORCE)`).
+
+## Ticket #338, Merge Request Review lane, 2026-12-28 (session 0919daf9)
+
+App database, SQLite:
+```sql
+SELECT name FROM pragma_table_info('tickets');
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=338;   -- ownership check, again before the merge
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/t338-copy.sqlite'
+-- after the merge, via `bun run pt ticket move 338 --from in-pr --to in-dev`
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE project_path='<repo>' AND number=338 AND lane_id='in-pr';
+SELECT lane_id, move_to_lane_id, pull_request_url FROM tickets WHERE project_path='<repo>' AND number=338;
+PRAGMA integrity_check;
+```
+Migration check, run on the copy and on a temporary Postgres database `t338_real` (`createdb`, `dropdb`), comparing checksums:
+```sql
+SELECT id, project_path, lane_id, number, title, description, closed_at, updated_at FROM tickets ORDER BY id;
+SELECT id, ticket_id, lane_id, entered_at, left_at, backfilled FROM ticket_lane_visits ORDER BY id;
+```

@@ -13,6 +13,8 @@ import (
 const (
 	openInApp       = "Open the file in the current app once, then run the migration again."
 	correctTheValue = "Correct it in the source file, then run the migration again."
+	correctThePath  = "If the same tickets are still listed, correct the paths in their images_json."
+	deletesTheRow   = "That launch deletes the row, so give it a valid project first if you need it."
 )
 
 type repairableProblem struct {
@@ -22,23 +24,17 @@ type repairableProblem struct {
 
 var repairableProblems = []repairableProblem{
 	{
-		countQuery: `SELECT count(*) FROM tickets
-			WHERE instr(CAST(images_json AS TEXT), '/Project999/attachments/') > 0
-			   OR instr(CAST(images_json AS TEXT), '/Project Tracker/attachments/') > 0`,
-		description: "tickets point at an old attachments folder",
-	},
-	{
 		countQuery:  "SELECT count(*) FROM workflows WHERE display_number IS NULL",
 		description: "workflows have no display number",
 	},
 	{
 		countQuery: `SELECT count(*) FROM lane_store AS entry
-			WHERE NOT EXISTS (SELECT 1 FROM lane_store_versions WHERE entry_id = entry.id)`,
+			WHERE NOT EXISTS (SELECT 1 FROM lane_store_versions WHERE CAST(entry_id AS TEXT) = CAST(entry.id AS TEXT))`,
 		description: "lane store entries have no version",
 	},
 	{
 		countQuery: `SELECT count(*) FROM workflow_store AS entry
-			WHERE NOT EXISTS (SELECT 1 FROM workflow_store_versions WHERE entry_id = entry.id)`,
+			WHERE NOT EXISTS (SELECT 1 FROM workflow_store_versions WHERE CAST(entry_id AS TEXT) = CAST(entry.id AS TEXT))`,
 		description: "workflow store entries have no version",
 	},
 }
@@ -141,6 +137,17 @@ func (snapshot *snapshot) requireSoundRows(ctx context.Context) error {
 			problems = append(problems, fmt.Sprintf("%d %s. %s", affectedRows, problem.description, openInApp))
 		}
 	}
+	ticketsInOldFolders, err := snapshot.strings(ctx, `
+		SELECT CAST(id AS TEXT) FROM tickets
+		WHERE instr(CAST(images_json AS TEXT), '/Project999/attachments/') > 0
+		   OR instr(CAST(images_json AS TEXT), '/Project Tracker/attachments/') > 0
+		ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	if len(ticketsInOldFolders) > 0 {
+		problems = append(problems, fmt.Sprintf("tickets %q point at an old attachments folder. %s %s", ticketsInOldFolders, openInApp, correctThePath))
+	}
 	localUsers, err := snapshot.count(ctx, "SELECT count(*) FROM users WHERE CAST(id AS TEXT) = ?", postgres.LocalUserID)
 	if err != nil {
 		return err
@@ -152,10 +159,11 @@ func (snapshot *snapshot) requireSoundRows(ctx context.Context) error {
 }
 
 type foreignKeyViolation struct {
-	table  string
-	rowID  int64
-	parent string
-	column string
+	table        string
+	rowID        int64
+	parent       string
+	column       string
+	parentColumn string
 }
 
 func (snapshot *snapshot) foreignKeyProblems(ctx context.Context) ([]string, error) {
@@ -165,12 +173,22 @@ func (snapshot *snapshot) foreignKeyProblems(ctx context.Context) ([]string, err
 	}
 	var problems []string
 	for _, violation := range violations {
+		parentExists, err := snapshot.parentExistsAsText(ctx, violation)
+		if err != nil {
+			return nil, err
+		}
+		if parentExists {
+			continue
+		}
 		rowKey, err := snapshot.rowKey(ctx, violation.table, violation.rowID)
 		if err != nil {
 			return nil, err
 		}
 		remedy := fmt.Sprintf("The app does not repair this: give the row a valid %s, or delete the row.", violation.column)
-		if repairedByApp(violation) {
+		switch {
+		case violation.parent == "projects":
+			remedy = openInApp + " " + deletesTheRow
+		case violation.table == "ticket_lane_visits" && violation.parent == "tickets":
 			remedy = openInApp
 		}
 		problems = append(problems, fmt.Sprintf("%s %s: %s names a row that is not in %s. %s",
@@ -179,15 +197,16 @@ func (snapshot *snapshot) foreignKeyProblems(ctx context.Context) ([]string, err
 	return problems, nil
 }
 
-func repairedByApp(violation foreignKeyViolation) bool {
-	belongsToDeletedProject := violation.parent == "projects"
-	visitsDeletedTicket := violation.table == "ticket_lane_visits" && violation.parent == "tickets"
-	return belongsToDeletedProject || visitsDeletedTicket
+func (snapshot *snapshot) parentExistsAsText(ctx context.Context, violation foreignKeyViolation) (bool, error) {
+	query := fmt.Sprintf("SELECT count(*) FROM %s WHERE CAST(%s AS TEXT) = (SELECT CAST(%s AS TEXT) FROM %s WHERE rowid = ?)",
+		quoteName(violation.parent), quoteName(violation.parentColumn), quoteName(violation.column), quoteName(violation.table))
+	matchingParents, err := snapshot.count(ctx, query, violation.rowID)
+	return matchingParents > 0, err
 }
 
 func (snapshot *snapshot) foreignKeyViolations(ctx context.Context) ([]foreignKeyViolation, error) {
 	rows, err := snapshot.database.QueryContext(ctx, `
-		SELECT violation."table", violation.rowid, violation.parent, foreign_key."from"
+		SELECT violation."table", violation.rowid, violation.parent, foreign_key."from", foreign_key."to"
 		FROM pragma_foreign_key_check AS violation
 		JOIN pragma_foreign_key_list(violation."table") AS foreign_key ON foreign_key.id = violation.fkid`)
 	if err != nil {
@@ -197,7 +216,7 @@ func (snapshot *snapshot) foreignKeyViolations(ctx context.Context) ([]foreignKe
 	var violations []foreignKeyViolation
 	for rows.Next() {
 		var violation foreignKeyViolation
-		if err := rows.Scan(&violation.table, &violation.rowID, &violation.parent, &violation.column); err != nil {
+		if err := rows.Scan(&violation.table, &violation.rowID, &violation.parent, &violation.column, &violation.parentColumn); err != nil {
 			return nil, err
 		}
 		violations = append(violations, violation)

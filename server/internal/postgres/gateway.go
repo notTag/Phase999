@@ -24,8 +24,8 @@ type Gateway struct {
 
 func Open(ctx context.Context, databaseURL string) (*Gateway, error) {
 	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		return nil, errors.New("DATABASE_URL is not a valid Postgres connection string, such as postgres://user:password@127.0.0.1:5432/phase999")
+	if err != nil || databaseNameHoldsCredentials(config) {
+		return nil, errors.New("DATABASE_URL is not a valid Postgres connection string, such as postgres://user:password@127.0.0.1:5432/phase999. Percent-encode special characters in the password, such as / as %2F")
 	}
 	if config.ConnConfig.ConnectTimeout == 0 {
 		config.ConnConfig.ConnectTimeout = connectTimeout
@@ -35,6 +35,10 @@ func Open(ctx context.Context, databaseURL string) (*Gateway, error) {
 		return nil, err
 	}
 	return &Gateway{pool: pool}, nil
+}
+
+func databaseNameHoldsCredentials(config *pgxpool.Config) bool {
+	return strings.Contains(config.ConnConfig.Database, "@")
 }
 
 func (gateway *Gateway) Close() {

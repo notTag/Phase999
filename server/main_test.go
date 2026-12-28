@@ -96,6 +96,12 @@ func TestServeAnswersHealthUntilItIsStopped(t *testing.T) {
 		t.Errorf("#338: with the database gone: %d", status)
 	}
 
+	unusedConnection, err := net.Dial("tcp", "127.0.0.1:"+port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unusedConnection.Close()
+
 	stop()
 	select {
 	case err := <-result:

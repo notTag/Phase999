@@ -899,3 +899,16 @@ None
 	- Answer (In Development agent): when every row is NULL or an empty string
 - Which Postgres version and development port?
 	- Answer (In Development agent): 17, on 55432
+
+## Ticket #338, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does a copy of the live database migrate in full?
+	- Answer (review agent, tested): yes. All 15 table counts match, and ticket and lane visit checksums are the same in both databases
+- Can the `DATABASE_URL` password reach an error message?
+	- Answer (review agent, tested): it could when the password held an unescaped `/`. Such URLs are now refused with a fixed message
