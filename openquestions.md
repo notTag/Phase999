@@ -143,3 +143,18 @@ None
 	- Answer: no. Someone updating from an older release still needs it
 - Does it need design?
 	- Answer: no. No screen changes
+
+## Ticket #361, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is a PRD required?
+	- Answer: yes. It is a data-loss fix with several callers. See `docs/prd/t361-state-read-revert.md`
+- A narrow query for each caller that throws the state away, or one shared read?
+	- Answer: `scanDirectories()` for path checks, `lanesOf` for prompt folders, and one `peekState()` for the three rare callers
+- Does the web server have the same problem?
+	- Answer: yes, and one more: a path check after a server restart creates a baseline, so an old tab's save is no longer refused. The same fix covers it

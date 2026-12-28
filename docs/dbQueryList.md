@@ -5999,3 +5999,20 @@ SELECT labels_json, count(*) FROM tickets WHERE project_path LIKE '%electron-app
 UPDATE tickets SET title='OUTSIDE EDIT' WHERE id='<ticket>';
 SELECT title FROM tickets WHERE id='<ticket>';
 ```
+
+## 2026-12-28 — ticket #361 Product Requirements Document lane (session 5c8ce91e)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `5914d632-aa2e-440f-8423-b2d482817141`. No app queries changed.
+```sql
+SELECT number,id,lane_id,move_to_lane_id,length(description) FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,title,substr(description,1,2500) FROM tickets WHERE number=348 AND project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET move_to_lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+SELECT lane_id, move_to_lane_id, branch, worktree_path, length(description) FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+```
+Through the ticket CLI, on the live database:
+```
+bun run pt ticket update 361 --description-file <scratchpad>/desc.md --branch t361-audit-codebase-for --worktree <repo>/.worktrees/t361
+bun run pt ticket move 361 --from prd --to in-development
+```
