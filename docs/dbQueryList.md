@@ -7587,7 +7587,7 @@ SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY pos
 ## 2026-12-28 — ticket #341 In Development lane (session b94c6411)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `8bd5fef6-2b0a-48d6-9669-681af6cf78db`.
 
-App queries: none added or changed in SQLite. With `"backend": "api"` in `backend.json` the app sends no SQL. `ApiStorage` calls the endpoints in `docs/api/db-query-audit.md` sections 6 and 7, and the Go server runs the Postgres queries listed under #338, #339 and #340.
+App queries: none added or changed in SQLite. With `"backend": "api"` in `backend.json` the app sends no SQL. `ApiStorage` calls the endpoints in `docs/api/db-query-audit.md` section 6, and the Go server runs the Postgres queries listed under #338, #339 and #340.
 
 Tests only, on throwaway databases:
 ```sql
