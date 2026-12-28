@@ -165,3 +165,14 @@ None
 	- Answer (Design agent, from `electron/release.ts`): no. Deleting only the tag on origin makes it case A, so the text now says that and gives the command
 - Does the dialog need a flag to tell a built release with newer merges from one without?
 	- Answer (Design agent): no. One sentence is true for both
+
+## Ticket #353, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does `ReleaseDialog.vue` need a change to show the new text?
+	- Answer (dev agent, checked in the running app): no

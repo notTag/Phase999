@@ -6005,3 +6005,29 @@ SELECT typeof(description), length(description), images_json FROM tickets WHERE 
 UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #353 In Development lane (session 4ac90bee)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `85ec01c3-aa55-4043-81f9-8d377f7c5247`. No app queries changed.
+```sql
+SELECT id,name,length(agent_prompt),length(orchestrator_prompt),agent_file_path,orchestrator_file_path,instr(orchestrator_prompt,'ff-only'),instr(agent_prompt,'2. Merge the branch into Main.'),instr(agent_prompt,'- Merge:') FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,branch_name,pull_request_url,full_auto FROM tickets WHERE id='<ticket>';
+SELECT agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';
+SELECT orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='in-dev';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE swim_lanes SET agent_prompt=replace(agent_prompt,'2. Merge the branch into Main.'||char(10),'2. Merge the branch into Main.'||char(10)||'3. A pending release never holds up a merge. Don''t ask. Never move, delete or push its tag.'||char(10)) WHERE project_path='<repo>' AND id='in-pr' AND instr(agent_prompt,'A pending release never holds up a merge')=0 RETURNING id,length(agent_prompt);
+PRAGMA integrity_check;
+SELECT substr(agent_prompt,instr(agent_prompt,'Merge:'),330) FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Scratch copy made by `bun run test-app` (deleted afterwards): seeded a `test-353` board.
+```sql
+SELECT group_concat(name) FROM pragma_table_info('<table>');
+INSERT INTO projects (<columns>) SELECT <columns, path and name replaced> FROM projects WHERE path='<repo>';
+INSERT INTO swim_lanes (<columns>) SELECT <columns, project_path replaced> FROM swim_lanes WHERE project_path='<repo>';
+INSERT INTO tickets (<columns>) SELECT <columns, id, number, title, lane and pull request replaced> FROM tickets WHERE project_path='<repo>' AND number=353;
+INSERT OR IGNORE INTO project_members SELECT '<test-353>', user_id, joined_at FROM project_members WHERE project_path='<repo>';
+SELECT count(*) FROM project_members WHERE project_path='<test-353>';
+SELECT count(*) FROM tickets WHERE project_path='<test-353>';
+SELECT count(*) FROM swim_lanes WHERE project_path='<test-353>';
+```
