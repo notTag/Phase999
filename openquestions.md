@@ -375,3 +375,20 @@ None
 	- Answer (tested live): yes in Ghostty, iTerm2 and Warp. Terminal opens separate windows, but any launch with two or more tabs in one window fails on this Mac with "Terminal did not open a new tab."
 - Is that Terminal failure from this ticket?
 	- Answer: no. The script on `main` fails the same way
+
+## Ticket #363, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should a Warp full auto handoff with "separate" saved open new windows?
+	- Answer (review agent): no, it uses the focused window. Warp can't list its tabs, so every handoff opens the orchestrator again and would add two windows each time
+- Is a box ticked and then put back a change to save?
+	- Answer (review agent): no, or it would change the layout of the other terminals
+- Which window opens first?
+	- Answer (review agent): the one with the ticket tabs opens last, so another window failing never marks running tickets as failed
+- Is the Terminal multi-tab failure tracked?
+	- Answer: yes, #376

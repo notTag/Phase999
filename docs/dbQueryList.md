@@ -6308,3 +6308,22 @@ SELECT lane_id,move_to_lane_id,next_lane_rules_json,checklist_json,pull_request_
 UPDATE tickets SET pull_request_url='<pr-url>', lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #363 Merge Request Review lane (session d392bb95)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as above. No app queries changed.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=363;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+-- pt ticket create (#376, #377, backlog): one INSERT INTO tickets each
+PRAGMA integrity_check;
+SELECT number,lane_id,title,typeof(description) FROM tickets WHERE project_path='<repo>' ORDER BY number DESC LIMIT 4;
+SELECT pull_request_url FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Isolated test-app DB copy:
+```sql
+UPDATE tickets SET lane_id='in-production', updated_at='<now>' WHERE title='t363 window test' AND lane_id='idea';
+```

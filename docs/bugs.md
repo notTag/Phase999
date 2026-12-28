@@ -12,6 +12,15 @@
 - Theme-dependent visuals checked in one theme or one size only (#307 icon garbled at small sizes, #322 → #327 row hover invisible in Theme+ and Gruvbox). Mitigation: #349, a contrast test over every theme for state tokens against the surfaces they sit on.
 - A name copied as text goes stale when the thing it names is renamed (#355: "In Dev Env" in saved lane prompts and prompt files; #327: nobody could tell which lane that was). Mitigation: name lanes with the prompt tokens plus the id. #368 covers the two agent prompts that still name the next lane as text.
 - A settings editor with its own copy of a value treats its own earlier save as an outside change (#356 review, also in the Lead Orchestrator and global rule editors). Overlapping saves bring back older text, and a failed save looks stored. Mitigation: #369, ignore updates while saves are pending, then sync to what is stored.
+- A save sends a whole object copied before an earlier save finished, so the later one undoes the earlier (#363 review: the window choice could erase a headless orchestrator record; same family as #356). Mitigation: #377, build board preference saves from the current state inside the save queue.
+
+## #363 — Separate Auto Run windows (review findings, 2026-12-28)
+
+- Warp opened two new windows on every full auto handoff once "separate" was saved: Warp can't list its tabs, so the orchestrator was opened again each time. Fix: handoffs always use the focused window.
+- A Lead window that failed to open marked running tickets as failed when tickets shared the orchestrator's window. Fix: the window with the ticket tabs opens last.
+- A box ticked and put back was saved as a choice for every terminal. Fix: only a real change is saved.
+- Saving the choice could erase another preference still being saved. Fix: `saveSessionWindows` reads the current preferences inside the save queue. Other callers: #377.
+- Tests: `src/shared/sessionWindows.test.ts`, `src/components/board/AutoRunConfirmModal.test.ts`, `src/stores/projects.test.ts`
 
 ## #356 — Standing answers could show a list that was not saved (review finding, 2026-12-28)
 
