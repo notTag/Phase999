@@ -39,7 +39,6 @@
 
 .modal-actions .kill-agent {
   color: var(--color-destructive);
-  border-color: var(--color-destructive);
 }
 
 .modal-actions .agent-run-status {

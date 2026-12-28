@@ -169,3 +169,16 @@ None
 	- Answer (Design agent, measured in headless Chrome): yes. Chrome scrolls to the text cursor, so the first line stays visible. Every other field lands fully clear
 - Do Publish and Get update get a border too, now that they sit beside bordered buttons?
 	- Answer (from the ticket): no, restyling them is out of scope
+
+## Ticket #365, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should a failed Get update also clear what Cancel can undo?
+	- Answer (from the PRD): no, only a successful one does
+- Does the header still clear focused fields on very narrow windows?
+	- Answer (measured in the running app): yes from 480px wide up. At 420px the header is 211px tall and can cover a field. The desktop window cannot go below 960px, so left as is

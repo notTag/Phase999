@@ -6006,3 +6006,22 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #365 In Development lane (session 368a33b6)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `2f5908fe-0ba4-4178-b0ae-155c2502959e`. No app queries changed.
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id, updated_at FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Throwaway test app copy (`scripts/test-app.mjs`), deleted afterwards:
+```sql
+SELECT sql FROM sqlite_master WHERE name LIKE '%workflow%' AND type='table';
+SELECT name, agent_prompt, orchestrator_poll_minutes, orchestrator_poll_active, auto_run_terminal_id, current_agent_orchestrator_prompt, full_auto FROM swim_lanes WHERE project_path LIKE '%/test-board' AND name LIKE 'Idea%';
+SELECT group_concat(name) FROM swim_lanes WHERE project_path LIKE '%/test-board';
+UPDATE workflows SET locked=<0|1> WHERE project_path LIKE '%/test-board' RETURNING id;
+UPDATE swim_lanes SET name='Idea' WHERE project_path LIKE '%/test-board' AND name='IdeaY';
+SELECT name FROM swim_lanes WHERE project_path LIKE '%/test-board' AND name LIKE 'Idea%';
+```
