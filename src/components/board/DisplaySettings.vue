@@ -28,10 +28,10 @@ const {
   laneTicketTotal
 } = useBoardContext()
 
-// A hidden control can't be undone from the filter bar, so its filter is cleared with it.
-const toggleFilterControlOnBoard = (control: BoardFilterControl) => {
-  if (showsFilterControl(control)) emit('filterControlHidden', control)
-  savePreferences(toggleFilterControl(preferences.value, control))
+const toggleFilterControlOnBoard = async (control: BoardFilterControl) => {
+  const hiding = showsFilterControl(control)
+  const saved = await savePreferences(toggleFilterControl(preferences.value, control))
+  if (saved && hiding) emit('filterControlHidden', control)
 }
 
 const showsLaneChip = (laneId: string) => preferences.value.laneFilterChipIds.includes(laneId)

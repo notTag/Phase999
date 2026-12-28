@@ -5612,4 +5612,12 @@ SELECT agent_run_json, lane_id, move_to_lane_id FROM tickets WHERE project_path 
 SELECT group_concat(name, ',') FROM pragma_table_info('tickets');
 SELECT pull_request_url FROM tickets WHERE id = '<ticket>';
 SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT id, number, title, labels_json, checklist_json, full_auto, move_on_complete, version, lane_position, created_at FROM tickets WHERE project_path = '<repo>' AND lane_id = '<backlog>' ORDER BY created_at DESC LIMIT 1;
+SELECT max(number) FROM tickets WHERE project_path = '<repo>';
+SELECT number, title FROM tickets WHERE project_path = '<repo>' AND (title LIKE '%before%save%' OR title LIKE '%side effect%');
+BEGIN; INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, labels_json, checklist_json, full_auto, move_on_complete) SELECT lower(hex(randomblob(16))), '<repo>', '<backlog>', max(number)+1, 'Side effects run before the save they depend on succeeds', CAST(readfile('<scratchpad>/desc.md') AS TEXT), '<now>', '<now>', '["bug"]', '[]', 0, 0 FROM tickets WHERE project_path = '<repo>'; COMMIT;
+SELECT number, typeof(description) FROM tickets WHERE project_path = '<repo>' ORDER BY created_at DESC LIMIT 1;
+PRAGMA integrity_check;
 ```
+`<backlog>` = `af61e99e-30c1-407c-a215-d9b479ab84f9`. Filed #350 from the bugs.md pattern review.
