@@ -862,3 +862,20 @@ None
 	- Answer (review agent): when the launch finishes, saved on the run as `launchedAt`. Counting from `startedAt` could end agents whose lane took over 3 minutes to open its tabs
 - Can a saved agent with a built-in id and other session flags be marked ended (code review)?
 	- Answer (review agent, from the code): not today. Nothing in the app writes `state.agents`
+
+## Ticket #380, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does "url path" mean a web address or a file on this Mac?
+	- Answer (Idea agent, assumed): a local file path, like the markdown file fields. Running downloaded code for every ticket is a security risk; web addresses can be added later
+- Does the script only get saved, or does it run?
+	- Answer (Idea agent, from the ticket): it runs in place of the agent. The N/A note says "no agent or script will run"
+- Are the Agent and Orchestrator choices linked?
+	- Answer (Idea agent, from the ticket): no. Each section has its own control
+- Who moves the ticket after a script finishes?
+	- Answer (Idea agent, assumed): the script, as agents do today

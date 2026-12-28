@@ -6987,3 +6987,20 @@ UPDATE tickets SET agent_run_json=<test run> WHERE id=<test ticket>;
 SELECT number, agent_run_json FROM tickets WHERE id IN (<test tickets>);
 ```
 Backlog ticket created with `bun run pt ticket create` (one INSERT into tickets).
+
+## 2026-12-28 — ticket #380 Idea lane (session f46cd47f)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `74b55c5e-bc6a-4f70-b5cb-5602366df165`. No app queries changed.
+```sql
+.schema tickets
+.schema swim_lanes
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,labels_json,checklist_json,branch_name,worktree_path,description FROM tickets WHERE project_path='<repo>' AND number IN (378,379);
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%script%' OR title LIKE '%orchestrator%' OR title LIKE '%swimlane%' OR title LIKE '%auto run%');
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=100;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["feature","swimlanes"]', branch_name='t380-swimlane-options', worktree_path='<repo>/.worktrees/t380', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
