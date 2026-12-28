@@ -5985,6 +5985,7 @@ Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>
 SELECT id, lane_id, move_to_lane_id, updated_at, length(description), typeof(description) FROM tickets WHERE id='<ticket>';
 SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 SELECT name FROM pragma_table_info('tickets');
+-- planned, NOT run yet: the ticket write was blocked by a permission check
 SELECT description FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), move_to_lane_id='<design>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, move_to_lane_id, typeof(description);
