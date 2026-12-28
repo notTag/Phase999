@@ -30,6 +30,7 @@ import WorkflowMoveDialog from '@/components/board/WorkflowMoveDialog.vue'
 import { useBoardContext } from '@/components/board/boardContext'
 import { useBoardFilters } from '@/components/board/useBoardFilters'
 import { useBoardContextMenus } from '@/components/board/useBoardContextMenus'
+import { useTicketSelection } from '@/components/board/useTicketSelection'
 import { hideThenFocusNeighbour, type MenuPoint } from '@/components/board/useFloatingMenu'
 import { NO_NEIGHBOURS, neighbourIds } from '@/components/board/neighbourIds'
 import { useLeadLaunch } from '@/components/board/leadLaunch'
@@ -217,13 +218,10 @@ const anyModalOpen = computed(
 
 // ponytail: in-memory only — a pick for the next run, not ticket data. Persist
 // it (store or board preferences) if it should survive leaving the board.
-const selectedTicketIds = ref(new Set<string>())
-watch(projectPath, () => selectedTicketIds.value.clear())
-
-const toggleTicketSelected = (ticketId: string) => {
-  if (selectedTicketIds.value.has(ticketId)) selectedTicketIds.value.delete(ticketId)
-  else selectedTicketIds.value.add(ticketId)
-}
+const { selectedTicketIds, clearSelection, deselectTickets, toggleTicketSelected, selectTicketRange } = useTicketSelection(
+  (laneId) => ticketsInLane(laneId).map((ticket) => ticket.id)
+)
+watch(projectPath, clearSelection)
 
 const { ticketMenu, laneMenu, closeMenus, showTicketMenu, showLaneMenu } = useBoardContextMenus()
 const ticketMenuTargets = computed(() => {
@@ -345,7 +343,7 @@ const confirmWorkflowMove = async (laneId: string) => {
   if (movedIds.length === 0) return
   await store.dropTickets(projectPath.value, movedIds, laneId, END_OF_LANE)
   const leftTheBoard = !isTicketOnActiveWorkflow(board.value, { laneId })
-  if (leftTheBoard) movedIds.forEach((ticketId) => selectedTicketIds.value.delete(ticketId))
+  if (leftTheBoard) deselectTickets(movedIds)
 }
 
 const switchBoardView = (view: 'lanes' | 'graph') => {
@@ -689,7 +687,7 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
     return
   }
   // Launched tickets are unchecked so the next Auto Run doesn't relaunch them.
-  for (const ticket of runnable) selectedTicketIds.value.delete(ticket.id)
+  deselectTickets(runnable.map((ticket) => ticket.id))
   const launch =
     picks.terminalId === HEADLESS_AUTO_RUN_ID
       ? launchHeadlessAutoRun(lane, agent, picks, runnable, useWorktrees)
@@ -911,6 +909,7 @@ const launchTerminalAutoRun = async (
       @new-ticket="startTicketDraft"
       @new-lane="laneDraftName = ''"
       @toggle-selected="toggleTicketSelected"
+      @select-range="selectTicketRange"
       @ticket-menu="openTicketMenu"
       @lane-menu="openLaneMenu"
     />

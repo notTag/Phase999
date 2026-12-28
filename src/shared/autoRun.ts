@@ -498,3 +498,16 @@ export const carriedTicketIds = (
   selectedTicketIds: ReadonlySet<string>,
   visibleTickets: Ticket[]
 ): string[] => carriedTickets(draggedTicketId, selectedTicketIds, visibleTickets).map((ticket) => ticket.id)
+
+export const ticketIdsInRange = (
+  laneTicketIds: string[],
+  anchorId: string | null,
+  clickedId: string
+): string[] => {
+  const anchorIndex = anchorId === null ? -1 : laneTicketIds.indexOf(anchorId)
+  const clickedIndex = laneTicketIds.indexOf(clickedId)
+  if (anchorIndex === -1 || clickedIndex === -1) return [clickedId]
+  const firstIndex = Math.min(anchorIndex, clickedIndex)
+  const lastIndex = Math.max(anchorIndex, clickedIndex)
+  return laneTicketIds.slice(firstIndex, lastIndex + 1)
+}

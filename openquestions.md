@@ -670,3 +670,70 @@ None
 	- Answer (review agent, from the code): no. The window is one local save, so it is left as a known limit
 - Does Cancel bring back closing dates after "Counts as closed" was unchecked (code review)?
 	- Answer (review agent, from the database trigger): no. Unchecking the box already clears them today, so it is left as a known limit
+
+## Ticket #362, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which key toggles single tickets: Command or Control?
+	- Answer (user): Command-click. Control-click keeps opening the ticket menu
+- Can a Shift range cross lanes?
+	- Answer (agent default): no. Shift-click in another lane checks just that card and makes it the new anchor
+- Does a range replace the existing selection?
+	- Answer (agent default): no, it adds to it
+
+## Ticket #362, PRD lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does Shift-click move the anchor?
+	- Answer (PRD agent): no, only when there was no usable anchor. A second Shift-click measures from the same card, as on macOS
+- What does Command-Shift-click do?
+	- Answer (PRD agent): the same as Shift-click
+
+## Ticket #362, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do checked cards need a stronger look than the checkbox?
+	- Answer (Design agent): yes, a 4px accent bar on the left edge. The border stays for hover and focus, and a tinted fill would cost title contrast
+- Are the shortcuts hinted anywhere?
+	- Answer (Design agent): only in the checkbox tooltip
+- How is text highlight stopped?
+	- Answer (Design agent, tested in headless Chrome): `user-select: none` on the card, so no mousedown handling
+
+## Ticket #362, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does Control-click only open the ticket menu?
+	- Answer (In Development agent, tested in the app): yes. The ticket stays closed and the selection is unchanged
+- Do dragging and Find on page still work with `user-select: none` on cards?
+	- Answer (In Development agent, tested in the app): yes, single and bulk drag both move tickets, and Find still matches card text
+
+## Ticket #362, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
+	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
