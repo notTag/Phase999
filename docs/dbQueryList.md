@@ -5804,3 +5804,24 @@ SELECT pull_request_state, pull_request_merged_at, count(*) FROM tickets WHERE p
 UPDATE tickets SET pull_request_merged_at='2026-12-28T00:08:30Z' WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3' RETURNING lane_id, pull_request_state, pull_request_merged_at;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #351 Idea (session 32231a5f)
+`<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `be37da9e-9f05-4436-ad78-67601c2c7555`. Reads used `-readonly` / `mode=ro`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id, name, origin_project_path, created_at, updated_at, json_array_length(lanes_json) FROM workflow_store;
+SELECT project_path, id, name, store_entry_id, synced_at, position FROM workflows ORDER BY 1, position;
+SELECT path FROM projects;
+SELECT lanes_json, prompts_json FROM workflow_store WHERE id='44fc6bbd-0846-4551-a67e-91e08f81fbd9';
+SELECT id, name, lanes_json FROM workflows WHERE project_path=?;  -- syzr, syzr-website, Dawn-Security-Project, P999-Web, Space-Tag-App, golden-lock
+SELECT name FROM swim_lanes WHERE project_path=? ORDER BY position;  -- same boards
+SELECT name, agent_file_path, orchestrator_file_path FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/syzr' AND (agent_file_path LIKE '%Idea%' OR orchestrator_file_path LIKE '%Idea%');
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%workflow%' OR description LIKE '%different prompt%') ORDER BY number DESC LIMIT 25;
+SELECT number, description FROM tickets WHERE project_path='<repo>' AND number IN (346,348);
+SELECT number, branch_name, worktree_path FROM tickets WHERE worktree_path IS NOT NULL ORDER BY created_at DESC LIMIT 3;
+SELECT '#'||number||char(10)||description FROM tickets WHERE project_path='<repo>' AND number IN (323,309,308,293,312);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t351.md') AS TEXT), branch_name='t351-issue-when-adding', worktree_path='<repo>/.worktrees/t351', lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, branch_name, worktree_path, typeof(description), length(description);
+PRAGMA integrity_check;
+```

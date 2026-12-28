@@ -43,3 +43,16 @@
 	- Answer: yes. Filed #345–#348
 - #328 moved back to In Development by itself
 	- Answer: lines up with the app restart; filed #348
+
+## Ticket #351, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should adding a published workflow be refused, overwrite, or keep both when a prompt folder clashes?
+	- Answer (Idea agent, from how Clone already works): keep both. The added lane gets its own folder and the existing file is never touched
+- What safeguards exist when swapping between workflows?
+	- Answer (Idea agent, from the code): listed in the ticket under "Safeguards today". Known gaps are #323 and #312
