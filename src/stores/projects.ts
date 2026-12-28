@@ -357,7 +357,7 @@ export const useProjectsStore = defineStore('projects', {
     // it with the toggle/setLaneWidth helpers, which already read the current
     // value, so a patch would just be a second way to say the same thing.
     async saveBoardPreferences(projectPath: string, preferences: BoardPreferences) {
-      await this.save((currentState) => ({
+      return this.save((currentState) => ({
         ...currentState,
         boardPreferences: { ...currentState.boardPreferences, [projectPath]: preferences }
       }))
