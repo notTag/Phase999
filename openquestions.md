@@ -124,3 +124,18 @@ None
 	- Answer (review agent): compile it again straight away, without a restart, so the open app can still reload with its error on screen
 - Merge PR #380 before v0.16.0 is published?
 	- Answer (review agent): yes, following the later #351 decision that a pending release should not hold up the pipeline. PR #379 had already merged ahead of v0.16.0, so its tag needs sorting out by hand either way
+
+## Ticket #365, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What does "match the rest of our buttons" mean for Done?
+	- Answer (Idea agent, from the CSS and tests): bordered secondary, like the ticket modal's header buttons. Cancel gets the same style
+- Do Publish and Get update move to the footer too?
+	- Answer (Idea agent): no, the ticket names only Delete and Done
+- What does Cancel do in the swimlane modal, where fields save as you change them?
+	- Answer (Idea agent, from the ticket modal's Cancel): undo the lane edits made since the modal opened, then close. Publish, Get update and app-wide settings are not undone
