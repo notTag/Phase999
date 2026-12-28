@@ -6853,3 +6853,21 @@ SELECT lane_id, move_to_lane_id, branch_name, worktree_path, typeof(description)
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 ```
+
+## 2026-12-28 — ticket #378 In Development lane (session 6b4214c9)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `b8e082f1-37ce-49eb-9dc0-faca74aa5a18`. No app queries changed.
+```sql
+SELECT number, json_extract(agent_run_json,'$.status') FROM tickets WHERE project_path='<repo>' AND number IN (362,370,372);
+SELECT id, lane_id, move_to_lane_id FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Test app database (a throwaway copy, deleted after the test). `scripts/test-app.mjs` also ran its own backup, integrity check, ticket counts and scan-path edits.
+```sql
+SELECT number, lane_id, title, agent_run_json fields FROM tickets WHERE project_path='<repo>' AND (json_extract(agent_run_json,'$.status')='running' OR number IN (366,367,370,372,378));
+SELECT lane_id FROM tickets WHERE project_path='<repo>' AND number=366;
+UPDATE tickets SET agent_run_json=json_remove(json_set(agent_run_json, <run fields>),'$.host','$.succeeded','$.seenAt') WHERE project_path='<repo>' AND number=<366|367|372|378>;
+SELECT json_extract(agent_run_json,'$.status') FROM tickets WHERE project_path='<repo>' AND number=<366|367|372|378>;
+```

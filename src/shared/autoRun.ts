@@ -189,6 +189,7 @@ export const autoRunStartPicks = (
 // Long enough for a real terminal run to be well under way; past it, a tab
 // nobody can see is presumed gone.
 export const STALE_RUN_MS = 45 * 60 * 1000
+export const SESSION_START_GRACE_MS = 3 * 60 * 1000
 export const HERMES_EXIT_GRACE_MS = 60 * 1000
 
 export type TabLiveness = 'alive' | 'gone' | 'unknown'
@@ -240,7 +241,8 @@ const runIsOver = (
   ticket: Ticket,
   livenessByTicketId: Record<string, TabLiveness>,
   now: number,
-  appStartedAt: number
+  appStartedAt: number,
+  livenessBySessionId: Record<string, TabLiveness>
 ): boolean => {
   const run = ticket.agentRun as TicketAgentRun
   const startedAt = Date.parse(run.startedAt ?? run.at)
@@ -248,6 +250,9 @@ const runIsOver = (
   const age = now - startedAt
   const isStale = age > STALE_RUN_MS
   if (run.mode !== 'terminal') return startedBeforeApp
+  const sessionLiveness = livenessBySessionId[run.sessionId ?? ''] ?? 'unknown'
+  if (sessionLiveness === 'alive') return false
+  if (sessionLiveness === 'gone') return age > SESSION_START_GRACE_MS
   const liveness = livenessByTicketId[ticket.id] ?? 'unknown'
   if (liveness === 'alive') return false
   if (liveness === 'gone') return startedBeforeApp || isStale || (run.agentId === 'hermes' && age > HERMES_EXIT_GRACE_MS)
@@ -258,8 +263,11 @@ export const runsToInterrupt = (
   tickets: Ticket[],
   livenessByTicketId: Record<string, TabLiveness>,
   now: number,
-  appStartedAt: number
-): Ticket[] => runningAgentRuns(tickets).filter((ticket) => runIsOver(ticket, livenessByTicketId, now, appStartedAt))
+  appStartedAt: number,
+  livenessBySessionId: Record<string, TabLiveness> = {}
+): Ticket[] => runningAgentRuns(tickets).filter((ticket) =>
+  runIsOver(ticket, livenessByTicketId, now, appStartedAt, livenessBySessionId)
+)
 
 export const leftLaneAgentRuns = (tickets: Ticket[]): Ticket[] =>
   tickets.filter((ticket) => ticket.agentRun?.status === 'running' && ticket.agentRun.laneId !== ticket.laneId)
@@ -268,8 +276,11 @@ export const runsToCloseOut = (
   tickets: Ticket[],
   livenessByTicketId: Record<string, TabLiveness>,
   now: number,
-  appStartedAt: number
-): Ticket[] => leftLaneAgentRuns(tickets).filter((ticket) => runIsOver(ticket, livenessByTicketId, now, appStartedAt))
+  appStartedAt: number,
+  livenessBySessionId: Record<string, TabLiveness> = {}
+): Ticket[] => leftLaneAgentRuns(tickets).filter((ticket) =>
+  runIsOver(ticket, livenessByTicketId, now, appStartedAt, livenessBySessionId)
+)
 
 // Enough of the title to recognise the ticket; the number already identifies it.
 const BRANCH_SLUG_WORD_COUNT = 3

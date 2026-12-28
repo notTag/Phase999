@@ -767,3 +767,14 @@ None
 	- Answer (PRD agent): the process. Titles can be renamed, and a tab can stay open after its agent quits
 - Can the check reuse Kill agent's session matching as is?
 	- Answer (PRD agent, from the code): not fully. Kill agent matches built-in agents only, so a live custom agent would look ended. Match saved agents too
+
+## Ticket #378, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How does the check match custom agents (PRD R2)?
+	- Answer (In Development agent, from the code): it skips them, so they keep the 45-minute rule and a live one is never marked ended. `agents` in the app state is never saved to the database, so main has no saved agents to match
