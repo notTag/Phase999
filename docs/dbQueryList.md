@@ -6821,3 +6821,15 @@ INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,
 SELECT path,name FROM projects WHERE path LIKE '%test-board%';
 SELECT project_path,count(*) FROM tickets WHERE project_path LIKE '%test-board%' GROUP BY 1;
 ```
+
+## 2026-12-28 — ticket #364 Merge Request Review (session c0a7d591)
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=364;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT pull_request_url,pull_request_state,pull_request_merged_at,move_to_lane_id,created_at,updated_at FROM tickets WHERE id='039f8f0a-163a-4ff6-9663-36af32bfc397';
+-- post-merge
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE id='039f8f0a-163a-4ff6-9663-36af32bfc397';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='039f8f0a-163a-4ff6-9663-36af32bfc397' AND lane_id='in-pr' RETURNING number, lane_id, pull_request_url;
+PRAGMA integrity_check;
+```
