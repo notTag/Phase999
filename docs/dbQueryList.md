@@ -7572,3 +7572,21 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/t371-new.md') AS TEXT
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 ```
+
+## 2026-12-28 — ticket #371 In Development lane (session a90a0ea3)
+Same database, `<repo>` and `<ticket>` as the sections above. `<rule>` = `rtrim(CAST(readfile('<scratchpad>/rule.txt') AS TEXT),char(10))`. No app queries changed.
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT typeof(global_agent_rules_json), global_agent_rules_json, typeof(global_orchestrator_rules_json), global_orchestrator_rules_json FROM projects WHERE path='<repo>';
+BEGIN IMMEDIATE;
+UPDATE projects SET global_agent_rules_json=json_insert(global_agent_rules_json,'$[#]',<rule>) WHERE path='<repo>' AND NOT EXISTS (SELECT 1 FROM json_each(global_agent_rules_json) WHERE value=<rule>);
+UPDATE projects SET global_orchestrator_rules_json=json_insert(global_orchestrator_rules_json,'$[#]',<rule>) WHERE path='<repo>' AND NOT EXISTS (SELECT 1 FROM json_each(global_orchestrator_rules_json) WHERE value=<rule>);
+COMMIT;
+PRAGMA integrity_check;
+SELECT p.global_agent_rules_json, p.global_orchestrator_rules_json, l.agent_prompt, l.orchestrator_prompt FROM projects p JOIN swim_lanes l ON l.project_path=p.path AND l.id='in-development' WHERE p.path='<repo>';
+SELECT group_concat(name) FROM pragma_table_info('tickets');
+SELECT lane_id, updated_at, length(description) FROM tickets WHERE id='<ticket>';
+SELECT group_concat(id) FROM swim_lanes WHERE project_path='<repo>';
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/notes.md') AS TEXT), pull_request_url='<pr url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id, typeof(description), pull_request_url;
+PRAGMA integrity_check;
+```

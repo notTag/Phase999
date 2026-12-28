@@ -1149,3 +1149,16 @@ None
 	- Answer (PRD agent, from the code and transcripts): yes. They have their own rules list, so the agent rule never reaches them, and an orchestrator command with a search word was denied too
 - Is fixing the repo's `CLAUDE.md` enough?
 	- Answer (PRD agent): no. Agents also load `/Users/nicktag/Code/Projects/Phase999/CLAUDE.md`, an identical copy outside git, so both get the same edit
+
+## Ticket #371, In Development lane, 2026-12-28
+
+### Open
+
+- May `CLAUDE.md` be committed to this repo?
+	- Why: the PRD puts its edit in the PR, but `~/.gitignore_global` ignores the file and it was never tracked. The context-mode plugin writes its own template, which says to use grep, into every new worktree without a `CLAUDE.md`
+	- Recommended: yes, `git add -f` the main checkout's copy with the new section. The plugin leaves a file that already mentions context-mode alone, so new worktrees get the right text
+	- Otherwise: edit only the main checkout's copy. New worktrees keep getting the grep text, and the board rule and the parent `CLAUDE.md` have to outweigh it
+
+### Answered
+
+None
