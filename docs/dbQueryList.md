@@ -5719,3 +5719,12 @@ SELECT next_lane_id FROM swim_lanes WHERE project_path = '<repo>' AND id = 'in-p
 UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #330 · post-merge (session 7cb77055)
+Live database: `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`, `<ticket>` = `0b7b29c2-2bab-4e5e-8dc6-b3072a619039`. PR #372 merged as ee7b47c; moved Merge Request Review (`in-pr`) → Release (`in-dev`), the board's stand-in for "In Dev Env".
+```sql
+SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path = '<repo>' AND number = 330;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, pull_request_state = 'merged', pull_request_merged_at = '2026-12-28T00:05:09.000Z', updated_at = '2026-12-28T00:05:09.000Z' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id, pull_request_state;
+PRAGMA integrity_check;
+```
