@@ -6155,3 +6155,30 @@ SELECT lane_id FROM tickets WHERE id='<test-ticket>';
 UPDATE tickets SET lane_id='review' WHERE id='<test-ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #361 Merge Request Review lane (session d5f03835)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `5914d632-aa2e-440f-8423-b2d482817141`.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=361;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT number,lane_id,closed_at,title FROM tickets WHERE project_path='<repo>' AND (number IN (348,313,341,360) OR title LIKE '%whole-state%' OR title LIKE '%whole state%' OR title LIKE '%getState%' OR title LIKE '%stale%' OR title LIKE '%overwrit%');
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+Through the ticket CLI, on the live database:
+```
+bun run pt ticket agent-run 361
+bun run pt ticket pr 361 --url https://github.com/notTag/Phase999/pull/385 --state merged
+bun run pt ticket move 361 --from in-pr --to in-dev
+bun run pt ticket move 348 --to in-production
+```
+On test app copies only (deleted afterwards):
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-app%';
+SELECT * FROM user_paths WHERE kind='scan';
+SELECT id,name FROM swim_lanes WHERE project_path LIKE '%test-board%' LIMIT 5;
+UPDATE tickets SET lane_id='<lane>' WHERE id='<test-ticket>';
+SELECT lane_id FROM tickets WHERE id='<test-ticket>';
+PRAGMA integrity_check;
+```

@@ -225,3 +225,16 @@ None
 
 - Does the fix explain #348?
 	- Answer: yes, as far as can be tested. A path check then a save reverts an outside lane move on the old build and not on the fixed one. Quitting alone reverts nothing. The original run cannot be replayed. Close #348 when the #361 PR merges
+
+## Ticket #361, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is a new backlog ticket needed for the "old window state overwrites newer data" pattern?
+	- Answer (review agent): no. This fix covers the reads and #313 covers lane writes from a stale window
+- Remove the comment on `getState()`?
+	- Answer (review agent): no. The PRD asks for it, and it gives the reason for the rule, which the name cannot
