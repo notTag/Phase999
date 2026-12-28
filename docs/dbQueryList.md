@@ -6010,3 +6010,23 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #356 In Development lane (session bb7925e3)
+App queries (new or changed, `electron/storage/`):
+```sql
+ALTER TABLE projects ADD COLUMN standing_answers_json TEXT;
+UPDATE projects SET standing_answers_json = ? WHERE path = ?;
+SELECT path, global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json FROM projects WHERE COALESCE(global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json) IS NOT NULL AND path IN (<visible projects>);
+```
+Isolated test-app DB copy:
+```sql
+SELECT path, standing_answers_json FROM projects LIMIT 12;
+```
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as above.
+```sql
+SELECT id,name,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,next_lane_rules_json,pull_request_url FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

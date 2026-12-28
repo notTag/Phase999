@@ -173,3 +173,14 @@ None
 	- Answer (Design agent): Settings → Board Settings → Standing Answers, its own section after Lead Orchestrator, because the list reaches every agent
 - Does deleting an answer ask for confirmation?
 	- Answer (Design agent): no, same as deleting a rule
+
+## Ticket #356, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which board gets an answer still being typed when the user switches boards?
+	- Answer (In Development agent): the board it was typed on
