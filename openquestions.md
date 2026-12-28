@@ -737,3 +737,18 @@ None
 
 - Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
+
+## Ticket #370, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Where should orchestrators keep open questions so the main checkout stays clean?
+	- Answer (Idea agent; the ticket left the choice to this lane): one file per project in the app data folder. Ticket agents keep using `openquestions.md` in their worktree
+- Why not the database, or a commit and push per edit?
+	- Answer (Idea agent): the database needs a new table and a screen. Pushing each edit skips review and races other orchestrators and merges
+- Does `docs/dbQueryList.md` have the same problem?
+	- Answer (Idea agent): yes, for any orchestrator that logs queries there, so the same rule covers it

@@ -6821,3 +6821,18 @@ INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,
 SELECT path,name FROM projects WHERE path LIKE '%test-board%';
 SELECT project_path,count(*) FROM tickets WHERE project_path LIKE '%test-board%' GROUP BY 1;
 ```
+
+## Ticket #370, Idea lane, 2026-12-28
+
+`<repo>` = the main checkout path, `<ticket>` = the ticket id.
+```sql
+PRAGMA table_info(tickets);
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE '%prompt%';
+SELECT group_concat(name) FROM pragma_table_info('<table>'); -- projects, swim_lanes, tickets, workflow_store, workflow_store_versions
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%question%' OR title LIKE '%dbQueryList%' OR title LIKE '%dirty%' OR description LIKE '%openquestions%') ORDER BY number;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t370-description.md') AS TEXT), branch_name='t370-openquestions-md-edits', worktree_path='<repo>/.worktrees/t370', lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
