@@ -7476,3 +7476,15 @@ DELETE FROM <table> WHERE <column> = $1;
 | `lane_store`, `workflow_store` | E15, E21-E25 | | | |
 
 E43 counts closed tickets with one grouped `SELECT` over `projects`, `project_members`, `tickets` and `swim_lanes` (`server/internal/postgres/metrics.go`).
+
+## 2026-12-28 — ticket #340 Merge Request Review lane (session 6b6c5e1a)
+
+App database (`phase999.sqlite`), read-only:
+
+```sql
+SELECT id, lane_id, title, agent_run_json, updated_at FROM tickets WHERE project_path='<repo>' AND number=340;
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+-- count stored lanes that still hold a filled legacy orchestrator default; repeated for workflow_store and workflow_store_versions
+SELECT w.project_path, w.id, length(json_extract(j.value,'$.default_agent_orchestrator_prompt')), count(*) FROM workflows w, json_each(w.lanes_json) j WHERE trim(coalesce(json_extract(j.value,'$.default_agent_orchestrator_prompt'),''))<>'' GROUP BY 1,2,3;
+```
