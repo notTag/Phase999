@@ -125,6 +125,62 @@ None
 - Merge PR #380 before v0.16.0 is published?
 	- Answer (review agent): yes, following the later #351 decision that a pending release should not hold up the pipeline. PR #379 had already merged ahead of v0.16.0, so its tag needs sorting out by hand either way
 
+## Ticket #355, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Why does the orchestrator prompt still say "In Dev Env" after the lane was renamed?
+	- Answer (Idea agent, from the code and the database): the app's default prompt fills in the current name, but this lane's saved prompt has the old name typed in
+- Is a new token needed?
+	- Answer (Idea agent): no. `{{lane_name}}`, `{{lane_id}}`, `{{next_lane}}` and `{{next_lane_id}}` already exist
+- Should other boards' saved prompts change too?
+	- Answer (Idea agent): not in this ticket. The syzr board has the same stale text on its Release lane
+
+## Ticket #355, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does this ticket need design?
+	- Answer (PRD agent): no. It changes prompt text, a doc heading and tests, so it goes to In Development
+- Are there stale lane names the Idea lane missed?
+	- Answer (PRD agent, from the database): yes. Five other lanes' orchestrators say "this Idea Swimlane", and the In Development agent prompt names the Merge request lane. Both are in the PRD
+
+## Ticket #355, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Are tokens in the "Additional context" file text filled at launch?
+	- Answer (In Development agent, from the code): yes, by `filledMarkdownContext`, for lane agents and lane orchestrators
+- Does the app still read `orchestrator_prompt_override`?
+	- Answer (In Development agent, from the code): only when upgrading a database older than schema 7, so its text was left alone
+- Why do the In Development and Merge Request Review agent prompts name the next lane as text instead of `{{next_lane}}`?
+	- Answer (In Development agent, from the code and the database): the PRD lane writes a pick to `move_to_lane_id`, and a ticket an agent moves with SQL keeps it. `{{next_lane}}` would then send a merged ticket back to In Development or Design. The prompts use the current name plus the id. Once a lane change clears the pick, they can use the tokens
+
+## Ticket #355, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Could `{{next_lane}}` in the Idea agent prompt follow a leftover pick (code review)?
+	- Answer (review agent, from the code): only after a plain SQL move back to Idea. Moves made in the app or with `pt` clear the pick, and a pick set on purpose should win. Kept, as the PRD asks
+- Do the In Development and Merge Request Review agent prompts follow a rename of the next lane?
+	- Answer (review agent, tested in the app): no, the name is text, but the id stays right. #368 covers it
+
 ## Ticket #363, Idea lane, 2026-12-28
 
 ### Open

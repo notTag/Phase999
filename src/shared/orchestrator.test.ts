@@ -544,6 +544,20 @@ describe('Auto Run orchestrator', () => {
       expect(generatedWithContext.startsWith(generated)).toBe(true)
     })
 
+    it("names a renamed lane by its new name and id in this repo's saved orchestrator prompts", () => {
+      const promptFolders = ['Idea', 'PRD', 'In-Development', 'Merge-Request', 'In-Dev-Env']
+      for (const folder of promptFolders) {
+        const savedPrompt = readFileSync(`SwimlaneAgentPrompt/${folder}/AgentOrchestratorPrompt.md`, 'utf8')
+        const savedLane = { ...inDev, name: 'Old Name', currentAgentOrchestratorPrompt: savedPrompt }
+        const renamedLane = { ...savedLane, name: 'New Name' }
+        expect(orchestratorPrompt(savedLane, entries, ghostty)).toContain('"Old Name" lane (in-dev)')
+        const renamedPrompt = orchestratorPrompt(renamedLane, entries, ghostty)
+        expect(renamedPrompt).toContain('"New Name" lane (in-dev)')
+        expect(renamedPrompt).not.toContain('Old Name')
+        expect(renamedPrompt).not.toMatch(/\{\{(next_)?lane/)
+      }
+    })
+
     it('fills the lane and poll tokens at launch, so a saved prompt follows renames and the poll stepper', () => {
       const saved = '{{lane_name}} ({{lane_id}}) {{ticket_numbers}}\n{{poll_step}}'
       const polling = { ...inDev, currentAgentOrchestratorPrompt: saved, orchestratorPollActive: true, orchestratorPollMinutes: 3 }
