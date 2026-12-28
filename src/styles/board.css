@@ -856,6 +856,17 @@ button.workflow-lock[aria-pressed='true'] {
   left: auto;
 }
 
+.ticket-context-menu .theme-option {
+  min-width: 0;
+}
+
+.ticket-context-menu .theme-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ticket-context-menu .theme-option:disabled {
   color: var(--color-text-muted);
   cursor: default;

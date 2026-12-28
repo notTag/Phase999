@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
 
 export interface MenuPoint {
   x: number
@@ -12,6 +12,24 @@ export const focusNeighbourItem = (items: HTMLElement[], step: 1 | -1) => {
   const startIndex = currentIndex === -1 && step === -1 ? 0 : currentIndex
   const nextIndex = (startIndex + step + items.length) % items.length
   items[nextIndex]?.focus()
+}
+
+const isFocusable = (item: HTMLElement) => item.tabIndex >= 0
+
+export const hideThenFocusNeighbour = async (
+  listItems: () => HTMLElement[],
+  isHiddenItem: (item: HTMLElement) => boolean,
+  hide: () => unknown
+) => {
+  const hiddenIndex = listItems().findIndex(isHiddenItem)
+  await hide()
+  await nextTick()
+  if (hiddenIndex < 0) return
+  const remainingItems = listItems()
+  const nextFocusable = remainingItems.slice(hiddenIndex).find(isFocusable)
+  const previousFocusable = remainingItems.slice(0, hiddenIndex).reverse().find(isFocusable)
+  const neighbour = nextFocusable ?? previousFocusable
+  neighbour?.focus()
 }
 
 export const useFloatingMenu = (menuElement: Ref<HTMLElement | null>, position: MenuPoint, close: () => void) => {

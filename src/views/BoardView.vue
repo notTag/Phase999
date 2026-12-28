@@ -29,7 +29,7 @@ import WorkflowMoveDialog from '@/components/board/WorkflowMoveDialog.vue'
 import { useBoardContext } from '@/components/board/boardContext'
 import { useBoardFilters } from '@/components/board/useBoardFilters'
 import { useBoardContextMenus } from '@/components/board/useBoardContextMenus'
-import type { MenuPoint } from '@/components/board/useFloatingMenu'
+import { hideThenFocusNeighbour, type MenuPoint } from '@/components/board/useFloatingMenu'
 import { NO_NEIGHBOURS, neighbourIds } from '@/components/board/neighbourIds'
 import { useLeadLaunch } from '@/components/board/leadLaunch'
 import { copyImagesToTicket, saveImageFiles } from '@/components/board/ticketImages'
@@ -90,6 +90,7 @@ const {
   autoRunDefaults,
   openInStore,
   laneIsHidden,
+  toggleLaneVisibility,
   editLane,
   promptContext,
   autoRunTerminal,
@@ -220,7 +221,7 @@ const toggleTicketSelected = (ticketId: string) => {
   else selectedTicketIds.value.add(ticketId)
 }
 
-const { ticketMenu, laneMenu, showTicketMenu, showLaneMenu } = useBoardContextMenus()
+const { ticketMenu, laneMenu, closeMenus, showTicketMenu, showLaneMenu } = useBoardContextMenus()
 const ticketMenuTargets = computed(() => {
   const menu = ticketMenu.value
   return menu ? carriedTickets(menu.ticketId, selectedTicketIds.value, visibleTickets.value) : []
@@ -231,11 +232,15 @@ watch(ticketMenuTargets, (targets) => {
 })
 
 const openTicketMenu = (position: MenuPoint, ticketId: string) => {
-  if (!anyModalOpen.value) showTicketMenu(position, ticketId)
+  if (anyModalOpen.value) return
+  filtersComponent.value?.closeContextMenu()
+  showTicketMenu(position, ticketId)
 }
 
 const openLaneMenu = (position: MenuPoint, laneId: string) => {
-  if (!anyModalOpen.value) showLaneMenu(position, laneId)
+  if (anyModalOpen.value) return
+  filtersComponent.value?.closeContextMenu()
+  showLaneMenu(position, laneId)
 }
 
 const laneMenuTarget = computed(() => visibleLanes.value.find((lane) => lane.id === laneMenu.value?.laneId) ?? null)
@@ -266,7 +271,16 @@ const pickLaneMenuItem = (openFor: (laneId: string) => void) => {
   if (menu) openFor(menu.laneId)
 }
 
-const contextMenuOpen = () => Boolean(ticketMenu.value || laneMenu.value)
+const laneHeadings = () => [...document.querySelectorAll<HTMLElement>('.lane[data-lane-id] .lane-heading')]
+const isHeadingOfLane = (laneId: string) => (heading: HTMLElement) =>
+  heading.closest<HTMLElement>('.lane')?.dataset.laneId === laneId
+
+const hideLane = (laneId: string) => {
+  if (laneIsHidden(laneId)) return
+  void hideThenFocusNeighbour(laneHeadings, isHeadingOfLane(laneId), () => toggleLaneVisibility(laneId))
+}
+
+const contextMenuOpen = () => Boolean(ticketMenu.value || laneMenu.value || filtersComponent.value?.contextMenuOpen())
 
 const focusTicketCard = async (ticketId: string) => {
   await nextTick()
@@ -427,7 +441,7 @@ const handleBoardKeydown = (event: KeyboardEvent) => {
     if (!anyModalOpen.value) filtersComponent.value?.focus()
     return
   }
-  if (!anyModalOpen.value && !ticketMenu.value && !laneMenu.value && !uiDemoPanelOpen.value) {
+  if (!anyModalOpen.value && !contextMenuOpen() && !uiDemoPanelOpen.value) {
     moveFocusWithArrow(event, boardTicketCards(), 'lanes')
   }
   if (event.key !== 'Escape') return
@@ -840,6 +854,9 @@ const launchTerminalAutoRun = async (
       :visible-ticket-count="visibleTickets.length"
       :filters-active="filtersActive"
       :board-view="boardView"
+      :context-menu-blocked="anyModalOpen"
+      @context-menu="closeMenus"
+      @filter-control-hidden="clearFilterOf"
       @clear="clearFilters"
       @switch-view="switchBoardView"
       @open-workflows="openWorkflowsSettings"
@@ -901,6 +918,7 @@ const launchTerminalAutoRun = async (
     :position="laneMenu.position"
     @new-ticket="pickLaneMenuItem(startTicketDraft)"
     @open-settings="pickLaneMenuItem((laneId) => (openLaneId = laneId))"
+    @hide="pickLaneMenuItem(hideLane)"
     @close="dismissLaneMenu"
   />
 
