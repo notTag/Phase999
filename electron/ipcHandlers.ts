@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync,
 import path from 'node:path'
 
 import {
+  defaultLaneFolderPath,
   ensureDefaultLaneMarkdown,
   readLaneMarkdownContext,
   resolveAgentMarkdownPath
@@ -118,7 +119,6 @@ import { toPlainJson } from '../src/shared/plainJson.js'
 import {
   AGENT_PROMPT_FILE_NAME,
   ORCHESTRATOR_PROMPT_FILE_NAME,
-  SWIMLANE_PROMPT_DIRECTORY,
   agentResumeWords,
   agentSessionWords,
   availableAgents,
@@ -305,14 +305,15 @@ const publishPromptFiles = (repository: StateRepository, projectPath: string): P
   return { read: (lanes) => Object.fromEntries(lanes.map(readPublishable)) }
 }
 
-const freePromptCopyFolder = (projectPath: string, laneName: string, workflowName: string) => {
-  const promptDirectory = path.join(path.resolve(projectPath), SWIMLANE_PROMPT_DIRECTORY)
-  const baseName = `${laneFolderName(laneName)}-${laneFolderName(workflowName)}`
-  let folderPath = path.join(promptDirectory, baseName)
-  for (let suffix = 2; existsSync(folderPath); suffix++) {
-    folderPath = path.join(promptDirectory, `${baseName}-${suffix}`)
+const freePromptCopyFolder = (repository: StateRepository, projectPath: string, laneName: string, workflowName: string) => {
+  const isTaken = (folderName: string) => {
+    const { exists, sharedWith } = promptFolderStatus(repository, projectPath, folderName)
+    return exists || sharedWith !== undefined
   }
-  return folderPath
+  const baseName = `${laneFolderName(laneName)}-${laneFolderName(workflowName)}`
+  let folderName = baseName
+  for (let suffix = 2; isTaken(folderName); suffix++) folderName = `${baseName}-${suffix}`
+  return defaultLaneFolderPath(projectPath, folderName)
 }
 
 const workflowPromptFiles = (repository: StateRepository, projectPath: string) => {
@@ -350,7 +351,7 @@ const workflowPromptFiles = (repository: StateRepository, projectPath: string) =
   }
 
   const writeToSeparateFolder = (lane: SwimLane, prompts: LanePrompts, workflowName: string): CopiedPromptPaths => {
-    const folderPath = freePromptCopyFolder(projectPath, lane.name, workflowName)
+    const folderPath = freePromptCopyFolder(repository, projectPath, lane.name, workflowName)
     const createdFolder = mkdirSync(folderPath, { recursive: true })
     if (createdFolder) createdFolders.push(createdFolder)
     const agentFilePath = path.join(folderPath, PROMPT_FILE_NAMES.agent)
@@ -452,7 +453,7 @@ const lanePromptCopier = (repository: StateRepository, projectPath: string) => {
     const agentPrompt = readCopyable(lane, 'agent')
     const orchestratorPrompt = readCopyable(lane, 'orchestrator')
     if (!agentPrompt && !orchestratorPrompt) return undefined
-    const folderPath = freePromptCopyFolder(projectPath, lane.name, workflowName)
+    const folderPath = freePromptCopyFolder(repository, projectPath, lane.name, workflowName)
     const createdFolder = mkdirSync(folderPath, { recursive: true })
     if (createdFolder) createdFolders.push(createdFolder)
     return {

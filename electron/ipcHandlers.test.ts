@@ -199,6 +199,21 @@ describe('workflow-store:* handlers (#204)', () => {
     expect(repository.lane(targetPath, 'review')?.agentFilePath).toBe(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
   })
 
+  it("skips a separate folder name that is another lane's default folder (#351)", async () => {
+    const { call, repository, sourcePath, targetPath } = setUp()
+    const { entry } = publishedReviewFlow(call, sourcePath)
+    writeTargetPrompt(targetPath, 'hand-written')
+    const laneWithoutFiles = { id: 'no-files', name: 'In Review Review Flow', agentPrompt: '', agentFilePath: '' }
+    call('lane:create', { projectPath: targetPath, lane: laneWithoutFiles })
+    rmSync(path.dirname(reviewFlowCopy(targetPath, 'AgentPrompt.md')), { recursive: true, force: true })
+    call('lane:update', { projectPath: targetPath, laneId: 'no-files', patch: { agentFilePath: '', orchestratorFilePath: '' } })
+
+    await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
+
+    expect(existsSync(reviewFlowCopy(targetPath, 'AgentPrompt.md'))).toBe(false)
+    expect(addedReviewLane(repository, targetPath)?.agentFilePath).toContain('In-Review-Review-Flow-2')
+  })
+
   it.each(['active', 'inactive'])('republishes into the separate folder of an %s workflow, also after a rename (#351)', async (kind) => {
     const { call, repository, sourcePath, targetPath } = setUp()
     const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
