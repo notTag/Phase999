@@ -6233,3 +6233,34 @@ SELECT count(*) FROM project_members WHERE project_path='<test-353>';
 SELECT count(*) FROM tickets WHERE project_path='<test-353>';
 SELECT count(*) FROM swim_lanes WHERE project_path='<test-353>';
 ```
+
+## 2026-12-28 — ticket #353 Merge Request Review lane (session d61ea0a7)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `85ec01c3-aa55-4043-81f9-8d377f7c5247`. No app queries changed.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=353;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT id, instr(agent_prompt,'A pending release never holds up a merge'), instr(current_agent_orchestrator_prompt,'ff-only'), instr(orchestrator_prompt,'ff-only') FROM swim_lanes WHERE project_path='<repo>' AND id IN ('in-pr','in-dev');
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%release%' OR title LIKE '%worktree%') AND lane_id<>'in-production';
+SELECT max(number) FROM tickets WHERE project_path='<repo>';
+SELECT number,pull_request_url,external_links_json FROM tickets WHERE project_path='<repo>' AND number IN (353,355);
+.schema tickets
+SELECT * FROM tickets WHERE project_path='<repo>' AND number=(SELECT max(number) FROM tickets WHERE project_path='<repo>' AND lane_id LIKE 'af61%');
+.backup '<scratchpad>/db-backup.sqlite'
+INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at,labels_json) SELECT '<uuid>','<repo>','af61e99e-30c1-407c-a215-d9b479ab84f9',max(number)+1,'<title>',CAST(readfile('<scratchpad>/ticket.md') AS TEXT),'<now>','["bug"]' FROM tickets WHERE project_path='<repo>' RETURNING number;  -- #375
+PRAGMA integrity_check;
+SELECT typeof(description),lane_id FROM tickets WHERE id='<uuid>';
+SELECT agent_run_json FROM tickets WHERE project_path='<repo>' AND number=353;
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Scratch copy made by `bun run test-app` (deleted afterwards): seeded a `test-353` board.
+```sql
+SELECT group_concat(name) FROM pragma_table_info('projects');
+SELECT group_concat(name) FROM pragma_table_info('project_members');
+PRAGMA table_info(<table>);
+SELECT <columns> FROM <projects|swim_lanes|tickets|project_members> WHERE <repo row>;
+INSERT OR REPLACE INTO <projects|swim_lanes|tickets|project_members> (<columns>) VALUES (…);
+SELECT id,lane_id FROM tickets WHERE project_path='<test-353>';
+UPDATE tickets SET pull_request_url='<url or empty>' WHERE id='t353-1';
+```

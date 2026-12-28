@@ -766,7 +766,7 @@ Ships every ready ticket in the lane as one minor version, without an agent. A p
   6. The release and the tickets are read back.
 - **Resume**: nothing extra is stored; git and GitHub say where a run stopped. Tagged but unpublished continues at the build (no complete draft) or at publishing, and never bumps again. Published with tickets of that release still in the lane only moves those tickets, even when `main` has newer commits; the rest wait for the next release. A resumed batch holds only tickets whose merge commit is in the tag.
 - **Resume after newer merges**: pull requests can merge onto `main` while a release is pending, and the confirm view says which case applies.
-  - No complete draft, tag not on origin: the feature map is checked again, this version's drafts are deleted, the tag moves to `main` and the build runs from there. Every ready ticket ships.
+  - No complete draft, tag not on origin: the feature map is checked again, this version's drafts are deleted, the tag moves to `main` and the build runs from there. Every ready ticket ships. Blocked when no ticket is ready.
   - Complete draft: the tag stays on the commit that was built, `main` is pushed and the draft is published. Later tickets wait for the next version.
   - Tag on origin, no complete draft: needs a person. A tag on origin is never moved.
 - **Run again** checks first, and starts by itself only when the version, tickets and tag move are the same as in the stopped run. Otherwise it shows the confirm view. Closing the dialog during that check cancels it. After a stop at the last step, when the tickets have already moved, **Check again** replaces it.

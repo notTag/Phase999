@@ -305,3 +305,16 @@ None
 
 - Does `ReleaseDialog.vue` need a change to show the new text?
 	- Answer (dev agent, checked in the running app): no
+
+## Ticket #353, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should a resume that moves the tag be allowed to ship no tickets?
+	- Answer (review agent): no. It is now blocked with the same message as a new batch
+- Fix the shared-checkout risks found in review here?
+	- Answer (review agent): no. The PRD puts them out of scope, and new batches have them too. Filed as #375
