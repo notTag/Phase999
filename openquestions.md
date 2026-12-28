@@ -1119,3 +1119,22 @@ None
 	- Answer (dev agent): E31 and E32 return the lane, and E39-E41 the workflow summary. The first call returns `revision`, `workflowName`, `lanes`, `prompts` and `replacedLanes`
 - Does a store save fail if another workflow on the board changes in between?
 	- Answer (dev agent): no. The revision covers the board's lanes, the target workflow, which one is active, and the store entry with its versions
+
+## Ticket #385, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which agents get the x?
+	- Answer (Idea agent, from the ticket's "each agent"): every row in both Open Tab modals: Lead, lane orchestrators and ticket agents
+- Does the x ask for confirmation?
+	- Answer (Idea agent): yes, as Kill agent does. It sits next to a one-click row, and ending an agent interrupts its work
+- Can Kill agent's code end every session in the list?
+	- Answer (Idea agent, from the code): no. It needs a saved session id, which orchestrators in a tab don't have. Those have to be ended by closing the tab
+- Can the app close a terminal tab today?
+	- Answer (Idea agent, from the code): no. Only the orchestrator prompt has close commands, so this needs a new IPC call
+- Is Warp covered?
+	- Answer (Idea agent): no. Warp can't list its tabs, so its sessions never appear in these modals

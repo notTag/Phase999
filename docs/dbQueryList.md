@@ -7524,3 +7524,23 @@ At the end, after a `.backup`:
 UPDATE tickets SET pull_request_url='https://github.com/notTag/Phase999/pull/398', lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #385 Idea lane (session 565ea1a5)
+
+App database (`phase999.sqlite`), read-only:
+
+```sql
+SELECT * FROM tickets WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%tab%' OR title LIKE '%session%' OR title LIKE '%kill%' OR title LIKE '%stop%') ORDER BY number DESC LIMIT 30;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, description FROM tickets WHERE project_path='<repo>' AND number IN (367,378);
+SELECT number, branch_name, worktree_path, labels_json FROM tickets WHERE project_path='<repo>' AND number IN (363,366,367,378);
+```
+
+At the end, after a `.backup`. The description comes from a file, and the lane move is a separate, last write:
+
+```sql
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["feature","agents"]', branch_name='t385-open-tab-updates', worktree_path='<repo>/.worktrees/t385', updated_at='<now>' WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95' AND lane_id='idea' RETURNING number, lane_id, branch_name, worktree_path, length(description), typeof(description);
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
