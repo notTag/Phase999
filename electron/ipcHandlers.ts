@@ -424,7 +424,12 @@ const workflowPromptFiles = async (repository: StateStorage, projectPath: string
     return Object.fromEntries(promptsByLane)
   }
 
-  const promptFiles: WorkflowPromptFiles = { read: readPrompts, write: writePrompts }
+  const keepWritten = () => {
+    contentBeforeWrite.clear()
+    createdFolders.length = 0
+  }
+
+  const promptFiles: WorkflowPromptFiles = { read: readPrompts, write: writePrompts, keepWritten }
 
   const restore = () => {
     for (const [promptPath, previousContent] of contentBeforeWrite) {
@@ -487,7 +492,11 @@ const lanePromptCopier = async (repository: StateStorage, projectPath: string) =
     for (const folder of createdFolders) rmSync(folder, { recursive: true, force: true })
   }
 
-  return { copyPrompts, removeCopies }
+  const keepCopies = () => {
+    createdFolders.length = 0
+  }
+
+  return { copyPrompts, keepCopies, removeCopies }
 }
 
 const pullSharedWorkflowUpdates = (repository: StateStorage, projectPaths: string[]) =>
@@ -877,9 +886,9 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const { projectPath, name } = (payload ?? {}) as { projectPath?: unknown; name?: unknown }
       if (typeof projectPath !== 'string' || typeof name !== 'string') throw new Error('Invalid workflow clone payload.')
       const normalized = await assertScannedProjectPath(repository, projectPath)
-      const { copyPrompts, removeCopies } = await lanePromptCopier(repository, normalized)
+      const { copyPrompts, keepCopies, removeCopies } = await lanePromptCopier(repository, normalized)
       try {
-        return toPlainJson(await repository.cloneWorkflow(normalized, name, copyPrompts))
+        return toPlainJson(await repository.cloneWorkflow(normalized, name, copyPrompts, keepCopies))
       } catch (error) {
         removeCopies()
         throw error

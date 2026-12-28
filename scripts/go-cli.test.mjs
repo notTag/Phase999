@@ -9,72 +9,35 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
+import { buildApiServer, openTestApi, unusedPort } from './lib/test-api.mjs'
 import { describeTicketCli, newSeededFolder, PROJECT, removeFolder } from './ticket-cli-suite.mjs'
 
 const execFileAsync = promisify(execFile)
-const SERVER_SOURCE = fileURLToPath(new URL('../server', import.meta.url))
-const POSTGRES_QUERY = fileURLToPath(new URL('./lib/postgres-query.mjs', import.meta.url))
 const ADMINISTRATOR_URL = process.env.TEST_DATABASE_URL
 
-let buildFolder
-let binary
+let apiServer
 
 beforeAll(async () => {
   if (!ADMINISTRATOR_URL) {
     throw new Error('#339: TEST_DATABASE_URL is not set. See "API server" in README.md for how to start Postgres.')
   }
-  buildFolder = mkdtempSync(path.join(tmpdir(), 't339-server-'))
-  binary = path.join(buildFolder, 'server')
-  await execFileAsync('go', ['build', '-o', binary, '.'], { cwd: SERVER_SOURCE })
+  apiServer = await buildApiServer()
 }, 300_000)
 
-afterAll(() => buildFolder && removeFolder(buildFolder))
-
-const queryPostgres = async (databaseUrl, sql) => {
-  const { stdout } = await execFileAsync('bun', [POSTGRES_QUERY, databaseUrl, sql])
-  return JSON.parse(stdout)
-}
-
-const unusedPort = async () => {
-  const listener = createServer().listen(0, '127.0.0.1')
-  await once(listener, 'listening')
-  const { port } = listener.address()
-  listener.close()
-  await once(listener, 'close')
-  return String(port)
-}
-
-const startServer = async (env) => {
-  const server = spawn(binary, ['serve'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
-  let errorOutput = ''
-  server.stderr.on('data', (chunk) => (errorOutput += chunk))
-  const exited = once(server, 'exit')
-  const failed = exited.then(() => {
-    throw new Error(`#339: the server stopped: ${errorOutput}`)
-  })
-  failed.catch(() => {})
-  await Promise.race([once(server.stdout, 'data'), failed])
-  return {
-    errorOutput: () => errorOutput,
-    stop: async () => {
-      server.kill('SIGTERM')
-      await exited
-    }
-  }
-}
+afterAll(() => apiServer?.remove())
 
 const openCli = async () => {
+  const { binary } = apiServer
   const userDataPath = newSeededFolder()
-  const databaseName = `t339_${randomUUID().replaceAll('-', '')}`
-  const databaseUrl = new URL(ADMINISTRATOR_URL)
-  databaseUrl.pathname = `/${databaseName}`
-  await queryPostgres(ADMINISTRATOR_URL, `CREATE DATABASE ${databaseName}`)
-
-  const port = await unusedPort()
+  const databasePath = path.join(userDataPath, 'phase999.sqlite')
+  const server = await openTestApi({
+    binary,
+    administratorUrl: ADMINISTRATOR_URL,
+    userDataPath,
+    beforeServing: (env) => execFileAsync(binary, ['migrate-sqlite', databasePath], { env })
+  })
+  const port = String(server.port)
   const baseEnv = { ...process.env, PHASE999_API_PORT: port }
-  const serverEnv = { ...baseEnv, DATABASE_URL: databaseUrl.href, PHASE999_USER_DATA: userDataPath }
-  await execFileAsync(binary, ['migrate-sqlite', path.join(userDataPath, 'phase999.sqlite')], { env: serverEnv })
-  const server = await startServer(serverEnv)
 
   const spawnCli = (commandArguments, env) =>
     execFileAsync(binary, commandArguments, { env: { ...baseEnv, PHASE999_USER_DATA: '/no/data/folder', ...env } })
@@ -89,10 +52,9 @@ const openCli = async () => {
       })
       return JSON.parse(stdout)
     },
-    query: (sql) => queryPostgres(databaseUrl.href, sql),
+    query: server.query,
     close: async () => {
-      await server.stop()
-      await queryPostgres(ADMINISTRATOR_URL, `DROP DATABASE ${databaseName} WITH (FORCE)`)
+      await server.close()
       removeFolder(userDataPath)
     }
   }

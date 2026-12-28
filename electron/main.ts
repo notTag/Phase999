@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { createApiKeyStore, isApiKeyProvider } from './apiKeys.js'
 import { startUpdateCheck } from './autoUpdate.js'
+import { readBackendConfig, StartupError } from './backendConfig.js'
 import { resolveGithubToken } from './github.js'
 import { createGithubAssetUpload, createGithubRequest } from './githubRequest.js'
 import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
@@ -20,6 +21,7 @@ import { createReleaseService } from './release.js'
 import { isReleaseCommandRunning, readBuildFile, readPackageJson, runGit, runInLoginShell, stopReleaseCommands } from './releaseHost.js'
 import { readActiveSpaceId } from './spaces.js'
 import { isLiveUserData, isTestInstance, originSpaceIdFrom, showOnOriginSpace } from './testInstance.js'
+import { prepareStorage, type OpenStorage } from './storage/backend.js'
 import { DATABASE_FILE_NAME, StateRepository } from './storage/stateRepository.js'
 import { sqliteStorage, type StateStorage } from './storage/storage.js'
 import { assertTrustedSenderUrl, isAppPageUrl } from './trustedSender.js'
@@ -38,7 +40,8 @@ const appPageUrl = devServerUrl ?? pathToFileURL(bundledPagePath).href
 
 // Runs recorded as running before this moment belong to a process that is gone.
 const APP_STARTED_AT = new Date().toISOString()
-let startupRepository: StateRepository | undefined
+let openStorage: OpenStorage | undefined
+let snapshotRepository: StateRepository | undefined
 const windowRepositories = new Map<Electron.WebContents, StateStorage>()
 const NEW_WINDOW_OFFSET = 24
 
@@ -53,9 +56,30 @@ if (testInstance && isLiveUserData(app.getPath('userData'), app.getPath('home'))
   console.error(`Test instance refused: userData is the live database folder (${app.getPath('userData')}).`)
   process.exit(1)
 }
-try {
+const showStartupError = (error: StartupError) => {
+  console.error(error.text)
+  dialog.showErrorBox(error.title, error.body)
+}
+
+const readBackendOrExit = () => {
+  try {
+    return readBackendConfig(app.getPath('userData'))
+  } catch (error) {
+    if (!(error instanceof StartupError)) throw error
+    showStartupError(error)
+    process.exit(1)
+  }
+}
+const backend = readBackendOrExit()
+const usesApi = backend.backend === 'api'
+
+const prepareLocalData = () => {
   if (userDataOverride) assertDatabaseRenamed(app.getPath('userData'))
   else migrateLegacyUserData(app.getPath('userData'), app.isPackaged)
+}
+
+try {
+  if (!usesApi) prepareLocalData()
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error)
   console.error(message)
@@ -129,8 +153,12 @@ const windowOf = ({ repository }: CallContext) => {
   return null
 }
 
+const sendExternalChange = (webContents: Electron.WebContents) => {
+  if (!webContents.isDestroyed()) webContents.send('project-state:external-change')
+}
+
 const createWindow = async () => {
-  const repository = sqliteStorage(new StateRepository(app.getPath('userData')))
+  if (!openStorage) return
   const window = new BrowserWindow({
     ...cascadedPosition(),
     width: 1280,
@@ -154,6 +182,7 @@ const createWindow = async () => {
     }
   })
   const { webContents } = window
+  const repository = openStorage(() => sendExternalChange(webContents))
   windowRepositories.set(webContents, repository)
   window.on('closed', () => {
     windowRepositories.get(webContents)?.close()
@@ -182,9 +211,9 @@ const createWindow = async () => {
 
 // The menu is built before the repository exists, so both handlers guard it.
 const backUpDatabaseNow = () => {
-  if (!startupRepository) return
+  if (!snapshotRepository) return
   try {
-    const snapshotPath = startupRepository.backUpNow()
+    const snapshotPath = snapshotRepository.backUpNow()
     shell.showItemInFolder(snapshotPath)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -193,8 +222,8 @@ const backUpDatabaseNow = () => {
 }
 
 const showBackupsInFinder = async () => {
-  if (!startupRepository) return
-  const snapshotsPath = startupRepository.snapshotsDirectory
+  if (!snapshotRepository) return
+  const snapshotsPath = snapshotRepository.snapshotsDirectory
   try {
     // openPath fails on a missing directory, and the first launch has no snapshot yet.
     mkdirSync(snapshotsPath, { recursive: true })
@@ -228,8 +257,16 @@ const configureApplicationMenu = () => {
         submenu: [
           { label: 'New Window', accelerator: 'CmdOrCtrl+Shift+N', click: () => void createWindow() },
           { type: 'separator' },
-          { label: 'Back Up Database Now', click: backUpDatabaseNow },
-          { label: 'Show Backups in Finder', click: showBackupsInFinder },
+          {
+            label: 'Back Up Database Now',
+            click: backUpDatabaseNow,
+            ...(usesApi && { enabled: false, sublabel: 'Not available on the API. Use pg_dump.' })
+          },
+          {
+            label: 'Show Backups in Finder',
+            click: showBackupsInFinder,
+            ...(usesApi && { enabled: false, sublabel: 'Not available on the API.' })
+          },
           { type: 'separator' },
           { role: 'close' }
         ]
@@ -470,9 +507,17 @@ void app.whenReady().then(async () => {
   app.setAboutPanelOptions({ applicationName: APP_NAME, iconPath: getIconPath() })
   configureApplicationMenu()
   const userDataPath = app.getPath('userData')
+  let startupStorage: StateStorage
   try {
-    startupRepository = new StateRepository(userDataPath)
+    openStorage = await prepareStorage(backend, userDataPath)
+    if (!usesApi) snapshotRepository = new StateRepository(userDataPath)
+    startupStorage = snapshotRepository ? sqliteStorage(snapshotRepository) : openStorage()
   } catch (error) {
+    if (error instanceof StartupError) {
+      showStartupError(error)
+      app.quit()
+      return
+    }
     // Without this the rejection is swallowed by whenReady: no window, the app
     // just sits in the Dock. Recovery stays manual — never move the user's file.
     const reason = error instanceof Error ? error.message : String(error)
@@ -483,7 +528,7 @@ void app.whenReady().then(async () => {
     app.quit()
     return
   }
-  registerIpc(sqliteStorage(startupRepository))
+  registerIpc(startupStorage)
   void refreshModelDetection()
   protocol.handle(TICKET_IMAGE_SCHEME, (request) => {
     const requestUrl = new URL(request.url)
@@ -497,7 +542,7 @@ void app.whenReady().then(async () => {
 
   setInterval(() => {
     for (const [webContents, repository] of windowRepositories) {
-      if (!webContents.isDestroyed() && repository.hasExternalChanges()) webContents.send('project-state:external-change')
+      if (repository.hasExternalChanges()) sendExternalChange(webContents)
     }
   }, EXTERNAL_CHANGE_POLL_MS)
 

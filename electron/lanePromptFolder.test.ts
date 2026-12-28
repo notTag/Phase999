@@ -6,8 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createSeedState, type SwimLane } from '../src/shared/projectTypes.js'
 import { loadFolderLanes, promptFolderStatus, trashPromptFolder } from './lanePromptFolder.js'
-import { StateRepository } from './storage/stateRepository.js'
-import { sqliteStorage } from './storage/storage.js'
+import { openStorage } from './storage/testing/backends.js'
 
 const createdRoots: string[] = []
 
@@ -28,7 +27,7 @@ const setUp = async (lanes: SwimLane[]) => {
   createdRoots.push(root)
   const projectPath = path.join(root, 'project')
   const seed = createSeedState()
-  const repository = sqliteStorage(new StateRepository(path.join(root, 'userData')))
+  const repository = openStorage(path.join(root, 'userData'))
   await repository.saveState({
     ...seed,
     scanDirectories: [root],

@@ -12,8 +12,10 @@ import { run as runCommand } from './launchers.js'
 import { readMachineSettings } from './machines.js'
 import { runningAgentsByProject } from './metrics.js'
 import { prepareRemoteRun } from './sshHosts.js'
+import { ApiClient } from './storage/apiClient.js'
 import { StateRepository } from './storage/stateRepository.js'
-import { sqliteStorage, type StateStorage } from './storage/storage.js'
+import type { StateStorage } from './storage/storage.js'
+import { openStorage, usesApi } from './storage/testing/backends.js'
 
 vi.mock('./metrics.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./metrics.js')>()
@@ -53,7 +55,7 @@ const setUp = async (sourceLanes: SwimLane[] = [reviewLane]) => {
   const seed = createSeedState()
   const project = seed.snapshot.projects[0]
   const userDataPath = path.join(root, 'userData')
-  const repository = sqliteStorage(new StateRepository(userDataPath))
+  const repository = openStorage(userDataPath)
   await repository.saveState({
     ...seed,
     scanDirectories: [scanDirectory],
@@ -85,6 +87,18 @@ const setUp = async (sourceLanes: SwimLane[] = [reviewLane]) => {
   const context = { repository } as unknown as CallContext
   const call = (channel: keyof typeof handlers, payload?: unknown): Promise<any> => Promise.resolve(handlers[channel](payload, context))
   return { call, repository, sourcePath, targetPath, scanDirectory, userDataPath }
+}
+
+const failNextSaveAfterPrompts = (fail: () => never) => {
+  if (!usesApi) {
+    const savingStep = StateRepository.prototype as unknown as { markWorkflowSynced: () => void }
+    return vi.spyOn(savingStep, 'markWorkflowSynced').mockImplementation(fail)
+  }
+  const send = ApiClient.prototype.send
+  return vi.spyOn(ApiClient.prototype, 'send').mockImplementation(function (this: ApiClient, method, apiPath, request) {
+    const savesPrompts = 'revision' in ((request?.body ?? {}) as object)
+    return savesPrompts ? fail() : send.call(this, method, apiPath, request)
+  } as typeof send)
 }
 
 const laneFile = (projectPath: string, fileName: string) =>
@@ -289,15 +303,14 @@ describe('workflow-store:* handlers (#204)', () => {
     const { entry } = await publishedReviewFlow(call, sourcePath)
     writeTargetPrompt(targetPath, 'hand-written')
     const separateFolder = path.dirname(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
-    const failingStep = StateRepository.prototype as unknown as { markWorkflowSynced: () => void }
-    const markSynced = vi.spyOn(failingStep, 'markWorkflowSynced').mockImplementation(() => {
+    const failure = failNextSaveAfterPrompts(() => {
       expect(existsSync(separateFolder)).toBe(true)
       throw new Error('disk full')
     })
 
     await expect(call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })).rejects.toThrow('disk full')
 
-    markSynced.mockRestore()
+    failure.mockRestore()
     expect(existsSync(separateFolder)).toBe(false)
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
     expect(await repository.workflowSummaries(targetPath)).toEqual([])
@@ -1435,8 +1448,8 @@ describe('internal reads leave outside edits visible to the window (#361)', () =
     const ticket = { id: 'agent-ticket', laneId: 'review', title: 'Before', description: '', createdAt: '2026-01-01T00:00:00.000Z' }
     await repository.createTicket(sourcePath, ticket)
     const windowState = await repository.getState()
-    const outsideWriter = new StateRepository(userDataPath)
-    outsideWriter.updateTicket(ticket.id, { title: 'Outside edit', laneId: UNASSIGNED_LANE_ID })
+    const outsideWriter = openStorage(userDataPath)
+    await outsideWriter.updateTicket(ticket.id, { title: 'Outside edit', laneId: UNASSIGNED_LANE_ID })
     outsideWriter.close()
     return { ...context, windowState }
   }
@@ -1455,7 +1468,7 @@ describe('internal reads leave outside edits visible to the window (#361)', () =
     const context = await setUpOutsideEdit()
     const { call, repository, sourcePath, windowState } = context
     await internalRead(context)
-    expect(repository.hasExternalChanges()).toBe(true)
+    await vi.waitFor(() => expect(repository.hasExternalChanges()).toBe(true))
 
     const saved = await call('project-state:save', { ...windowState, boardPreferences: {} }) as Phase999State
     expect(saved.boards?.[sourcePath].tickets[0]).toMatchObject({ title: 'Outside edit', laneId: UNASSIGNED_LANE_ID })
@@ -1463,7 +1476,7 @@ describe('internal reads leave outside edits visible to the window (#361)', () =
 
   it('gives a new repository no baseline on a path check', async () => {
     const { sourcePath, userDataPath } = await setUp()
-    const newRepository = new StateRepository(userDataPath)
+    const newRepository = openStorage(userDataPath)
     expect(await assertScannedProjectPath(newRepository, sourcePath)).toBe(sourcePath)
     expect(newRepository.hasBaseline).toBe(false)
     newRepository.close()

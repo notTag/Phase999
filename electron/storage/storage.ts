@@ -1,5 +1,5 @@
-import type { Ticket, TicketWritePatch } from '../../src/shared/projectTypes.js'
-import type { StateRepository } from './stateRepository.js'
+import type { Phase999State, Ticket, TicketWritePatch } from '../../src/shared/projectTypes.js'
+import type { CopyLanePrompts, StateRepository } from './stateRepository.js'
 
 const ASYNC_METHODS = [
   'getState',
@@ -58,12 +58,13 @@ const ASYNC_METHODS = [
   'completedWorkOf'
 ] as const satisfies (keyof StateRepository)[]
 
-type AsyncMethod = Exclude<(typeof ASYNC_METHODS)[number], 'updateTicket'>
+type AsyncMethod = Exclude<(typeof ASYNC_METHODS)[number], 'updateTicket' | 'cloneWorkflow'>
 
 type Asynchronous<Method> = Method extends (...args: infer Args) => infer Result ? (...args: Args) => Promise<Result> : never
 
 export type StateStorage = { [Name in AsyncMethod]: Asynchronous<StateRepository[Name]> } & {
   updateTicket: (id: string, patch: TicketWritePatch) => Promise<Ticket>
+  cloneWorkflow: (projectPath: string, name: string, copyPrompts?: CopyLanePrompts, whenSaved?: () => void) => Promise<Phase999State>
 } & Pick<StateRepository, 'close' | 'hasBaseline' | 'hasExternalChanges'>
 
 export const sqliteStorage = (repository: StateRepository): StateStorage => {
