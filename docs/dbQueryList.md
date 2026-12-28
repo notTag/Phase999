@@ -6036,7 +6036,7 @@ PRAGMA integrity_check;
 ```
 Through the ticket CLI, on the live database:
 ```
-bun run pt ticket update 348 --description-file <scratchpad>/348.md
+bun run pt ticket update 348 --append-description-file <scratchpad>/348.md
 bun run pt ticket pr 361 <pr-url>
 bun run pt ticket move 361 --from in-development --to in-pr
 ```
