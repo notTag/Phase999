@@ -2741,7 +2741,7 @@ SELECT substr(description,600,300) FROM tickets WHERE project_path='/Users/nickt
 SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='85cbe823-60ff-4ab2-9268-6e025800da00';
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/t300-prd-suffix.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937' AND lane_id='prd';
-UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937' AND lane_id='prd';  -- Product Requirements Document → Design
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937' AND lane_id='prd';  -- Product Requirements Document → Design
 SELECT lane_id, move_to_lane_id, typeof(description), substr(description,-120) FROM tickets WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937';
 PRAGMA integrity_check;
 ```
@@ -3001,7 +3001,7 @@ SELECT description FROM tickets WHERE project_path='/Users/nicktag/Code/Projects
 SELECT description FROM tickets WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584';
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/after.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584' AND lane_id='prd';
-UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at='<now>' WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584' AND lane_id='prd';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584' AND lane_id='prd';
 SELECT lane_id,move_to_lane_id,typeof(description),length(description),branch_name,worktree_path FROM tickets WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584';
 PRAGMA integrity_check;
 ```
@@ -3307,7 +3307,7 @@ SELECT number,lane_id,substr(description,max(1,instr(description,'PRD')-150),400
 SELECT description FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), updated_at='<now>' WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
 UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411' AND lane_id='prd';
-UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at='<now>' WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411' AND lane_id='prd';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411' AND lane_id='prd';
 SELECT lane_id,move_to_lane_id,typeof(description),length(description),branch_name,worktree_path FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
 PRAGMA integrity_check;
 ```
@@ -3543,7 +3543,7 @@ SELECT description FROM tickets WHERE project_path='/Users/nicktag/Code/Projects
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET description=description || <heading> || CAST(readfile('docs/prd/t309-add-published-lane-while-agents-run.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333' AND lane_id='prd';
 SELECT typeof(description),length(description),move_to_lane_id FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
-UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at='<now>' WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333' AND lane_id='prd';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333' AND lane_id='prd';
 SELECT lane_id,move_to_lane_id FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
 PRAGMA integrity_check;
 ```
