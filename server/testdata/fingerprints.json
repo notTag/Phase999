@@ -1,0 +1,388 @@
+[
+  {
+    "name": "html characters",
+    "lanes": [
+      {
+        "id": "idea",
+        "name": "Lane <b>&amp;</b> a > b && c < d",
+        "agent_prompt": "<b>&amp;</b> a > b && c < d",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 0,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"<b>&amp;</b> a > b && c < d\",\"laneId\":\"dev\"}]"
+      }
+    ],
+    "prompts": {
+      "idea": {
+        "agent": "<b>&amp;</b> a > b && c < d",
+        "orchestrator": "<b>&amp;</b> a > b && c < d<b>&amp;</b> a > b && c < d"
+      }
+    },
+    "fingerprint": "e66afe944e0c5d9efc308b6d4585593830a69a94d6b4885b695ea810f1c36c2d"
+  },
+  {
+    "name": "line separators",
+    "lanes": [
+      {
+        "id": "idea",
+        "name": "Lane one two three",
+        "agent_prompt": "one two three",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 0,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"one two three\",\"laneId\":\"dev\"}]"
+      }
+    ],
+    "prompts": {
+      "idea": {
+        "agent": "one two three",
+        "orchestrator": "one two threeone two three"
+      }
+    },
+    "fingerprint": "00f0ab24702249744450f4fe6a686f4cc9c5c4291c661a63ece887c257db0021"
+  },
+  {
+    "name": "escaped line separators",
+    "lanes": [
+      {
+        "id": "idea",
+        "name": "Lane typed \\u2028 and \\\\u2029 \\ ",
+        "agent_prompt": "typed \\u2028 and \\\\u2029 \\ ",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 0,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"typed \\\\u2028 and \\\\\\\\u2029 \\\\ \",\"laneId\":\"dev\"}]"
+      }
+    ],
+    "prompts": {
+      "idea": {
+        "agent": "typed \\u2028 and \\\\u2029 \\ ",
+        "orchestrator": "typed \\u2028 and \\\\u2029 \\ typed \\u2028 and \\\\u2029 \\ "
+      }
+    },
+    "fingerprint": "c191fe39961091d56fd0ed8e969a93c0ccf589427c01f8bad1ef2bc0d5a5d1bd"
+  },
+  {
+    "name": "quotes and backslashes",
+    "lanes": [
+      {
+        "id": "idea",
+        "name": "Lane \"double\" 'single' \\ \\n C:\\path\\",
+        "agent_prompt": "\"double\" 'single' \\ \\n C:\\path\\",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 0,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"\\\"double\\\" 'single' \\\\ \\\\n C:\\\\path\\\\\",\"laneId\":\"dev\"}]"
+      }
+    ],
+    "prompts": {
+      "idea": {
+        "agent": "\"double\" 'single' \\ \\n C:\\path\\",
+        "orchestrator": "\"double\" 'single' \\ \\n C:\\path\\\"double\" 'single' \\ \\n C:\\path\\"
+      }
+    },
+    "fingerprint": "0c24a598ae854b747c4249b894f148762526714ddae731888f5287bf59a49a83"
+  },
+  {
+    "name": "control characters",
+    "lanes": [
+      {
+        "id": "idea",
+        "name": "Lane \u0000\u0001\b\t\n\u000b\f\r\u001f",
+        "agent_prompt": "\u0000\u0001\b\t\n\u000b\f\r\u001f",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 0,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"\\u0000\\u0001\\b\\t\\n\\u000b\\f\\r\\u001f\",\"laneId\":\"dev\"}]"
+      }
+    ],
+    "prompts": {
+      "idea": {
+        "agent": "\u0000\u0001\b\t\n\u000b\f\r\u001f",
+        "orchestrator": "\u0000\u0001\b\t\n\u000b\f\r\u001f\u0000\u0001\b\t\n\u000b\f\r\u001f"
+      }
+    },
+    "fingerprint": "d3c091d25f02d174e991c59a50f69d11f70bb1ae00e07b91a9b782f47c87216f"
+  },
+  {
+    "name": "emoji",
+    "lanes": [
+      {
+        "id": "idea",
+        "name": "Lane 🚀 naïve ✓ 👩‍💻",
+        "agent_prompt": "🚀 naïve ✓ 👩‍💻",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 0,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"🚀 naïve ✓ 👩‍💻\",\"laneId\":\"dev\"}]"
+      }
+    ],
+    "prompts": {
+      "idea": {
+        "agent": "🚀 naïve ✓ 👩‍💻",
+        "orchestrator": "🚀 naïve ✓ 👩‍💻🚀 naïve ✓ 👩‍💻"
+      }
+    },
+    "fingerprint": "38d75f8441bed9988e0386deaa39859c762e8c885665953bea6ac9e68e913270"
+  },
+  {
+    "name": "empty",
+    "lanes": [
+      {
+        "id": "idea",
+        "name": "Lane ",
+        "agent_prompt": "",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 0,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"\",\"laneId\":\"dev\"}]"
+      }
+    ],
+    "prompts": {
+      "idea": {
+        "agent": "",
+        "orchestrator": ""
+      }
+    },
+    "fingerprint": "0f2942e1e62712f9aef6bb9f1829eb66e936d3ac7f1f8ac80a8435c7478ce0d9"
+  },
+  {
+    "name": "no lanes",
+    "lanes": [],
+    "prompts": {},
+    "fingerprint": "643d5437104296e21d906ecb15b2c96ad278f20cfc4af53b12bb6069bd853726"
+  },
+  {
+    "name": "several lanes",
+    "lanes": [
+      {
+        "id": "idea",
+        "name": "Lane first",
+        "agent_prompt": "first",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 0,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"first\",\"laneId\":\"dev\"}]"
+      },
+      {
+        "id": "in-dev",
+        "name": "Lane second",
+        "agent_prompt": "second",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 1,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"second\",\"laneId\":\"dev\"}]"
+      },
+      {
+        "id": "0a-b",
+        "name": "Lane third",
+        "agent_prompt": "third",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 2,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"third\",\"laneId\":\"dev\"}]"
+      }
+    ],
+    "prompts": {
+      "in-dev": {
+        "agent": "dev <agent>",
+        "orchestrator": ""
+      },
+      "idea": {
+        "agent": "",
+        "orchestrator": "idea & more"
+      },
+      "0a-b": {
+        "agent": "a",
+        "orchestrator": "b"
+      }
+    },
+    "fingerprint": "335c01a8598d7de17374942254b3a86b3235c82e2cad99f61cbdbef6ad653174"
+  },
+  {
+    "name": "several lanes with auto_run_json",
+    "lanes": [
+      {
+        "id": "idea",
+        "name": "Lane first",
+        "agent_prompt": "first",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 0,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"first\",\"laneId\":\"dev\"}]",
+        "auto_run_json": null
+      },
+      {
+        "id": "in-dev",
+        "name": "Lane second",
+        "agent_prompt": "second",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 1,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"second\",\"laneId\":\"dev\"}]",
+        "auto_run_json": null
+      },
+      {
+        "id": "0a-b",
+        "name": "Lane third",
+        "agent_prompt": "third",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 2,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"third\",\"laneId\":\"dev\"}]",
+        "auto_run_json": null
+      }
+    ],
+    "prompts": {
+      "in-dev": {
+        "agent": "dev <agent>",
+        "orchestrator": ""
+      },
+      "idea": {
+        "agent": "",
+        "orchestrator": "idea & more"
+      },
+      "0a-b": {
+        "agent": "a",
+        "orchestrator": "b"
+      }
+    },
+    "fingerprint": "c9462c1d4585ef376b3de3c2e593e7d645cc1ad98c398dd5ec90e5f995fbcf14"
+  },
+  {
+    "name": "auto_run_json in one lane only",
+    "lanes": [
+      {
+        "id": "idea",
+        "name": "Lane first",
+        "agent_prompt": "first",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 0,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"first\",\"laneId\":\"dev\"}]",
+        "auto_run_json": null
+      },
+      {
+        "id": "in-dev",
+        "name": "Lane second",
+        "agent_prompt": "second",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 1,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"second\",\"laneId\":\"dev\"}]"
+      }
+    ],
+    "prompts": {
+      "in-dev": {
+        "agent": "dev <agent>",
+        "orchestrator": ""
+      },
+      "idea": {
+        "agent": "",
+        "orchestrator": "idea & more"
+      },
+      "0a-b": {
+        "agent": "a",
+        "orchestrator": "b"
+      }
+    },
+    "fingerprint": "05e5a20bcee0b99d408c17b20de55a26df7995cc44a31c8374ca819502e4c1cd"
+  },
+  {
+    "name": "a stored legacy default prompt column",
+    "lanes": [
+      {
+        "id": "idea",
+        "name": "Lane first",
+        "agent_prompt": "first",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 0,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"first\",\"laneId\":\"dev\"}]",
+        "default_agent_orchestrator_prompt": "kept"
+      }
+    ],
+    "prompts": {},
+    "fingerprint": "fd7c86d9dfea53d0b0b77da8266709db5dff95a103618b2383691424d68322e7"
+  }
+]

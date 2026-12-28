@@ -7439,3 +7439,40 @@ SELECT lanes_json FROM workflows;
 SELECT count(*) FROM lane_store WHERE lane_json LIKE '%auto_run_json%'; -- same for workflow_store and workflows on lanes_json
 SELECT count(*) FROM swim_lanes WHERE auto_run_json IS NOT NULL AND auto_run_json<>'';
 ```
+
+## 2026-12-28 — ticket #340 In Development lane (session cd0e7d59)
+Live database, read only: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`. No app queries changed.
+```sql
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (338,339,340,341,342,344);
+-- counts stored lanes that hold default_agent_orchestrator_prompt or auto_run_json, same for workflow_store, workflow_store_versions, lane_store and lane_store_versions
+SELECT count(*), sum(lane.value->>'default_agent_orchestrator_prompt' <> ''), sum(lane.value->>'auto_run_json' IS NOT NULL) FROM workflows, json_each(workflows.lanes_json) lane;
+.backup '<scratchpad>/live/phase999.sqlite'
+```
+The copy was migrated into a temporary Postgres database `t340_live`, to compare `GET /v1/state` with `peekState`.
+
+New Go server queries (Postgres). Every write takes the first lock, then the project rows, in one transaction:
+```sql
+SELECT pg_advisory_xact_lock($1);        -- E10-E26 writes
+SELECT pg_advisory_xact_lock_shared($1); -- E3-E8
+SELECT path FROM projects WHERE path = $1 FOR NO KEY UPDATE;
+SELECT pg_notify($1, $2);                -- once per write that changed a row
+LISTEN phase999_changes;
+-- table and column names come from constants in server/internal/adapter
+SELECT <columns> FROM <table> WHERE <column> = $1 AND <column> = ANY($2) ORDER BY <column> NULLS FIRST;
+INSERT INTO <table> (<columns>) VALUES (...);
+INSERT INTO <table> (<columns>) VALUES (...) ON CONFLICT DO NOTHING;
+INSERT INTO <table> (<columns>) VALUES (...) ON CONFLICT (<key>) DO UPDATE SET <column> = excluded.<column>;
+UPDATE <table> SET <column> = $1 WHERE <column> = $2;
+DELETE FROM <table> WHERE <column> = $1;
+```
+| Tables | Read | Insert or upsert | Update | Delete |
+|---|---|---|---|---|
+| `swim_lanes` | E10-E13, E15, E16, E21-E26 | E10, E11, E16, E22, E23, E25, E26 | E11, E12, E26 | E13, E16, E23, E25 |
+| `tickets` | E14-E16, E44 | E16 | E14, E16, E23, E25 | E7, E16 |
+| `projects`, `project_members` | E10-E26, E43, E44 | E16 | E19, E22-E25 | E16 |
+| `workflows` | E10-E13, E15, E16, E19, E21-E26 | E19, E22-E25 | E10-E13, E16, E23, E24, E26 | E25 |
+| `user_settings` | E15, E20 | E16, E20 | | |
+| `user_paths`, `project_paths` | E15 | E16 | | E16 |
+| `lane_store`, `workflow_store` | E15, E21-E25 | | | |
+
+E43 counts closed tickets with one grouped `SELECT` over `projects`, `project_members`, `tickets` and `swim_lanes` (`server/internal/postgres/metrics.go`).

@@ -128,7 +128,12 @@ func (adapter *Adapter) Ticket(ctx context.Context, id string) (Object, error) {
 }
 
 func (adapter *Adapter) DeleteTicket(ctx context.Context, id string) error {
-	return adapter.gateway.DeleteTicket(ctx, id)
+	return adapter.gateway.InTransaction(ctx, func(tx Transaction) error {
+		if _, err := tx.LockTicket(ctx, id); err != nil {
+			return err
+		}
+		return tx.Delete(ctx, "tickets", Row{"id": id})
+	})
 }
 
 func (adapter *Adapter) CreateTicket(ctx context.Context, body Object) (Object, error) {
@@ -174,7 +179,7 @@ func (adapter *Adapter) CreateTicket(ctx context.Context, body Object) (Object, 
 		if err := ensureAssignee(ctx, tx, values); err != nil {
 			return err
 		}
-		if err := tx.InsertTicket(ctx, values); err != nil {
+		if err := tx.Insert(ctx, "tickets", values); err != nil {
 			return err
 		}
 		created, err = tx.ReadTicket(ctx, id, columnsOf(ticketFields))
@@ -199,13 +204,13 @@ func newTicketValues(body Object) (Row, error) {
 	if _, isSent := fields["title"]; !isSent {
 		return nil, Refuse(ErrInvalid, "title is required.")
 	}
-	sentValues, err := ticketColumnsFrom(fields)
+	sentValues, err := sentColumns(ticketFields, fields)
 	if err != nil {
 		return nil, err
 	}
 	now := timestamp()
 	values := Row{
-		"id":          newTicketID(),
+		"id":          newID(),
 		"lane_id":     UnassignedLaneID,
 		"description": "",
 		"created_at":  now,
@@ -218,7 +223,7 @@ func newTicketValues(body Object) (Row, error) {
 	return values, nil
 }
 
-func newTicketID() string {
+func newID() string {
 	var random [16]byte
 	rand.Read(random[:])
 	random[6] = random[6]&0x0f | 0x40
@@ -288,7 +293,7 @@ func (adapter *Adapter) changeTicket(ctx context.Context, id string, change tick
 		if err := ensureAssignee(ctx, tx, changes); err != nil {
 			return err
 		}
-		if err := tx.UpdateTicket(ctx, id, changes); err != nil {
+		if err := tx.Update(ctx, "tickets", Row{"id": id}, changes); err != nil {
 			return err
 		}
 		changed, err = tx.ReadTicket(ctx, id, columnsOf(ticketFields))
@@ -432,7 +437,7 @@ func (adapter *Adapter) SetVersion(ctx context.Context, body Object) ([]VersionC
 		}
 		for _, row := range rows {
 			changes := Row{"version": version, "updated_at": updatedAt}
-			if err := tx.UpdateTicket(ctx, row["id"].(string), changes); err != nil {
+			if err := tx.Update(ctx, "tickets", Row{"id": row["id"]}, changes); err != nil {
 				return err
 			}
 		}

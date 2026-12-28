@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -65,24 +66,24 @@ var laneFields = []field{
 	{"position", "position", number},
 	{"agentPrompt", "agent_prompt", requiredText},
 	{"agentFilePath", "agent_file_path", requiredText},
-	{"orchestratorPrompt", "orchestrator_prompt", requiredText},
-	{"orchestratorFilePath", "orchestrator_file_path", requiredText},
-	{"currentAgentOrchestratorPrompt", "current_agent_orchestrator_prompt", requiredText},
+	{"orchestratorPrompt", "orchestrator_prompt", textOrEmpty},
+	{"orchestratorFilePath", "orchestrator_file_path", textOrEmpty},
+	{"currentAgentOrchestratorPrompt", "current_agent_orchestrator_prompt", textOrEmpty},
 	{"autoRunAgentId", "auto_run_agent_id", optionalText},
 	{"autoRunTerminalId", "auto_run_terminal_id", optionalText},
-	{"autoRunWorktrees", "auto_run_worktrees", flag},
+	{"autoRunWorktrees", "auto_run_worktrees", flagUnlessOff},
 	{"fullAuto", "full_auto", flag},
 	{"closesTicket", "closes_ticket", flag},
 	{"autoRunModel", "auto_run_model", textOrBlank},
 	{"orchestratorAgentId", "orchestrator_agent_id", optionalText},
 	{"orchestratorModel", "orchestrator_model", textOrBlank},
 	{"nextLaneId", "next_lane_id", optionalText},
-	{"graphPosition", "graph_position_json", codec{read: readJSON}},
-	{"orchestratorPollMinutes", "orchestrator_poll_minutes", number},
-	{"orchestratorPollActive", "orchestrator_poll_active", flag},
+	{"graphPosition", "graph_position_json", graphPoint},
+	{"orchestratorPollMinutes", "orchestrator_poll_minutes", pollMinutes},
+	{"orchestratorPollActive", "orchestrator_poll_active", flagUnlessOff},
 	{"stacksBelowPrevious", "stacks_below_previous", flag},
 	{"autoRunHost", "auto_run_host", textOrBlank},
-	{"autoRunRemotePaths", "auto_run_remote_paths_json", codec{read: readJSON}},
+	{"autoRunRemotePaths", "auto_run_remote_paths_json", remotePaths},
 	{"orchestratorHost", "orchestrator_host", textOrBlank},
 	{"nextLaneRules", "next_lane_rules_json", rules},
 }
@@ -90,6 +91,8 @@ var laneFields = []field{
 var readOnlyTicketFields = []string{"id", "number", "createdAt", "laneVisits"}
 
 var LaneFieldNames = namesOf(laneFields)
+
+var swimLaneFields = fieldsExcept(laneFields, "position")
 
 func namesOf(fields []field) []string {
 	names := make([]string, 0, len(fields))
@@ -107,12 +110,45 @@ func columnsOf(fields []field) []string {
 	return columns
 }
 
-func ticketFieldNamed(name string) (field, bool) {
-	index := slices.IndexFunc(ticketFields, func(field field) bool { return field.name == name })
+func fieldNamed(fields []field, name string) (field, bool) {
+	index := slices.IndexFunc(fields, func(field field) bool { return field.name == name })
 	if index < 0 {
 		return field{}, false
 	}
-	return ticketFields[index], true
+	return fields[index], true
+}
+
+func ticketFieldNamed(name string) (field, bool) {
+	return fieldNamed(ticketFields, name)
+}
+
+func fieldsExcept(fields []field, names ...string) []field {
+	return slices.DeleteFunc(slices.Clone(fields), func(field field) bool { return slices.Contains(names, field.name) })
+}
+
+func sentColumns(fields []field, body Object) (Row, error) {
+	if err := RequireKnownFields(slices.Collect(maps.Keys(body)), namesOf(fields)); err != nil {
+		return nil, err
+	}
+	columns := Row{}
+	for name, value := range body {
+		field, _ := fieldNamed(fields, name)
+		stored, err := field.store(value)
+		if err != nil {
+			return nil, invalidField(name, err)
+		}
+		columns[field.column] = stored
+	}
+	return columns, nil
+}
+
+func everyColumn(fields []field, body Object) (Row, error) {
+	complete := Object{}
+	for _, field := range fields {
+		complete[field.name] = json.RawMessage("null")
+	}
+	maps.Copy(complete, body)
+	return sentColumns(fields, complete)
 }
 
 func editableTicketFieldNames() []string {

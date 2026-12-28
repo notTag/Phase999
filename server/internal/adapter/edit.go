@@ -16,6 +16,7 @@ const (
 	pullRequestAction       = "pullRequest"
 	nextLaneAction          = "nextLane"
 	fromGuard               = "from"
+	timestampLayout         = "2006-01-02T15:04:05.000Z"
 )
 
 var fieldsWrittenByAction = map[string][]string{
@@ -53,7 +54,7 @@ type nextLane struct {
 }
 
 func timestamp() string {
-	return time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	return time.Now().UTC().Format(timestampLayout)
 }
 
 func ticketEditFrom(body Object) (ticketEdit, error) {
@@ -75,7 +76,7 @@ func ticketEditFrom(body Object) (ticketEdit, error) {
 			return edit, err
 		}
 	}
-	columns, err := ticketColumnsFrom(plainFields)
+	columns, err := sentColumns(ticketFields, plainFields)
 	edit.columns = columns
 	return edit, err
 }
@@ -105,19 +106,6 @@ func requireEditableFields(body Object) error {
 func editNames() []string {
 	actions := slices.Sorted(maps.Keys(fieldsWrittenByAction))
 	return append(editableTicketFieldNames(), actions...)
-}
-
-func ticketColumnsFrom(fields Object) (Row, error) {
-	columns := Row{}
-	for name, value := range fields {
-		field, _ := ticketFieldNamed(name)
-		stored, err := field.store(value)
-		if err != nil {
-			return nil, invalidField(name, err)
-		}
-		columns[field.column] = stored
-	}
-	return columns, nil
 }
 
 func invalidField(name string, err error) error {

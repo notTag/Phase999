@@ -1,18 +1,13 @@
 package api
 
 import (
-	"encoding/json"
-	"io"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/notTag/Phase999/server/internal/adapter"
 )
-
-const maxBodyBytes = 64 << 20
 
 func (handlers handlers) listTickets(request *http.Request, _ adapter.User) (any, error) {
 	query, err := ticketQueryFrom(request.URL)
@@ -76,37 +71,6 @@ func (handlers handlers) listLanes(request *http.Request, _ adapter.User) (any, 
 		return nil, err
 	}
 	return handlers.adapter.ListLanes(request.Context(), values.Get("project"), values.Get("id"))
-}
-
-func objectIn(request *http.Request) (adapter.Object, error) {
-	content, err := io.ReadAll(http.MaxBytesReader(nil, request.Body, maxBodyBytes))
-	if err != nil {
-		return nil, adapter.Refuse(adapter.ErrInvalid, "The request body can't be read, or is over %d MiB.", maxBodyBytes>>20)
-	}
-	var body adapter.Object
-	if err := json.Unmarshal(content, &body); err != nil || body == nil {
-		return nil, adapter.Refuse(adapter.ErrInvalid, "The request body must be a JSON object.")
-	}
-	return body, nil
-}
-
-func queryValues(location *url.URL, validNames ...string) (url.Values, error) {
-	values, err := url.ParseQuery(location.RawQuery)
-	if err != nil {
-		return nil, adapter.Refuse(adapter.ErrInvalid, "The query string can't be read.")
-	}
-	for name, sent := range values {
-		if !slices.Contains(validNames, name) {
-			return nil, adapter.Refuse(adapter.ErrInvalid, "Unknown parameter %s. Valid parameters: %s", name, strings.Join(validNames, ", "))
-		}
-		if len(sent) != 1 || sent[0] == "" {
-			return nil, adapter.Refuse(adapter.ErrInvalid, "%s needs one value.", name)
-		}
-	}
-	if !values.Has("project") {
-		return nil, adapter.Refuse(adapter.ErrInvalid, "project is required.")
-	}
-	return values, nil
 }
 
 func ticketQueryFrom(location *url.URL) (adapter.TicketQuery, error) {

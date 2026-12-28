@@ -149,7 +149,9 @@ go run . serve
 | `PHASE999_USER_DATA` | `~/Library/Application Support/Phase999`, where the server creates `api-token` |
 
 - `GET /v1/health` reports the schema version. Every request needs `Authorization: Bearer <contents of api-token>`.
-- Ticket and lane endpoints are listed in `server/internal/api/routes.go`. Projects are named by path, in the query or body.
+- Endpoints are listed in `server/internal/api/routes.go`. Projects are named by path, in the query or body.
+- `GET /v1/state` is a full load, and `POST /v1/state/changes` saves a set of changed rows, all or nothing.
+- `GET /v1/events` is a Server-Sent Events stream. `ready` comes first, then `change` with the project and the writer's `X-Client-Id`. No project means reload everything. Rows changed directly in Postgres send no event.
 - `migrate-sqlite` only reads the SQLite file. It copies everything or nothing, and each refusal says how to fix it.
 - `docker compose down` stops Postgres and keeps its data; add `-v` to delete the data too.
 
@@ -189,7 +191,7 @@ It takes `pt`'s commands and options, and prints the same output, plus:
 
 ### Schema changes
 
-After a change to `electron/storage/schema.ts`, refresh the copy they compare with (`bun run test schemaFixture -u`, from the repo root), then make the same change in `server/internal/postgres/schema.sql`.
+After a change to `electron/storage/schema.ts`, refresh the copy they compare with (`bun run test schemaFixture -u`, from the repo root), then make the same change in `server/internal/postgres/schema.sql`. `bun run test Fixture -u` also refreshes the state and lane fingerprints the Go tests compare with.
 
 ## Releasing
 
