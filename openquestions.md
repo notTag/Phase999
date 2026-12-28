@@ -8,6 +8,10 @@
 	- Project999 is on the 0.14.1 bridge and shows the "now Phase999" notice at each launch
 	- All agents must stop first: the copy makes the old database read-only
 
+2. #327 merged (PR #371): which lane is "In Dev Env"?
+	- This board has no lane by that name. Lane id `in-dev` is now named "Release"; "Design Match Review" and "Merge into Main" come after Merge Request Review
+	- Ticket left in Merge Request Review (`in-pr`) until answered
+
 ### Answered
 
 - Start review agents for #327, #328 and #330?

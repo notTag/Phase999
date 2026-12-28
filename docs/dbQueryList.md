@@ -5636,3 +5636,15 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'af61e99e-30c1-407c-a215-d9b479ab84f9', updated_at = '<now>' WHERE project_path = '<repo>' AND number = 349 AND lane_id = 'backlog' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-27 — Ticket #327 · Merge Request Review, post-merge
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `eb1c604b-eebb-4911-ac25-a6755083488a`.
+
+```sql
+-- READ: ownership re-check before merge
+SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path = '<repo>' AND number = 327;
+SELECT json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE id = '<ticket>';
+-- READ: In Dev Env lane lookup; no match, so no move (open question)
+SELECT id FROM swim_lanes WHERE project_path = '<repo>' AND name = 'In Dev Env';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+```
