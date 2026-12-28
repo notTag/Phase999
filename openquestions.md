@@ -141,3 +141,24 @@ None
 	- Answer (Idea agent): no, it has no windows
 - How should Terminal, iTerm2, Warp and later full auto handoffs behave?
 	- Left to the PRD lane, listed in the ticket
+
+## Ticket #363, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do the defaults differ per terminal?
+	- Answer (PRD agent): yes, each keeps its layout today. Ghostty splits tickets from orchestrators; Terminal, iTerm2 and Warp don't
+- Can Warp open separate windows?
+	- Answer: yes. A launch configuration with two windows opened both while Warp already had one open (tested 2026-12-28)
+- Do later full auto handoffs follow the choice?
+	- Answer (PRD agent): yes, from a choice saved per project and user. In Warp a handoff that opens only ticket tabs still uses the focused window, or each one would open another
+- Can Terminal, iTerm2 and Warp add tabs to the orchestrator's window when it is already open?
+	- Answer (PRD agent): not in this ticket. The modal says so in a hint
+- Does closing tabs by title still work in a shared window?
+	- Answer: yes, from the code. The recipes check every tab of every window
+- Does it need design?
+	- Answer: yes, two checkboxes and a hint in the Auto Run modal
