@@ -5961,3 +5961,25 @@ SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), pull_request_url FRO
 UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #355 Idea lane (session 662653c2)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `d9c44e2d-89e6-4a0e-9fe8-3b0ddc6ab5d2`. No app queries changed.
+```sql
+.schema tickets
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT name FROM pragma_table_info('swim_lanes');
+SELECT project_path,id,name,agent_file_path, instr(agent_prompt,'In Dev Env'), instr(coalesce(orchestrator_prompt_override,''),'In Dev Env') FROM swim_lanes WHERE agent_prompt LIKE '%In Dev Env%' OR orchestrator_prompt_override LIKE '%In Dev Env%' OR name='In Dev Env';
+SELECT id,name,agent_file_path,length(orchestrator_prompt_override), substr(orchestrator_prompt_override,1,200) FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT project_path,id,name,length(orchestrator_prompt_override),length(current_agent_orchestrator_prompt),instr(current_agent_orchestrator_prompt,'In Dev Env'),orchestrator_file_path FROM swim_lanes WHERE length(orchestrator_prompt_override)>0 OR length(current_agent_orchestrator_prompt)>0;
+SELECT project_path,name,substr(current_agent_orchestrator_prompt,1,90) FROM swim_lanes WHERE current_agent_orchestrator_prompt LIKE '%orchestrator for the "%' AND current_agent_orchestrator_prompt NOT LIKE '%{{lane_name}}%';
+SELECT project_path,id,name,next_lane_id FROM swim_lanes WHERE id IN ('idea','prd','in-development','in-pr','in-dev') OR project_path='<repo>';
+SELECT name||' AGENT', agent_prompt FROM swim_lanes WHERE project_path='<repo>' UNION ALL SELECT name||' ORCH', current_agent_orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>';
+SELECT current_agent_orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='in-dev';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), branch_name='t355-agent-prompts-should', worktree_path='<repo>/.worktrees/t355', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+SELECT typeof(description), length(description), branch_name, worktree_path, lane_id FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

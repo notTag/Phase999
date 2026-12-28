@@ -124,3 +124,18 @@ None
 	- Answer (review agent): compile it again straight away, without a restart, so the open app can still reload with its error on screen
 - Merge PR #380 before v0.16.0 is published?
 	- Answer (review agent): yes, following the later #351 decision that a pending release should not hold up the pipeline. PR #379 had already merged ahead of v0.16.0, so its tag needs sorting out by hand either way
+
+## Ticket #355, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Why does the orchestrator prompt still say "In Dev Env" after the lane was renamed?
+	- Answer (Idea agent, from the code and the database): the app's default prompt fills in the current name, but this lane's saved prompt has the old name typed in
+- Is a new token needed?
+	- Answer (Idea agent): no. `{{lane_name}}`, `{{lane_id}}`, `{{next_lane}}` and `{{next_lane_id}}` already exist
+- Should other boards' saved prompts change too?
+	- Answer (Idea agent): not in this ticket. The syzr board has the same stale text on its Release lane
