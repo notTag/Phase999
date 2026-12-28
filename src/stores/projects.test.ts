@@ -74,6 +74,30 @@ describe('markAgentRunSeen', () => {
   })
 })
 
+describe('saveSessionWindows (#363)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
+    mockEntityWrites()
+  })
+
+  it('keeps a preference that is still being saved', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    const preferences = store.boardPreferences(PROJECT_PATH)
+
+    const savingHiddenLane = store.saveBoardPreferences(PROJECT_PATH, { ...preferences, hiddenLaneIds: ['dev'] })
+    const savingWindows = store.saveSessionWindows(PROJECT_PATH, { ticketsSeparate: false })
+    await Promise.all([savingHiddenLane, savingWindows])
+
+    expect(store.boardPreferences(PROJECT_PATH)).toMatchObject({
+      hiddenLaneIds: ['dev'],
+      sessionWindows: { ticketsSeparate: false }
+    })
+  })
+})
+
 const PROJECT = '/projects/demo'
 const lane = (id: string) => ({ id, name: id, agentPrompt: '', agentFilePath: '' })
 

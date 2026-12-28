@@ -11,13 +11,13 @@ describe('groupSessionTabs', () => {
   it.each([
     [true, false, [{ window: 'orchestrator', tabs: [orchestrator, lead] }, { window: 'ticket', tabs: [ticket] }]],
     [false, false, [{ window: 'orchestrator', tabs: [ticket, orchestrator, lead] }]],
-    [false, true, [{ window: 'orchestrator', tabs: [ticket, orchestrator] }, { window: 'lead', tabs: [lead] }]],
+    [false, true, [{ window: 'lead', tabs: [lead] }, { window: 'orchestrator', tabs: [ticket, orchestrator] }]],
     [
       true,
       true,
       [
-        { window: 'orchestrator', tabs: [orchestrator] },
         { window: 'lead', tabs: [lead] },
+        { window: 'orchestrator', tabs: [orchestrator] },
         { window: 'ticket', tabs: [ticket] }
       ]
     ]
@@ -61,7 +61,7 @@ describe('needsOwnWindows', () => {
 
   it.each([
     ['two groups', [orchestratorGroup, ticketGroup], false, true],
-    ['two groups from a handoff', [orchestratorGroup, ticketGroup], true, true],
+    ['two groups from a handoff', [orchestratorGroup, ticketGroup], true, false],
     ['separate tickets alone', [ticketGroup], false, true],
     ['separate tickets alone from a handoff', [ticketGroup], true, false],
     ['a separate Lead alone', [leadGroup], false, true],

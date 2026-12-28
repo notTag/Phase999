@@ -1002,8 +1002,8 @@ describe('Auto Run with no tickets (#301)', () => {
     const { run, openTabs, sourcePath } = setUpEmptyRun()
     await run({ orchestrator: laneTab, leadOrchestrator: leadTab, sessionWindows: { leadSeparate: true } })
     const windowGroups = [
-      { window: 'orchestrator', tabs: [laneTab] },
-      { window: 'lead', tabs: [leadTab] }
+      { window: 'lead', tabs: [leadTab] },
+      { window: 'orchestrator', tabs: [laneTab] }
     ]
     expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, windowGroups, false)
   })

@@ -146,7 +146,10 @@ const sessionWindows = computed(() =>
 )
 const changeSessionWindow = (key: keyof SessionWindows, event: Event) => {
   const { checked } = event.target as HTMLInputElement
-  changedSessionWindows.value = { ...changedSessionWindows.value, [key]: checked }
+  const { [key]: _replaced, ...otherChanges } = changedSessionWindows.value
+  const startingWindows = sessionWindowsFor(terminalId.value, savedSessionWindows)
+  const isBackToStart = checked === startingWindows[key]
+  changedSessionWindows.value = isBackToStart ? otherChanges : { ...otherChanges, [key]: checked }
 }
 const offersTicketWindow = computed(() => !isHeadless.value && !props.startsOrchestratorOnly)
 const offersLeadWindow = computed(() => !isHeadless.value && wantsLeadOrchestrator.value && !leadLocked.value)

@@ -49,12 +49,12 @@ A group with no tabs opens nothing.
 
 ### Per terminal
 - **Ghostty:** the group replaces the role in the window key. "Same window" uses the orchestrator window's key, so later handoffs join it. A separate Lead gets its own key. Keys still include the project and the active Space, so a launch from another Space opens a window there
-- **Terminal, iTerm2:** one launch script per group. Open the orchestrator group first: if a later group fails, no ticket agent is left running while its ticket is marked failed. Neither can add to an earlier window, so each later launch opens a new one, as today
+- **Terminal, iTerm2:** one launch script per group. Open the group with the ticket tabs last: if another group fails, no ticket agent is left running while its ticket is marked failed. Neither can add to an earlier window, so each later launch opens a new one, as today
 - **Warp:** supported, no disabled checkbox
 	- Two or more groups → one launch configuration with one `windows:` entry per group
 	- Tickets, no orchestrator to open (already running), box checked, started from the modal → a new window
 	- Lead only, box checked → a new window
-	- Full auto handoff that opens only ticket tabs → today's path (focused window). Otherwise every handoff would open another window
+	- Every full auto handoff → today's path (focused window), with or without an orchestrator tab. Warp can't list its tabs, so each handoff opens the orchestrator again and would otherwise open two more windows
 	- Everything in one group → today's path
 - When the box is unchecked and the orchestrator is already open, only Ghostty can join its window. In Terminal, iTerm2 and Warp the modal shows a hint: "<terminal> can't add tabs to a window that's already open, so this covers only sessions opened by this run." For Warp: "Warp adds later tabs to whichever of its windows is focused."
 

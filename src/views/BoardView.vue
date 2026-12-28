@@ -97,7 +97,6 @@ const {
   editLane,
   promptContext,
   preferences,
-  savePreferences,
   autoRunTerminal,
   orchestratorContextFor
 } = useBoardContext()
@@ -659,7 +658,7 @@ const rememberMachines = (lane: SwimLane, picks: AutoRunPicks) => {
 const rememberSessionWindows = (changedSessionWindows: SessionWindowChoice) => {
   const sessionWindows = { ...knownSessionWindows(preferences.value.sessionWindows), ...changedSessionWindows }
   const hasChanges = Object.keys(changedSessionWindows).length > 0
-  if (hasChanges) void savePreferences({ ...preferences.value, sessionWindows })
+  if (hasChanges) void store.saveSessionWindows(projectPath.value, changedSessionWindows)
   return sessionWindows
 }
 

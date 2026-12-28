@@ -446,4 +446,12 @@ describe('AutoRunConfirmModal session windows (#363)', () => {
     const changed = await emittedPicks(wrapper)
     expect(changed.changedSessionWindows).toEqual({ ticketsSeparate: false })
   })
+
+  it('emits nothing for a box put back the way it started', async () => {
+    const { wrapper, boxLabelled } = mountModal()
+    await boxLabelled(TICKET_LABEL)!.setValue(false)
+    await boxLabelled(TICKET_LABEL)!.setValue(true)
+    const picks = await emittedPicks(wrapper)
+    expect(picks.changedSessionWindows).toEqual({})
+  })
 })

@@ -49,7 +49,7 @@ export interface SessionTabs {
   leadTabs: TerminalTab[]
 }
 
-const ORCHESTRATORS_BEFORE_TICKETS: SessionWindow[] = ['orchestrator', 'lead', 'ticket']
+const TICKET_TABS_LAST: SessionWindow[] = ['lead', 'orchestrator', 'ticket']
 
 export const groupSessionTabs = (
   { ticketTabs, orchestratorTabs, leadTabs }: SessionTabs,
@@ -60,12 +60,11 @@ export const groupSessionTabs = (
     lead: leadSeparate ? leadTabs : [],
     ticket: ticketsSeparate ? ticketTabs : []
   }
-  const groups = ORCHESTRATORS_BEFORE_TICKETS.map((window) => ({ window, tabs: tabsByWindow[window] }))
+  const groups = TICKET_TABS_LAST.map((window) => ({ window, tabs: tabsByWindow[window] }))
   return groups.filter(({ tabs }) => tabs.length > 0)
 }
 
 export const needsOwnWindows = (groups: SessionWindowGroup[], joinsFocusedWindow: boolean): boolean => {
-  if (groups.length > 1) return true
-  const hasSeparateGroup = groups.some(({ window }) => window !== 'orchestrator')
-  return hasSeparateGroup && !joinsFocusedWindow
+  if (joinsFocusedWindow) return false
+  return groups.some(({ window }) => window !== 'orchestrator')
 }

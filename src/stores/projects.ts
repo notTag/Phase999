@@ -36,6 +36,7 @@ import {
   getBoard,
   getBoardPreferences,
   keepParkedLaneIds,
+  knownSessionWindows,
   mergeScannedProjects,
   lanePlacementIn,
   placeLaneInBoard,
@@ -362,6 +363,15 @@ export const useProjectsStore = defineStore('projects', {
         ...currentState,
         boardPreferences: { ...currentState.boardPreferences, [projectPath]: preferences }
       }))
+    },
+
+    async saveSessionWindows(projectPath: string, changedSessionWindows: SessionWindowChoice) {
+      return this.save((currentState) => {
+        const preferences = getBoardPreferences(currentState, projectPath)
+        const sessionWindows = { ...knownSessionWindows(preferences.sessionWindows), ...changedSessionWindows }
+        const nextPreferences = { ...preferences, sessionWindows }
+        return { ...currentState, boardPreferences: { ...currentState.boardPreferences, [projectPath]: nextPreferences } }
+      })
     },
 
     headlessOrchestratorRun(projectPath: string, laneId: string): HeadlessOrchestratorRun | undefined {
