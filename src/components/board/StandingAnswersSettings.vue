@@ -15,21 +15,28 @@ const holdDraft = (list: string) => {
   unsavedList = list
 }
 
-watch(savedList, (list) => {
-  const isOwnSaveLanding = list === shownList.value
-  if (isOwnSaveLanding) return
+const showSavedList = () => {
+  if (savedList.value === shownList.value) return
   unsavedList = null
-  shownList.value = list
+  shownList.value = savedList.value
+}
+
+let pendingSaves = 0
+watch(savedList, () => {
+  if (pendingSaves === 0) showSavedList()
 })
 
-const save = (list: string) => {
+const save = async (list: string) => {
   unsavedList = null
   shownList.value = list
-  void store.setStandingAnswers(editedBoardPath, promptRules(list))
+  pendingSaves += 1
+  await store.setStandingAnswers(editedBoardPath, promptRules(list))
+  pendingSaves -= 1
+  if (pendingSaves === 0) showSavedList()
 }
 
 onBeforeUnmount(() => {
-  if (unsavedList !== null && unsavedList !== shownList.value) save(unsavedList)
+  if (unsavedList !== null && unsavedList !== shownList.value) void save(unsavedList)
 })
 </script>
 

@@ -10,6 +10,14 @@
 - A lane move written outside `ticketLandedInLane` skips the landing rules (#335 audit: the release move keeps an old next lane, and 153 of 230 plain agent SQL moves did not clear `move_to_lane_id`). A leftover next lane can send the ticket on again later. Mitigation: #344 fixes the release move, #339 gives agents one move endpoint that always applies the rules.
 - A side effect runs before the save it depends on succeeds (#330 review: hiding a filter control cleared its filter even when the preference save failed, in both the new right-click menu and Display). `store.persist` returns `false` instead of throwing, so a caller that ignores the result carries on. Mitigation: #350, audit save callers and gate side effects on the result.
 - Theme-dependent visuals checked in one theme or one size only (#307 icon garbled at small sizes, #322 → #327 row hover invisible in Theme+ and Gruvbox). Mitigation: #349, a contrast test over every theme for state tokens against the surfaces they sit on.
+- A settings editor with its own copy of a value treats its own earlier save as an outside change (#356 review, also in the Lead Orchestrator and global rule editors). Overlapping saves bring back older text, and a failed save looks stored. Mitigation: #369, ignore updates while saves are pending, then sync to what is stored.
+
+## #356 — Standing answers could show a list that was not saved (review finding, 2026-12-28)
+
+- Symptom: after two quick deletes the first deleted answer could come back, and the next edit would save it again. After a failed save a deleted answer stayed off screen but still reached agents.
+- Cause: `StandingAnswersSettings.vue` compared each store update with its latest edit, so its own earlier save looked like an outside change. It also ignored a failed save.
+- Fix: store updates are ignored while saves are pending; after the last one the list shows what is stored.
+- Tests: `src/components/board/StandingAnswersSettings.test.ts`
 
 ## #352 — Dev app crashes while it runs a release (2026-12-28)
 

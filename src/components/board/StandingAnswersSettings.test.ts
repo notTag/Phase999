@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import StandingAnswersSettings from './StandingAnswersSettings.vue'
@@ -25,6 +25,7 @@ const typeInto = async (label: string, text: string, commitEvent?: string) => {
   await field.trigger('input')
   if (commitEvent) await field.trigger(commitEvent)
 }
+const shownAnswers = () => wrapper.findAll<HTMLTextAreaElement>('textarea').map((field) => field.element.value)
 const startAdding = () => wrapper.get('.graph-rule-add').trigger('click')
 
 describe('StandingAnswersSettings (#356)', () => {
@@ -73,5 +74,34 @@ describe('StandingAnswersSettings (#356)', () => {
     wrapper.unmount()
 
     expect(setStandingAnswers.mock.calls).toEqual([['/code/app', ['A: yes', 'B: yes']]])
+  })
+
+  it('shows the stored answers again when a save fails', async () => {
+    setStandingAnswers.mockImplementationOnce(async () => {})
+    await wrapper.get('[aria-label="Delete answer 1"]').trigger('click')
+    await flushPromises()
+
+    expect(shownAnswers()).toEqual(['A: yes', 'B: no'])
+  })
+
+  it('keeps a deleted answer gone while an earlier save lands', async () => {
+    answersByPath.value = { '/code/app': ['A: yes', 'B: no', 'C: yes', 'D: yes'] }
+    await flushPromises()
+    const landings: (() => void)[] = []
+    const saveWhenLanded = async (projectPath: string, answers: string[]) => {
+      await new Promise<void>((resolve) => landings.push(resolve))
+      answersByPath.value = { [projectPath]: answers }
+    }
+    setStandingAnswers.mockImplementationOnce(saveWhenLanded).mockImplementationOnce(saveWhenLanded)
+
+    await wrapper.get('[aria-label="Delete answer 1"]').trigger('click')
+    await wrapper.get('[aria-label="Delete answer 1"]').trigger('click')
+    landings[0]()
+    await flushPromises()
+    expect(shownAnswers()).toEqual(['C: yes', 'D: yes'])
+
+    landings[1]()
+    await flushPromises()
+    expect(shownAnswers()).toEqual(['C: yes', 'D: yes'])
   })
 })

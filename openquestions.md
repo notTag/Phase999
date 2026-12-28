@@ -184,3 +184,16 @@ None
 
 - Which board gets an answer still being typed when the user switches boards?
 	- Answer (In Development agent): the board it was typed on
+
+## Ticket #356, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What should the list show after a failed save?
+	- Answer (review agent): what is stored, with the app's error message, so a deleted permission never looks gone while agents still get it
+- Is the same save problem in the other settings editors fixed here?
+	- Answer (review agent): no, they were not part of this ticket. Filed as #369

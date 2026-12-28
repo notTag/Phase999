@@ -6030,3 +6030,29 @@ SELECT lane_id,move_to_lane_id,next_lane_rules_json,pull_request_url FROM ticket
 UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #356 Merge Request Review lane (session 0686268f)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as above. No app queries changed.
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=356;
+SELECT number,lane_id,title,substr(description,1,1500) FROM tickets WHERE project_path='<repo>' AND number=350;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%save%' OR title LIKE '%draft%') ORDER BY number DESC LIMIT 12;
+.schema tickets
+SELECT * FROM tickets WHERE project_path='<repo>' AND number=350;
+SELECT max(number) FROM tickets WHERE project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+-- pt ticket create (#369, backlog): one INSERT INTO tickets
+PRAGMA integrity_check;
+SELECT number,lane_id,labels_json,title FROM tickets WHERE project_path='<repo>' ORDER BY number DESC LIMIT 1;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Isolated test-app DB copy:
+```sql
+SELECT standing_answers_json FROM projects WHERE path='<repo>';
+CREATE TRIGGER t356_fail BEFORE UPDATE OF standing_answers_json ON projects BEGIN SELECT RAISE(ABORT,'t356 forced failure'); END;
+DROP TRIGGER t356_fail;
+```
