@@ -49,8 +49,8 @@ const swapAppCode = async () => {
     rmSync(contents, { recursive: true, force: true })
   }
 
-  // Electron checks this hash only if the asar integrity fuse is on (it is off
-  // today); keep it correct so turning the fuse on does not break this build.
+  // Electron refuses an asar whose header does not match this hash
+  // (enableEmbeddedAsarIntegrityValidation in package.json).
   asar.uncache(ASAR)
   const { headerString } = asar.getRawHeader(ASAR)
   const headerHash = createHash('sha256').update(headerString).digest('hex')
