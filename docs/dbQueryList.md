@@ -6821,3 +6821,17 @@ INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,
 SELECT path,name FROM projects WHERE path LIKE '%test-board%';
 SELECT project_path,count(*) FROM tickets WHERE project_path LIKE '%test-board%' GROUP BY 1;
 ```
+
+## 2026-12-28 — ticket #340 Idea lane (session c6273c9b)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `6621c369-d88d-4d80-b955-f46744de60db`. No app queries changed.
+```sql
+.schema tickets
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (335,336,337,338,339,340,341,342);
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (338,339,343,344);
+SELECT number||': '||description FROM tickets WHERE project_path='<repo>' AND number IN (338,339);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t340-description.md') AS TEXT), branch_name='t340-go-backend-4', worktree_path='<repo>/.worktrees/t340', lane_id='prd', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, branch_name, worktree_path, typeof(description), length(description);
+PRAGMA integrity_check;
+```

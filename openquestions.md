@@ -737,3 +737,20 @@ None
 
 - Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
+
+## Ticket #340, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Can store add, update and restore be one request each?
+	- Answer (Idea agent, from the code): no. The files written can differ from the text the server returned (an app-written copy is kept, or a clashing lane gets its own folder), so the ticket proposes two calls: get the text, then save what was read back
+- Will Go produce the same store fingerprints as the app?
+	- Answer (Idea agent, tested on Go 1.27.1): not by default. Go escapes `<`, `>`, `&`, U+2028 and U+2029 in JSON, and JavaScript does not. The ticket asks for a comparison test first
+- Can #340 go to PRD before #338 and #339 are built?
+	- Answer (Idea agent): yes. The PRD only needs the audit. Development waits for both to merge
+- Does the release fix in E14 replace #344?
+	- Answer (Idea agent): no. #344 fixes the SQLite code, and should land before #341 runs the same tests on both backends
