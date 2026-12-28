@@ -912,3 +912,76 @@ None
 	- Answer (review agent, tested): yes. All 15 table counts match, and ticket and lane visit checksums are the same in both databases
 - Can the `DATABASE_URL` password reach an error message?
 	- Answer (review agent, tested): it could when the password held an unescaped `/`. Such URLs are now refused with a fixed message
+
+## Ticket #372, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Move the ticket after an outside merge, or only flag it?
+	- Answer (Idea agent, from the code): both, by the existing rule. Full auto tickets move to their Next Lane, the others get the `ready → <Next Lane>` label
+- Do `move_rules` and `move_on_complete` already cover this?
+	- Answer (Idea agent, from the code): no. `move_on_complete` is a leftover column and `move_rules` is only stored and loaded
+
+## Ticket #372, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How often should open PRs be re-checked while a board is open?
+	- Answer (PRD agent): every 5 minutes after the last pass finishes, also when the window is in the background
+- Does a failed, blocked or interrupted run stop the merge from counting?
+	- Answer (PRD agent): no. Only a run still marked running holds it back
+- Does the merge count with unticked checklist items?
+	- Answer (PRD agent, from the code): yes, as a completed run does today
+- Does the ticket need Design?
+	- Answer (PRD agent): yes. The ready label shows in a new situation and its tooltip text changes
+
+## Ticket #372, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does a merge need its own tooltip words, or does one sentence cover every cause?
+	- Answer (Design agent): one sentence, "Finished in this lane. Ready to move to <lane>". The label doesn't store why the ticket is ready, and the PR dot already shows the merge
+- Does other text become wrong after a merge?
+	- Answer (Design agent, from the code): yes, the Full auto hint in the ticket modal and the Full auto tooltip in lane settings. Both name only the checklist, so both change
+
+## Ticket #372, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should a write to one board also act on merged tickets on other boards, as the PRD says?
+	- Answer (dev agent, from the code): no. A board write saves only its own board, so another board's ticket would move on screen and start an agent without being saved. Each board is checked on its own writes and on every outside refresh
+- Unticking a checklist item clears the ready label. Should it after a merge?
+	- Answer (dev agent): no. The merge still counts, and clearing it would let a Full auto ticket move on the next write
+- What does the notice say when killing an agent moves a merged ticket?
+	- Answer (dev agent): both, "Agent on #N killed. Moved #N to <lane>."
+
+## Ticket #372, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should the review's remaining findings hold up the merge?
+	- Answer (review agent): no. Resuming an agent as its merge is noticed, and a merge counted for the wrong lane, are short windows and went to #384
+- Setting a Next Lane moves merged Full auto tickets that were waiting in that lane. Is that right?
+	- Answer (review agent, from the PRD): yes. The rule checks the current state, and a missing Next Lane was the only thing holding them
+- Is a full PR check on every board switch too much?
+	- Answer (review agent, from the PRD): no. The board check on open stays, and the busiest board makes 17 lookups against 5000 an hour

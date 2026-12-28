@@ -30,6 +30,7 @@ import WorkflowMoveDialog from '@/components/board/WorkflowMoveDialog.vue'
 import { useBoardContext } from '@/components/board/boardContext'
 import { useBoardFilters } from '@/components/board/useBoardFilters'
 import { useBoardContextMenus } from '@/components/board/useBoardContextMenus'
+import { usePullRequestRecheck } from '@/components/board/usePullRequestRecheck'
 import { useTicketSelection } from '@/components/board/useTicketSelection'
 import { hideThenFocusNeighbour, type MenuPoint } from '@/components/board/useFloatingMenu'
 import { NO_NEIGHBOURS, neighbourIds } from '@/components/board/neighbourIds'
@@ -376,18 +377,7 @@ const confirmKillAgent = () => {
 
 const pullIssues = () => store.pullGithubIssues(projectPath.value)
 
-// Once per board per visit; githubUrl is in the source so a board opened before
-// state finished loading still gets its refresh when the project arrives.
-const boardsWithRefreshedPullRequests = new Set<string>()
-watch(
-  [projectPath, githubUrl],
-  ([path, url]) => {
-    if (!url || boardsWithRefreshedPullRequests.has(path)) return
-    boardsWithRefreshedPullRequests.add(path)
-    void store.refreshBoardPullRequests(path)
-  },
-  { immediate: true }
-)
+usePullRequestRecheck(projectPath, githubUrl, (path) => store.refreshBoardPullRequests(path))
 
 // Keyed on githubUrl too: on a deep link the project isn't loaded yet, so the
 // pull waits for the url to show up instead of seeing "no repo" and skipping.

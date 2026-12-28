@@ -598,6 +598,53 @@ describe('mid-session failure recovery', () => {
     expect(api.autoRunLane).not.toHaveBeenCalled()
   })
 
+  describe('a run that ends after its PR merged (#372)', () => {
+    const storeWithMergedRun = () => {
+      const store = useProjectsStore()
+      const state = stateWithTicketIn('prd')
+      const board = getBoard(state, PROJECT_PATH)
+      board.lanes = board.lanes.map((lane) => (lane.id === 'prd' ? { ...lane, nextLaneId: 'idea' } : lane))
+      Object.assign(board.tickets[0], {
+        pullRequestState: 'merged',
+        pullRequestMergedAt: '2026-01-02T12:00:00Z',
+        laneVisits: [{ laneId: 'prd', enteredAt: '2026-01-02T10:00:00.000Z' }],
+        agentRun: {
+          at: '2026-01-02T11:00:00.000Z',
+          startedAt: '2026-01-02T11:00:00.000Z',
+          laneId: 'prd',
+          output: '',
+          status: 'running',
+          mode: 'terminal',
+          terminalId: 'ghostty',
+          sessionId: 'merged-session'
+        }
+      })
+      store.state = state
+      return store
+    }
+
+    it('moves the interrupted ticket and does not say full auto paused', async () => {
+      const store = storeWithMergedRun()
+      api.terminalTabsAlive.mockResolvedValue(['gone'])
+
+      await store.reconcileAgentRuns()
+
+      expect(store.board(PROJECT_PATH).tickets[0].laneId).toBe('idea')
+      expect(storedRun(store)?.status).toBe('interrupted')
+      expect(store.notice).toBe('Moved #7 to Idea.')
+    })
+
+    it('moves the killed ticket and says both', async () => {
+      const store = storeWithMergedRun()
+      api.killTicketAgentRun.mockResolvedValue({ outcome: 'killed' })
+
+      await store.killTicketAgentRun(PROJECT_PATH, store.board(PROJECT_PATH).tickets[0])
+
+      expect(store.board(PROJECT_PATH).tickets[0].laneId).toBe('idea')
+      expect(store.notice).toBe('Agent on #7 killed. Moved #7 to Idea.')
+    })
+  })
+
   it('looks for the title the tab opened with, not the ticket\'s current title', async () => {
     const store = useProjectsStore()
     const state = stateWithTicketIn('dev')
