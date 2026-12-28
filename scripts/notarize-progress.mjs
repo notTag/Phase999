@@ -7,8 +7,6 @@ const formatElapsed = (elapsedMs) => {
   return `${minutes}m ${seconds}s`
 }
 
-// Apple can take many minutes and notarytool's output is captured, so without
-// this the build looks hung.
 export const withNotarizeProgress = async (label, notarizeArtifact) => {
   const startedAt = Date.now()
   const elapsed = () => formatElapsed(Date.now() - startedAt)
@@ -27,10 +25,7 @@ export const withNotarizeProgress = async (label, notarizeArtifact) => {
   }
 }
 
-// electron-builder's afterPack hook. electron-builder signs and notarizes the
-// .app in one step with no hook between them, so wrap its notarize method.
 export default function reportAppNotarization({ packager }) {
-  // `dist:local` turns notarization off, so there is nothing to wait for.
   if (packager.platformSpecificBuildOptions.notarize === false) return
 
   const { helper } = packager
