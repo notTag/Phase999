@@ -1,7 +1,7 @@
 import type { Phase999State } from './projects.js'
 import { type AgentRunStatus, type SwimLane, type Ticket, type TicketAgentRun, formatLabels } from './tickets.js'
 import { boardLaneById, effectiveNextLaneId, routedNextLaneRules, UNASSIGNED_LANE_ID } from './board.js'
-import { isFullAuto, withGlobalRules } from './moveRules.js'
+import { isFullAuto, standingAnswersSection, withGlobalRules } from './moveRules.js'
 import { TERMINAL_TARGETS } from './openInTargets.js'
 
 // A coding agent a ticket can be handed to. `command` is the CLI that takes the
@@ -185,6 +185,7 @@ export interface TicketPromptContext {
   tabTitle?: string
   lanes?: SwimLane[]
   globalAgentRules?: string[]
+  standingAnswers?: string[]
   agentFileContext?: LaneMarkdownContext
   remoteHost?: string
   orchestratorHost?: string
@@ -451,6 +452,7 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
     sessionIdentity,
     ticketDescription,
     nextLaneRules,
+    standingAnswersSection(context.standingAnswers),
     fullAuto,
     remoteNotice
   ]

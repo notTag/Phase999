@@ -16,12 +16,14 @@ import {
   fullAutoHandoffs,
   isFullAuto,
   isReadyToMove,
+  keptStandingAnswers,
   makeRuleGlobal,
   makeRuleLaneOnly,
   moveRule,
   offViewMoves,
   resumeOffViewMoves,
   promptRules,
+  standingAnswersSection,
   withGlobalRules,
   rulesEditRewritesPrompt,
   rulesToPrompt
@@ -532,6 +534,28 @@ describe('rulesEditRewritesPrompt', () => {
     expect(rulesEditRewritesPrompt('## Heading\n- rule')).toBe(true)
     expect(rulesEditRewritesPrompt('- one\n\n- two')).toBe(true)
     expect(rulesEditRewritesPrompt('Just a paragraph.')).toBe(true)
+  })
+})
+
+describe('standing answers (#356)', () => {
+  it('lists every answer as typed, one bullet each', () => {
+    expect(standingAnswersSection(['Delete merged branches: yes', '1. File {{tickets}}: yes'])).toBe(
+      [
+        'Standing answers (the user already decided these for this board):',
+        '- Delete merged branches: yes',
+        '- 1. File {{tickets}}: yes',
+        "Act on them without asking again, and don't list them as open questions. Each one covers only what it says: anything beyond it is still a question for the user. Other rules from the app, and newer instructions from the user, win over a standing answer."
+      ].join('\n')
+    )
+  })
+
+  it('is empty without answers', () => {
+    expect(standingAnswersSection([])).toBe('')
+    expect(standingAnswersSection(undefined)).toBe('')
+  })
+
+  it('turns line breaks into spaces and drops blank answers', () => {
+    expect(keptStandingAnswers([' a\r\n- b ', '  ', '\n', 'c\n\n  d'])).toEqual(['a - b', 'c d'])
   })
 })
 

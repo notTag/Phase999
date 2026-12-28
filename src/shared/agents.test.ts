@@ -179,6 +179,22 @@ describe('ticketShellCommand', () => {
     })
   })
 
+  describe('standing answers (#356)', () => {
+    const standingAnswers = ['Move to {{next_lane}}: yes']
+    const fullAutoTicket = ticket({ fullAuto: true })
+
+    it('sit after the description and before the full auto text and the remote notice, tokens untouched', () => {
+      const prompt = ticketAgentPrompt(fullAutoTicket, lane(), { standingAnswers, remoteHost: 'build-box' })
+      const positions = ['Make it work.', '- Move to {{next_lane}}: yes', 'Work without stopping to ask', 'build-box'].map((text) => prompt.indexOf(text))
+      expect(positions).not.toContain(-1)
+      expect(positions).toEqual([...positions].sort((first, second) => first - second))
+    })
+
+    it('leave the prompt unchanged when the list is empty', () => {
+      expect(ticketAgentPrompt(fullAutoTicket, lane(), { standingAnswers: [] })).toBe(ticketAgentPrompt(fullAutoTicket, lane()))
+    })
+  })
+
   it('leaves a prompt that does not start with "-" unchanged', () => {
     const prompt = ticketAgentPrompt(ticket(), lane({ agentPrompt: 'Ship it.' }))
     expect(prompt).toBe('Ship it.\n\nTicket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\nMake it work.')
