@@ -752,3 +752,5 @@ None
 	- Answer (Idea agent, from the transcripts): no. Both commands contained a grep, which the RTK hook turns into the denied `rtk grep`, and a deny rule wins over an allow rule
 - Should the app check lane prompt commands when Auto Run starts?
 	- Answer (Idea agent): no. It would not have caught these cases, and the app cannot predict the commands an agent writes
+- Does RTK's `exclude_commands` also cover a grep after a pipe?
+	- Answer (Idea agent, dry run of `rtk hook claude` 0.48.0 with a throwaway config): yes, and after `&&` and `;` too. Other commands in the same line are still rewritten
