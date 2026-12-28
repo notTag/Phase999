@@ -5977,3 +5977,27 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='prd', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #354 Product Requirements Document lane (session 7f800e7a)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `1cf56f17-e94c-4eb2-912a-6025eb1e4bf6`. No app queries changed.
+```sql
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='prd';
+SELECT position,id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT description FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,length(description),next_lane_rules_json FROM tickets WHERE project_path='<repo>' AND number IN (351,352,354,355,356);
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=351;
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=356;
+SELECT id,next_lane_id,agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT name,sql FROM sqlite_master WHERE type='table' AND name LIKE '%workflow%';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' AND agent_file_path LIKE '%SwimlaneAgentPrompt/PRD/%';
+SELECT id,name,position,locked,store_entry_id,synced_at,length(lanes_json),instr(lanes_json,'SwimlaneAgentPrompt/PRD/')>0 FROM workflows WHERE project_path='<repo>';
+PRAGMA table_info(projects);
+SELECT active_workflow_id,lead_orchestrator_agent_id,global_agent_rules_json FROM projects WHERE path='<repo>';
+SELECT p.path,count(*) FROM swim_lanes s JOIN projects p ON p.path=s.project_path WHERE s.next_lane_rules_json LIKE '%UX component%' GROUP BY 1;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET move_to_lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+UPDATE tickets SET lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, branch_name, worktree_path;
+PRAGMA integrity_check;
+```

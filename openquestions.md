@@ -137,3 +137,20 @@ None
 	- Answer (Idea agent, from the code): suggested no. Next Lane rules (#218) already pick the lane; the PRD lane's rules and prompts just disagree. PRD lane to confirm
 - Where are the decision and its reason shown?
 	- Answer (Idea agent): in a `## Design` section on the ticket, as #351 already did
+
+## Ticket #354, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does "needs Design" need a new field or badge?
+	- Answer (PRD agent): no, confirmed. The rules pick the lane and the `## Design` section shows why
+- Is a bug fix on an existing screen "changed UI"?
+	- Answer (PRD agent): not if it makes the UI work as already intended. Rewording, moving, adding or removing something visible is
+- What if the agent is unsure?
+	- Answer (PRD agent): pick Design, and don't log a question
+- Does #354 itself need Design?
+	- Answer (PRD agent, by the new rule): no, only prompt text and lane settings change
