@@ -139,3 +139,20 @@ None
 	- Answer (Idea agent): no, the ticket names only Delete and Done
 - What does Cancel do in the swimlane modal, where fields save as you change them?
 	- Answer (Idea agent, from the ticket modal's Cancel): undo the lane edits made since the modal opened, then close. Publish, Get update and app-wide settings are not undone
+
+## Ticket #365, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does it need a PRD?
+	- Answer: yes, `docs/prd/t365-swimlane-modal-footer.md`. Cancel has to undo edits saved by several routes
+- Does it need design?
+	- Answer: yes, it changes two modals' buttons and layout, so it goes to Design next
+- Do Resume and Kill agent in the ticket modal's footer get the border too?
+	- Answer (PRD agent): yes, otherwise they look unfinished beside a bordered Done
+- What about a global rule or a remote repo path typed before Cancel?
+	- Answer (PRD agent): both stay saved, they reach beyond the lane
