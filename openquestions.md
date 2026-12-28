@@ -165,3 +165,14 @@ None
 
 - The PRD says no unit tests are needed, but four tests failed. Why?
 	- Answer (In Development agent): `evals/static/snapshots.test.ts` snapshots the assembled PRD prompt. Only the three reworded lines differ, so the snapshots were updated
+
+## Ticket #354, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- The eval board has no Next Lane rules, so its PRD agent is told to follow rules it never sees. Fix here or later?
+	- Answer (review agent): here. The eval board now has the two rules and a Design lane, and the two shortcut cases expect Design because they add visible menu text

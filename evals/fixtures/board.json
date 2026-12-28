@@ -17,8 +17,16 @@
       "id": "prd",
       "name": "PRD",
       "promptFile": "SwimlaneAgentPrompt/PRD/AgentPrompt.md",
-      "agentFilePath": "SwimlaneAgentPrompt/PRD/AgentPrompt.md"
+      "agentFilePath": "SwimlaneAgentPrompt/PRD/AgentPrompt.md",
+      "nextLaneRules": [
+        {
+          "rule": "it adds or changes UI (anything the user sees or interacts with in the app: layout, controls, visible text, styling, interaction)",
+          "laneId": "design"
+        },
+        { "rule": "it does not add or change UI", "laneId": "in-development" }
+      ]
     },
+    { "id": "design", "name": "Design" },
     { "id": "value-determination-jev", "name": "Value Determination (jev?)" },
     {
       "id": "in-development",
