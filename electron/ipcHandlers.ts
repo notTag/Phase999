@@ -16,7 +16,7 @@ import {
   resolveAgentMarkdownPath
 } from './agentMarkdown.js'
 import { killHeadlessRun, runAgentHeadlessWithRetry } from './agentRun.js'
-import { killAgentSession, localProcessHost, remoteProcessHost } from './agentSessionKill.js'
+import { killAgentSession, localProcessHost, remoteProcessHost, sessionLiveness } from './agentSessionKill.js'
 import { isBackgroundId, runningBackgroundIds, startBackgroundAgent, stopBackgroundAgent } from './backgroundAgent.js'
 import { parseGithubRepo, resolveGithubToken } from './github.js'
 import { promptFolderStatus, trashPromptFolder, type TrashItem } from './lanePromptFolder.js'
@@ -551,6 +551,9 @@ const backgroundAgentOf = (repository: StateRepository, agentId: unknown): Agent
   if (!canRunInBackground(agent)) throw new Error(`${agent.name} cannot run in the background.`)
   return agent
 }
+
+const sessionWordRunsOf = (sessionId: string): string[][] =>
+  availableAgents({}).flatMap((agent) => [agentSessionWords(agent, sessionId), agentResumeWords(agent, sessionId)])
 
 const agentRunDirectory = async (repository: StateRepository, projectPath: string, cwd: string | undefined) => {
   if (cwd === undefined) return projectPath
@@ -1369,12 +1372,16 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       assertScannedProjectPath(repository, projectPath)
       const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
       const host = isRemote ? remoteProcessHost(resolveMachine(machine, machineSettingsOf(repository))) : localProcessHost
-      const agents = availableAgents({})
-      const sessionWordRuns = agents.flatMap((agent) => [agentSessionWords(agent, sessionId), agentResumeWords(agent, sessionId)])
-      const kill = killAgentSession(host, sessionWordRuns)
+      const kill = killAgentSession(host, sessionWordRunsOf(sessionId))
       const sessionKilled = kill.then((result) => result.outcome !== 'failed')
       killHeadlessRun(sessionId, sessionKilled)
       return toPlainJson(await kill)
+    },
+
+    'agent:sessions-alive': async (payload) => {
+      const { sessionIds } = (payload ?? {}) as { sessionIds?: unknown }
+      if (!Array.isArray(sessionIds) || !sessionIds.every(isUuid)) throw new Error('Invalid agent session ids.')
+      return sessionLiveness(localProcessHost, sessionIds.map(sessionWordRunsOf))
     },
 
     'agent:running-background': async (payload, { repository }) => {

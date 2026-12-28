@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toPlainJson } from '@/shared/plainJson'
 import {
   getBoard,
-  type Phase999State
+  type Phase999State,
+  type TicketAgentRun
 } from '@/shared/projectTypes'
 import { originSpaceId } from '@/stores/agentRuns'
 import { useMachinesStore } from '@/stores/machines'
@@ -511,7 +512,8 @@ describe('mid-session failure recovery', () => {
     ], true)
 
     expect(runDuringLaunch!).toMatchObject({ status: 'running', mode: 'terminal', terminalId: 'ghostty' })
-    expect(storedRun(store)).toMatchObject({ status: 'running', cwd: '/code/app/.worktrees/t7' })
+    expect(runDuringLaunch!.launchedAt).toBeUndefined()
+    expect(storedRun(store)).toMatchObject({ status: 'running', cwd: '/code/app/.worktrees/t7', launchedAt: expect.any(String) })
   })
 
   it.each([
@@ -646,6 +648,91 @@ describe('mid-session failure recovery', () => {
 
     expect(storedRun(store)?.status).toBe('running')
     expect(api.updateTicket).not.toHaveBeenCalled()
+  })
+})
+
+describe('reconcileAgentRuns session check (#378)', () => {
+  const SESSION = '3b241101-e2bb-4255-8caf-4136c566a962'
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    api.appStartedAt.mockResolvedValue(minutesAgo(600))
+    api.terminalTabsAlive.mockResolvedValue(['unknown'])
+    api.agentSessionsAlive.mockResolvedValue(['gone'])
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
+  })
+
+  const reconciledRun = async (run: Partial<TicketAgentRun> = {}, isBeingKilled = false) => {
+    const store = useProjectsStore()
+    const state = stateWithTicketIn('dev')
+    const startedAt = run.startedAt ?? minutesAgo(10)
+    const ticket = getBoard(state, PROJECT_PATH).tickets[0]
+    ticket.agentRun = {
+      at: startedAt,
+      startedAt,
+      launchedAt: startedAt,
+      laneId: 'dev',
+      output: '',
+      status: 'running',
+      mode: 'terminal',
+      terminalId: 'ghostty',
+      agentId: 'claude-code',
+      sessionId: SESSION,
+      ...run
+    }
+    store.state = state
+    store.agentKilling[ticket.id] = isBeingKilled
+    await store.reconcileAgentRuns()
+    return getBoard(store.state, PROJECT_PATH).tickets[0].agentRun
+  }
+
+  it('interrupts a run in its lane, and closes out one whose ticket moved on', async () => {
+    expect(await reconciledRun()).toMatchObject({ status: 'interrupted', succeeded: false, sessionId: SESSION })
+    expect(await reconciledRun({ laneId: 'prd' })).toMatchObject({ status: 'succeeded', succeeded: true })
+    expect(api.agentSessionsAlive).toHaveBeenCalledWith([SESSION])
+  })
+
+  it('keeps a live run past the stale age, and one still inside the grace period', async () => {
+    expect(await reconciledRun({ startedAt: minutesAgo(2) })).toMatchObject({ status: 'running' })
+    api.agentSessionsAlive.mockResolvedValue(['alive'])
+    expect(await reconciledRun({ startedAt: minutesAgo(90) })).toMatchObject({ status: 'running' })
+  })
+
+  it('counts the grace period from the end of a slow launch', async () => {
+    expect(await reconciledRun({ launchedAt: minutesAgo(1) })).toMatchObject({ status: 'running' })
+    expect(await reconciledRun({ launchedAt: minutesAgo(4) })).toMatchObject({ status: 'interrupted' })
+  })
+
+  it('falls back to the tab title when the process check fails', async () => {
+    api.agentSessionsAlive.mockRejectedValue(new Error('ps failed'))
+    expect(await reconciledRun()).toMatchObject({ status: 'running' })
+    expect(await reconciledRun({ startedAt: minutesAgo(46) })).toMatchObject({ status: 'interrupted' })
+  })
+
+  it.each([
+    ['a remote run', { host: 'box' }],
+    ['a run without a session id', { sessionId: undefined }],
+    ['a custom agent', { agentId: 'my-agent' }],
+    ['a run whose tabs are still opening', { launchedAt: undefined }]
+  ])('never checks processes for %s', async (_name, run) => {
+    expect(await reconciledRun(run)).toMatchObject({ status: 'running' })
+    expect(api.agentSessionsAlive).not.toHaveBeenCalled()
+  })
+
+  it('leaves a run being killed to the kill', async () => {
+    expect(await reconciledRun({}, true)).toMatchObject({ status: 'running' })
+    expect(api.agentSessionsAlive).not.toHaveBeenCalled()
+  })
+
+  it('leaves a run restarted during the check alone', async () => {
+    api.agentSessionsAlive.mockImplementation(async () => {
+      const ticket = getBoard(useProjectsStore().state, PROJECT_PATH).tickets[0]
+      ticket.agentRun = { ...ticket.agentRun!, startedAt: minutesAgo(0), launchedAt: undefined }
+      return ['gone']
+    })
+    expect(await reconciledRun()).toMatchObject({ status: 'running' })
   })
 })
 

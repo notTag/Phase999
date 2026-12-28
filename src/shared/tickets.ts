@@ -78,6 +78,7 @@ export interface TicketAgentRun {
   // Authoritative when present; runs saved before it existed fall back to `succeeded`.
   status?: AgentRunStatus
   startedAt?: string
+  launchedAt?: string
   mode?: 'headless' | 'terminal'
   // The agent CLI's own session id, picked by the app so Resume works even when
   // the run died before printing anything.

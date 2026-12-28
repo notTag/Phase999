@@ -15,6 +15,16 @@
 - A window holding old state writes it back over newer data (#308: a window that has not refreshed writes to the wrong workflow; #348 and #361: a save put an agent's lane move back). Mitigation: #361 stops internal reads from marking outside edits as seen, #313 refuses lane writes from a stale window.
 - A release builds in the shared main checkout (#352: the dev watcher restarted the app during a build; #353 review: a pull can change files during a build, and packages are not installed after a merge). Mitigation: #375, build in a temporary worktree at the tagged commit.
 - A save sends a whole object copied before an earlier save finished, so the later one undoes the earlier (#363 review: the window choice could erase a headless orchestrator record; same family as #356). Mitigation: #377, build board preference saves from the current state inside the save queue.
+- An in-progress flag lives in one window's memory while the run it guards is saved for every window (#378 review: a second window could end runs still launching; #241: a headless run stays running when its window misses the result). Mitigation: save the state on the run, as #378 does with `launchedAt`. #381 covers the remaining launch and kill flags.
+
+## #378 — A closed agent tab still shows as running (2026-12-28)
+
+- Symptom: after an agent's tab closed, its ticket showed **■ Kill agent** and **Agent running · terminal** for up to 45 minutes, while **↗ Go to tab** said the tab was gone.
+- Cause: a missing Ghostty or iTerm2 title proves nothing, because agents rename their tabs, so the run waited for the 45-minute stale rule.
+- Fix: `agent:sessions-alive` looks for each local run's process by session id, with one `ps` read per check. A run with no process ends 3 minutes after its launch finished (`launchedAt` on the run). If `ps` can't be read, the title and 45-minute rules apply. A Go to tab miss runs the check at once.
+- Limits: remote runs, runs without a session id and custom agents keep the old rules. Saved custom agents are not stored in the database, so main cannot know their session flags. Ghostty keeps a closed tab's process for a few seconds, so a Go to tab click right after closing can still find it; the next 60 s check clears it. A run without `launchedAt` (its tabs are still opening, or it started before this fix) keeps the 45-minute rule.
+- Found in review, never released: a launch slower than 3 minutes could end its own agents, also from a second window, because the grace period counted from `startedAt`. A check during Kill agent could record the kill as a success; runs being killed are now skipped.
+- Tests: `electron/agentSessionKill.test.ts`, `electron/ipcHandlers.test.ts`, `src/shared/agentSession.test.ts`, `src/stores/agentRuns.test.ts`, `src/components/board/focusAgentTab.test.ts`
 
 ## #362 — Shift-click could re-check a ticket Auto Run had just launched (2026-12-28, found in review, never released)
 
