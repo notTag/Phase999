@@ -6008,7 +6008,8 @@ SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 SELECT number,lane_id,title,substr(description,1,2500) FROM tickets WHERE number=348 AND project_path='<repo>';
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET move_to_lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
-SELECT lane_id, move_to_lane_id, branch, worktree_path, length(description) FROM tickets WHERE id='<ticket>';
+PRAGMA table_info(tickets);
+SELECT lane_id, move_to_lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='<ticket>';
 PRAGMA integrity_check;
 ```
 Through the ticket CLI, on the live database:
