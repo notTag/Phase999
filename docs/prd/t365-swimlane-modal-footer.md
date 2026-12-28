@@ -69,6 +69,26 @@ This reverses part of #317, which moved every lane action into the header.
    - Share the trashcan's red rules instead of copying them. Drop the unused `.lane-delete` rule.
 7. Leave out the header's button group on No status, where it would be empty.
 
+## Design
+Mock: `Design/t365-swimlane-modal-footer.html`, 10 states on the app's real CSS. Its `<style id="proposed">` block goes in `src/styles/ticket-modal.css`. Attached to the ticket as "Design 1". Made as an HTML mock, not in Stitch.
+
+- **Markup:** `<div class="modal-actions lane-modal-footer">`, last child of the modal. Inside: the trashcan (`icon-button secondary ticket-delete`), then `<div class="ticket-modal-header-group is-actions">` with Cancel and Done, both `secondary`. These are the ticket modal's classes, so its red trashcan rules and 10px button padding apply as they are
+- **Footer:** 77px tall, `--color-surface-raised` fill, 1px `--color-border` line on top, 24px from the buttons to the modal's edges, 8px between Cancel and Done. No z-index: the header's `z-index: 1` keeps the fields menu above it
+- **Border rules:** the ticket header's two `button.secondary` rules are widened to both footers with `:is()`, not copied
+- **Kill agent:** the shared rule would turn its red border grey, so it needs its own rule after it, for hover too. Remove `border-color` from `.modal-actions .kill-agent` in `modal.css`
+- **Header:** with two buttons gone it fits one row at 560px (77px), two when an update is waiting (129px), up to 178px when locked with an error
+- **Scroll padding:** top 166px (was 212), 186px when locked (was 236), bottom 85px
+- **Footer focus:** `scroll-padding-bottom: 0` while focus is in the footer. Without it, tabbing between Cancel and Done scrolls the settings
+- **Disabled trashcan:** the app's usual 0.55 opacity
+- **Motion:** none added
+
+Measured in headless Chrome with real Tab and Shift+Tab, at 420 to 1400px wide, locked and unlocked:
+- Inputs, selects and section headings always land fully clear of the header and footer
+- A prompt box can land partly behind the footer, because Chrome scrolls to its text cursor, not the whole box. At least its first line and the cursor stayed visible. This counts as meeting "never hidden"
+- Tabbing from the footer back into the header scrolls the settings to the top. The header already sits inside its scroll padding today, so this is not new
+
+Check in the running app: real hover, high-contrast themes, the Rules view, long store errors and workflow names that wrap in the header.
+
 ## Acceptance criteria
 - [ ] Footer: trashcan far left, Cancel then Done far right, sticky and opaque
 - [ ] No focused field hides behind the header or footer, at default, expanded and narrow widths, locked and unlocked

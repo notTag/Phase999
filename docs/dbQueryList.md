@@ -5988,3 +5988,21 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 SELECT lane_id, move_to_lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='<ticket>';
 ```
+
+## 2026-12-28 — ticket #365 Design lane (session 0102f579)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `2f5908fe-0ba4-4178-b0ae-155c2502959e`, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. No app queries changed.
+```sql
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id,lane_id,title FROM tickets WHERE project_path='<repo>' AND number=365;
+SELECT sql FROM sqlite_master WHERE name IN ('tickets');
+SELECT number, length(images_json), substr(images_json,1,250) FROM tickets WHERE project_path='<repo>' AND (images_json LIKE '%Design%' OR number=365) ORDER BY number DESC LIMIT 6;
+SELECT move_to_lane_id, move_on_complete, full_auto, ready_lane_id, move_rules, next_lane_rules_json FROM tickets WHERE id='<ticket>';
+SELECT lane_id, updated_at, move_to_lane_id, images_json, length(description), json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE id='<ticket>';
+SELECT next_lane_id,next_lane_rules_json FROM swim_lanes WHERE id='<design>';
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' AND updated_at='<last read>' RETURNING number, images_json, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

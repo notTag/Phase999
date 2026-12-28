@@ -156,3 +156,16 @@ None
 	- Answer (PRD agent): yes, otherwise they look unfinished beside a bordered Done
 - What about a global rule or a remote repo path typed before Cancel?
 	- Answer (PRD agent): both stay saved, they reach beyond the lane
+
+## Ticket #365, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- May a prompt box sit partly behind the footer after tabbing to it?
+	- Answer (Design agent, measured in headless Chrome): yes. Chrome scrolls to the text cursor, so the first line stays visible. Every other field lands fully clear
+- Do Publish and Get update get a border too, now that they sit beside bordered buttons?
+	- Answer (from the ticket): no, restyling them is out of scope
