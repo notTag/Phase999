@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<!-- #365 Design: sticky swimlane modal footer and bordered footer buttons, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. ?bare=<width>x<height>&state=<key> shows one modal alone, for measuring. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#365 Swimlane modal footer</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style id="proposed">
+  /* CHANGED: ticket-modal.css. The header's border rules now cover both modals' footer buttons. */
+  :is(.ticket-modal-actions-header, .modal-actions > .ticket-modal-header-group) button.secondary {
+    border: 1px solid var(--color-border);
+  }
+  :is(.ticket-modal-actions-header, .modal-actions > .ticket-modal-header-group) button.secondary:not(:disabled):hover {
+    border-color: var(--color-accent);
+    box-shadow: none;
+  }
+  /* NEW: after the two rules above. Kill agent keeps its red border, also on hover. Replaces border-color in modal.css. */
+  .modal-actions > .ticket-modal-header-group button.secondary.kill-agent,
+  .modal-actions > .ticket-modal-header-group button.secondary.kill-agent:not(:disabled):hover {
+    border-color: var(--color-destructive);
+  }
+
+  /* NEW: ticket-modal.css. No z-index: the header has 1, so its fields menu opens above the footer. */
+  .modal-actions.lane-modal-footer {
+    position: sticky;
+    bottom: -24px;
+    margin: 4px -24px -24px;
+    padding: 12px 24px 24px;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface-raised);
+  }
+  /* CHANGED: ticket-modal.css. Tallest header and footer, plus 8px so a focus ring clears them. The header is shorter now: was 212px, and 236px when locked. */
+  .lane-modal {
+    scroll-padding-top: 166px;
+    scroll-padding-bottom: 85px;
+  }
+  .lane-modal:has(.lane-modal-locked) {
+    scroll-padding-top: 186px;
+  }
+  /* NEW: the footer's own buttons sit inside that padding, so without this, focusing one scrolls the settings. */
+  .lane-modal:has(> .lane-modal-footer:focus-within) {
+    scroll-padding-bottom: 0;
+  }
+</style>
+<style>
+  /* Mock layout only */
+  .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-border: #DDD6C1; --color-destructive: #DC322F; --color-hover: #D3CBB880;
+    --agent-status-green: #22c55e; --agent-status-amber: #f59e0b;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-text-on-accent: #FFFFFF;
+    --color-accent: #2AA198; --color-border: #2b3c41; --color-destructive: #DC322F; --color-hover: #073642cc;
+    --agent-status-green: #22c55e; --agent-status-amber: #f59e0b;
+    color-scheme: dark;
+  }
+  body { margin: 0; background: #fff; }
+  body.sheet { width: 1704px; padding: 24px; box-sizing: border-box; }
+  main { display: grid; grid-template-columns: 808px 808px; gap: 24px 40px; align-items: start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #333; }
+  .stage { display: grid; justify-items: center; padding: 24px; color: var(--color-text); background: color-mix(in srgb, var(--color-surface) 58%, #000); }
+  .stage .modal { min-width: 0; max-width: none; max-height: none; }
+  /* Many modals on one sheet: keep each fields menu on its own button, and short */
+  .sheet .stage { anchor-scope: --lane-fields-menu; }
+  .sheet .lane-modal > .ticket-modal-header .filter-popover { max-height: 340px; }
+  /* Paints a hover, which a still image can't show */
+  .shows-hover { border-color: var(--color-accent) !important; background: var(--color-hover) !important; }
+  .shows-hover.ticket-delete { border-color: var(--color-destructive) !important; background: color-mix(in srgb, var(--color-destructive) 14%, transparent) !important; }
+</style>
+</head>
+<body>
+<script>
+const icon = (paths, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
+const TRASH = icon('<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/>')
+const EXPAND = icon('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>')
+const EYE_OFF = icon('<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>')
+const LOCK = icon('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', 14)
+const LOCK_REASON = 'Default is locked'
+const FIELDS = ['Agent prompt', 'Agent markdown file', 'Output', 'Orchestrator prompt', 'Agent Orchestrator markdown file', 'Orchestrator poll', 'Orchestrator agent', 'Orchestrator model', 'Agent', 'Shell', 'Model', 'Machine', 'Worktree and branch per ticket', 'Full auto', 'Next Lane']
+const FIELDS_MENU = `<div class="filter-popover">${FIELDS.map((label) => `<label><input type="checkbox" checked><span>${label}</span></label>`).join('')}</div>`
+
+const laneHeader = ({ noStatus, locked, update, error, menu }) => `
+  <div class="ticket-modal-header">
+    <p class="eyebrow">Swim lane</p>
+    <button class="full-auto-toggle" aria-pressed="false" ${locked ? 'disabled' : ''}>Full auto: Off</button>
+    <div class="filter-menu"><button class="icon-button" aria-label="Settings shown">${EYE_OFF}</button>${menu ? FIELDS_MENU : ''}</div>
+    <button class="icon-button" aria-label="Expand">${EXPAND}</button>
+    ${noStatus ? '' : `<div class="lane-modal-actions"><button class="secondary" ${update ? 'disabled' : ''}>Republish</button>${update ? `<button class="secondary danger lane-get-update" ${locked ? 'disabled' : ''}>Get update</button>` : ''}</div>`}
+    ${noStatus || locked || error ? `<div class="lane-modal-status">
+      ${locked ? `<span class="lane-modal-locked">${LOCK}${LOCK_REASON}</span>` : ''}
+      ${noStatus ? '<span class="field-hint">This column always exists — it holds tickets with no status.</span>' : ''}
+      ${error ? '<span class="field-hint field-error">Could not save this lane to the store.</span>' : ''}</div>` : ''}
+  </div>`
+
+const laneFooter = ({ noStatus, locked, hover }) => `
+  <div class="modal-actions lane-modal-footer">
+    ${noStatus ? '' : `<button class="icon-button secondary ticket-delete ${hover === 'delete' ? 'shows-hover' : ''}" aria-label="Delete In Development" title="${locked ? LOCK_REASON : 'Delete In Development — its tickets move to No status'}" ${locked ? 'disabled' : ''}>${TRASH}</button>`}
+    <div class="ticket-modal-header-group is-actions">
+      <button class="secondary">Cancel</button>
+      <button class="secondary ${hover === 'done' ? 'shows-hover' : ''}">Done</button>
+    </div>
+  </div>`
+
+const laneModal = (options) => {
+  const readonly = options.locked ? 'readonly' : ''
+  return `<section class="modal lane-modal resizable ${options.scrolled ? 'scrolled' : ''}" style="width:${options.width}px;height:${options.height}px;${options.alpha ? `--ui-alpha-modal:${options.alpha}` : ''}">
+    ${laneHeader(options)}
+    <input class="ticket-title-input" value="${options.noStatus ? 'No status' : 'In Development'}" ${readonly}>
+    <details class="modal-section" open><summary class="eyebrow">Agent</summary><div class="modal-section-body">
+      <label>Agent prompt<textarea class="agent-prompt" rows="6" ${readonly}>Work on the ticket in its own worktree.
+Keep the diff small and run the tests before you open a pull request.
+
+Report blockers as open questions.
+Move the ticket when the checklist is complete.</textarea></label>
+      <label>Agent markdown file<input class="agent-file-path" value="SwimlaneAgentPrompt/In-Development/AgentPrompt.md" ${readonly}></label>
+    </div></details>
+    <details class="modal-section" open><summary class="eyebrow">Orchestrator</summary><div class="modal-section-body">
+      <label>Orchestrator prompt<textarea class="agent-prompt" rows="5" ${readonly}>Start one agent per ticket. Report blockers to the Lead.</textarea></label>
+      <label>Agent Orchestrator markdown file<input class="agent-file-path" ${readonly}></label>
+      <label>Orchestrator agent<select ${options.locked ? 'disabled' : ''}><option>Claude Code</option></select></label>
+      <label>Orchestrator model<select ${options.locked ? 'disabled' : ''}><option>Default</option></select></label>
+    </div></details>
+    <details class="modal-section" open><summary class="eyebrow">Run settings</summary><div class="modal-section-body">
+      <label>Agent<select ${options.locked ? 'disabled' : ''}><option>Claude Code</option></select></label>
+      <label>Model<select ${options.locked ? 'disabled' : ''}><option>Default</option></select></label>
+      <label>Next Lane<select ${options.locked ? 'disabled' : ''}><option>Merge Request Review</option></select></label>
+    </div></details>
+    ${laneFooter(options)}
+  </section>`
+}
+
+const ticketModal = ({ live, resume, hover, width }) => `<section class="modal ticket-modal" style="width:${width}px">
+  <input class="ticket-title-input" value="Swimlane modal: Delete Lane and Done buttons">
+  <details class="modal-section"><summary class="eyebrow">Details</summary></details>
+  <div class="modal-actions">
+    <button class="icon-button secondary ticket-delete" aria-label="Delete ticket" title="Delete ticket">${TRASH}</button>
+    <p class="ticket-timestamps"><span>Created Dec 28, 2026 ·</span> <span>Updated Dec 28, 2026, 12:20 PM</span></p>
+    <div class="ticket-modal-header-group is-actions">
+      ${live ? '<button class="secondary danger kill-agent">■ Kill agent</button><span class="agent-run-status" role="status">Agent running · terminal</span>' : ''}
+      <button class="secondary">Cancel</button>
+      <button class="secondary ticket-done ${hover === 'done' ? 'shows-hover' : ''}">Done</button>
+      ${resume ? '<button class="secondary">⏯ Resume</button>' : ''}
+    </div>
+  </div>
+</section>`
+
+const frame = (name, modal, theme = 'light') => `<div class="${theme}"><p class="frame-name">${name}</p><div class="stage">${modal}</div></div>`
+const lane = (options) => laneModal({ width: 560, height: 420, ...options })
+
+const STATES = { default: {}, update: { update: true }, error: { update: true, error: true }, locked: { update: true, locked: true }, lockedError: { update: true, locked: true, error: true }, noStatus: { noStatus: true }, menu: { menu: true } }
+const query = new URLSearchParams(location.search)
+
+if (query.has('bare')) {
+  const [width, height] = query.get('bare').split('x').map(Number)
+  document.body.className = 'light'
+  document.body.innerHTML = laneModal({ width, height, ...STATES[query.get('state') ?? 'default'] })
+} else {
+  document.body.className = 'sheet'
+  document.body.innerHTML = `<main>
+    ${frame('1 · Fields menu opens over the footer', lane({ menu: true }))}
+    ${frame('2 · Scrolled: settings pass under the header and footer', lane({ scrolled: true }))}
+    ${frame('3 · Dark, update waiting, Done hovered', lane({ update: true, hover: 'done' }), 'dark')}
+    ${frame('4 · Locked: trashcan off, Cancel and Done still work', lane({ locked: true }), 'dark')}
+    ${frame('5 · No status lane: no trashcan', lane({ noStatus: true }))}
+    ${frame('6 · Translucent modal, scrolled: footer stays opaque. Trashcan hovered', lane({ alpha: 55, scrolled: true, hover: 'delete' }))}
+    ${frame('7 · Expanded', lane({ width: 760, height: 360, scrolled: true }))}
+    ${frame('8 · Ticket modal: Cancel and Done bordered, Done hovered', ticketModal({ width: 760, hover: 'done' }) )}
+    ${frame('9 · Ticket modal, live agent: Kill agent has a red border', ticketModal({ width: 760, live: true }), 'dark')}
+    ${frame('10 · Ticket modal, resumable: Resume matches Done', ticketModal({ width: 760, resume: true }))}
+  </main>`
+  document.querySelectorAll('.scrolled').forEach((modal) => { modal.scrollTop = 150 })
+}
+</script>
+</body>
+</html>

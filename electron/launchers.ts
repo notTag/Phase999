@@ -2,8 +2,9 @@ import { execFile } from 'node:child_process'
 
 import { ghosttyOsascriptArgs, itermOsascriptArgs, terminalOsascriptArgs } from './terminalLaunch.js'
 import { readActiveSpaceId } from './spaces.js'
+import { groupSessionTabs } from '../src/shared/sessionWindows.js'
 import { isOrchestratorTabTitle } from '../src/shared/orchestrator.js'
-import type { TerminalTab } from '../src/shared/projectTypes.js'
+import type { SessionWindow, SessionWindowGroup, TerminalTab } from '../src/shared/projectTypes.js'
 
 // Hand a folder to a macOS app via Launch Services. Resolves on a successful
 // hand-off; rejects (non-zero exit) when the app isn't installed, which the
@@ -32,21 +33,28 @@ export const run = (bin: string, args: string[]) =>
     )
   })
 
-export const openTerminalWithCommands = (projectPath: string, tabs: TerminalTab[]) =>
-  run('osascript', terminalOsascriptArgs(projectPath, tabs))
+type OsascriptArgsBuilder = (projectPath: string, tabs: TerminalTab[]) => string[]
 
-export const openItermWithCommands = (projectPath: string, tabs: TerminalTab[]) =>
-  run('osascript', itermOsascriptArgs(projectPath, tabs))
+export const createWindowPerGroupLauncher =
+  (osascriptArgsFor: OsascriptArgsBuilder, runOsascript: (args: string[]) => Promise<unknown>) =>
+  async (projectPath: string, groups: SessionWindowGroup[]) => {
+    for (const { tabs } of groups) await runOsascript(osascriptArgsFor(projectPath, tabs))
+  }
 
-type GhosttyWindowRole = 'ticket' | 'orchestrator'
+const runOsascript = (args: string[]) => run('osascript', args)
 
-export const ghosttyWindowKey = (projectPath: string, spaceId: number | null, role: GhosttyWindowRole) =>
-  `${projectPath}|${spaceId ?? 'none'}|${role}`
+export const openTerminalWithCommands = createWindowPerGroupLauncher(terminalOsascriptArgs, runOsascript)
 
-const tabsByRole = (tabs: TerminalTab[]): [GhosttyWindowRole, TerminalTab[]][] => [
-  ['ticket', tabs.filter((tab) => !isOrchestratorTabTitle(tab.title))],
-  ['orchestrator', tabs.filter((tab) => isOrchestratorTabTitle(tab.title))]
-]
+export const openItermWithCommands = createWindowPerGroupLauncher(itermOsascriptArgs, runOsascript)
+
+export const ghosttyWindowKey = (projectPath: string, spaceId: number | null, window: SessionWindow) =>
+  `${projectPath}|${spaceId ?? 'none'}|${window}`
+
+export const groupTabsByTitle = (tabs: TerminalTab[]): SessionWindowGroup[] => {
+  const orchestratorTabs = tabs.filter((tab) => isOrchestratorTabTitle(tab.title))
+  const ticketTabs = tabs.filter((tab) => !isOrchestratorTabTitle(tab.title))
+  return groupSessionTabs({ ticketTabs, orchestratorTabs, leadTabs: [] }, { ticketsSeparate: true, leadSeparate: false })
+}
 
 type GhosttyLauncherDependencies = {
   runOsascript: (args: string[]) => Promise<string>
@@ -62,13 +70,12 @@ export const createGhosttyLauncher = ({ runOsascript, readActiveSpaceId }: Ghost
   const windowIdByKey = new Map<string, string>()
   let launchQueue: Promise<unknown> = Promise.resolve()
 
-  return (projectPath: string, tabs: TerminalTab[]) => {
+  return (projectPath: string, groups: SessionWindowGroup[]) => {
     const launch = launchQueue.then(async () => {
       const spaceId = await readActiveSpaceId()
-      for (const [role, roleTabs] of tabsByRole(tabs)) {
-        if (roleTabs.length === 0) continue
-        const key = ghosttyWindowKey(projectPath, spaceId, role)
-        const args = ghosttyOsascriptArgs(projectPath, roleTabs, windowIdByKey.get(key))
+      for (const { window, tabs } of groups) {
+        const key = ghosttyWindowKey(projectPath, spaceId, window)
+        const args = ghosttyOsascriptArgs(projectPath, tabs, windowIdByKey.get(key))
         windowIdByKey.set(key, await runOsascript(args))
       }
     })
@@ -77,7 +84,4 @@ export const createGhosttyLauncher = ({ runOsascript, readActiveSpaceId }: Ghost
   }
 }
 
-export const openGhosttyWithCommands = createGhosttyLauncher({
-  runOsascript: (args) => run('osascript', args),
-  readActiveSpaceId
-})
+export const openGhosttyWithCommands = createGhosttyLauncher({ runOsascript, readActiveSpaceId })

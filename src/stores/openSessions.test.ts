@@ -9,7 +9,7 @@ import {
   type HeadlessOrchestratorRun
 } from '@/shared/projectTypes'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
-import { checkOpenSessions } from '@/stores/openSessions'
+import { checkOpenSessions, checkTabsOfProjects } from '@/stores/openSessions'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 import { mockEntityWrites, openedInProject, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
@@ -115,16 +115,41 @@ describe('checkOpenSessions', () => {
   })
 })
 
+describe('checkTabsOfProjects', () => {
+  it('asks each terminal once for every project and gives each project its own tabs', async () => {
+    const otherPath = '/code/web'
+    const otherDevTitle = orchestratorTabTitle({ name: 'In Development' }, otherPath)
+    const store = useProjectsStore()
+    store.state.boards = { ...store.state.boards, [otherPath]: structuredClone(stateWithTicketIn('dev').boards![PROJECT_PATH]) }
+    openTabsIn('ghostty', [DEV_TITLE, otherDevTitle])
+
+    const tabCheck = checkTabsOfProjects(store, [PROJECT_PATH, otherPath])
+    const lanes = await checkOpenSessions(store, PROJECT_PATH, tabCheck).lanes
+    const otherLanes = await checkOpenSessions(store, otherPath, tabCheck).lanes
+
+    expect(lanes.sessions.map(({ tab }) => tab?.title)).toEqual([DEV_TITLE])
+    expect(otherLanes.sessions.map(({ tab }) => tab?.title)).toEqual([otherDevTitle])
+    expect(api.terminalTabsAlive).toHaveBeenCalledTimes(TERMINAL_TARGETS.length)
+  })
+})
+
 describe('startLeadOrchestrator', () => {
   it('opens only the Lead tab, on the chosen machine', async () => {
     const store = useProjectsStore()
     const session = await store.startLeadOrchestrator(PROJECT_PATH, tabLaunch)
 
     expect(api.autoRunLane).toHaveBeenCalledExactlyOnceWith(
-      PROJECT_PATH, 'iterm2', [], false, undefined, 'box', { box: '~/app' }, tabLaunch.tab
+      PROJECT_PATH, 'iterm2', [], false, undefined, 'box', { box: '~/app' }, tabLaunch.tab, {}
     )
     expect(session.tab).toEqual({ terminalId: 'iterm2', title: LEAD_TITLE })
     expect(store.notice).toBe('Lead orchestrator started.')
+  })
+
+  it('follows the saved Lead window choice', async () => {
+    const store = useProjectsStore()
+    await store.saveBoardPreferences(PROJECT_PATH, { ...store.boardPreferences(PROJECT_PATH), sessionWindows: { leadSeparate: true } })
+    await store.startLeadOrchestrator(PROJECT_PATH, tabLaunch)
+    expect(api.autoRunLane.mock.calls[0][8]).toEqual({ leadSeparate: true })
   })
 
   it('starts a headless Lead and records its run', async () => {

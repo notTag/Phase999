@@ -12,7 +12,12 @@ import {
   findAgent,
   isRemoteMachine,
   knownLeadOrchestratorSettings,
+  knownSessionWindows,
   leadOrchestratorTabTitle,
+  openWindowHint,
+  sessionWindowsFor,
+  type SessionWindowChoice,
+  type SessionWindows,
   type SwimLane,
   type Ticket
 } from '@/shared/projectTypes'
@@ -23,7 +28,7 @@ import { useBoardContext } from './boardContext'
 const props = defineProps<{ lane: SwimLane; tickets: Ticket[]; startsOrchestratorOnly?: boolean }>()
 const emit = defineEmits<{ close: []; confirm: [choice: AutoRunChoice] }>()
 
-const { agents, autoRunDefaults, board, openInStore, projectPath, store } = useBoardContext()
+const { agents, autoRunDefaults, board, openInStore, preferences, projectPath, store } = useBoardContext()
 const machines = useMachinesStore()
 
 const startPicks = autoRunStartPicks(props.lane, autoRunDefaults.value, agents.value, openInStore.selectedId)
@@ -134,6 +139,29 @@ onMounted(async () => {
   leadAlreadyRunning.value = await store.isLeadOrchestratorRunning(projectPath.value).catch(() => false)
 })
 
+const savedSessionWindows = knownSessionWindows(preferences.value.sessionWindows)
+const changedSessionWindows = ref<SessionWindowChoice>({})
+const sessionWindows = computed(() =>
+  sessionWindowsFor(terminalId.value, { ...savedSessionWindows, ...changedSessionWindows.value })
+)
+const changeSessionWindow = (key: keyof SessionWindows, event: Event) => {
+  const { checked } = event.target as HTMLInputElement
+  const { [key]: _replaced, ...otherChanges } = changedSessionWindows.value
+  const startingWindows = sessionWindowsFor(terminalId.value, savedSessionWindows)
+  const isBackToStart = checked === startingWindows[key]
+  changedSessionWindows.value = isBackToStart ? otherChanges : { ...otherChanges, [key]: checked }
+}
+const offersTicketWindow = computed(() => !isHeadless.value && !props.startsOrchestratorOnly)
+const offersLeadWindow = computed(() => !isHeadless.value && wantsLeadOrchestrator.value && !leadLocked.value)
+const terminalWindowHint = computed(() => {
+  const terminal = TERMINAL_TARGETS.find((target) => target.id === terminalId.value)
+  return terminal ? openWindowHint(terminal) : ''
+})
+const sharesTicketWindow = computed(() => offersTicketWindow.value && !sessionWindows.value.ticketsSeparate)
+const sharesLeadWindow = computed(() => offersLeadWindow.value && !sessionWindows.value.leadSeparate)
+const windowHintIdWhen = (sharesWindow: boolean) =>
+  sharesWindow && terminalWindowHint.value ? 'auto-run-window-hint' : undefined
+
 const placementHint = computed(() => {
   const usesWorktrees = autoRunUsesWorktrees(props.lane)
   const onMachine = isRemoteMachine(laneMachine.value) ? ` on ${machines.labelOf(laneMachine.value)}` : ''
@@ -157,7 +185,8 @@ const confirm = () =>
     machine: laneMachine.value,
     orchestratorMachine: orchestratorMachine.value,
     autoApprove: offersAutoApprove.value && autoApprove.value,
-    startsLeadOrchestrator: !leadLocked.value && wantsLeadOrchestrator.value
+    startsLeadOrchestrator: !leadLocked.value && wantsLeadOrchestrator.value,
+    changedSessionWindows: changedSessionWindows.value
   })
 </script>
 
@@ -234,6 +263,16 @@ const confirm = () =>
           </span>
         </label>
         <p v-if="!startsOrchestratorOnly" class="field-hint">{{ placementHint }}</p>
+        <label v-if="offersTicketWindow" class="checkbox-label">
+          <input
+            type="checkbox"
+            :checked="sessionWindows.ticketsSeparate"
+            :aria-describedby="windowHintIdWhen(sharesTicketWindow)"
+            @change="changeSessionWindow('ticketsSeparate', $event)"
+          />
+          Open ticket agents in a separate window from the orchestrator
+        </label>
+        <p v-if="sharesTicketWindow && terminalWindowHint" id="auto-run-window-hint" class="field-hint">{{ terminalWindowHint }}</p>
         <label class="checkbox-label">
           <input
             type="checkbox"
@@ -245,6 +284,20 @@ const confirm = () =>
           Start a Lead orchestrator
         </label>
         <p id="auto-run-lead-hint" class="field-hint">{{ leadHint }}</p>
+        <div v-if="offersLeadWindow" class="auto-run-lead-window">
+          <label class="checkbox-label">
+            <input
+              type="checkbox"
+              :checked="sessionWindows.leadSeparate"
+              :aria-describedby="windowHintIdWhen(sharesLeadWindow)"
+              @change="changeSessionWindow('leadSeparate', $event)"
+            />
+            Open the Lead in a separate window from the orchestrator
+          </label>
+          <p v-if="sharesLeadWindow && !sharesTicketWindow && terminalWindowHint" id="auto-run-window-hint" class="field-hint">
+            {{ terminalWindowHint }}
+          </p>
+        </div>
       </section>
       <div class="auto-run-launch-checks">
         <RemotePathField

@@ -9,6 +9,7 @@ import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import LaneSettingsModal from './LaneSettingsModal.vue'
 import { NO_NEIGHBOURS } from './neighbourIds'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
+import OrchestratorPollStepper from './OrchestratorPollStepper.vue'
 
 const editLane = vi.fn()
 const updateWorkflowLane = vi.fn()
@@ -31,7 +32,9 @@ vi.mock('./boardContext', () => ({
     agents: computed(() => []),
     preferences,
     savePreferences: vi.fn(),
-    editLane,
+    editLane: (lane: SwimLane, patch: Partial<SwimLane>) => {
+      if (!workflowLockedReason(activeWorkflow(shownBoard.value))) editLane(lane, patch)
+    },
     nextLaneOptionsFor: () => [],
     autoRunTerminal: () => ({ id: 'terminal', label: 'Terminal' }),
     autoRunAgent: () => ({ id: 'claude-code', name: 'Claude Code', command: 'claude' }),
@@ -97,14 +100,27 @@ describe('LaneSettingsModal header actions', () => {
   const headerButtonLabels = (lane: SwimLane) =>
     mountLane(lane).findAll('.ticket-modal-header .lane-modal-actions button').map((button) => button.text())
 
-  it('renders Delete lane first and Done last inside the header, with no footer', () => {
-    expect(headerButtonLabels(laneWith(false))).toEqual(['Delete lane', 'Publish', 'Done'])
-    expect(mountLane(laneWith(false)).find('.modal-actions').exists()).toBe(false)
+  const footerButtonLabels = (lane: SwimLane) =>
+    mountLane(lane).findAll('.lane-modal-footer button').map((button) => button.attributes('aria-label') ?? button.text())
+
+  it('keeps Publish in the header and puts the trashcan, Cancel and Done in the footer', () => {
+    expect(headerButtonLabels(laneWith(false))).toEqual(['Publish'])
+    expect(footerButtonLabels(laneWith(false))).toEqual(['Delete Build', 'Cancel', 'Done'])
   })
 
-  it('shows the hint and only Done on the No status lane', () => {
+  it('emits delete from the trashcan, which says where the tickets go', async () => {
+    const lane = laneWith(false)
+    const modal = mountLane(lane)
+    const trashcan = modal.get('.lane-modal-footer .ticket-delete')
+    expect(trashcan.attributes('title')).toBe('Delete Build — its tickets move to No status')
+    await trashcan.trigger('click')
+    expect(modal.emitted('delete')).toEqual([[lane]])
+  })
+
+  it('shows the hint, Cancel and Done but no trashcan on the No status lane', () => {
     const unassignedLane = { ...laneWith(false), id: UNASSIGNED_LANE_ID }
-    expect(headerButtonLabels(unassignedLane)).toEqual(['Done'])
+    expect(headerButtonLabels(unassignedLane)).toEqual([])
+    expect(footerButtonLabels(unassignedLane)).toEqual(['Cancel', 'Done'])
     expect(mountLane(unassignedLane).get('.ticket-modal-header .lane-modal-status').text()).toContain('This column always exists')
   })
 
@@ -442,7 +458,7 @@ describe('LaneSettingsModal on a locked workflow', () => {
       .filter((field) => !(field.element as HTMLSelectElement).disabled)
     expect(editableFields.map((field) => field.html())).toEqual([])
     expect(enabledChoices.map((field) => field.html())).toEqual([])
-    expect(modal.get('.lane-delete').attributes()).toMatchObject({ disabled: '', title: 'Dev is locked' })
+    expect(modal.get('.ticket-delete').attributes()).toMatchObject({ disabled: '', title: 'Dev is locked' })
     expect(modal.get('.full-auto-toggle').attributes()).toMatchObject({ disabled: '', title: 'Dev is locked' })
   })
 
@@ -462,5 +478,193 @@ describe('LaneSettingsModal on a locked workflow', () => {
     expect(modal.get<HTMLInputElement>('.ticket-title-input').element.value).toBe(savedName)
     modal.unmount()
     expect(updateWorkflowLane).not.toHaveBeenCalled()
+  })
+})
+
+describe('LaneSettingsModal Cancel', () => {
+  const PROMPT_VIEWS = { agent: 'text', orchestrator: 'text' } as const
+  const showWorkflow = (locked: boolean, activeWorkflowId = 'default') => {
+    const workflows = ['default', 'copy'].map((id) => ({ id, name: id, lanes: [], locked }))
+    shownBoard.value = { ...emptyBoard, workflows, activeWorkflowId }
+  }
+  const savedLane: SwimLane = {
+    ...laneWith(false),
+    agentPrompt: 'Saved prompt',
+    agentFilePath: '/saved.md',
+    autoRunTerminalId: 'iterm2',
+    orchestratorPollMinutes: 5,
+    orchestratorPollActive: true,
+    currentAgentOrchestratorPrompt: 'Mine {{tickets}} {{ticket_numbers}}',
+    orchestratorPrompt: 'Old extras'
+  }
+  type LaneModal = ReturnType<typeof mountLane>
+  const clickFooterButton = async (modal: LaneModal, label: string) => {
+    const button = modal.findAll('.lane-modal-footer button').find((candidate) => candidate.text() === label)
+    await button!.trigger('click')
+  }
+  const typeWithoutBlur = async (modal: LaneModal, selector: string, text: string) => {
+    const field = modal.get(selector)
+    ;(field.element as HTMLTextAreaElement).value = text
+    await field.trigger('input')
+  }
+  const pollStepper = (modal: LaneModal) => modal.getComponent(OrchestratorPollStepper)
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    editLane.mockReset()
+    updateWorkflowLane.mockReset()
+    preferences.value = { hiddenLaneModalFields: [], hiddenLaneModalFieldsByLane: {} }
+    Object.assign(lanePromptView, PROMPT_VIEWS)
+    showWorkflow(false)
+  })
+  afterEach(() => {
+    shownBoard.value = emptyBoard
+  })
+
+  const editRoutes: [string, (modal: LaneModal) => unknown, Partial<SwimLane>][] = [
+    ['a select', (modal) => modal.findAll('select').at(-1)!.setValue('warp'), { autoRunTerminalId: 'iterm2' }],
+    ['a field that was unset', (modal) => modal.getComponent(NextLaneRulesTable).vm.$emit('update:otherwiseLaneId', 'qa'), { nextLaneId: undefined }],
+    ['a typed prompt', (modal) => modal.get('#lane-agent-prompt').setValue('typed'), { agentPrompt: 'Saved prompt' }],
+    [
+      'a typed orchestrator prompt',
+      (modal) => modal.get('#lane-orchestrator-prompt').setValue('typed'),
+      { currentAgentOrchestratorPrompt: savedLane.currentAgentOrchestratorPrompt, orchestratorPrompt: 'Old extras' }
+    ],
+    ['a poll step', (modal) => pollStepper(modal).vm.$emit('step', 1), { orchestratorPollMinutes: 5, orchestratorPollActive: true }],
+    [
+      'a followed app default',
+      (modal) => modal.get('.lane-prompt-restore-app-default').trigger('click'),
+      { currentAgentOrchestratorPrompt: savedLane.currentAgentOrchestratorPrompt }
+    ],
+    [
+      'a prompt saved as app default',
+      (modal) => modal.get('.lane-prompt-save-default').trigger('click'),
+      { currentAgentOrchestratorPrompt: savedLane.currentAgentOrchestratorPrompt }
+    ]
+  ]
+
+  it.each(editRoutes)('restores %s and closes', async (_route, edit, savedFields) => {
+    const modal = mountLane(savedLane)
+    await edit(modal)
+    await flushPromises()
+    editLane.mockClear()
+    await clickFooterButton(modal, 'Cancel')
+    expect(modal.emitted('close')).toHaveLength(1)
+    expect(editLane.mock.calls).toEqual([[savedLane, savedFields]])
+  })
+
+  it('restores the value from before the first of several edits', async () => {
+    const modal = mountLane(savedLane)
+    await modal.get('.ticket-title-input').setValue('First')
+    await modal.setProps({ lane: { ...savedLane, name: 'First' } })
+    await modal.get('.ticket-title-input').setValue('Second')
+    await clickFooterButton(modal, 'Cancel')
+    expect(editLane.mock.lastCall?.[1]).toEqual({ name: 'Build' })
+  })
+
+  it('drops text still being typed', async () => {
+    const modal = mountLane(savedLane)
+    await typeWithoutBlur(modal, '#lane-agent-prompt', 'typed')
+    await clickFooterButton(modal, 'Cancel')
+    modal.unmount()
+    expect(updateWorkflowLane).not.toHaveBeenCalled()
+    expect(editLane).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing without edits', async () => {
+    const modal = mountLane(savedLane)
+    await clickFooterButton(modal, 'Cancel')
+    expect(modal.emitted('close')).toHaveLength(1)
+    modal.unmount()
+    expect(editLane).not.toHaveBeenCalled()
+    expect(updateWorkflowLane).not.toHaveBeenCalled()
+  })
+
+  it('only closes when the workflow was locked after an edit', async () => {
+    const modal = mountLane(savedLane)
+    await modal.get('.ticket-title-input').setValue('Edited')
+    editLane.mockClear()
+    showWorkflow(true)
+    await modal.vm.$nextTick()
+    await clickFooterButton(modal, 'Cancel')
+    expect(modal.emitted('close')).toHaveLength(1)
+    expect(editLane).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['another lane', (modal: LaneModal) => modal.setProps({ lane: { ...savedLane, id: 'review' } })],
+    ['another workflow', (modal: LaneModal) => {
+      showWorkflow(false, 'copy')
+      return modal.vm.$nextTick()
+    }]
+  ])('covers only edits made after moving to %s', async (_target, move) => {
+    const modal = mountLane(savedLane)
+    await modal.get('.ticket-title-input').setValue('Edited')
+    await typeWithoutBlur(modal, '#lane-agent-prompt', 'typed')
+    await move(modal)
+    editLane.mockClear()
+    await clickFooterButton(modal, 'Cancel')
+    expect(updateWorkflowLane).toHaveBeenCalledOnce()
+    expect(editLane).not.toHaveBeenCalled()
+  })
+
+  it.each([[true, 0], [false, 1]])('after Get update succeeded=%s restores %i time(s)', async (succeeded, restoreCount) => {
+    const pendingLink = { storeEntryId: 'entry', publishedAt: '', updatePending: true }
+    shownBoard.value = { ...shownBoard.value, laneStoreLinks: { build: pendingLink } }
+    getLaneUpdate.mockResolvedValueOnce(succeeded)
+    const modal = mountLane(savedLane)
+    await modal.get('.ticket-title-input').setValue('Edited')
+    await modal.get('[aria-label="Get update for Build"]').trigger('click')
+    await modal.get('[aria-label="Confirm get update for Build"]').trigger('click', { detail: 1 })
+    await flushPromises()
+    editLane.mockClear()
+    await clickFooterButton(modal, 'Cancel')
+    expect(editLane).toHaveBeenCalledTimes(restoreCount)
+  })
+
+  it('stops a pending Save as app default from clearing the restored prompt', async () => {
+    let finishSave = (_saved: boolean) => undefined as void
+    saveDefaultOrchestratorPrompt.mockImplementationOnce(() => new Promise<boolean>((resolve) => (finishSave = resolve)))
+    const modal = mountLane(savedLane)
+    await modal.get('.lane-prompt-save-default').trigger('click')
+    await clickFooterButton(modal, 'Cancel')
+    finishSave(true)
+    await flushPromises()
+    expect(updateWorkflowLane).not.toHaveBeenCalled()
+  })
+
+  it('still follows a new app default after another lane is cancelled', async () => {
+    let finishSave = (_saved: boolean) => undefined as void
+    saveDefaultOrchestratorPrompt.mockImplementationOnce(() => new Promise<boolean>((resolve) => (finishSave = resolve)))
+    const modal = mountLane(savedLane)
+    await modal.get('.lane-prompt-save-default').trigger('click')
+    await modal.setProps({ lane: { ...savedLane, id: 'review' } })
+    await clickFooterButton(modal, 'Cancel')
+    finishSave(true)
+    await flushPromises()
+    expect(updateWorkflowLane.mock.lastCall?.slice(2)).toEqual(['build', { currentAgentOrchestratorPrompt: '' }])
+  })
+
+  it.each([
+    ['global rule made lane-only', '- Global rule\n- Lane rule'],
+    ['lane rule made global', '']
+  ])('keeps a %s, so the rule is neither lost nor doubled', async (_move, promptAfterMove) => {
+    lanePromptView.agent = 'rules'
+    const modal = mountLane({ ...savedLane, agentPrompt: '- Lane rule' })
+    const rulesEditor = modal.getComponent(PromptRulesEditor)
+    rulesEditor.vm.$emit('save', promptAfterMove)
+    rulesEditor.vm.$emit('ruleScopeMoved')
+    rulesEditor.vm.$emit('save', 'edited after the move')
+    await flushPromises()
+    await clickFooterButton(modal, 'Cancel')
+    expect(editLane.mock.lastCall?.[1]).toEqual({ agentPrompt: promptAfterMove })
+  })
+
+  it('Done keeps edits', async () => {
+    const modal = mountLane(savedLane)
+    await modal.get('.ticket-title-input').setValue('Edited')
+    await clickFooterButton(modal, 'Done')
+    expect(modal.emitted('close')).toHaveLength(1)
+    expect(editLane.mock.calls).toEqual([[savedLane, { name: 'Edited' }]])
   })
 })

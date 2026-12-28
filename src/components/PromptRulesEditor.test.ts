@@ -82,6 +82,7 @@ describe('PromptRulesEditor global rules', () => {
     await editor.get('[aria-label="Make rule 2 global"]').trigger('click')
     expect(editor.emitted('save')).toEqual([['']])
     expect(editor.emitted('saveGlobal')).toEqual([[['global rule', 'lane rule']]])
+    expect(editor.emitted('ruleScopeMoved')).toHaveLength(1)
   })
 
   it('moves a global rule into this lane when its globe is released', async () => {
@@ -89,6 +90,7 @@ describe('PromptRulesEditor global rules', () => {
     await editor.get('[aria-label="Make rule 1 lane-only"]').trigger('click')
     expect(editor.emitted('save')).toEqual([['- global rule\n- lane rule']])
     expect(editor.emitted('saveGlobal')).toEqual([[[]]])
+    expect(editor.emitted('ruleScopeMoved')).toHaveLength(1)
   })
 
   it('saves a global rule still being typed when the editor closes', async () => {

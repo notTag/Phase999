@@ -1,6 +1,6 @@
-import { laneSessions, sessionTabTitles, ticketSessions, type OpenSession } from '@/shared/openSessions'
+import { laneSessions, sessionTabTitles, ticketSessions, type OpenSession, type OpenTab } from '@/shared/openSessions'
 import { LEAD_ORCHESTRATOR_RUN_KEY, leadOrchestratorTabTitle, type HeadlessOrchestratorRun } from '@/shared/projectTypes'
-import { checkTabsAmong, isOrchestratorAlive, runningLeadSession } from '@/stores/agentRuns'
+import { checkTabsAmong, isOrchestratorAlive, runningLeadSession, type TabCheck } from '@/stores/agentRuns'
 import { useMachinesStore } from '@/stores/machines'
 import type { ProjectsStore } from '@/stores/projects'
 
@@ -37,10 +37,26 @@ const defaultOrchestratorMachine = (store: ProjectsStore, path: string): string 
   return machineRef && useMachinesStore().isKnown(machineRef) ? machineRef : undefined
 }
 
-export const checkOpenSessions = (store: ProjectsStore, path: string): OpenSessionsCheck => {
+const tabTitlesOf = (store: ProjectsStore, path: string): string[] => [
+  leadOrchestratorTabTitle(path),
+  ...sessionTabTitles(store.board(path), path)
+]
+
+export const checkTabsOfProjects = async (store: ProjectsStore, paths: string[]): Promise<TabCheck> => {
+  if (paths.length === 0) return { openTabs: [], hasFailedCheck: false }
+  const titles = paths.flatMap((path) => tabTitlesOf(store, path))
+  return checkTabsAmong(titles)
+}
+
+export const laneTabSessionsOf = (store: ProjectsStore, path: string, openTabs: OpenTab[]): OpenSession[] =>
+  laneSessions(store.board(path), path, openTabs, new Map(), defaultOrchestratorMachine(store, path))
+
+export const checkOpenSessions = (
+  store: ProjectsStore,
+  path: string,
+  tabCheck: Promise<TabCheck> = checkTabsOfProjects(store, [path])
+): OpenSessionsCheck => {
   const board = store.board(path)
-  const titles = [leadOrchestratorTabTitle(path), ...sessionTabTitles(board, path)]
-  const tabCheck = checkTabsAmong(titles)
   const lanes = async (): Promise<SessionList> => {
     const [tabs, headless] = await Promise.all([tabCheck, aliveHeadlessLaneRuns(store, path)])
     const defaultMachineRef = defaultOrchestratorMachine(store, path)

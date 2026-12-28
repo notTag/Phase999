@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type VNode } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch, type VNode } from 'vue'
 import { laneModalExpanded, laneModalSectionsOpen, lanePromptView, vEdgeResize } from '@/modalWidth'
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import ModelField from '@/components/ModelField.vue'
@@ -10,6 +10,7 @@ import NextLaneRulesTable from './NextLaneRulesTable.vue'
 import LockIcon from '@/components/icons/LockIcon.vue'
 import { lockedControl, lockedText } from '@/components/lockedAttributes'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
+import TrashIcon from '@/components/icons/TrashIcon.vue'
 import FullAutoToggle from './FullAutoToggle.vue'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import PromptViewToggle from '@/components/PromptViewToggle.vue'
@@ -65,13 +66,31 @@ const {
   agents,
   preferences,
   savePreferences,
-  editLane,
+  editLane: saveLaneEdit,
   autoRunTerminal,
   autoRunAgent,
   orchestratorContextFor,
   nextLaneOptionsFor
 } = useBoardContext()
 const { notePressTarget, closeIfPressStartedOnBackdrop } = useBackdropPress()
+
+type LanePatch = Partial<Omit<SwimLane, 'id'>>
+const valuesBeforeEdit = new Map<keyof LanePatch, unknown>()
+
+const rememberValuesBeforeEdit = (editedFields: (keyof LanePatch)[]) => {
+  for (const field of editedFields) {
+    if (valuesBeforeEdit.has(field)) continue
+    const currentValue = toRaw(props.lane[field])
+    valuesBeforeEdit.set(field, structuredClone(currentValue))
+  }
+}
+
+const fieldsOf = (patch: LanePatch) => Object.keys(patch) as (keyof LanePatch)[]
+
+const editLane = (lane: SwimLane, patch: LanePatch) => {
+  rememberValuesBeforeEdit(fieldsOf(patch))
+  saveLaneEdit(lane, patch)
+}
 
 // Bound as :text strings so they can carry \n line breaks for the bubble's pre-line (#112).
 const agentPromptTip =
@@ -112,6 +131,7 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', closeLaneFieldsM
 // Steps inside the queued mutate, not from the view's lane: the view only sees
 // a click's result once its write lands, so fast clicks would repeat a step.
 const stepOrchestratorPoll = (laneId: string, step: -1 | 1) => {
+  rememberValuesBeforeEdit(['orchestratorPollMinutes', 'orchestratorPollActive'])
   void store.updateBoard(projectPath.value, (board) => {
     const currentLane = boardLaneById(board, laneId)
     const patch = currentLane && steppedOrchestratorPoll(currentLane, step)
@@ -183,8 +203,7 @@ const openLaneOrchestratorDiffersFromAppDefault = computed(() => {
   return typedPrompt !== '' && typedPrompt !== appDefaultOrchestratorPrompt.value.trim() && !untouchedAppDefault
 })
 
-type LaneTextPatch = Partial<Omit<SwimLane, 'id'>>
-type HeldLaneEdit = { projectPath: string; workflowId: string; laneId: string; patch: LaneTextPatch; textBeforeTyping?: string }
+type HeldLaneEdit = { projectPath: string; workflowId: string; laneId: string; patch: LanePatch; textBeforeTyping?: string }
 const heldEdits = reactive<Partial<Record<LaneTextField, HeldLaneEdit>>>({})
 const hasHeldEdits = computed(() => Object.keys(heldEdits).length > 0)
 
@@ -203,7 +222,7 @@ watch(
 const shownWorkflowId = computed(() => activeWorkflowId(board.value))
 const shownLaneKey = computed(() => `${projectPath.value}:${shownWorkflowId.value}:${props.lane.id}`)
 
-const laneTextPatch: Record<LaneTextField, (text: string) => LaneTextPatch> = {
+const laneTextPatch: Record<LaneTextField, (text: string) => LanePatch> = {
   agent: (text) => ({ agentPrompt: text }),
   orchestrator: (text) => orchestratorPromptPatch(text, appDefaultOrchestratorPrompt.value),
   agentFile: (text) => ({ agentFilePath: text }),
@@ -234,6 +253,7 @@ const dropHeldEdit = (field: LaneTextField) => {
 }
 
 const saveHeldEdit = async (field: LaneTextField, held: HeldLaneEdit) => {
+  rememberValuesBeforeEdit(fieldsOf(held.patch))
   savesInFlight[field] += 1
   try {
     await store.updateWorkflowLane(held.projectPath, held.workflowId, held.laneId, held.patch)
@@ -261,6 +281,7 @@ watch(shownLaneKey, () => {
   laneFieldsMenuOpen.value = false
   laneStoreStatus.value = idleLaneStoreStatus()
   commitHeldEdits()
+  valuesBeforeEdit.clear()
   resetDraftsToSavedText()
 })
 onBeforeUnmount(commitHeldEdits)
@@ -306,9 +327,17 @@ const publishLane = (lane: SwimLane) => {
   return runLaneStoreAction(lane, () => store.publishLane(projectPath.value, lane.id), doneMessage)
 }
 
+const replaceLaneWithStoreVersion = async (lane: SwimLane) => {
+  const updatedLaneKey = shownLaneKey.value
+  const updated = await store.getLaneUpdate(projectPath.value, lane.id)
+  const laneIsStillShown = shownLaneKey.value === updatedLaneKey
+  if (updated && laneIsStillShown) valuesBeforeEdit.clear()
+  return updated
+}
+
 const getLaneUpdate = (lane: SwimLane) => {
   getUpdateConfirm.cancel()
-  return runLaneStoreAction(lane, () => store.getLaneUpdate(projectPath.value, lane.id), 'Updated from the store')
+  return runLaneStoreAction(lane, () => replaceLaneWithStoreVersion(lane), 'Updated from the store')
 }
 
 const onLaneTextInput = (lane: SwimLane, field: LaneTextField, event: Event) => {
@@ -332,6 +361,11 @@ const saveRulesPrompt = (lane: SwimLane, kind: LaneMarkdownKind, text: string) =
   commitHeldEdits()
 }
 
+const restartPromptUndoFromCurrentText = (kind: LaneMarkdownKind) => {
+  const currentPatch = laneTextPatch[kind](laneTextDraft.value[kind])
+  for (const field of fieldsOf(currentPatch)) valuesBeforeEdit.set(field, currentPatch[field])
+}
+
 const rulesEditorHandlers = (kind: LaneMarkdownKind) => {
   const { lane } = props
   const editedLaneKey = shownLaneKey.value
@@ -342,8 +376,21 @@ const rulesEditorHandlers = (kind: LaneMarkdownKind) => {
     },
     onDraft: (text: string) => {
       if (editorIsStillShown()) onRulesDraft(lane, kind, text)
+    },
+    onRuleScopeMoved: () => {
+      if (editorIsStillShown()) restartPromptUndoFromCurrentText(kind)
     }
   }
+}
+
+let cancelledLaneKey: string | null = null
+const cancelLaneEdits = () => {
+  cancelledLaneKey = shownLaneKey.value
+  for (const field of LANE_TEXT_FIELDS) delete heldEdits[field]
+  const { lane } = props
+  const restorePatch: LanePatch = Object.fromEntries(valuesBeforeEdit)
+  emit('close')
+  if (valuesBeforeEdit.size > 0) saveLaneEdit(lane, restorePatch)
 }
 
 const followAppOrchestratorPrompt = (boardPath: string, workflowId: string, lane: SwimLane) =>
@@ -353,13 +400,17 @@ const saveOrchestratorPromptAsAppDefault = async (lane: SwimLane) => {
   delete heldEdits.orchestrator
   const boardPath = projectPath.value
   const workflowId = shownWorkflowId.value
+  const savedLaneKey = shownLaneKey.value
   const typedPrompt = laneTextDraft.value.orchestrator
+  rememberValuesBeforeEdit(['currentAgentOrchestratorPrompt'])
   const saved = await store.saveDefaultOrchestratorPrompt(typedPrompt)
-  if (saved) void followAppOrchestratorPrompt(boardPath, workflowId, lane)
+  const laneWasCancelled = cancelledLaneKey === savedLaneKey
+  if (saved && !laneWasCancelled) void followAppOrchestratorPrompt(boardPath, workflowId, lane)
 }
 
 const restoreAppOrchestratorPrompt = (lane: SwimLane) => {
   delete heldEdits.orchestrator
+  rememberValuesBeforeEdit(['currentAgentOrchestratorPrompt'])
   void followAppOrchestratorPrompt(projectPath.value, shownWorkflowId.value, lane)
 }
 
@@ -431,53 +482,42 @@ defineExpose({
           </div>
         </div>
         <ExpandToggle v-model="laneModalExpanded" />
-        <div class="lane-modal-actions">
-          <template v-if="!isUnassignedLane">
+        <div v-if="!isUnassignedLane" class="lane-modal-actions">
+          <button
+            class="secondary"
+            :aria-label="`${publishButton.label} ${lane.name}`"
+            :title="publishButton.title"
+            :disabled="publishButton.disabled"
+            @click="publishLane(lane)"
+          >
+            {{ publishButton.label }}
+          </button>
+          <template v-if="laneStoreLink?.updatePending">
             <button
-              class="secondary danger lane-delete"
-              :title="`Delete ${lane.name} — its tickets move to ${UNASSIGNED_LANE_NAME}`"
+              v-if="getUpdateConfirm.pendingActionOf(lane.id)"
+              class="secondary danger lane-get-update"
+              :aria-label="`Confirm get update for ${lane.name}`"
+              title="Replace this lane's settings and prompts with the store version. Local edits are lost."
               v-bind="lockedControl(activeWorkflowLockedReason)"
-              @click="emit('delete', lane)"
+              @click="confirmLaneUpdate($event, lane)"
+              @vue:mounted="focusMountedButton"
+              @keydown="ignoreHeldKey"
+              @blur="getUpdateConfirm.cancel"
+              @keydown.escape.stop="getUpdateConfirm.cancel"
             >
-              Delete lane
+              ✓
             </button>
             <button
-              class="secondary"
-              :aria-label="`${publishButton.label} ${lane.name}`"
-              :title="publishButton.title"
-              :disabled="publishButton.disabled"
-              @click="publishLane(lane)"
+              v-else
+              class="secondary danger lane-get-update"
+              :aria-label="`Get update for ${lane.name}`"
+              title="Replace this lane's settings and prompts with the store version. Local edits are lost."
+              v-bind="lockedControl(activeWorkflowLockedReason)"
+              @click="getUpdateConfirm.start(lane.id, 'update')"
             >
-              {{ publishButton.label }}
+              Get update
             </button>
-            <template v-if="laneStoreLink?.updatePending">
-              <button
-                v-if="getUpdateConfirm.pendingActionOf(lane.id)"
-                class="secondary danger lane-get-update"
-                :aria-label="`Confirm get update for ${lane.name}`"
-                title="Replace this lane's settings and prompts with the store version. Local edits are lost."
-                v-bind="lockedControl(activeWorkflowLockedReason)"
-                @click="confirmLaneUpdate($event, lane)"
-                @vue:mounted="focusMountedButton"
-                @keydown="ignoreHeldKey"
-                @blur="getUpdateConfirm.cancel"
-                @keydown.escape.stop="getUpdateConfirm.cancel"
-              >
-                ✓
-              </button>
-              <button
-                v-else
-                class="secondary danger lane-get-update"
-                :aria-label="`Get update for ${lane.name}`"
-                title="Replace this lane's settings and prompts with the store version. Local edits are lost."
-                v-bind="lockedControl(activeWorkflowLockedReason)"
-                @click="getUpdateConfirm.start(lane.id, 'update')"
-              >
-                Get update
-              </button>
-            </template>
           </template>
-          <button @click="emit('close')">Done</button>
         </div>
         <div v-if="hasHeaderStatus" class="lane-modal-status">
           <span v-if="activeWorkflowLockedReason" class="lane-modal-locked">
@@ -807,6 +847,23 @@ defineExpose({
           </span>
         </div>
       </details>
+
+      <div class="modal-actions lane-modal-footer">
+        <button
+          v-if="!isUnassignedLane"
+          class="icon-button secondary ticket-delete"
+          :title="`Delete ${lane.name} — its tickets move to ${UNASSIGNED_LANE_NAME}`"
+          :aria-label="`Delete ${lane.name}`"
+          v-bind="lockedControl(activeWorkflowLockedReason)"
+          @click="emit('delete', lane)"
+        >
+          <TrashIcon />
+        </button>
+        <div class="ticket-modal-header-group is-actions">
+          <button class="secondary" @click="cancelLaneEdits">Cancel</button>
+          <button class="secondary" @click="emit('close')">Done</button>
+        </div>
+      </div>
     </section>
     <ModalStepZone
       side="next"

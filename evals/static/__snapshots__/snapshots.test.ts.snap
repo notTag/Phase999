@@ -75,7 +75,7 @@ exports[`assembled prompt: idea > bare 1`] = `
 "Instructions:
 - When this agent starts, send a message to the orchestrator agent that you have begun your work on ticket N. 
 - Fill out the missing details for the ticket in the project tracker. 
-- If there are no open questions move the ticket, update the ticket status to 'PRD'. 
+- If there are no open questions move the ticket, update the ticket status to "PRD" (prd). 
 - If a branch/worktree has been made, make sure that is noted in the ticket. 
 - When this agent ends, send a message to the Orchestrator agent letting them know that you have completed your work. Send your ticket number, current ticket status and next ticket status. Never exit or close your tab yourself. Tell the orchestrator agent whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
@@ -94,7 +94,7 @@ exports[`assembled prompt: idea > branch + worktree 1`] = `
 "Instructions:
 - When this agent starts, send a message to the orchestrator agent that you have begun your work on ticket N. 
 - Fill out the missing details for the ticket in the project tracker. 
-- If there are no open questions move the ticket, update the ticket status to 'PRD'. 
+- If there are no open questions move the ticket, update the ticket status to "PRD" (prd). 
 - If a branch/worktree has been made, make sure that is noted in the ticket. 
 - When this agent ends, send a message to the Orchestrator agent letting them know that you have completed your work. Send your ticket number, current ticket status and next ticket status. Never exit or close your tab yourself. Tell the orchestrator agent whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
@@ -115,7 +115,7 @@ exports[`assembled prompt: idea > checklist 1`] = `
 "Instructions:
 - When this agent starts, send a message to the orchestrator agent that you have begun your work on ticket N. 
 - Fill out the missing details for the ticket in the project tracker. 
-- If there are no open questions move the ticket, update the ticket status to 'PRD'. 
+- If there are no open questions move the ticket, update the ticket status to "PRD" (prd). 
 - If a branch/worktree has been made, make sure that is noted in the ticket. 
 - When this agent ends, send a message to the Orchestrator agent letting them know that you have completed your work. Send your ticket number, current ticket status and next ticket status. Never exit or close your tab yourself. Tell the orchestrator agent whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
@@ -137,7 +137,7 @@ exports[`assembled prompt: idea > full auto 1`] = `
 "Instructions:
 - When this agent starts, send a message to the orchestrator agent that you have begun your work on ticket N. 
 - Fill out the missing details for the ticket in the project tracker. 
-- If there are no open questions move the ticket, update the ticket status to 'PRD'. 
+- If there are no open questions move the ticket, update the ticket status to "PRD" (prd). 
 - If a branch/worktree has been made, make sure that is noted in the ticket. 
 - When this agent ends, send a message to the Orchestrator agent letting them know that you have completed your work. Send your ticket number, current ticket status and next ticket status. Never exit or close your tab yourself. Tell the orchestrator agent whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
@@ -227,7 +227,7 @@ exports[`assembled prompt: in-development > bare 1`] = `
 3. Do not comment code. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles.
 4. Upon completion of work, verify all original tasks have been completed.
 5. Run all tests and test locally (when possible)
-6. Upon completion of steps 1-5, move the ticket to the Merge request swimlane and update it's status.
+6. Upon completion of steps 1-5, move the ticket to the "Merge Request Review" swimlane (in-pr) and update it's status.
 7. Send a message to the orchestrator agent saying what task number you just completed, what branch and what worktree, you will already have this information from your last prompt so do not recalculate it.
 - As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
@@ -248,7 +248,7 @@ exports[`assembled prompt: in-development > branch + worktree 1`] = `
 3. Do not comment code. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles.
 4. Upon completion of work, verify all original tasks have been completed.
 5. Run all tests and test locally (when possible)
-6. Upon completion of steps 1-5, move the ticket to the Merge request swimlane and update it's status.
+6. Upon completion of steps 1-5, move the ticket to the "Merge Request Review" swimlane (in-pr) and update it's status.
 7. Send a message to the orchestrator agent saying what task number you just completed, what branch and what worktree, you will already have this information from your last prompt so do not recalculate it.
 - As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
@@ -271,7 +271,7 @@ exports[`assembled prompt: in-development > checklist 1`] = `
 3. Do not comment code. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles.
 4. Upon completion of work, verify all original tasks have been completed.
 5. Run all tests and test locally (when possible)
-6. Upon completion of steps 1-5, move the ticket to the Merge request swimlane and update it's status.
+6. Upon completion of steps 1-5, move the ticket to the "Merge Request Review" swimlane (in-pr) and update it's status.
 7. Send a message to the orchestrator agent saying what task number you just completed, what branch and what worktree, you will already have this information from your last prompt so do not recalculate it.
 - As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
@@ -295,7 +295,7 @@ exports[`assembled prompt: in-development > full auto 1`] = `
 3. Do not comment code. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles.
 4. Upon completion of work, verify all original tasks have been completed.
 5. Run all tests and test locally (when possible)
-6. Upon completion of steps 1-5, move the ticket to the Merge request swimlane and update it's status.
+6. Upon completion of steps 1-5, move the ticket to the "Merge Request Review" swimlane (in-pr) and update it's status.
 7. Send a message to the orchestrator agent saying what task number you just completed, what branch and what worktree, you will already have this information from your last prompt so do not recalculate it.
 - As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
@@ -341,8 +341,9 @@ exports[`assembled prompt: in-pr > bare 1`] = `
 - Merge:
 1. If the code-review passed and the security review passed and you deem the MR/PR worthy, approve it.
 2. Merge the branch into Main.
+3. A pending release never holds up a merge. Don't ask. Never move, delete or push its tag.
 - Post Merge:
-1. Move the ticket to "In Dev Env".
+1. Move the ticket to "Release" (in-dev).
 2. git worktree remove <path>, or git worktree prune if the folder is already gone.
 3. git branch -d <branch> without asking.
 4. if the branch has been merged into the MAIN branch then delete it locally and on origin.
@@ -390,8 +391,9 @@ exports[`assembled prompt: in-pr > branch + worktree 1`] = `
 - Merge:
 1. If the code-review passed and the security review passed and you deem the MR/PR worthy, approve it.
 2. Merge the branch into Main.
+3. A pending release never holds up a merge. Don't ask. Never move, delete or push its tag.
 - Post Merge:
-1. Move the ticket to "In Dev Env".
+1. Move the ticket to "Release" (in-dev).
 2. git worktree remove <path>, or git worktree prune if the folder is already gone.
 3. git branch -d <branch> without asking.
 4. if the branch has been merged into the MAIN branch then delete it locally and on origin.
@@ -441,8 +443,9 @@ exports[`assembled prompt: in-pr > checklist 1`] = `
 - Merge:
 1. If the code-review passed and the security review passed and you deem the MR/PR worthy, approve it.
 2. Merge the branch into Main.
+3. A pending release never holds up a merge. Don't ask. Never move, delete or push its tag.
 - Post Merge:
-1. Move the ticket to "In Dev Env".
+1. Move the ticket to "Release" (in-dev).
 2. git worktree remove <path>, or git worktree prune if the folder is already gone.
 3. git branch -d <branch> without asking.
 4. if the branch has been merged into the MAIN branch then delete it locally and on origin.
@@ -493,8 +496,9 @@ exports[`assembled prompt: in-pr > full auto 1`] = `
 - Merge:
 1. If the code-review passed and the security review passed and you deem the MR/PR worthy, approve it.
 2. Merge the branch into Main.
+3. A pending release never holds up a merge. Don't ask. Never move, delete or push its tag.
 - Post Merge:
-1. Move the ticket to "In Dev Env".
+1. Move the ticket to "Release" (in-dev).
 2. git worktree remove <path>, or git worktree prune if the folder is already gone.
 3. git branch -d <branch> without asking.
 4. if the branch has been merged into the MAIN branch then delete it locally and on origin.
@@ -588,11 +592,11 @@ Full auto is on. Work without stopping to ask for confirmation. Leave the ticket
 
 exports[`assembled prompt: prd > bare 1`] = `
 "Instructions:
-- Determine if a PRD is required for the feature, if it is then proceed on to the next steps. If not then move the ticket to the "In Development" Swimlane.
+- Determine if a PRD is required for the feature. If it is not, skip the PRD steps, but still record the Design decision and follow the Next Lane rules.
 - Create a Project Requirements Doc for the ticket to be used as additional context for the development phase. 
 - Add the PRD to the ticket. 
-- If there are no open questions move the ticket, update the ticket status to 'In Development'. 
-- If a branch/worktree has been made, make sure that is noted in the ticket so the "In Development" swimlane can work off of it. 
+- If there are no open questions, move the ticket to the lane the Next Lane rules pick.
+- If a branch/worktree has been made, make sure that is noted in the ticket so the next lane can work off of it. 
 - As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
@@ -603,16 +607,24 @@ Status: PRD
 
 No orchestrator is watching this ticket: send no messages to other sessions.
 
-Make it work."
+Make it work.
+
+Next Lane rules: pick where this ticket goes next. Check the rules in order; the first one that matches wins.
+1. If it adds or changes UI (anything the user sees or interacts with in the app: layout, controls, visible text, styling, interaction) → move to Design (design)
+2. If it does not add or change UI → move to In Development (in-development)
+If none match, leave the Next Lane as it is (none).
+When one matches, set it before you move or complete the ticket, with that rule's lane id:
+sqlite3 "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE tickets SET move_to_lane_id = '\\''<lane id>'\\'', updated_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''snapshot-ticket'\\'' AND lane_id = '\\''prd'\\'';'
+If you move the ticket yourself, move it to that lane."
 `;
 
 exports[`assembled prompt: prd > branch + worktree 1`] = `
 "Instructions:
-- Determine if a PRD is required for the feature, if it is then proceed on to the next steps. If not then move the ticket to the "In Development" Swimlane.
+- Determine if a PRD is required for the feature. If it is not, skip the PRD steps, but still record the Design decision and follow the Next Lane rules.
 - Create a Project Requirements Doc for the ticket to be used as additional context for the development phase. 
 - Add the PRD to the ticket. 
-- If there are no open questions move the ticket, update the ticket status to 'In Development'. 
-- If a branch/worktree has been made, make sure that is noted in the ticket so the "In Development" swimlane can work off of it. 
+- If there are no open questions, move the ticket to the lane the Next Lane rules pick.
+- If a branch/worktree has been made, make sure that is noted in the ticket so the next lane can work off of it. 
 - As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
@@ -625,16 +637,24 @@ Worktree: /eval/repo/.worktrees/t7
 
 No orchestrator is watching this ticket: send no messages to other sessions.
 
-Make it work."
+Make it work.
+
+Next Lane rules: pick where this ticket goes next. Check the rules in order; the first one that matches wins.
+1. If it adds or changes UI (anything the user sees or interacts with in the app: layout, controls, visible text, styling, interaction) → move to Design (design)
+2. If it does not add or change UI → move to In Development (in-development)
+If none match, leave the Next Lane as it is (none).
+When one matches, set it before you move or complete the ticket, with that rule's lane id:
+sqlite3 "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE tickets SET move_to_lane_id = '\\''<lane id>'\\'', updated_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''snapshot-ticket'\\'' AND lane_id = '\\''prd'\\'';'
+If you move the ticket yourself, move it to that lane."
 `;
 
 exports[`assembled prompt: prd > checklist 1`] = `
 "Instructions:
-- Determine if a PRD is required for the feature, if it is then proceed on to the next steps. If not then move the ticket to the "In Development" Swimlane.
+- Determine if a PRD is required for the feature. If it is not, skip the PRD steps, but still record the Design decision and follow the Next Lane rules.
 - Create a Project Requirements Doc for the ticket to be used as additional context for the development phase. 
 - Add the PRD to the ticket. 
-- If there are no open questions move the ticket, update the ticket status to 'In Development'. 
-- If a branch/worktree has been made, make sure that is noted in the ticket so the "In Development" swimlane can work off of it. 
+- If there are no open questions, move the ticket to the lane the Next Lane rules pick.
+- If a branch/worktree has been made, make sure that is noted in the ticket so the next lane can work off of it. 
 - As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
@@ -648,16 +668,24 @@ Checklist:
 
 No orchestrator is watching this ticket: send no messages to other sessions.
 
-Make it work."
+Make it work.
+
+Next Lane rules: pick where this ticket goes next. Check the rules in order; the first one that matches wins.
+1. If it adds or changes UI (anything the user sees or interacts with in the app: layout, controls, visible text, styling, interaction) → move to Design (design)
+2. If it does not add or change UI → move to In Development (in-development)
+If none match, leave the Next Lane as it is (none).
+When one matches, set it before you move or complete the ticket, with that rule's lane id:
+sqlite3 "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE tickets SET move_to_lane_id = '\\''<lane id>'\\'', updated_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''snapshot-ticket'\\'' AND lane_id = '\\''prd'\\'';'
+If you move the ticket yourself, move it to that lane."
 `;
 
 exports[`assembled prompt: prd > full auto 1`] = `
 "Instructions:
-- Determine if a PRD is required for the feature, if it is then proceed on to the next steps. If not then move the ticket to the "In Development" Swimlane.
+- Determine if a PRD is required for the feature. If it is not, skip the PRD steps, but still record the Design decision and follow the Next Lane rules.
 - Create a Project Requirements Doc for the ticket to be used as additional context for the development phase. 
 - Add the PRD to the ticket. 
-- If there are no open questions move the ticket, update the ticket status to 'In Development'. 
-- If a branch/worktree has been made, make sure that is noted in the ticket so the "In Development" swimlane can work off of it. 
+- If there are no open questions, move the ticket to the lane the Next Lane rules pick.
+- If a branch/worktree has been made, make sure that is noted in the ticket so the next lane can work off of it. 
 - As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
@@ -669,6 +697,14 @@ Status: PRD
 No orchestrator is watching this ticket: send no messages to other sessions.
 
 Make it work.
+
+Next Lane rules: pick where this ticket goes next. Check the rules in order; the first one that matches wins.
+1. If it adds or changes UI (anything the user sees or interacts with in the app: layout, controls, visible text, styling, interaction) → move to Design (design)
+2. If it does not add or change UI → move to In Development (in-development)
+If none match, leave the Next Lane as it is (none).
+When one matches, set it before you move or complete the ticket, with that rule's lane id:
+sqlite3 "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE tickets SET move_to_lane_id = '\\''<lane id>'\\'', updated_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''snapshot-ticket'\\'' AND lane_id = '\\''prd'\\'';'
+If you move the ticket yourself, move it to that lane.
 
 Full auto is on. Work without stopping to ask for confirmation. Leave the ticket in this lane while you work, even if other instructions say to move it when work starts: any move starts the next lane's agent. Move it once, when this lane's work is done, to the next lane as instructed above. Not stopping to ask does not mean dropping questions: anything only the user can answer goes in your open questions. Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. With open questions, stop with them as the last thing on screen. Finish in this order: move the ticket (when allowed), print your final footer, then message the orchestrator, if one is watching this lane, as your very last action. Nothing comes after that message."
 `;

@@ -11,6 +11,7 @@ import MachineSelect from '@/components/machines/MachineSelect.vue'
 import RemotePathField from '@/components/machines/RemotePathField.vue'
 import CopyIcon from '@/components/icons/CopyIcon.vue'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
+import TrashIcon from '@/components/icons/TrashIcon.vue'
 import { phase999Api } from '@/services/phase999Api'
 import { useMachinesStore } from '@/stores/machines'
 import {
@@ -958,7 +959,7 @@ defineExpose({
           aria-label="Delete ticket"
           @click="emit('delete', ticket)"
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
+          <TrashIcon />
         </button>
         <p class="ticket-timestamps">
           <span>Created {{ formatDate(ticket.createdAt) }}{{ ticket.updatedAt ? ' ·' : '' }}</span> <span v-if="ticket.updatedAt">Updated {{ formatDateTime(ticket.updatedAt) }}</span>

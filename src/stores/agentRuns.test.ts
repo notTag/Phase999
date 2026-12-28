@@ -48,6 +48,22 @@ describe('full auto handoff', () => {
     expect(store.notice).toBe('Full auto: #7 → In Development')
   })
 
+  it('follows the saved window choice and says it is a handoff', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    const sessionWindows = { ticketsSeparate: false }
+    const boardPreferences = { [PROJECT_PATH]: { ...store.boardPreferences(PROJECT_PATH), sessionWindows } }
+    store.state = { ...store.state, boardPreferences }
+    api.refreshProjectState.mockResolvedValue({ ...stateWithTicketIn('dev'), boardPreferences })
+
+    await store.refresh()
+    await flushLaunches()
+
+    const [, , , , , , , , launchedWindows, isHandoff] = api.autoRunLane.mock.calls[0]
+    expect(launchedWindows).toEqual(sessionWindows)
+    expect(isHandoff).toBe(true)
+  })
+
   it('holds a hidden ticket handoff until its workflow is active again, then launches it', async () => {
     const onWorkflow = (activeWorkflowId: string, ticketLaneId: string): Phase999State => {
       const state = stateWithTicketIn(ticketLaneId)

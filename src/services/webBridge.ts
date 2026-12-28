@@ -132,6 +132,7 @@ export const webBridge = {
   setDefaultWorkflow: (projectPath, workflowId) => invoke('workflow:setDefault', { projectPath, workflowId }),
   setWorkflowLocked: (projectPath, workflowId, locked) => invoke('workflow:setLocked', { projectPath, workflowId, locked }),
   setGlobalRules: (projectPath, kind, rules) => invoke('project:set-global-rules', { projectPath, kind, rules }),
+  setStandingAnswers: (projectPath, answers) => invoke('project:set-standing-answers', { projectPath, answers }),
   setLeadOrchestratorPrompt: (projectPath, prompt) => invoke('project:set-lead-orchestrator-prompt', { projectPath, prompt }),
   updateLeadOrchestratorSettings: (projectPath, patch) =>
     invoke('project:update-lead-orchestrator-settings', { projectPath, patch }),
@@ -146,8 +147,30 @@ export const webBridge = {
   createProject: (request) => invoke('project:create', request),
   openProjectIn: (projectPath, targetId, command, title, remote) =>
     invoke('project:open-in', { projectPath, targetId, command, title, ...remote }),
-  autoRunLane: (projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator) =>
-    invoke('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator }),
+  autoRunLane: (
+    projectPath,
+    targetId,
+    tickets,
+    useWorktrees,
+    orchestrator,
+    orchestratorMachine,
+    remotePaths,
+    leadOrchestrator,
+    sessionWindows,
+    isHandoff
+  ) =>
+    invoke('lane:auto-run', {
+      projectPath,
+      targetId,
+      tickets,
+      useWorktrees,
+      orchestrator,
+      orchestratorMachine,
+      remotePaths,
+      leadOrchestrator,
+      sessionWindows,
+      isHandoff
+    }),
   listMachines: () => invoke('machines:list'),
   saveMachine: (machine) => invoke('machines:save', machine),
   removeMachine: (machineId) => invoke('machines:remove', machineId),
