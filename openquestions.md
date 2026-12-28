@@ -238,3 +238,18 @@ None
 	- Answer (from the PRD): no, only a successful one does
 - Does the header still clear focused fields on very narrow windows?
 	- Answer (measured in the running app): yes from 480px wide up. At 420px the header is 211px tall and can cover a field. The desktop window cannot go below 960px, so left as is
+
+## Ticket #365, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What does Cancel do after a rule was moved between global and lane-only (code review)?
+	- Answer (review agent): the move stays, because global rules belong to every lane. Cancel takes the prompt back only to just after the move, so the rule is neither lost nor doubled
+- Can an edit made while Get update is still running be undone (code review)?
+	- Answer (review agent, from the code): no. The window is one local save, so it is left as a known limit
+- Does Cancel bring back closing dates after "Counts as closed" was unchecked (code review)?
+	- Answer (review agent, from the database trigger): no. Unchecking the box already clears them today, so it is left as a known limit

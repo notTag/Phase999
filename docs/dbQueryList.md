@@ -6132,3 +6132,29 @@ UPDATE workflows SET locked=<0|1> WHERE project_path LIKE '%/test-board' RETURNI
 UPDATE swim_lanes SET name='Idea' WHERE project_path LIKE '%/test-board' AND name='IdeaY';
 SELECT name FROM swim_lanes WHERE project_path LIKE '%/test-board' AND name LIKE 'Idea%';
 ```
+
+## 2026-12-28 — ticket #365 Merge Request Review lane (session 7252ee02)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `2f5908fe-0ba4-4178-b0ae-155c2502959e`. No app queries changed.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=365;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT lane_id, updated_at, json_extract(agent_run_json,'$.sessionId'), pull_request_url, pull_request_state FROM tickets WHERE id='<ticket>';
+pt ticket pr 365 --url https://github.com/notTag/Phase999/pull/386 --state <open|merged>
+pt ticket move 365 --to in-dev --from in-pr
+```
+Throwaway test app copy (`scripts/test-app.mjs`), deleted afterwards. `<board>` = its `projects/test-board`:
+```sql
+SELECT path,name FROM projects LIMIT 5;
+SELECT project_path,position,name,full_auto FROM swim_lanes WHERE project_path LIKE '%test%';
+SELECT project_path,id,name,locked FROM workflows WHERE project_path LIKE '%test-board%';
+SELECT sql FROM sqlite_master WHERE name IN ('workflows','swim_lanes_closed_at_on_flag');
+CREATE TEMP TABLE p AS SELECT * FROM projects LIMIT 1; UPDATE p SET path='<board>', name='test-board'; INSERT INTO projects SELECT * FROM p;
+INSERT OR IGNORE INTO workflows(id,project_path,name,position,lanes_json) SELECT 'default','<board>','Development Workflow',0,'[]';
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at) VALUES('t365-test','<board>','idea',1,'T365 test ticket','','<now>');
+DELETE FROM tickets WHERE project_path='<board>'; DELETE FROM workflows WHERE project_path='<board>'; DELETE FROM swim_lanes WHERE project_path='<board>';
+SELECT name,agent_prompt,full_auto,orchestrator_poll_minutes FROM swim_lanes WHERE project_path LIKE '%test-board' AND id='idea';
+UPDATE swim_lanes SET name='Idea' WHERE project_path LIKE '%test-board' AND id='idea';
+UPDATE swim_lanes SET agent_prompt='- Lane rule' WHERE project_path LIKE '%test-board' AND id='idea';
+SELECT count(*),sum(full_auto) FROM swim_lanes WHERE project_path LIKE '%test-board';
+```
