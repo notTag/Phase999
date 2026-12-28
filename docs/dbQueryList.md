@@ -6850,3 +6850,26 @@ PRAGMA integrity_check;
 -- last step
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 ```
+
+## 2026-12-28 — ticket #341 Design lane (session e93e66db)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `8bd5fef6-2b0a-48d6-9669-681af6cf78db`, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. No app queries changed.
+```sql
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT id,lane_id,title FROM tickets WHERE project_path='<repo>' AND number=341;
+SELECT full_auto,move_to_lane_id,move_on_complete,move_rules,next_lane_rules_json,ready_lane_id,substr(images_json,1,600),length(images_json) FROM tickets WHERE project_path='<repo>' AND number=341;
+SELECT number,lane_id,pull_request_state FROM tickets WHERE project_path='<repo>' AND number BETWEEN 335 AND 342;
+SELECT number,substr(images_json,1,500) FROM tickets WHERE project_path='<repo>' AND images_json LIKE '%Design %' ORDER BY number DESC LIMIT 4;
+SELECT id,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' AND id IN ('<design>','in-development');
+SELECT number,updated_at,lane_id,agent_run_json,move_to_lane_id,ready_lane_id,move_rules,next_lane_rules_json,branch_name FROM tickets WHERE project_path='<repo>' AND number IN (338,339,340,342);
+SELECT substr(description,max(1,instr(description,'## Design')),2800) FROM tickets WHERE project_path='<repo>' AND number=<340|362|336>;
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=338;
+SELECT description FROM tickets WHERE id='<ticket>';
+SELECT updated_at,lane_id,images_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), description=CAST(readfile('<repo>/.worktrees/t341/docs/prd/t341-app-api-backend.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' AND updated_at='<last read>' RETURNING number, images_json, typeof(description), length(description);
+PRAGMA integrity_check;
+-- last step
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

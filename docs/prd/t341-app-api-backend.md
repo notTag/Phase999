@@ -126,7 +126,44 @@ Cover the config file, `pg_dump` for backups, and going back to SQLite: the old 
 - **Slower path checks.** Most handlers read the scan directories, which becomes a request each. Measure first. If it is noticeable, cache them in the client and drop the cache on an outside change.
 
 ## Design
-Needed. In API mode two File menu items are disabled and the startup error dialog has new text. The parent PRD said no design was needed, but this lane's rule sends any visible change to Design. The scope is small: the dialog wording for each failure and the disabled menu items. No renderer screens change.
+Mock: `Design/t341-api-backend-startup.html`. Attached to the ticket as "Design 1". The dialogs, menu and terminal are native, so the exact text and the disabled states are the spec, not the drawn windows. Made as an HTML mock, not in Stitch, which can't draw native macOS UI.
+
+**Dialog:** `dialog.showErrorBox`, one OK button, then quit. The body is three blocks with a blank line between them: where, reason, fix. The fix ends with "The SQLite file was not opened."
+
+**Setting errors.** Title: "Phase999 could not read its backend setting". Where: full path of `backend.json`. Fix: "Fix the file, then reopen Phase999."
+
+| When | Reason |
+|---|---|
+| Can't be read | The file could not be read (`<code>`). |
+| Invalid JSON | The file is not valid JSON. |
+| Unknown or missing backend | "backend" must be "sqlite" or "api". |
+| No URL | "url" is required when "backend" is "api". |
+| Bad URL, or `http` on another host | "url" must start with https://, or with http:// for a server on this Mac (127.0.0.1 or localhost). Requests to it carry your API token. |
+| CLI path missing or not absolute | "cliPath" must be the full path to the CLI, starting with "/". |
+
+**API errors.** Title: "Phase999 could not connect to its API". Where: the URL.
+
+| When | Reason | Fix |
+|---|---|---|
+| Unreachable | The server could not be reached (`<code>`). | Start the server, then reopen Phase999. |
+| 5 second limit | The server did not answer within 5 seconds. | Check the server, then reopen Phase999. |
+| Token file missing, empty or unreadable | The API token could not be read from `<path>`. | Start the server with this data folder to create it, then reopen Phase999. |
+| 401 | The server rejected the API token in `<path>`. | Start the server with this data folder, then reopen Phase999. |
+| Another schema version | The server has schema version `<n>`. This app needs version `<n>`. | Update whichever is older, then reopen Phase999. |
+| 503 | The server can't reach its Postgres database. | Start Postgres, then reopen Phase999. |
+| Redirect, or not the Phase999 API | The address answered, but not as the Phase999 API (HTTP `<status>`). | Check "url" in backend.json, then reopen Phase999. |
+
+- A failure while seeding the default prompt (launch step 5) uses the same API texts. Any other error status: "The server returned an error (HTTP `<status>`)." with the fix "Check the server, then reopen Phase999."
+- **Nothing secret in the text:** never quote values from the config or the JSON parser's message, which includes part of the file. Show only the URL's origin, without a user name, password or query
+- **No tip to delete `backend.json`.** That would open the stale SQLite file. Going back is covered in the README
+- **Web server:** the same title and body on stderr, then exit code 1. `server.ts` also builds its own "could not open its database" text when a new browser tab connects; in API mode it uses these texts too
+- **File menu in API mode:** both backup items stay in place, disabled, each with a visible second line (`sublabel`), because a disabled item can't rely on hover to explain itself
+	- Back Up Database Now: "Not available on the API. Use pg_dump."
+	- Show Backups in Finder: "Not available on the API."
+	- `sublabel` needs macOS 14.4 or later. Before that, the items are only disabled
+- **Launch wait:** no loading window for the 5 second check. The app sits in the Dock, as it does today while the database opens
+
+Not checked: the real dialogs and menu in the running app. Check there that the longest texts (bad URL, token file) wrap well and that the second line shows on a disabled item.
 
 ## Branch / worktree
 - Branch: `t341-go-backend-5`

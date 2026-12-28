@@ -771,3 +771,18 @@ None
 	- Answer (PRD agent): no. Its snapshots are of the stale SQLite file, so it is disabled along with Back Up Database Now
 - How does a window reload after a failed write, a reconnect or an outside change?
 	- Answer (PRD agent): all three set the same "changed" mark, and the existing poll retries until the state is read
+
+## Ticket #341, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the startup dialog suggest deleting `backend.json` to get back in?
+	- Answer (Design agent): no. That opens the stale SQLite file and splits the data. The README covers going back
+- How do the disabled backup items explain themselves?
+	- Answer (Design agent): a visible second line under each (`sublabel`, macOS 14.4 or later), because DESIGN.md UX-09 rules out relying on hover
+- May an error quote the bad value from the config?
+	- Answer (Design agent): no. Someone could have pasted the token there, so the text names only the field
