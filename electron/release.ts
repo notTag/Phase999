@@ -382,6 +382,9 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
   const presentProblems = (problems: (ReleaseProblem | undefined)[]) =>
     problems.filter((problem): problem is ReleaseProblem => problem !== undefined)
 
+  const noneReadyProblem = (tickets: ReleaseTicket[]): ReleaseProblem | undefined =>
+    tickets.some((ticket) => ticket.ready) ? undefined : { title: 'No ticket is ready. Merge a pull request first.' }
+
   const checkWithoutToken = async (projectPath: string, releasedLaneName: string): Promise<UnidentifiedCheck> => ({
     position: 'new-batch',
     version: nextMinorVersion(await versionOnMain(projectPath)),
@@ -398,14 +401,13 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     entries: TicketWithPullRequest[]
   ): Promise<UnidentifiedCheck> => {
     const tickets = entries.map(({ ticket, pullRequest, reason }) => releaseTicketOf(ticket, pullRequest, reason))
-    const hasReadyTicket = tickets.some((ticket) => ticket.ready)
+    const noneReady = noneReadyProblem(tickets)
     const hasNothingNew = facts.position === 'stamp-only'
     const [dirtyTree, credentials] = await Promise.all([
       dirtyTreeProblem(projectPath),
       credentialsProblem(projectPath)
     ])
-    const noneReady = hasReadyTicket ? undefined : { title: 'No ticket is ready. Merge a pull request first.' }
-    const nothingNew = hasReadyTicket && hasNothingNew ? { title: `main has nothing new since ${facts.tag}.` } : undefined
+    const nothingNew = !noneReady && hasNothingNew ? { title: `main has nothing new since ${facts.tag}.` } : undefined
     return {
       position: 'new-batch',
       version: nextMinorVersion(facts.currentVersion),
@@ -436,6 +438,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
       isPublished ? undefined : dirtyTreeProblem(projectPath),
       isBuilt ? undefined : credentialsProblem(projectPath)
     ])
+    const noneReady = movesTag ? noneReadyProblem(tickets) : undefined
     return {
       position: isPublished ? 'stamp-only' : 'resume',
       version: facts.currentVersion,
@@ -443,7 +446,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
       tickets,
       releasedLaneName: releasedLaneNameOf(projectPath) ?? RELEASED_LANE_ID,
       stepsAlreadyDone: RELEASE_STEP_IDS.slice(0, doneStepCount),
-      blockers: presentProblems([dirtyTree, credentials, missingLaneProblem(projectPath)])
+      blockers: presentProblems([dirtyTree, credentials, missingLaneProblem(projectPath), noneReady])
     }
   }
 

@@ -601,6 +601,15 @@ describe('release service', { timeout: 30_000 }, () => {
       expect(releases.some((release) => release.tag_name === 'v0.7.0')).toBe(true)
     })
 
+    it('blocks a rebuild that would ship no tickets', async () => {
+      bumpWithTicketOne()
+      mergeOnGithub(2)
+      tickets.length = 0
+      const check = await createService().check(projectPath)
+      expect(check).toMatchObject({ position: 'resume', movesTag: true })
+      expect(check.blockers.map(({ title }) => title)).toEqual(['No ticket is ready. Merge a pull request first.'])
+    })
+
     it('rebuilds when two drafts both look complete', async () => {
       bumpWithTicketOne()
       addDraft('1.1.0')
