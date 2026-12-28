@@ -5961,3 +5961,23 @@ SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), pull_request_url FRO
 UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #363 Idea lane (session 969bde42)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `f1f5926d-b9a0-42ae-98a9-9e2678d426f6`. No app queries changed.
+```sql
+.schema tickets
+SELECT id, lane_id, title FROM tickets WHERE project_path='<repo>' AND number=363;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT description,branch_name,worktree_path,labels_json,checklist_json,next_lane_rules_json,move_rules FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%window%' OR title LIKE '%orchestrator%');
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=274;
+SELECT lane_id, move_to_lane_id, full_auto, json_extract(agent_run_json,'$.status') FROM tickets WHERE id='<ticket>';
+SELECT DISTINCT labels_json FROM tickets WHERE labels_json LIKE '%terminal%' LIMIT 3;
+SELECT name FROM pragma_table_info('projects') UNION ALL SELECT name FROM pragma_table_info('swim_lanes');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), branch_name='t363-auto-run-separate', worktree_path='<repo>/.worktrees/t363', labels_json='["feature","auto-run","terminal"]', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+SELECT typeof(description), length(description), branch_name, worktree_path, labels_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

@@ -124,3 +124,20 @@ None
 	- Answer (review agent): compile it again straight away, without a restart, so the open app can still reload with its error on screen
 - Merge PR #380 before v0.16.0 is published?
 	- Answer (review agent): yes, following the later #351 decision that a pending release should not hold up the pipeline. PR #379 had already merged ahead of v0.16.0, so its tag needs sorting out by hand either way
+
+## Ticket #363, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What are the checkbox defaults?
+	- Answer (Idea agent): keep Ghostty's current layout. Ticket agents separate from the orchestrator, Lead in the orchestrator's window
+- Does this conflict with #274, where ticket agents and orchestrators never share a window?
+	- Answer (Idea agent): this ticket is newer, so that rule becomes the default instead of fixed
+- Do the checkboxes show for Headless?
+	- Answer (Idea agent): no, it has no windows
+- How should Terminal, iTerm2, Warp and later full auto handoffs behave?
+	- Left to the PRD lane, listed in the ticket
