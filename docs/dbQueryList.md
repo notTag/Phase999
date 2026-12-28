@@ -6018,7 +6018,7 @@ COMMIT;
 PRAGMA integrity_check;
 SELECT agent_prompt, next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' AND id='prd';
 SELECT id,name,agent_prompt,agent_file_path,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
-SELECT lane_id,move_to_lane_id,next_lane_id FROM tickets WHERE id='<ticket>';
+SELECT lane_id,move_to_lane_id FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
