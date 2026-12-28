@@ -6858,3 +6858,23 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 SELECT lane_id, move_to_lane_id, branch_name, worktree_path FROM tickets WHERE id='<ticket>';
 ```
+
+## 2026-12-28 — ticket #342 Design lane (session bf713362)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `39f7037a-1f41-4bd6-9f06-406a23d7f20c`. No app queries changed.
+```sql
+.schema tickets
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,title,length(description),updated_at FROM tickets WHERE project_path='<repo>' AND number IN (335,338,339,340,341,342);
+SELECT group_concat(name) FROM pragma_table_info('swim_lanes');
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT move_to_lane_id,move_on_complete,move_rules,next_lane_rules_json,images_json,full_auto,agent_run_json FROM tickets WHERE project_path='<repo>' AND number IN (342,341);
+SELECT number, substr(images_json,1,500) FROM tickets WHERE project_path='<repo>' AND images_json LIKE '%Design 1%' ORDER BY number DESC LIMIT 3;
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=341; -- and 339
+SELECT t.number, v.lane_id, v.entered_at, v.left_at FROM ticket_lane_visits v JOIN tickets t ON t.id=v.ticket_id WHERE t.project_path='<repo>' AND t.number BETWEEN 338 AND 342 ORDER BY t.number, v.entered_at;
+SELECT number,id,images_json FROM tickets WHERE number=366 AND images_json LIKE '%Design 1%';
+SELECT updated_at, lane_id, images_json FROM tickets WHERE id='<ticket>';
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), images_json=json_array('<attachments>/<ticket>/<uuid>/Design 1.png'), updated_at='<now>' WHERE id='<ticket>' AND updated_at='2026-12-28T21:15:29.808Z' AND images_json IS NULL RETURNING number, lane_id, typeof(description), length(description), images_json;
+PRAGMA integrity_check;
+```

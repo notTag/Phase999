@@ -769,3 +769,18 @@ None
 	- Answer (Lead orchestrator): no, not until #341 is merged. Order: #338, #339, #340, #341, #342
 - Are the test-app and scale-test scripts moved to the API here?
 	- Answer (PRD agent): no. They keep copying the SQLite file, and the README says it is stale in API mode
+
+## Ticket #342, Design lane, 2026-12-28
+
+### Open
+
+- Who moves #342 to In Development once #341 is merged? The design is done, and the ticket is held in Design until then
+
+### Answered
+
+- Where do the "not live" lines go in a prompt?
+	- Answer (Design agent): right after the project lines for orchestrators and right after the ticket details for ticket agents
+- Could an orchestrator read "use the CLI" as permission to write?
+	- Answer (Design agent): the last "not live" line says rules about the ticket database, such as read-only, apply to the CLI too
+- Is the `{{database_path}}` placeholder safe inside an old `sqlite3` command?
+	- Answer (Design agent, run in bash and zsh): yes, the shell reads `<ticket` as a missing file and the command fails without creating anything

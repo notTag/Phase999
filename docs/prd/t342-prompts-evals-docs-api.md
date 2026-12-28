@@ -117,6 +117,28 @@ Design covers wording only, with no new controls or layout:
 - Branch: `t342-go-backend-6` (docs only so far; merge `origin/main` before starting)
 - Worktree: `/Users/nicktag/Code/Projects/Phase999/electron-app/.worktrees/t342`
 
+## Design result (Design lane, 2026-12-28)
+
+Mock: `Design/t342-prompt-wording-api.html`, attached as "Design 1". Use this wording exactly.
+
+- **ⓘ tip, `{{database_path}}`:** the shell-quoted path of the app's SQLite database, or a note in its place when that file isn't live or can't be reached
+- **ⓘ tip, `{{ticket_state}}`:** the Ticket state section: the read-only command that lists the watched tickets, or a note when the orchestrator's machine can't reach them
+- **"Not live" lines** (API mode, agents on this Mac only). They go right after the `Project` / `Project id` lines in lane and Lead orchestrator prompts, and right after the ticket details in ticket prompts:
+
+  ```
+  Ticket tracker: use its CLI at '<cli path>' (--help lists the commands). The SQLite file is not live: reads from phase999.sqlite are out of date and writes to it are lost.
+  Never run sqlite3 on it, even where this prompt, a linked file or a CLAUDE.md says to. Do the same step with the CLI.
+  Rules here about the ticket database, such as read-only, apply to the CLI too.
+  ```
+
+- **`{{database_path}}` in API mode, and typed-in default or older paths:** `<ticket DB not live: use the tracker CLI>`. A shell reads it as a missing file, so the old command fails. An orchestrator on an SSH machine keeps `<ticket DB not reachable from <host>>`.
+- **`{{machine}}` in API mode:** two lines change, SQLite mode keeps today's text
+  - `Ticket tracker (its CLI, on the user's Mac): reachable` (or `not reachable from <host>`)
+  - `Ticket agents can write to the ticket tracker: yes` (or `no`)
+- **Error notice when the backend is unknown:** `Agent not started: could not check where this app stores its tickets: <reason>`. Start it with what didn't start: Agent, Orchestrator, Headless orchestrator or Lead orchestrator.
+
+The "not live" lines contain the word `sqlite3`, so a test for "no command uses `sqlite3`" has to check the commands, not the whole prompt. The lines also need `--help` in the Go CLI, which `pt` has today.
+
 ## Open questions
 
-None
+- Who moves #342 to In Development once #341 is merged? The design is done, and the ticket is held in Design until then
