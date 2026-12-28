@@ -6542,3 +6542,87 @@ Isolated test-app DB copy:
 ```sql
 UPDATE tickets SET lane_id='in-production', updated_at='<now>' WHERE title='t363 window test' AND lane_id='idea';
 ```
+
+## 2026-12-28 — ticket #354 Idea lane (session 0208b460)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `1cf56f17-e94c-4eb2-912a-6025eb1e4bf6`. No app queries changed.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id,name,next_lane_id,next_lane_rules_json,full_auto,waits_for_pull_request_merge,agent_file_path,agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id IN ('idea','prd','b7f35555-ec12-4ded-8094-3a24b30a8510','85cbe823-60ff-4ab2-9268-6e025800da00','in-development');
+SELECT number,lane_id,title,next_lane_rules_json,move_rules FROM tickets WHERE project_path='<repo>' AND (next_lane_rules_json IS NOT NULL OR title LIKE '%rule%' OR title LIKE '%next lane%' OR title LIKE '%open question%');
+SELECT number,lane_id,substr(description,-1500) FROM tickets WHERE project_path='<repo>' AND number IN (351,352);
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number>=344;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t354.md') AS TEXT), branch_name='t354-decide-needs-design', worktree_path='<repo>/.worktrees/t354', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='idea' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-28 — ticket #354 Product Requirements Document lane (session 7f800e7a)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `1cf56f17-e94c-4eb2-912a-6025eb1e4bf6`. No app queries changed.
+```sql
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='prd';
+SELECT position,id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT description FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,length(description),next_lane_rules_json FROM tickets WHERE project_path='<repo>' AND number IN (351,352,354,355,356);
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=351;
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=356;
+SELECT id,next_lane_id,agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT name,sql FROM sqlite_master WHERE type='table' AND name LIKE '%workflow%';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' AND agent_file_path LIKE '%SwimlaneAgentPrompt/PRD/%';
+SELECT id,name,position,locked,store_entry_id,synced_at,length(lanes_json),instr(lanes_json,'SwimlaneAgentPrompt/PRD/')>0 FROM workflows WHERE project_path='<repo>';
+PRAGMA table_info(projects);
+SELECT active_workflow_id,lead_orchestrator_agent_id,global_agent_rules_json FROM projects WHERE path='<repo>';
+SELECT p.path,count(*) FROM swim_lanes s JOIN projects p ON p.path=s.project_path WHERE s.next_lane_rules_json LIKE '%UX component%' GROUP BY 1;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET move_to_lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+UPDATE tickets SET lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, branch_name, worktree_path;
+PRAGMA integrity_check;
+```
+
+## 2026-12-28 — ticket #354 In Development lane (session 2484fdcd)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `1cf56f17-e94c-4eb2-912a-6025eb1e4bf6`. No app queries changed.
+```sql
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id,lane_id,title FROM tickets WHERE project_path='<repo>' AND number=354;
+SELECT next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' AND id='prd';
+SELECT agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='prd';
+.schema swim_lanes
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+SELECT agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='prd';
+UPDATE swim_lanes SET agent_prompt='<new prompt>', next_lane_rules_json='<new rules>' WHERE project_path='<repo>' AND id='prd';
+COMMIT;
+PRAGMA integrity_check;
+SELECT agent_prompt, next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' AND id='prd';
+SELECT id,name,agent_prompt,agent_file_path,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+SELECT number,lane_id,move_to_lane_id,updated_at FROM tickets WHERE project_path='<repo>' AND (number=354 OR lane_id='in-pr') ORDER BY updated_at DESC LIMIT 8;
+UPDATE tickets SET move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' AND move_to_lane_id='in-development' RETURNING number, lane_id, move_to_lane_id IS NULL;
+PRAGMA integrity_check;
+```
+
+## 2026-12-28 — ticket #354 Merge Request Review lane (session e6d033da)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `1cf56f17-e94c-4eb2-912a-6025eb1e4bf6`. No app queries changed.
+```sql
+SELECT agent_run_json FROM tickets WHERE project_path='<repo>' AND number=354;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' AND id='prd';
+SELECT agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='prd';
+SELECT name FROM pragma_table_info('tickets');
+SELECT id,name,next_lane_id,next_lane_rules_json,full_auto,waits_for_pull_request_merge,agent_file_path FROM swim_lanes WHERE project_path='<repo>' AND id IN ('in-pr','34cd791f-316b-41d6-973d-a59f26f7cb99','383018b4-53a8-4cf2-9de1-d4fe7e094017','in-dev');
+SELECT pull_request_url,lane_id,move_to_lane_id,next_lane_rules_json,move_rules FROM tickets WHERE project_path='<repo>' AND number=354;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/Phase999/pull/381', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id, pull_request_url;
+PRAGMA integrity_check;
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), pull_request_url FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
