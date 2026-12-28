@@ -29,6 +29,7 @@ const TICKET_VARIANTS: Record<string, Partial<Ticket>> = {
 describe.each(promptedLanes.map((lane) => [lane.id, lane] as const))('assembled prompt: %s', (laneId, lane) => {
   it.each(Object.entries(TICKET_VARIANTS))('%s', (_variant, patch) => {
     const ticket = { ...bareTicket(laneId), ...patch }
-    expect(ticketAgentPrompt(ticket, lane, { projectPath: '/eval/repo', projectName: 'eval/repo', lanes: fixtureLanes })).toMatchSnapshot()
+    const context = { projectPath: '/eval/repo', projectName: 'eval/repo', lanes: fixtureLanes }
+    expect(ticketAgentPrompt(ticket, lane, context)).toMatchSnapshot()
   })
 })
