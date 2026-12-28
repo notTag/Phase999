@@ -44,6 +44,29 @@
 - #328 moved back to In Development by itself
 	- Answer: lines up with the app restart; filed #348
 
+## Ticket #351, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should adding a published workflow be refused, overwrite, or keep both when a prompt folder clashes?
+	- Answer (Idea agent, from how Clone already works): keep both. The added lane gets its own folder and the existing file is never touched
+- What safeguards exist when swapping between workflows?
+	- Answer (Idea agent, from the code): listed in the ticket under "Safeguards today". Known gaps are #323 and #312
+- Should old app-written orchestrator copies count as no clash (Idea) if existing files must stay unchanged?
+	- Answer (PRD agent): no. They count as different and the lane gets its own folder, so nothing is overwritten
+- Does adding a published swimlane still get refused when the active workflow already has a lane using that folder name?
+	- Answer (PRD agent, from `assertPromptFolderFree`): yes, that separate rule stays
+- Does it need Design?
+	- Answer (PRD agent): no, there is no new or changed UI. Goes to In Development
+- Who owns a prompt file when a republish renames one lane and gives another lane its old name?
+	- Answer (In Development agent): the lane whose own file path it was. The other lane gets its own folder
+- Merge PR #379 before v0.16.0 is published?
+	- Answer: yes, a pending release should not hold up the pipeline. Until 0.16.0 is published, its local tag needs sorting out by hand before that release can continue
+
 ## Ticket #352, Idea lane, 2026-12-28
 
 ### Open
@@ -86,3 +109,5 @@ None
 
 - What if the last compile had errors when the release succeeds?
 	- Answer: no restart, same as outside a release. The next clean compile restarts the app
+- `v0.16.0` is on the local `main` only (checked 2026-12-28): publish it before this pull request merges?
+	- Answer: yes, the user publishes it first. If the merge comes first, the app refuses to resume that release

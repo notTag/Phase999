@@ -1,5 +1,7 @@
 # PRD — #206 Swimlane Store: publish, republish and history like workflows
 
+> Replaced by #351: a prompt folder clash no longer blocks an add or an update. The lane gets its own prompt folder instead. See `t351-add-workflow-prompt-clash.md`.
+
 Branch: `t206-swimlane-store-publish` · Worktree: `.worktrees/t206` (off main @ 90b4e1e)
 
 ## Problem

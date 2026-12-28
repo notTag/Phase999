@@ -5805,6 +5805,110 @@ UPDATE tickets SET pull_request_merged_at='2026-12-28T00:08:30Z' WHERE id='16e7a
 PRAGMA integrity_check;
 ```
 
+## 2026-12-28 — ticket #351 Idea (session 32231a5f)
+`<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `be37da9e-9f05-4436-ad78-67601c2c7555`. Reads used `-readonly` / `mode=ro`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id, name, origin_project_path, created_at, updated_at, json_array_length(lanes_json) FROM workflow_store;
+SELECT project_path, id, name, store_entry_id, synced_at, position FROM workflows ORDER BY 1, position;
+SELECT path FROM projects;
+SELECT lanes_json, prompts_json FROM workflow_store WHERE id='44fc6bbd-0846-4551-a67e-91e08f81fbd9';
+SELECT id, name, lanes_json FROM workflows WHERE project_path=?;  -- syzr, syzr-website, Dawn-Security-Project, P999-Web, Space-Tag-App, golden-lock
+SELECT name FROM swim_lanes WHERE project_path=? ORDER BY position;  -- same boards
+SELECT name, agent_file_path, orchestrator_file_path FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/syzr' AND (agent_file_path LIKE '%Idea%' OR orchestrator_file_path LIKE '%Idea%');
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%workflow%' OR description LIKE '%different prompt%') ORDER BY number DESC LIMIT 25;
+SELECT number, description FROM tickets WHERE project_path='<repo>' AND number IN (346,348);
+SELECT number, branch_name, worktree_path FROM tickets WHERE worktree_path IS NOT NULL ORDER BY created_at DESC LIMIT 3;
+SELECT '#'||number||char(10)||description FROM tickets WHERE project_path='<repo>' AND number IN (323,309,308,293,312);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t351.md') AS TEXT), branch_name='t351-issue-when-adding', worktree_path='<repo>/.worktrees/t351', lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, branch_name, worktree_path, typeof(description), length(description);
+PRAGMA integrity_check;
+```
+
+## 2026-12-28 — ticket #351 PRD (session cb18898f)
+`<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `be37da9e-9f05-4436-ad78-67601c2c7555`. Reads used `-readonly`.
+```sql
+SELECT lane_id, move_to_lane_id, updated_at, length(description), substr(description,1,300) FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT branch_name, worktree_path, move_rules, next_lane_rules_json, checklist_json FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id FROM tickets WHERE project_path='<repo>' AND number IN (312,323);
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/after.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING lane_id, move_to_lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, branch_name, worktree_path;
+PRAGMA integrity_check;
+```
+
+## 2026-12-28 — ticket #351 In Development (session 560351b6)
+`<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `be37da9e-9f05-4436-ad78-67601c2c7555`.
+
+New in the app code (`stateRepository.ts`)
+```sql
+SELECT name FROM workflows WHERE project_path = ? AND id = ?;  -- active workflow's name, for the lane's own prompt folder
+UPDATE swim_lanes SET agent_file_path = ?, orchestrator_file_path = ? WHERE project_path = ? AND id = ?;  -- published lane that got its own folder
+```
+A workflow's new paths are part of the existing `INSERT INTO workflows` / `UPDATE workflows SET lanes_json`.
+
+Test app, on a throwaway copy of the database
+```sql
+SELECT id,name FROM workflow_store;
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT kind,path FROM user_paths WHERE kind='scan';
+SELECT name,id,store_entry_id FROM workflows WHERE project_path LIKE '%test-board';
+SELECT w.name, json_extract(l.value,'$.name'), json_extract(l.value,'$.agent_file_path') FROM workflows w, json_each(w.lanes_json) l WHERE w.project_path LIKE '%test-board' AND w.name='Development Workflow';
+SELECT json_extract(p.value,'$.agent') FROM workflow_store, json_each(prompts_json) p WHERE name='Development Workflow' AND p.key='idea';
+```
+
+Live database
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id='<ticket>';
+SELECT count(*) FROM tickets WHERE number=9046;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-28 — ticket #351 Merge Request Review (session d77ddfb8)
+`<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `be37da9e-9f05-4436-ad78-67601c2c7555`. Reads used `-readonly` / `mode=ro`.
+
+Live database
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=351;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT pull_request_url, updated_at FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/Phase999/pull/379', updated_at='<now>' WHERE id='<ticket>';
+SELECT pull_request_url FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number=352;
+SELECT lane_id, substr(description,1,5000) FROM tickets WHERE number=352 AND project_path='<repo>';
+```
+
+Test app, on a throwaway copy of the database
+```sql
+SELECT id,name,origin_project_path,json_array_length(lanes_json) FROM workflow_store;
+SELECT path,active_workflow_id FROM projects WHERE path LIKE '%test-board%';
+SELECT id,name,project_path FROM workflows WHERE project_path LIKE '%test-board%';
+SELECT w.name, w.synced_at IS NOT NULL, json_extract(l.value,'$.name'), json_extract(l.value,'$.agent_file_path') FROM workflows w, json_each(w.lanes_json) l WHERE w.project_path LIKE '%test-board' AND w.name IN ('Development Company','GenDev-Test') AND json_extract(l.value,'$.agent_file_path')<>'';
+SELECT count(*) FROM workflows WHERE project_path LIKE '%test-board';
+SELECT agent_file_path FROM swim_lanes WHERE id='collide';
+SELECT prompts_json FROM workflow_store WHERE name=?;
+SELECT lanes_json FROM workflows WHERE name=? AND project_path LIKE '%test-board';
+```
+
+Merge, live database
+```sql
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), pull_request_url FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
 ## 2026-12-28 — ticket #352 Idea lane (session 3f7dff8a)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `86060bd9-12e6-48ef-aa92-a4f36cb5aab7`.
 ```sql
@@ -5833,5 +5937,16 @@ UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/t352-p
 PRAGMA integrity_check;
 SELECT typeof(description), length(description), branch_name, worktree_path, lane_id FROM tickets WHERE id='<ticket>';
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-28 — ticket #352 In Development lane (session 8a59f2ed)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `86060bd9-12e6-48ef-aa92-a4f36cb5aab7`. No app queries changed.
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id, pull_request_state FROM tickets WHERE id='<ticket>';
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE 'pull_request%';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr-url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```

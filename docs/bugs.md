@@ -5,7 +5,7 @@
 - Raw IPC error text reaches the user (#239, #263, #309). Each catch block has to strip the `Error invoking remote method` prefix itself. Mitigation: #311, strip it once at the bridge.
 - Renderer and main apply different rules to the same action (#263, #309). The UI offers something main then refuses. Mitigation: #312, use main's running-agents check for the workflow actions that stay blocked.
 - A lane id alone does not name a workflow, because clones share lane ids (#308, both causes and the review finding below). A window that has not refreshed can write to the wrong workflow. Mitigation: #313, send the workflow id with every lane write and refuse stale ones.
-- Workflows on one board share prompt files (by lane name) and machine choices (by lane id), so a change made through one shows up in another (#308 clones, #321 review: both get around the workflow lock). Mitigation: #323, decide whether each belongs to the workflow or the board.
+- Workflows on one board share prompt files (by lane name) and machine choices (by lane id), so a change made through one shows up in another (#308 clones, #321 review: both get around the workflow lock; #351: a leftover folder refused a whole workflow). Mitigation: #323, decide whether each belongs to the workflow or the board.
 - UI state outlives the context it was set in (#319 Settings open flag kept across screens, #331 Settings size kept across window sizes, #332 review: page-load error kept after the page opened). Mitigation: re-check kept state against the current screen and window before using it. The other kept widths were checked in #331 and are already bounded: ticket and lane modals by CSS `max-width`, the graph side panel re-clamped when the window shrinks. No ticket needed.
 - A lane move written outside `ticketLandedInLane` skips the landing rules (#335 audit: the release move keeps an old next lane, and 153 of 230 plain agent SQL moves did not clear `move_to_lane_id`). A leftover next lane can send the ticket on again later. Mitigation: #344 fixes the release move, #339 gives agents one move endpoint that always applies the rules.
 - A side effect runs before the save it depends on succeeds (#330 review: hiding a filter control cleared its filter even when the preference save failed, in both the new right-click menu and Display). `store.persist` returns `false` instead of throwing, so a caller that ignores the result carries on. Mitigation: #350, audit save callers and gate side effects on the result.
@@ -17,6 +17,15 @@
 - Cause: the version bump made `tsc --watch` recompile, and `scripts/dev-electron.mjs` restarted Electron on every clean compile. Quitting stopped the release, and its build had already deleted `out/`.
 - Fix: the app reports the release status to the dev script, which holds restarts until the release ends. It then restarts once, only after a success that changed the main-process output. Electron is never launched without `main.js`; the watcher is restarted to write everything again.
 - Tests: `scripts/dev-electron.test.mjs`
+
+## #351 — Adding a published workflow fails over a leftover prompt folder (2026-12-28)
+
+- Symptom: Settings → Workflows → Published Workflows → **+** showed `Another lane here already has a different prompt in the "Idea" folder.` and added nothing.
+- Cause: lanes without a custom path share `SwimlaneAgentPrompt/<lane name>/` across the project. Any different file there, even one no lane uses, refused the whole workflow (#204 rule). Ownership was decided by lane name, not by file.
+- Fix: a lane whose agent or orchestrator prompt clashes gets both prompts in its own folder, and its two file paths point there. Ownership is per lane and by resolved path. Covers workflow add, Copy to board, lane add, Get update, Restore and automatic updates.
+- Review finding, fixed: the new folder's name could be another lane's default folder (`Code` in workflow `Review` → `Code-Review`, the default of a lane named "Code Review" with no files yet), so both lanes shared one prompt. The name now skips any folder a lane on the board uses, also for Clone.
+- Known limit (#323): a workflow whose published prompts are empty keeps the default folders, so a workflow added later can fill them.
+- Tests: `electron/ipcHandlers.test.ts`
 
 ## #327 — Workflow and store rows don't highlight on hover (fixed 2026-12-27)
 - `--color-hover` on the settings background had contrast 1.00–1.39, invisible in Theme+ and Gruvbox

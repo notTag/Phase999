@@ -1,5 +1,7 @@
 # PRD — #204 Publish workflows to a cross-project store
 
+> Replaced by #351: a prompt folder clash no longer blocks an add or an update. The lane gets its own prompt folder instead. See `t351-add-workflow-prompt-clash.md`.
+
 Branch: `t204-new-workflows-should` · Worktree: `.worktrees/t204`
 
 ## Problem
