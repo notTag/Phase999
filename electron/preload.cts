@@ -14,6 +14,7 @@ import type {
   SavedMachine,
   NewProjectRequest,
   ScanProgress,
+  SessionWindowChoice,
   SwimLane,
   TerminalTab,
   Ticket,
@@ -142,9 +143,22 @@ contextBridge.exposeInMainWorld('phase999', {
     orchestrator?: TerminalTab,
     orchestratorMachine?: string,
     remotePaths?: Record<string, string>,
-    leadOrchestrator?: TerminalTab
+    leadOrchestrator?: TerminalTab,
+    sessionWindows?: SessionWindowChoice,
+    isHandoff?: boolean
   ) =>
-    invokePlain('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator }),
+    invokePlain('lane:auto-run', {
+      projectPath,
+      targetId,
+      tickets,
+      useWorktrees,
+      orchestrator,
+      orchestratorMachine,
+      remotePaths,
+      leadOrchestrator,
+      sessionWindows,
+      isHandoff
+    }),
   listMachines: () => invokePlain('machines:list'),
   saveMachine: (machine: Omit<SavedMachine, 'id'> & { id?: string }) => invokePlain('machines:save', machine),
   removeMachine: (machineId: string) => invokePlain('machines:remove', machineId),

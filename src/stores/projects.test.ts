@@ -74,6 +74,30 @@ describe('markAgentRunSeen', () => {
   })
 })
 
+describe('saveSessionWindows (#363)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
+    mockEntityWrites()
+  })
+
+  it('keeps a preference that is still being saved', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    const preferences = store.boardPreferences(PROJECT_PATH)
+
+    const savingHiddenLane = store.saveBoardPreferences(PROJECT_PATH, { ...preferences, hiddenLaneIds: ['dev'] })
+    const savingWindows = store.saveSessionWindows(PROJECT_PATH, { ticketsSeparate: false })
+    await Promise.all([savingHiddenLane, savingWindows])
+
+    expect(store.boardPreferences(PROJECT_PATH)).toMatchObject({
+      hiddenLaneIds: ['dev'],
+      sessionWindows: { ticketsSeparate: false }
+    })
+  })
+})
+
 const PROJECT = '/projects/demo'
 const lane = (id: string) => ({ id, name: id, agentPrompt: '', agentFilePath: '' })
 
@@ -792,7 +816,7 @@ describe('Auto Run on a remote machine', () => {
 
     await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, '', REMOTE_PATHS)
 
-    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], true, undefined, '', REMOTE_PATHS, undefined)
+    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], true, undefined, '', REMOTE_PATHS, undefined, undefined, undefined)
     expect(storedRun(store)).toMatchObject({ host: MACHINE, cwd: worktreePath, status: 'running' })
     const ticket = getBoard(store.state, PROJECT_PATH).tickets[0]
     expect(ticket.worktreePath).toBeUndefined()
@@ -807,7 +831,7 @@ describe('Auto Run on a remote machine', () => {
 
     await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], false, orchestrator, MACHINE, REMOTE_PATHS)
 
-    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], false, orchestrator, MACHINE, REMOTE_PATHS, undefined)
+    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], false, orchestrator, MACHINE, REMOTE_PATHS, undefined, undefined, undefined)
     expect(store.notice).toContain('plus an orchestrator tab on Hetzner box')
   })
 

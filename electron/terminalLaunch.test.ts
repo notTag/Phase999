@@ -33,10 +33,15 @@ describe('warpLaunchConfigYaml', () => {
     return yaml.split('\n').filter(hasKey).map(parseScalar)
   }
 
-  it('puts every tab in one window, named after the file so warp://launch/<name> finds it', () => {
+  it('puts every tab of a group in one window, named after the file so warp://launch/<name> finds it', () => {
     const yaml = warpLaunchConfigYaml('phase999_launch_abc', '/tmp/project', [
-      { command: 'claude one', title: '#1 One' },
-      { command: 'claude orchestrate', title: 'AUTORUN-ORCHESTRATOR-PRD' }
+      {
+        window: 'orchestrator',
+        tabs: [
+          { command: 'claude one', title: '#1 One' },
+          { command: 'claude orchestrate', title: 'AUTORUN-ORCHESTRATOR-PRD' }
+        ]
+      }
     ])
     expect(yaml.split('\n').filter((line) => line === '  - tabs:')).toHaveLength(1)
     expect(scalarAfter(yaml, 'name')).toEqual(['phase999_launch_abc'])
@@ -47,7 +52,7 @@ describe('warpLaunchConfigYaml', () => {
 
   it('carries hostile titles, paths and commands as quoted scalars', () => {
     const hostile = 'a"b\\c\nd $(rm -rf ~) `x` #: - [ ]'
-    const yaml = warpLaunchConfigYaml('n', `/tmp/${hostile}`, [{ command: hostile, title: hostile }])
+    const yaml = warpLaunchConfigYaml('n', `/tmp/${hostile}`, [{ window: 'ticket', tabs: [{ command: hostile, title: hostile }] }])
     expect(scalarAfter(yaml, 'title')).toEqual([hostile])
     expect(scalarAfter(yaml, 'cwd')).toEqual([`/tmp/${hostile}`])
     expect(scalarAfter(yaml, 'exec')).toEqual([`${hostile}; exit 0`])
@@ -55,9 +60,20 @@ describe('warpLaunchConfigYaml', () => {
   })
 
   it('leaves out the title of an untitled tab so Warp names it', () => {
-    const yaml = warpLaunchConfigYaml('n', '/tmp/project', [{ command: 'claude one' }])
+    const yaml = warpLaunchConfigYaml('n', '/tmp/project', [{ window: 'ticket', tabs: [{ command: 'claude one' }] }])
     expect(scalarAfter(yaml, 'title')).toEqual([])
     expect(yaml).toContain('      - layout:')
+  })
+
+  it('writes one window per group', () => {
+    const yaml = warpLaunchConfigYaml('n', '/tmp/project', [
+      { window: 'orchestrator', tabs: [{ command: 'claude watch', title: 'Watch' }] },
+      { window: 'ticket', tabs: [{ command: 'claude one', title: 'One' }, { command: 'claude two', title: 'Two' }] }
+    ])
+    const [, orchestratorWindow, ticketWindow] = yaml.split('  - tabs:\n')
+    expect(yaml.split('  - tabs:\n')).toHaveLength(3)
+    expect(scalarAfter(orchestratorWindow, 'title')).toEqual(['Watch'])
+    expect(scalarAfter(ticketWindow, 'title')).toEqual(['One', 'Two'])
   })
 })
 

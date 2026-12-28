@@ -1063,6 +1063,15 @@ span.ticket-image-thumb {
   white-space: nowrap;
 }
 
+.auto-run-lead-window {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 24px;
+}
+
+.auto-run-lead-window > p { margin: 0; }
+
 /* The fast-forward glyph is drawn larger than the ⚙ text glyph, so it drops
    the padding to sit in the same box. */
 .auto-run-button {
