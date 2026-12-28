@@ -160,3 +160,16 @@ None
 	- Answer (PRD agent): other rules from the app, and newer instructions from the user
 - Are `{{tokens}}` in an entry filled in?
 	- Answer (PRD agent): no, entries are inserted as typed
+
+## Ticket #356, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Where is the list edited?
+	- Answer (Design agent): Settings → Board Settings → Standing Answers, its own section after Lead Orchestrator, because the list reaches every agent
+- Does deleting an answer ask for confirmation?
+	- Answer (Design agent): no, same as deleting a rule

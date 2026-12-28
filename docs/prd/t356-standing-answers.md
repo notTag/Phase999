@@ -91,10 +91,26 @@ A saved edit applies to agents started after it. Running and resumed sessions ke
 - How an orchestrator starts a release (#345). A standing answer only gives the go-ahead
 - Changing the agent CLI's own permission prompts. A standing answer is prompt text and can't approve those
 
-## For Design
-- Pick one board-level place to edit the list, not each lane's settings. Suggested: next to the Lead orchestrator settings, which are already per board
-- Wording for the heading, the empty state and the hint. The hint should say that entries reach every agent and orchestrator on this board, and only ones started from now on
-- Example entries can be shown as placeholder text, never saved as defaults
+## Design
+Mock: `Design/t356-standing-answers.html`, on the app's real CSS, showing 6 states. Attached to the ticket as "Design 1". Its "NEW CSS" block is the only new styling. Stitch timed out with no screen.
+
+- **Where:** a new section in Settings → Board Settings, `📌 Standing Answers`, right after Lead Orchestrator. It has its own section because the list reaches every agent, not only the Lead. Like the other board sections, it shows only when a board is open
+- **Wiring:** `standingAnswers` in `SettingsSection` (`src/uiDemo.ts`) and `SECTION_GROUPS` (`UiSettingsPanel.vue`), a slot in `BoardView.vue`, and a new `src/components/board/StandingAnswersSettings.vue`
+- **Order on screen:** heading, hint, list, "+ Add answer", second hint
+- **Text:**
+	- Heading (eyebrow): "Standing answers"
+	- Hint: "Things you've already decided for this board. Every ticket agent, lane orchestrator and Lead orchestrator acts on them instead of asking you. Write the question or action, then your answer."
+	- Hint under the list: "Changes reach agents started from now on. Agents already running keep the answers they started with."
+	- Empty: "No standing answers yet. Agents ask you each time."
+	- Placeholder in a new row: "e.g. Delete merged local branches and worktrees: yes". It is never saved
+- **Rows:** `PromptRulesEditor.vue` with `offers-global-rules` off: ☰ to drag or move with the arrow keys, text box, × to delete. ☰ and × are 40px, the height of a one-line row. Long answers wrap and the row grows
+- **Labels to make configurable:** "Reorder answer N", "Standing answer N", "Delete answer N", "New standing answer", "+ Add answer", the empty text and the placeholder. Defaults stay as they are today for the other three places that use the editor
+- **Saving:** on Enter or when the box loses focus, as rules do today. Closing Settings mid-edit also saves, so the new component has to keep the editor's `draft` and save it on unmount, as `LeadOrchestratorSettings.vue` does
+- **Line breaks:** the editor must turn them into spaces before it emits. It passes the list as one bulleted text, so a pasted `a` + line break + `- b` would otherwise come back as two answers. Cleaning up in the repository is too late for that
+- **Delete:** no confirmation, same as rules
+- **Motion:** none added
+
+Checked as a static mock in headless Chrome: Solarized Light and Dark, 688px and 480px wide. Not checked: the running app, high-contrast themes, keyboard use.
 
 ## Open questions
 None
