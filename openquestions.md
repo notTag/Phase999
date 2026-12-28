@@ -4,12 +4,40 @@
 
 ### Open
 
-1. When should the board switch to Phase999?
-	- Project999 is on the 0.14.1 bridge and shows the "now Phase999" notice at each launch
-	- All agents must stop first: the copy makes the old database read-only
+1. #367: start its Design agent from the app? (Design orchestrator, 2026-12-28)
+	- The app missed its move from PRD to Design at 19:09 UTC, so no Design agent started and it won't retry by itself
+	- The "running" status is left over from the PRD run. Nothing from PRD needs redoing
+2. #366: include it in the next release? (Release orchestrator, 2026-12-28)
+	- Its words: "#366 is in the Release lane with PR #382 merged, but the app started no Release run for it, so the launch query skips it. Stamp it with this release's version and move it to Done with the others?"
+	- Recommended: yes. Its code is on `origin/main`, so it ships in that release either way
+	- Same for #354, #363 and #365: in Release, merged, but no Release run started. One answer covers all four
 
 ### Answered
 
+- #364: which lane should it move to now that PR #378 is merged?
+	- Answer (user): the lead's call. Release, like the other merged tickets
+- #362: may its PRD agent write to the ticket database?
+	- Answer (user): yes. Add the PRD and Design sections and move it to Design
+- Commit the lead's `openquestions.md` edits in the main checkout?
+	- Answer (user): yes. Commit, merge `origin/main` and push; the Release orchestrator then releases
+- #354: may its review agent read `feature-map.md` and `docs/bugs.md`?
+	- Answer (user, in its tab): yes. PR #381 merged and the ticket moved to Release
+- May a lane orchestrator file a backlog ticket for the Terminal tab bug?
+	- Answer: not needed. #363's review agent filed it as #376
+- #355: answer the prompt in its Merge Request Review tab?
+	- Answer: nothing needed. Its agent went on and merges PR #384 once CI passes
+- When should the board switch to Phase999?
+	- Answer: already done, 2026-12-27 19:10 local. The old Project999 database is read-only since then, and the board runs from the Phase999 one
+- #367: start an Idea agent for it now?
+	- Answer: started. The Idea orchestrator reports it running
+- #362: which key toggles single tickets, Command or Control?
+	- Answer (user, via the Idea agent): Command-click toggles single tickets, Control-click keeps opening the ticket menu
+- #366: answer the prompt in its In Development tab?
+	- Answer: cleared. The agent went on, opened PR #382 and moved to Merge Request Review
+- Which of the two Merge Request Review orchestrators should stay?
+	- Answer (the newer one, fa1b95): the older one (a9b0e1). The newer one said it is a duplicate and is ending its session
+- #364: start a Merge Request Review agent for PR #378?
+	- Answer: not needed. PR #378 merged 2026-12-28 17:17 UTC from the user's account
 - #327 merged (PR #371): which lane is "In Dev Env"?
 	- Answer (Merge Request Review orchestrator, from board settings): `in-dev` ("Release"), Merge Request Review's Next Lane; #325, #333, #335 went there too. Moved. User told about Design Match Review / Merge into Main to redirect if meant
 - Start review agents for #327, #328 and #330?
