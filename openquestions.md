@@ -124,3 +124,16 @@ None
 	- Answer (review agent): compile it again straight away, without a restart, so the open app can still reload with its error on screen
 - Merge PR #380 before v0.16.0 is published?
 	- Answer (review agent): yes, following the later #351 decision that a pending release should not hold up the pipeline. PR #379 had already merged ahead of v0.16.0, so its tag needs sorting out by hand either way
+
+## Ticket #354, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does "needs Design" need a new field on the ticket?
+	- Answer (Idea agent, from the code): suggested no. Next Lane rules (#218) already pick the lane; the PRD lane's rules and prompts just disagree. PRD lane to confirm
+- Where are the decision and its reason shown?
+	- Answer (Idea agent): in a `## Design` section on the ticket, as #351 already did
