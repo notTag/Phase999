@@ -361,6 +361,11 @@ const saveRulesPrompt = (lane: SwimLane, kind: LaneMarkdownKind, text: string) =
   commitHeldEdits()
 }
 
+const restartPromptUndoFromCurrentText = (kind: LaneMarkdownKind) => {
+  const currentPatch = laneTextPatch[kind](laneTextDraft.value[kind])
+  for (const field of fieldsOf(currentPatch)) valuesBeforeEdit.set(field, currentPatch[field])
+}
+
 const rulesEditorHandlers = (kind: LaneMarkdownKind) => {
   const { lane } = props
   const editedLaneKey = shownLaneKey.value
@@ -371,13 +376,16 @@ const rulesEditorHandlers = (kind: LaneMarkdownKind) => {
     },
     onDraft: (text: string) => {
       if (editorIsStillShown()) onRulesDraft(lane, kind, text)
+    },
+    onRuleScopeMoved: () => {
+      if (editorIsStillShown()) restartPromptUndoFromCurrentText(kind)
     }
   }
 }
 
-let editsWereCancelled = false
+let cancelledLaneKey: string | null = null
 const cancelLaneEdits = () => {
-  editsWereCancelled = true
+  cancelledLaneKey = shownLaneKey.value
   for (const field of LANE_TEXT_FIELDS) delete heldEdits[field]
   const { lane } = props
   const restorePatch: LanePatch = Object.fromEntries(valuesBeforeEdit)
@@ -392,10 +400,12 @@ const saveOrchestratorPromptAsAppDefault = async (lane: SwimLane) => {
   delete heldEdits.orchestrator
   const boardPath = projectPath.value
   const workflowId = shownWorkflowId.value
+  const savedLaneKey = shownLaneKey.value
   const typedPrompt = laneTextDraft.value.orchestrator
   rememberValuesBeforeEdit(['currentAgentOrchestratorPrompt'])
   const saved = await store.saveDefaultOrchestratorPrompt(typedPrompt)
-  if (saved && !editsWereCancelled) void followAppOrchestratorPrompt(boardPath, workflowId, lane)
+  const laneWasCancelled = cancelledLaneKey === savedLaneKey
+  if (saved && !laneWasCancelled) void followAppOrchestratorPrompt(boardPath, workflowId, lane)
 }
 
 const restoreAppOrchestratorPrompt = (lane: SwimLane) => {

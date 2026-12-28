@@ -48,6 +48,8 @@ This reverses part of #317, which moved every lane action into the header.
 - Only fields edited in this modal are restored. A change made elsewhere to a field the user did not touch survives.
 - After a successful Get update or a workflow switch, Cancel covers only later edits.
 - Cancel does not undo: Publish, Get update, the app default prompt, global rules, which settings are shown, or a machine's remote repo path. These reach beyond the lane.
+- Moving a rule between global and lane-only (globe button) also stays. Cancel then takes that prompt back only to just after the move, so the rule is neither lost nor doubled.
+- Known limits: an edit made while Get update is still running can't be undone, and Cancel puts "Counts as closed" back but not the tickets' original closing dates, which the box already resets today.
 - A global rule typed in the Rules view still saves on Cancel, because global rules belong to every lane.
 - After Save as app default, Cancel gives the lane back its own earlier prompt. The new app default stays.
 

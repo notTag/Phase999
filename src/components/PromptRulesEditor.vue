@@ -16,7 +16,7 @@ const props = withDefaults(defineProps<{ prompt: string; label: string; globalRu
   offersGlobalRules: true,
   lockedReason: ''
 })
-const emit = defineEmits<{ save: [prompt: string]; draft: [prompt: string]; saveGlobal: [rules: string[]] }>()
+const emit = defineEmits<{ save: [prompt: string]; draft: [prompt: string]; saveGlobal: [rules: string[]]; ruleScopeMoved: [] }>()
 
 const laneRules = computed(() => promptRules(props.prompt))
 const savedGlobalRules = ref([...props.globalRules])
@@ -94,6 +94,7 @@ function toggleGlobal(row: RuleRow) {
   const scopedRules = { globalRules: savedGlobalRules.value, laneRules: laneRules.value }
   const toggle = row.group === 'global' ? makeRuleLaneOnly : makeRuleGlobal
   saveScopedRules(toggle(scopedRules, row.groupIndex))
+  emit('ruleScopeMoved')
 }
 const globeLabel = (row: RuleRow, index: number) =>
   row.group === 'global' ? `Make rule ${index + 1} lane-only` : `Make rule ${index + 1} global`

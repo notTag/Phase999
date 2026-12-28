@@ -633,6 +633,33 @@ describe('LaneSettingsModal Cancel', () => {
     expect(updateWorkflowLane).not.toHaveBeenCalled()
   })
 
+  it('still follows a new app default after another lane is cancelled', async () => {
+    let finishSave = (_saved: boolean) => undefined as void
+    saveDefaultOrchestratorPrompt.mockImplementationOnce(() => new Promise<boolean>((resolve) => (finishSave = resolve)))
+    const modal = mountLane(savedLane)
+    await modal.get('.lane-prompt-save-default').trigger('click')
+    await modal.setProps({ lane: { ...savedLane, id: 'review' } })
+    await clickFooterButton(modal, 'Cancel')
+    finishSave(true)
+    await flushPromises()
+    expect(updateWorkflowLane.mock.lastCall?.slice(2)).toEqual(['build', { currentAgentOrchestratorPrompt: '' }])
+  })
+
+  it.each([
+    ['global rule made lane-only', '- Global rule\n- Lane rule'],
+    ['lane rule made global', '']
+  ])('keeps a %s, so the rule is neither lost nor doubled', async (_move, promptAfterMove) => {
+    lanePromptView.agent = 'rules'
+    const modal = mountLane({ ...savedLane, agentPrompt: '- Lane rule' })
+    const rulesEditor = modal.getComponent(PromptRulesEditor)
+    rulesEditor.vm.$emit('save', promptAfterMove)
+    rulesEditor.vm.$emit('ruleScopeMoved')
+    rulesEditor.vm.$emit('save', 'edited after the move')
+    await flushPromises()
+    await clickFooterButton(modal, 'Cancel')
+    expect(editLane.mock.lastCall?.[1]).toEqual({ agentPrompt: promptAfterMove })
+  })
+
   it('Done keeps edits', async () => {
     const modal = mountLane(savedLane)
     await modal.get('.ticket-title-input').setValue('Edited')
