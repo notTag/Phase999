@@ -737,3 +737,18 @@ None
 
 - Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
+
+## Ticket #378, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is this a real bug?
+	- Answer (Idea agent, from #367's saved run and the code): yes. Once a Ghostty tab is closed, its run stays marked running until it is 45 minutes old
+- Can a missing tab title simply count as "agent gone"?
+	- Answer (Idea agent): no. Agents can rename Ghostty and iTerm2 tabs, so a live agent would be marked ended. Check for the agent's process by session id instead
+- How long should a new run wait before a missing process counts as ended?
+	- Answer (Idea agent, suggested default for the PRD): 3 minutes. One process in today's 10-ticket Auto Run started 51 s after its run was recorded
