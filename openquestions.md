@@ -737,3 +737,16 @@ None
 
 - Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
+
+## Ticket #372, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Move the ticket after an outside merge, or only flag it?
+	- Answer (Idea agent, from the code): both, by the existing rule. Full auto tickets move to their Next Lane, the others get the `ready → <Next Lane>` label
+- Do `move_rules` and `move_on_complete` already cover this?
+	- Answer (Idea agent, from the code): no. `move_on_complete` is a leftover column and `move_rules` is only stored and loaded
