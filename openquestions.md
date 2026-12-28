@@ -754,3 +754,22 @@ None
 	- Answer (Idea agent): yes. The PRD only needs the audit. Development waits for both to merge
 - Does the release fix in E14 replace #344?
 	- Answer (Idea agent): no. #344 fixes the SQLite code, and should land before #341 runs the same tests on both backends
+
+## Ticket #340, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the ticket need Design?
+	- Answer (PRD agent): no. It is server only
+- Will fingerprints still match after #338's migration drops `swim_lanes.auto_run_json`?
+	- Answer (PRD agent, tested on a copy of the live database): not by themselves. 2 of 6 linked workflows match with the column and none without it, so the PRD has Go accept both forms
+- How does the server know that the store entry or board changed between the two calls?
+	- Answer (PRD agent): the first call returns a hash of everything the save depends on, and the second sends it back. `updated_at` alone would miss a change on the board
+- Which endpoints skip the workflow lock check?
+	- Answer (PRD agent, from the code): the audit's table left out E14, E20, E29, E30, E37 and E39. Added
+- When can development start?
+	- Answer (Lead orchestrator, passed on by the PRD orchestrator): after #339 is merged

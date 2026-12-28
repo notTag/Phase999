@@ -6835,3 +6835,32 @@ SELECT number||': '||description FROM tickets WHERE project_path='<repo>' AND nu
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/t340-description.md') AS TEXT), branch_name='t340-go-backend-4', worktree_path='<repo>/.worktrees/t340', lane_id='prd', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, branch_name, worktree_path, typeof(description), length(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #340 Product Requirements Document lane (session d12e88fc)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `6621c369-d88d-4d80-b955-f46744de60db`. No app queries changed.
+```sql
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (335,336,337,338,339,340,341,342,343,344,351);
+SELECT length(description), updated_at, lane_id, move_to_lane_id FROM tickets WHERE id='<ticket>';
+.schema tickets
+SELECT number||' '||lane_id||': '||description FROM tickets WHERE project_path='<repo>' AND number IN (338,339,344);
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=341; -- same for 338 and 339
+SELECT description FROM tickets WHERE id='<ticket>';
+SELECT lane_id, next_lane_rules_json FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-development';
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+UPDATE tickets SET move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t340-new.md') AS TEXT), lane_id='in-development', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, typeof(description), length(description), branch_name, worktree_path;
+COMMIT;
+PRAGMA integrity_check;
+```
+Scratch copy of the live database (`.backup`), read only by the fingerprint check and deleted afterwards:
+```sql
+PRAGMA table_info(swim_lanes);
+SELECT * FROM swim_lanes WHERE store_entry_id IS NOT NULL;
+SELECT * FROM workflows WHERE store_entry_id IS NOT NULL;
+SELECT * FROM workflow_store WHERE id='<entry>';
+SELECT lanes_json FROM workflows;
+SELECT count(*) FROM lane_store WHERE lane_json LIKE '%auto_run_json%'; -- same for workflow_store and workflows on lanes_json
+SELECT count(*) FROM swim_lanes WHERE auto_run_json IS NOT NULL AND auto_run_json<>'';
+```
