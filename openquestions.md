@@ -137,3 +137,18 @@ None
 	- Answer (Idea agent): let a resume handle it, and write the "merge anyway" rule from #351 into the prompts of the lanes that merge. No separate state needed
 - Should the tag always move to the new main?
 	- Answer (Idea agent, from `electron/release.ts`): no. If the installers are already built, the tag stays on the commit they were built from and newer merges wait for the next version. A tag on origin is never moved
+
+## Ticket #353, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Must an incomplete draft from the old commit be removed before rebuilding?
+	- Answer (PRD agent): yes. The release script reuses it, and a rebuild that stops partway could leave old and new installers in a draft that looks complete
+- Merge or rebase to bring in `origin/main`?
+	- Answer (PRD agent): merge. A rebase rewrites the tagged bump commit
+- Does it need design?
+	- Answer (PRD agent): yes, for the wording on the release confirmation screen. No new layout
