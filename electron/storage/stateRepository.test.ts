@@ -1050,6 +1050,22 @@ describe('row-level writes', () => {
       expect(reopened.globalOrchestratorRules).toEqual(['Close finished tabs.'])
     })
 
+    it('stores cleaned standing answers on one board without global rules and keeps them across workflow switches (#356)', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath } = opsBoard(userDataPath)
+      const boardsBefore = repository.getState().boards!
+
+      repository.setStandingAnswers(projectPath, ['Delete merged\n- branches: yes', '  ', 'File tickets: yes'])
+      repository.activateWorkflow(projectPath, 'default')
+
+      const reopened = reopenedBoard(userDataPath, projectPath)
+      expect(reopened.activeWorkflowId).toBe('default')
+      expect(reopened.standingAnswers).toEqual(['Delete merged - branches: yes', 'File tickets: yes'])
+      expect(reopened.globalAgentRules).toEqual([])
+      const otherPaths = Object.keys(boardsBefore).filter((boardPath) => boardPath !== projectPath)
+      for (const otherPath of otherPaths) expect(reopenedBoard(userDataPath, otherPath)).toEqual(boardsBefore[otherPath])
+    })
+
     it('stores the Lead orchestrator prompt on the project and reads it back after reopening (#254)', () => {
       const userDataPath = freshUserDataPath()
       const { repository, projectPath } = opsBoard(userDataPath)

@@ -50,7 +50,7 @@ import {
   workflowAfterDeleting
 } from '../../src/shared/projectTypes.js'
 import type { CompletedItem } from '../../src/shared/metricsReport.js'
-import { ticketLandedInLane } from '../../src/shared/moveRules.js'
+import { keptStandingAnswers, ticketLandedInLane } from '../../src/shared/moveRules.js'
 import { RELEASED_LANE_ID, RELEASE_LANE_ID } from '../../src/shared/release.js'
 import {
   asBool,
@@ -1000,6 +1000,12 @@ export class StateRepository {
   setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Phase999State {
     const column = kind === 'agent' ? 'global_agent_rules_json' : 'global_orchestrator_rules_json'
     this.run(`UPDATE projects SET ${column} = ? WHERE path = ?`, [JSON.stringify(rules), projectPath])
+    return this.getState()
+  }
+
+  setStandingAnswers(projectPath: string, answers: string[]): Phase999State {
+    const answersJson = JSON.stringify(keptStandingAnswers(answers))
+    this.run('UPDATE projects SET standing_answers_json = ? WHERE path = ?', [answersJson, projectPath])
     return this.getState()
   }
 
@@ -2312,15 +2318,16 @@ export class StateRepository {
       [this.userId]
     )
     for (const row of defaultRows) boardFor(String(row.path)).defaultWorkflowId = String(row.default_workflow_id)
-    const globalRuleRows = this.select(
-      `SELECT path, global_agent_rules_json, global_orchestrator_rules_json FROM projects
-       WHERE (global_agent_rules_json IS NOT NULL OR global_orchestrator_rules_json IS NOT NULL) AND path IN (${visibleProjects})`,
+    const boardRuleRows = this.select(
+      `SELECT path, global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json FROM projects
+       WHERE COALESCE(global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json) IS NOT NULL AND path IN (${visibleProjects})`,
       [this.userId]
     )
-    for (const row of globalRuleRows) {
+    for (const row of boardRuleRows) {
       const board = boardFor(String(row.path))
       board.globalAgentRules = parseJson<string[]>(row.global_agent_rules_json, [])
       board.globalOrchestratorRules = parseJson<string[]>(row.global_orchestrator_rules_json, [])
+      board.standingAnswers = parseJson<string[]>(row.standing_answers_json, [])
     }
     const leadPromptRows = this.select(
       `SELECT path, lead_orchestrator_prompt FROM projects WHERE lead_orchestrator_prompt IS NOT NULL AND path IN (${visibleProjects})`,

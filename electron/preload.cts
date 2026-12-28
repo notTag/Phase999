@@ -105,6 +105,8 @@ contextBridge.exposeInMainWorld('phase999', {
     invokePlain('workflow:setLocked', { projectPath, workflowId, locked }),
   setGlobalRules: (projectPath: string, kind: LaneMarkdownKind, rules: string[]) =>
     invokePlain('project:set-global-rules', { projectPath, kind, rules }),
+  setStandingAnswers: (projectPath: string, answers: string[]) =>
+    invokePlain('project:set-standing-answers', { projectPath, answers }),
   setLeadOrchestratorPrompt: (projectPath: string, prompt: string) =>
     invokePlain('project:set-lead-orchestrator-prompt', { projectPath, prompt }),
   updateLeadOrchestratorSettings: (projectPath: string, patch: LeadOrchestratorSettings) =>
