@@ -85,19 +85,19 @@ The endpoints in #339 and #340 need a schema that behaves exactly like SQLite an
 - `server/` is not packaged into the app.
 
 ## Acceptance criteria
-- [ ] All 15 tables, 9 named indexes and seven triggers exist in Postgres, and the drift check fails when a column is added to `schema.ts` only
-- [ ] The same statements give the same `closed_at`, lane position and lane visits in SQLite and Postgres, comparing times by null or not null and format: insert, insert into a closing lane, move, move between closing lanes, move out of a closing lane, flag and unflag a lane, insert a flagged lane
-- [ ] Two moves in one transaction get their own statement's timestamp
-- [ ] Migrating a copy of a real database reports equal counts for every table; a forced mismatch leaves the target empty
-- [ ] Existing `closed_at` and lane visits are unchanged after migration, and store versions keep their order
-- [ ] After migration, a new ticket, lane visit and store version insert without an id clash, and triggers are on
-- [ ] An old-folder attachment path, an orphaned lane visit, a filled unknown column, a wrong schema version and each unstorable value are refused, with the target left empty
-- [ ] A target that already has a project is refused and unchanged
-- [ ] The source database file is byte-identical after migration, rows only in `-wal` are copied, and the temporary snapshot is gone after success and failure
-- [ ] `/v1/health` returns 401 without the token, 200 with it and 503 with Postgres stopped; the token file is mode 0600
-- [ ] An unknown route returns a JSON 401 without the token and a JSON 404 with it
-- [ ] The server refuses a schema version other than 12 and a taken port
-- [ ] `bun run test`, `bun run typecheck` and `go test ./...` pass, and CI runs the Go tests against Postgres
+- [x] All 15 tables, 9 named indexes and seven triggers exist in Postgres, and the drift check fails when a column is added to `schema.ts` only
+- [x] The same statements give the same `closed_at`, lane position and lane visits in SQLite and Postgres, comparing times by null or not null and format: insert, insert into a closing lane, move, move between closing lanes, move out of a closing lane, flag and unflag a lane, insert a flagged lane
+- [x] Two moves in one transaction get their own statement's timestamp
+- [x] Migrating a copy of a real database reports equal counts for every table; a forced mismatch leaves the target empty
+- [x] Existing `closed_at` and lane visits are unchanged after migration, and store versions keep their order
+- [x] After migration, a new ticket, lane visit and store version insert without an id clash, and triggers are on
+- [x] An old-folder attachment path, an orphaned lane visit, a filled unknown column, a wrong schema version and each unstorable value are refused, with the target left empty
+- [x] A target that already has a project is refused and unchanged
+- [x] The source database file is byte-identical after migration, rows only in `-wal` are copied, and the temporary snapshot is gone after success and failure
+- [x] `/v1/health` returns 401 without the token, 200 with it and 503 with Postgres stopped; the token file is mode 0600
+- [x] An unknown route returns a JSON 401 without the token and a JSON 404 with it
+- [x] The server refuses a schema version other than 12 and a taken port
+- [x] `bun run test`, `bun run typecheck` and `go test ./...` pass, and CI runs the Go tests against Postgres
 
 ## Out of scope
 - Ticket and lane endpoints and the CLI (#339), the other endpoints and change stream (#340), the app switch (#341), prompts and docs (#342)

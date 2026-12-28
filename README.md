@@ -127,6 +127,39 @@ taken the server exits with a message instead of picking one.
 - ⌘F is the browser's own find. Auto-update, the application menu and the native
   title bar are desktop only.
 
+## API server
+
+A local Go server over Postgres, in `server/`. It is not packaged with the app, and the app doesn't use it yet: SQLite stays the live database. Needs Go 1.27 and Docker.
+
+```bash
+cd server
+docker compose up -d --wait
+export DATABASE_URL=postgres://phase999:phase999@127.0.0.1:55432/phase999
+
+# Optional: copy the app's data first, into an empty database. The app can stay open.
+go run . migrate-sqlite "$HOME/Library/Application Support/Phase999/phase999.sqlite"
+
+go run . serve
+```
+
+| Variable | Default |
+|----------|---------|
+| `DATABASE_URL` | None, required |
+| `PHASE999_API_PORT` | `7338`, always on `127.0.0.1` |
+| `PHASE999_USER_DATA` | `~/Library/Application Support/Phase999`, where the server creates `api-token` |
+
+- `GET /v1/health` reports the schema version. Every request needs `Authorization: Bearer <contents of api-token>`.
+- `migrate-sqlite` only reads the SQLite file. It copies everything or nothing, and each refusal says how to fix it.
+- `docker compose down` stops Postgres and keeps its data; add `-v` to delete the data too.
+
+Run the Go tests, which create and drop their own databases:
+
+```bash
+TEST_DATABASE_URL=postgres://phase999:phase999@127.0.0.1:55432/phase999 go test ./...
+```
+
+After a change to `electron/storage/schema.ts`, refresh the copy they compare with (`bun run test schemaFixture -u`, from the repo root), then make the same change in `server/internal/postgres/schema.sql`.
+
 ## Releasing
 
 The packaged app updates itself from

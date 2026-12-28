@@ -881,3 +881,20 @@ None
 	- Answer (review agent): when the launch finishes, saved on the run as `launchedAt`. Counting from `startedAt` could end agents whose lane took over 3 minutes to open its tabs
 - Can a saved agent with a built-in id and other session flags be marked ended (code review)?
 	- Answer (review agent, from the code): not today. Nothing in the app writes `state.agents`
+
+## Ticket #338, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What does the migration do with a source that lacks a table or column Postgres has, or has no `local` user?
+	- Answer (In Development agent): refuses it with "open the file in the current app once". A launch adds all three
+- What about a table Postgres doesn't have?
+	- Answer (In Development agent): same rule as an unknown column. Data in it is refused; an empty one is skipped and reported
+- When is an unknown column empty?
+	- Answer (In Development agent): when every row is NULL or an empty string
+- Which Postgres version and development port?
+	- Answer (In Development agent): 17, on 55432
