@@ -435,6 +435,87 @@ None
 - Fix the shared-checkout risks found in review here?
 	- Answer (review agent): no. The PRD puts them out of scope, and new batches have them too. Filed as #375
 
+## Ticket #363, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What are the checkbox defaults?
+	- Answer (Idea agent): keep Ghostty's current layout. Ticket agents separate from the orchestrator, Lead in the orchestrator's window
+- Does this conflict with #274, where ticket agents and orchestrators never share a window?
+	- Answer (Idea agent): this ticket is newer, so that rule becomes the default instead of fixed
+- Do the checkboxes show for Headless?
+	- Answer (Idea agent): no, it has no windows
+- How should Terminal, iTerm2, Warp and later full auto handoffs behave?
+	- Left to the PRD lane, listed in the ticket
+
+## Ticket #363, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do the defaults differ per terminal?
+	- Answer (PRD agent): yes, each keeps its layout today. Ghostty splits tickets from orchestrators; Terminal, iTerm2 and Warp don't
+- Can Warp open separate windows?
+	- Answer: yes. A launch configuration with two windows opened both while Warp already had one open (tested 2026-12-28)
+- Do later full auto handoffs follow the choice?
+	- Answer (PRD agent): yes, from a choice saved per project and user. In Warp a handoff that opens only ticket tabs still uses the focused window, or each one would open another
+- Can Terminal, iTerm2 and Warp add tabs to the orchestrator's window when it is already open?
+	- Answer (PRD agent): not in this ticket. The modal says so in a hint
+- Does closing tabs by title still work in a shared window?
+	- Answer: yes, from the code. The recipes check every tab of every window
+- Does it need design?
+	- Answer: yes, two checkboxes and a hint in the Auto Run modal
+
+## Ticket #363, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- When does the "already open" hint show, given the dialog doesn't know if the lane orchestrator is open?
+	- Answer (Design agent): in Terminal, iTerm2 and Warp whenever a visible window box is unchecked, once, under the first unchecked box
+- Where does the Lead window box go?
+	- Answer (Design agent): indented under "Start a Lead orchestrator", shown only while that box is ticked and usable
+
+## Ticket #363, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do separate and shared windows work in each terminal?
+	- Answer (tested live): yes in Ghostty, iTerm2 and Warp. Terminal opens separate windows, but any launch with two or more tabs in one window fails on this Mac with "Terminal did not open a new tab."
+- Is that Terminal failure from this ticket?
+	- Answer: no. The script on `main` fails the same way
+
+## Ticket #363, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should a Warp full auto handoff with "separate" saved open new windows?
+	- Answer (review agent): no, it uses the focused window. Warp can't list its tabs, so every handoff opens the orchestrator again and would add two windows each time
+- Is a box ticked and then put back a change to save?
+	- Answer (review agent): no, or it would change the layout of the other terminals
+- Which window opens first?
+	- Answer (review agent): the one with the ticket tabs opens last, so another window failing never marks running tickets as failed
+- Is the Terminal multi-tab failure tracked?
+	- Answer: yes, #376
+
 ## Ticket #354, Idea lane, 2026-12-28
 
 ### Open

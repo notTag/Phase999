@@ -36,6 +36,7 @@ import {
   getBoard,
   getBoardPreferences,
   keepParkedLaneIds,
+  knownSessionWindows,
   mergeScannedProjects,
   lanePlacementIn,
   placeLaneInBoard,
@@ -49,6 +50,7 @@ import {
   type CompletionMove,
   type FullAutoHandoff,
   type BoardPreferences,
+  type SessionWindowChoice,
   type LanePlacement,
   type NewProjectRequest,
   type NextLaneRule,
@@ -361,6 +363,15 @@ export const useProjectsStore = defineStore('projects', {
         ...currentState,
         boardPreferences: { ...currentState.boardPreferences, [projectPath]: preferences }
       }))
+    },
+
+    async saveSessionWindows(projectPath: string, changedSessionWindows: SessionWindowChoice) {
+      return this.save((currentState) => {
+        const preferences = getBoardPreferences(currentState, projectPath)
+        const sessionWindows = { ...knownSessionWindows(preferences.sessionWindows), ...changedSessionWindows }
+        const nextPreferences = { ...preferences, sessionWindows }
+        return { ...currentState, boardPreferences: { ...currentState.boardPreferences, [projectPath]: nextPreferences } }
+      })
     },
 
     headlessOrchestratorRun(projectPath: string, laneId: string): HeadlessOrchestratorRun | undefined {
@@ -1237,7 +1248,9 @@ export const useProjectsStore = defineStore('projects', {
       orchestrator?: TerminalTab | Promise<TerminalTab>,
       orchestratorMachine?: string,
       remotePaths?: Record<string, string>,
-      leadOrchestrator?: TerminalTab
+      leadOrchestrator?: TerminalTab,
+      sessionWindows?: SessionWindowChoice,
+      isHandoff?: boolean
     ): Promise<boolean> {
       return agentRuns.autoRunLane(
         this,
@@ -1250,7 +1263,9 @@ export const useProjectsStore = defineStore('projects', {
         orchestrator,
         orchestratorMachine,
         remotePaths,
-        leadOrchestrator
+        leadOrchestrator,
+        sessionWindows,
+        isHandoff
       )
     },
 

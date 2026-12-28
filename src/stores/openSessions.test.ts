@@ -139,10 +139,17 @@ describe('startLeadOrchestrator', () => {
     const session = await store.startLeadOrchestrator(PROJECT_PATH, tabLaunch)
 
     expect(api.autoRunLane).toHaveBeenCalledExactlyOnceWith(
-      PROJECT_PATH, 'iterm2', [], false, undefined, 'box', { box: '~/app' }, tabLaunch.tab
+      PROJECT_PATH, 'iterm2', [], false, undefined, 'box', { box: '~/app' }, tabLaunch.tab, {}
     )
     expect(session.tab).toEqual({ terminalId: 'iterm2', title: LEAD_TITLE })
     expect(store.notice).toBe('Lead orchestrator started.')
+  })
+
+  it('follows the saved Lead window choice', async () => {
+    const store = useProjectsStore()
+    await store.saveBoardPreferences(PROJECT_PATH, { ...store.boardPreferences(PROJECT_PATH), sessionWindows: { leadSeparate: true } })
+    await store.startLeadOrchestrator(PROJECT_PATH, tabLaunch)
+    expect(api.autoRunLane.mock.calls[0][8]).toEqual({ leadSeparate: true })
   })
 
   it('starts a headless Lead and records its run', async () => {

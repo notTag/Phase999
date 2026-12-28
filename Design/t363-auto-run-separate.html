@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<!-- #363: the two "separate window" checkboxes in the Auto Run modal, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#363 Auto Run separate windows</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS: ticket-modal.css, after .auto-run-shell */
+  .auto-run-lead-window {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    /* 24px plus the checkbox's own 4px margin puts it under the label text above */
+    padding-left: 24px;
+  }
+  .auto-run-lead-window > p { margin: 0; }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1640px; padding: 24px; }
+  .frames { display: grid; grid-template-columns: 808px 1fr; gap: 24px 32px; align-items: start; }
+  .stack { display: grid; gap: 24px; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .stage { border: 1px solid var(--color-border); background: var(--color-surface); }
+  .stage .modal-backdrop { position: static; }
+  .stage .modal { max-height: none; }
+  .excerpt { padding: 0 24px 16px; background: var(--color-surface-raised); }
+  .excerpt .auto-run-sessions { border-top: 0; }
+  .excerpt p { color: var(--color-text-muted); }
+  .excerpt .eyebrow { margin: 0; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const WARP_HINT = 'Warp adds later tabs to whichever of its windows is focused.'
+  const openWindowHint = (terminal) => {
+    if (terminal === 'Ghostty') return ''
+    if (terminal === 'Warp') return WARP_HINT
+    return `${terminal} can't add tabs to a window that's already open, so this covers only sessions opened by this run.`
+  }
+  const LEAD_HINT = 'One board-wide session that watches every lane orchestrator. Uses the Orchestrator agent, model and machine. Prompt: Settings → Lead Orchestrator.'
+  const RUNNING_HINT = 'Lead orchestrator already running: AUTORUN-LEAD-ORCHESTRATOR · electron-app#00f76c'
+
+  const hint = (text) => (text ? `<p class="field-hint">${text}</p>` : '')
+  const checkbox = (label, checked, disabled = false) =>
+    `<label class="checkbox-label"><input type="checkbox"${checked ? ' checked' : ''}${disabled ? ' disabled' : ''}> ${label}</label>`
+  const select = (value) => `<select><option>${value}</option></select>`
+  const field = (label, value) => `<label>${label}${select(value)}</label>`
+
+  const sessions = ({ terminal, ticketsSeparate = false, lead = false, leadSeparate = false, leadRunning = false, orchestratorOnly = false }) => {
+    const headless = terminal === 'Headless'
+    const showsTicketBox = !headless && !orchestratorOnly
+    const showsLeadBox = !headless && lead && !leadRunning
+    const windowHint = headless ? '' : openWindowHint(terminal)
+    const ticketHint = showsTicketBox && !ticketsSeparate ? windowHint : ''
+    const leadWindowHint = showsLeadBox && !leadSeparate && !ticketHint ? windowHint : ''
+    const verb = headless ? 'Runs' : 'Opens in its own'
+    const sessionLead = orchestratorOnly ? verb : headless ? 'Each runs' : 'Each opens in its own'
+    const leadWindow = showsLeadBox
+      ? `<div class="auto-run-lead-window">${checkbox('Open the Lead in a separate window from the orchestrator', leadSeparate)}${hint(leadWindowHint)}</div>`
+      : ''
+    return `<section class="auto-run-sessions">
+      <p class="eyebrow">${orchestratorOnly ? 'Session' : 'Sessions'}</p>
+      <label>${sessionLead}<span class="auto-run-shell">${select(terminal)} ${headless ? 'in the background.' : 'tab.'}</span></label>
+      ${orchestratorOnly ? '' : hint('Each runs in .worktrees/tN on its own branch, cut from freshly fetched main.')}
+      ${showsTicketBox ? checkbox('Open ticket agents in a separate window from the orchestrator', ticketsSeparate) : ''}
+      ${hint(ticketHint)}
+      ${checkbox('Start a Lead orchestrator', lead || leadRunning, leadRunning)}
+      ${hint(leadRunning ? RUNNING_HINT : LEAD_HINT)}
+      ${leadWindow}
+    </section>`
+  }
+
+  const modal = (state) => `<div class="modal-backdrop"><section class="modal auto-run-modal is-two-column">
+    <p class="eyebrow">Auto Run · In Development</p>
+    <p class="auto-run-title">Run 2 ticket agents, one per ticket</p>
+    <div class="auto-run-columns">
+      <section class="auto-run-column"><p class="eyebrow">Ticket agents</p>${field('Agent', 'Claude Code')}${field('Model', 'claude-opus-5-6')}${field('Ticket agents run on', 'Local')}</section>
+      <section class="auto-run-column"><p class="eyebrow">Orchestrator</p>${field('Agent', 'Same as ticket agent')}${field('Model', 'Same as ticket model')}${field('Machine', 'Local')}</section>
+    </div>
+    ${sessions(state)}
+    <div class="modal-actions"><button class="secondary">Cancel</button><button>Run</button></div>
+  </section></div>`
+  const excerpt = (state) => `<div class="excerpt auto-run-modal">${sessions(state)}</div>`
+
+  const frame = (name, content, dark = false) =>
+    `<div><p class="frame-name">${name}</p><div class="stage${dark ? ' dark' : ''}">${content}</div></div>`
+
+  const whole = [
+    frame('1 · Ghostty defaults with a Lead ticked', modal({ terminal: 'Ghostty', ticketsSeparate: true, lead: true })),
+    frame('2 · iTerm2 defaults with a Lead ticked, dark: one hint covers both unchecked boxes', modal({ terminal: 'iTerm2', lead: true }), true)
+  ]
+  const excerpts = [
+    frame('3 · Ghostty as the dialog opens: Lead not ticked, so no Lead window box', excerpt({ terminal: 'Ghostty', ticketsSeparate: true })),
+    frame('4 · Warp, tickets separate, Lead with the orchestrator: the hint moves under the Lead box', excerpt({ terminal: 'Warp', ticketsSeparate: true, lead: true })),
+    frame('5 · Terminal, both separate: no hint', excerpt({ terminal: 'Terminal', ticketsSeparate: true, lead: true, leadSeparate: true })),
+    frame('6 · Lead already running: no Lead window box', excerpt({ terminal: 'Ghostty', ticketsSeparate: true, leadRunning: true })),
+    frame('7 · Orchestrator alone, Lead ticked: no ticket box', excerpt({ terminal: 'Ghostty', orchestratorOnly: true, lead: true })),
+    frame('8 · Headless: neither box', excerpt({ terminal: 'Headless', lead: true }))
+  ]
+  document.querySelector('.frames').innerHTML = `<div class="stack">${whole.join('')}</div><div class="stack">${excerpts.join('')}</div>`
+</script>
+</body>
+</html>

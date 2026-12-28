@@ -22,6 +22,7 @@ import {
   currentLaneOf,
   effectiveMachine,
   isRemoteMachine,
+  knownSessionWindows,
   launchOnMachine,
   LOCAL_MACHINE,
   orchestratorSessionName,
@@ -60,6 +61,7 @@ import {
   type OpenTab,
   type ProjectBoard,
   type RemoteTarget,
+  type SessionWindowChoice,
   type TabLiveness,
   type TerminalTab,
   type Ticket,
@@ -230,7 +232,9 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
         store.notice = joinNotices(queuedNotice, skippedNotice)
         continue
       }
-      const savedAutoRunDefaults = store.boardPreferences(projectPath).autoRunDefaults
+      const boardPreferences = store.boardPreferences(projectPath)
+      const savedAutoRunDefaults = boardPreferences.autoRunDefaults
+      const savedSessionWindows = knownSessionWindows(boardPreferences.sessionWindows)
       const autoRunDefaults = knownAutoRunDefaults(savedAutoRunDefaults, agents, (machineRef) => machines.isKnown(machineRef))
       const agent = autoRunAgentFor(toLane, autoRunDefaults, agents)
       const model = autoRunModelFor(toLane, autoRunDefaults, agents)
@@ -279,7 +283,10 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
         useWorktrees,
         orchestrator,
         LOCAL_MACHINE,
-        remotePaths
+        remotePaths,
+        undefined,
+        savedSessionWindows,
+        true
       )
       void launch.then((launched) => {
         if (launched) store.notice = joinNotices(`Full auto: ${ticketNumbers} → ${toLane.name}`, skippedNotice)
@@ -342,7 +349,9 @@ export async function autoRunLane(
   orchestrator?: TerminalTab | Promise<TerminalTab>,
   orchestratorMachine: string = LOCAL_MACHINE,
   remotePaths: Record<string, string> = {},
-  leadOrchestrator?: TerminalTab
+  leadOrchestrator?: TerminalTab,
+  sessionWindows?: SessionWindowChoice,
+  isHandoff?: boolean
 ): Promise<boolean> {
   const runKey = autoRunKey(path, laneId)
   if (store.autoRunning[runKey]) return false
@@ -402,7 +411,9 @@ export async function autoRunLane(
           orchestratorLaunch,
           launchedOrchestratorMachine,
           remotePaths,
-          leadOrchestratorLaunch
+          leadOrchestratorLaunch,
+          sessionWindows,
+          isHandoff
         )
     const tabWord = launches.length === 1 ? 'tab' : 'tabs'
     const worktreeNote = useWorktrees ? ', one worktree each' : ''
@@ -698,7 +709,8 @@ const launchLead = async (store: ProjectsStore, path: string, launch: LeadOrches
     return leadSessionIn({ machineRef: run.host })
   }
   const { tab, terminalId, machine, remotePaths } = launch
-  await phase999Api.autoRunLane(path, terminalId, [], false, undefined, machine, remotePaths, tab)
+  const sessionWindows = knownSessionWindows(store.boardPreferences(path).sessionWindows)
+  await phase999Api.autoRunLane(path, terminalId, [], false, undefined, machine, remotePaths, tab, sessionWindows)
   return leadSessionIn({ tab: { terminalId, title: leadOrchestratorTabTitle(path) } })
 }
 

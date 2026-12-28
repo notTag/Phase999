@@ -14,6 +14,15 @@
 - A settings editor with its own copy of a value treats its own earlier save as an outside change (#356 review, also in the Lead Orchestrator and global rule editors). Overlapping saves bring back older text, and a failed save looks stored. Mitigation: #369, ignore updates while saves are pending, then sync to what is stored.
 - A window holding old state writes it back over newer data (#308: a window that has not refreshed writes to the wrong workflow; #348 and #361: a save put an agent's lane move back). Mitigation: #361 stops internal reads from marking outside edits as seen, #313 refuses lane writes from a stale window.
 - A release builds in the shared main checkout (#352: the dev watcher restarted the app during a build; #353 review: a pull can change files during a build, and packages are not installed after a merge). Mitigation: #375, build in a temporary worktree at the tagged commit.
+- A save sends a whole object copied before an earlier save finished, so the later one undoes the earlier (#363 review: the window choice could erase a headless orchestrator record; same family as #356). Mitigation: #377, build board preference saves from the current state inside the save queue.
+
+## #363 — Separate Auto Run windows (review findings, 2026-12-28)
+
+- Warp opened two new windows on every full auto handoff once "separate" was saved: Warp can't list its tabs, so the orchestrator was opened again each time. Fix: handoffs always use the focused window.
+- A Lead window that failed to open marked running tickets as failed when tickets shared the orchestrator's window. Fix: the window with the ticket tabs opens last.
+- A box ticked and put back was saved as a choice for every terminal. Fix: only a real change is saved.
+- Saving the choice could erase another preference still being saved. Fix: `saveSessionWindows` reads the current preferences inside the save queue. Other callers: #377.
+- Tests: `src/shared/sessionWindows.test.ts`, `src/components/board/AutoRunConfirmModal.test.ts`, `src/stores/projects.test.ts`
 
 ## #361 — A path check hid outside edits, and the next save reverted them (2026-12-28)
 
