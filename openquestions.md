@@ -124,3 +124,22 @@ None
 	- Answer (review agent): compile it again straight away, without a restart, so the open app can still reload with its error on screen
 - Merge PR #380 before v0.16.0 is published?
 	- Answer (review agent): yes, following the later #351 decision that a pending release should not hold up the pipeline. PR #379 had already merged ahead of v0.16.0, so its tag needs sorting out by hand either way
+
+## Ticket #361, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Where is the bottleneck?
+	- Answer: path checks read the whole database to get the scan folders (33 ms against 0.01 ms). They also hide outside edits, which a later save can revert. See `docs/research/t361-codebase-audit.md`
+- Is this the cause of #348?
+	- Answer: not proven. The symptom matches. Recheck #348 against the fix
+- Split the large files again?
+	- Answer: no. It moves lines without removing any, and #341 puts an interface over the largest one
+- Remove the upgrade code for older releases?
+	- Answer: no. Someone updating from an older release still needs it
+- Does it need design?
+	- Answer: no. No screen changes

@@ -5961,3 +5961,41 @@ SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), pull_request_url FRO
 UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #361 Idea lane (session d500d14e)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `5914d632-aa2e-440f-8423-b2d482817141`. No app queries changed.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number||' ['||lane_id||'] '||title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%audit%' OR title LIKE '%simplif%' OR title LIKE '%refactor%' OR title LIKE '%dead code%' OR title LIKE '%bottleneck%' OR title LIKE '%perf%' OR title LIKE '%slow%' OR title LIKE '%split%' OR title LIKE '%lag%') ORDER BY number;
+SELECT number, lane_id, substr(description,1,1800), substr(checklist_json,1,500), labels_json, branch_name, worktree_path FROM tickets WHERE project_path='<repo>' AND lane_id='prd' AND description!='' ORDER BY number DESC LIMIT 2;
+.backup '<scratchpad>/bench/phase999.sqlite'
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+Through the ticket CLI, on the live database:
+```
+bun run pt ticket get 361 --fields number,laneId
+bun run pt ticket update 361 --description-file <scratchpad>/desc.md --branch t361-audit-codebase-for --worktree <repo>/.worktrees/t361 --labels bug,performance,refactor
+bun run pt ticket move 361 --from idea --to prd
+```
+On the scratch copy only (deleted afterwards):
+```sql
+SELECT count(*), count(DISTINCT project_path), sum(length(description)), sum(length(agent_run_json)) FROM tickets;
+SELECT count(*) FROM projects;
+SELECT key, length(value) l FROM settings ORDER BY l DESC LIMIT 5;
+SELECT 'versions', count(*) FROM sqlite_master;
+SELECT * FROM schema_meta;
+SELECT kind, path FROM user_paths;
+SELECT terminal, count(*) FROM (SELECT json_extract(agent_run_json,'$.terminalId') terminal FROM tickets) GROUP BY 1;
+SELECT json_extract(agent_run_json,'$.agentId'), count(*) FROM tickets GROUP BY 1;
+SELECT count(*), sum(length(description)) FROM tickets WHERE closed_at IS NOT NULL;
+SELECT count(*), sum(length(description)) FROM tickets WHERE closed_at IS NULL;
+SELECT project_path, count(*), sum(length(description)) d FROM tickets GROUP BY 1 ORDER BY d DESC LIMIT 5;
+SELECT number, lane_id, title, substr(coalesce(description,''),1,150) FROM tickets WHERE project_path LIKE '%electron-app' AND lane_id NOT IN ('in-production') ORDER BY number;
+SELECT description FROM tickets WHERE number=348 AND project_path LIKE '%electron-app';
+SELECT number, substr(description,1,900) FROM tickets WHERE number IN (360,342) AND project_path LIKE '%electron-app';
+SELECT labels_json, count(*) FROM tickets WHERE project_path LIKE '%electron-app' AND labels_json LIKE '%"%' GROUP BY 1 ORDER BY 2 DESC LIMIT 8;
+UPDATE tickets SET title='OUTSIDE EDIT' WHERE id='<ticket>';
+SELECT title FROM tickets WHERE id='<ticket>';
+```
