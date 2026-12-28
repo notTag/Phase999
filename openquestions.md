@@ -742,12 +742,12 @@ None
 
 ### Open
 
-- May agents use grep in shell commands, or does the ban stay?
-	- Recommended: allow it, by adding `grep` and `rg` to RTK's `exclude_commands` and updating the grep line in `~/.claude/CLAUDE.md`. Both are the user's own settings, so an agent should not decide this
-	- Otherwise: keep the ban and add a board rule telling agents to avoid grep and run required steps on their own
+None
 
 ### Answered
 
+- May agents use grep in shell commands, or does the ban stay?
+	- Answer (user): the ban stays. grep and rg are blocked because fff is faster than both, so agents use fff
 - Would project allow rules have prevented the denials on #354 and #362?
 	- Answer (Idea agent, from the transcripts): no. Both commands contained a grep, which the RTK hook turns into the denied `rtk grep`, and a deny rule wins over an allow rule
 - Should the app check lane prompt commands when Auto Run starts?

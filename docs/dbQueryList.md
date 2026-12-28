@@ -6846,3 +6846,13 @@ SELECT lane_id, updated_at FROM tickets WHERE id='<ticket>';
 UPDATE tickets SET description=replace(description,'<old "Not tested yet" line>','<dry run result>'), updated_at='<now>' WHERE id='<ticket>' AND updated_at='2026-12-28T20:32:52.000Z' RETURNING number, lane_id, typeof(description), instr(description,'Dry run 2026-12-28')>0;
 PRAGMA integrity_check;
 ```
+After the user's answer:
+```sql
+SELECT number,lane_id,title,substr(description,1,1200) FROM tickets WHERE project_path='<repo>' AND number=286;
+SELECT lane_id, updated_at FROM tickets WHERE id='<ticket>';
+SELECT name, sql FROM sqlite_master WHERE type='table' AND sql LIKE '%rule%' AND name<>'tickets';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t371.md') AS TEXT), lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND updated_at='2026-12-28T21:36:48.813Z' RETURNING number, lane_id, typeof(description), length(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+```
