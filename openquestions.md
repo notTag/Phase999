@@ -158,3 +158,14 @@ None
 	- Answer: `scanDirectories()` for path checks, `lanesOf` for prompt folders, and one `peekState()` for the three rare callers
 - Does the web server have the same problem?
 	- Answer: yes, and one more: a path check after a server restart creates a baseline, so an old tab's save is no longer refused. The same fix covers it
+
+## Ticket #361, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the fix explain #348?
+	- Answer: yes, as far as can be tested. A path check then a save reverts an outside lane move on the old build and not on the fixed one. Quitting alone reverts nothing. The original run cannot be replayed. Close #348 when the #361 PR merges

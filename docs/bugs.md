@@ -72,3 +72,12 @@
 - Cause: electron-builder 26.15.2 wrote corrupt 16 px and 32 px entries when converting `assets/app-icon.png` to `.icns`.
 - Fix: electron-builder 26.18.0, and `build.mac.icon` points at a committed `assets/app-icon.icns` built with `sips` and `iconutil`.
 - Check: the packaged smoke test looks at the icon in Finder list view.
+
+## #361 — A path check hid outside edits, and the next save reverted them (2026-12-28)
+
+- Symptom: an agent, `pt` or second window changed a ticket and the open window put the old value back.
+- Cause: `getState()` also records that the window has seen everything. Path checks, prompt folder checks, agent lookups, project creation, first machine settings read and release called it for a small piece of the state and threw the rest away. The poll then found nothing new, and the next whole-state save wrote the window's old value.
+- Second effect: on the web server, a path check from a tab opened before a restart created a baseline, so its stale save was no longer refused.
+- Fix: these callers use `scanDirectories()`, `lanesOf()` or `peekState()`, which never touch the marker. `getState()` is only for handlers that return the state to the renderer.
+- #348 recheck, in the real app on database copies. Old build: outside lane move, path check, then a board preference save put the lane back, at once and after a full poll. Fixed build: the move is kept both times. Quitting straight after an outside move changed nothing in either build, so the quit itself was not the cause.
+- Tests: `electron/ipcHandlers.test.ts`, `electron/web/server.test.ts`.

@@ -6017,3 +6017,34 @@ Through the ticket CLI, on the live database:
 bun run pt ticket update 361 --description-file <scratchpad>/desc.md --branch t361-audit-codebase-for --worktree <repo>/.worktrees/t361
 bun run pt ticket move 361 --from prd --to in-development
 ```
+
+## 2026-12-28 — ticket #361 In Development lane (session 43e448a5)
+App query changes. No new SQL:
+- Path checks run only `SELECT path FROM user_paths WHERE user_id = ? AND kind = ? ORDER BY path` (`scanDirectories()`), not the whole-state read
+- Prompt folder checks run `SELECT * FROM swim_lanes WHERE project_path = ? ORDER BY position` (`lanesOf()`), not the whole-state read
+- `peekState()` runs the same reads as `getState()`, without `PRAGMA data_version`, `SELECT 1 FROM projects LIMIT 1` or the seed writes
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `5914d632-aa2e-440f-8423-b2d482817141`.
+```sql
+SELECT id,lane_id,title,description FROM tickets WHERE number=348 AND project_path='<repo>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE number=348 AND project_path='<repo>';
+SELECT number,lane_id,pull_request_url FROM tickets WHERE project_path='<repo>' AND number IN (348,361);
+PRAGMA integrity_check;
+```
+Through the ticket CLI, on the live database:
+```
+bun run pt ticket update 348 --description-file <scratchpad>/348.md
+bun run pt ticket pr 361 <pr-url>
+bun run pt ticket move 361 --from in-development --to in-pr
+```
+On scratch copies only (old and fixed build, two runs each, deleted afterwards):
+```sql
+SELECT count(*) FROM tickets;
+BEGIN; DELETE FROM user_paths WHERE kind = 'scan'; INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<projects>' FROM users; COMMIT;
+SELECT lane_id FROM tickets WHERE id='<test-ticket>';
+UPDATE tickets SET lane_id='review' WHERE id='<test-ticket>';
+PRAGMA integrity_check;
+```
