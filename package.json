@@ -78,6 +78,13 @@
       "writeUpdateInfo": false
     },
     "artifactBuildCompleted": "./scripts/notarize-dmg.mjs",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
     "files": [
       "assets/app-icon.png",
       "out/**/*",
