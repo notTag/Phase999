@@ -752,3 +752,18 @@ None
 	- Answer (Idea agent): no. Agents can rename Ghostty and iTerm2 tabs, so a live agent would be marked ended. Check for the agent's process by session id instead
 - How long should a new run wait before a missing process counts as ended?
 	- Answer (Idea agent, suggested default for the PRD): 3 minutes. One process in today's 10-ticket Auto Run started 51 s after its run was recorded
+
+## Ticket #378, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is a PRD required?
+	- Answer (PRD agent): yes. The fix changes how every terminal run is judged finished. See `docs/prd/t378-closed-tab-still-running.md`
+- Which wins when the tab title and the process disagree?
+	- Answer (PRD agent): the process. Titles can be renamed, and a tab can stay open after its agent quits
+- Can the check reuse Kill agent's session matching as is?
+	- Answer (PRD agent, from the code): not fully. Kill agent matches built-in agents only, so a live custom agent would look ended. Match saved agents too
