@@ -6821,3 +6821,43 @@ INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,
 SELECT path,name FROM projects WHERE path LIKE '%test-board%';
 SELECT project_path,count(*) FROM tickets WHERE project_path LIKE '%test-board%' GROUP BY 1;
 ```
+
+## 2026-12-28 — ticket #338 Idea lane (session 69639e75)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `70b86a8d-01fd-4018-b0ba-a2c493a06c01`. No app queries changed.
+```sql
+.schema tickets
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (335,338,339,340,341,342,78,14);
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+PRAGMA user_version;
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number,project_path,lane_id,substr(images_json,1,400) FROM tickets WHERE images_json LIKE '%Project999%';
+SELECT id,name,created_at FROM users;
+SELECT name FROM sqlite_master WHERE type='table'; -- fresh in-memory schema only
+SELECT name,type,"notnull",dflt_value,pk FROM pragma_table_info('<table>'); -- all 15 tables, compared with schema.ts
+SELECT count(*),count(auto_run_json),sum(coalesce(auto_run_json,'')<>'') FROM swim_lanes;
+SELECT count(*) FROM lane_store WHERE updated_at IS NULL;
+SELECT count(*) FROM workflows WHERE display_number IS NULL;
+SELECT count(*) FROM lane_store e WHERE NOT EXISTS (SELECT 1 FROM lane_store_versions v WHERE v.entry_id=e.id); -- same for workflow_store
+SELECT min(length(created_at)),max(length(created_at)),max(length(updated_at)) FROM tickets;
+SELECT count(*) FROM (SELECT 1 FROM lane_store_versions GROUP BY entry_id,published_at HAVING count(*)>1);
+VACUUM INTO '<scratchpad>/v.sqlite'; -- from a read-only connection
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<file>') AS TEXT), branch_name='t338-go-backend-2', worktree_path='<repo>/.worktrees/t338', lane_id='prd', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+SELECT lane_id,branch_name,worktree_path,typeof(description),length(description),description LIKE '%row replaces it%' FROM tickets WHERE id='<ticket>';
+```
+Temporary snapshot, deleted afterwards, checked for values Postgres would reject:
+```sql
+SELECT * FROM schema_meta;
+PRAGMA journal_mode;
+PRAGMA foreign_key_check;
+SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'; -- also indexes and triggers
+PRAGMA table_info(<table>);
+SELECT count(*) FROM <table>;
+SELECT typeof(<column>),count(*) FROM <table> GROUP BY 1;
+SELECT <column> FROM <table> WHERE <column> IS NOT NULL; -- text columns
+SELECT min(<column>),max(<column>) FROM <table>; -- integer columns
+SELECT count(*) FROM ticket_lane_visits WHERE ticket_id NOT IN (SELECT id FROM tickets);
+SELECT count(*) FROM tickets WHERE images_json LIKE '%Project999%';
+```

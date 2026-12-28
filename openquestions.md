@@ -737,3 +737,18 @@ None
 
 - Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
+
+## Ticket #338, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Would the live database migrate, given that #302 has "project999" in an attachment path?
+	- Answer (Idea agent, checked on a snapshot): yes. Only the file name matches, so the check looks for the old attachments folder instead
+- What happens to a source column Postgres doesn't have, such as the leftover `swim_lanes.auto_run_json`?
+	- Answer (Idea agent): skipped and reported when empty, refused when it holds data. It is empty in the live file
+- Which route tests the token, with no ticket endpoints yet?
+	- Answer (Idea agent): `GET /v1/health`
