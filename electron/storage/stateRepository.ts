@@ -50,7 +50,7 @@ import {
   workflowAfterDeleting
 } from '../../src/shared/projectTypes.js'
 import type { CompletedItem } from '../../src/shared/metricsReport.js'
-import { ticketLandedInLane } from '../../src/shared/moveRules.js'
+import { keptStandingAnswers, ticketLandedInLane } from '../../src/shared/moveRules.js'
 import { RELEASED_LANE_ID, RELEASE_LANE_ID } from '../../src/shared/release.js'
 import {
   asBool,
@@ -658,28 +658,40 @@ export class StateRepository {
     return this.dataVersion() !== this.dataVersionAtLastRead
   }
 
+  // Records that the renderer has seen everything, so only a handler that returns
+  // the state to the renderer may call this. Other readers use peekState.
   getState(): Phase999State {
     // Taken before reading, so a commit landing mid-read shows up as a change
     // on the next check instead of being missed.
     this.dataVersionAtLastRead = this.dataVersion()
-    const projects = this.readProjects()
     // Seed only into a genuinely empty database. Checking this user's projects
     // instead would re-seed for every new user and collide with shared rows.
     const databaseIsEmpty = this.select('SELECT 1 FROM projects LIMIT 1').length === 0
-    if (projects.length === 0 && databaseIsEmpty && this.readSetting(SETTING_VERSION) === undefined) {
+    if (databaseIsEmpty && this.readSetting(SETTING_VERSION) === undefined) {
       return this.saveState({ ...createSeedState(), userId: this.userId })
     }
 
-    const state: Phase999State = {
+    const state = this.peekState()
+    // Cloned because callers may mutate what they get back before saving it.
+    this.baseline = structuredClone(state)
+    return state
+  }
+
+  scanDirectories(): string[] {
+    return this.readUserPaths(PATH_KIND_SCAN)
+  }
+
+  peekState(): Phase999State {
+    return {
       userId: this.userId,
       users: this.readUsers(),
       version: Number(this.readSetting(SETTING_VERSION) ?? 1),
       updatedAt: this.readSetting(SETTING_UPDATED_AT) ?? new Date().toISOString(),
-      scanDirectories: this.readUserPaths(PATH_KIND_SCAN),
+      scanDirectories: this.scanDirectories(),
       hiddenPaths: this.readProjectPaths(PATH_KIND_HIDDEN),
       thirdPartyPaths: this.readProjectPaths(PATH_KIND_THIRD_PARTY),
       snapshot: {
-        projects,
+        projects: this.readProjects(),
         scannedAt: this.readSetting(SETTING_SCANNED_AT),
         failures: parseJson<ScanFailure[]>(this.readSetting(SETTING_SCAN_FAILURES), [])
       },
@@ -691,9 +703,6 @@ export class StateRepository {
       themeId: this.readSetting(SETTING_THEME),
       defaultAgentOrchestratorPrompt: this.appDefaultOrchestratorPrompt()
     }
-    // Cloned because callers may mutate what they get back before saving it.
-    this.baseline = structuredClone(state)
-    return state
   }
 
   // ponytail: whole state is only sent for the seed, scan merges
@@ -1000,6 +1009,12 @@ export class StateRepository {
   setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Phase999State {
     const column = kind === 'agent' ? 'global_agent_rules_json' : 'global_orchestrator_rules_json'
     this.run(`UPDATE projects SET ${column} = ? WHERE path = ?`, [JSON.stringify(rules), projectPath])
+    return this.getState()
+  }
+
+  setStandingAnswers(projectPath: string, answers: string[]): Phase999State {
+    const answersJson = JSON.stringify(keptStandingAnswers(answers))
+    this.run('UPDATE projects SET standing_answers_json = ? WHERE path = ?', [answersJson, projectPath])
     return this.getState()
   }
 
@@ -2312,15 +2327,16 @@ export class StateRepository {
       [this.userId]
     )
     for (const row of defaultRows) boardFor(String(row.path)).defaultWorkflowId = String(row.default_workflow_id)
-    const globalRuleRows = this.select(
-      `SELECT path, global_agent_rules_json, global_orchestrator_rules_json FROM projects
-       WHERE (global_agent_rules_json IS NOT NULL OR global_orchestrator_rules_json IS NOT NULL) AND path IN (${visibleProjects})`,
+    const boardRuleRows = this.select(
+      `SELECT path, global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json FROM projects
+       WHERE COALESCE(global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json) IS NOT NULL AND path IN (${visibleProjects})`,
       [this.userId]
     )
-    for (const row of globalRuleRows) {
+    for (const row of boardRuleRows) {
       const board = boardFor(String(row.path))
       board.globalAgentRules = parseJson<string[]>(row.global_agent_rules_json, [])
       board.globalOrchestratorRules = parseJson<string[]>(row.global_orchestrator_rules_json, [])
+      board.standingAnswers = parseJson<string[]>(row.standing_answers_json, [])
     }
     const leadPromptRows = this.select(
       `SELECT path, lead_orchestrator_prompt FROM projects WHERE lead_orchestrator_prompt IS NOT NULL AND path IN (${visibleProjects})`,

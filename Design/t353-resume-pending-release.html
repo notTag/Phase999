@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<!-- #353 Design 1: Release dialog wording when an unpublished release is resumed after newer merges, on the app's real CSS (Solarized Light).
+     Wording only, no new CSS. Open from the repo so ../src/styles resolves. The script only repeats the ticket and step rows across frames. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#353 Resume a pending release after merges</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Page layout for this mock only */
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --color-destructive: #DC322F; --color-hover: #D3CBB880; --color-link: #268BD2;
+    --agent-status-green: #22C55E; --agent-status-amber: #F59E0B;
+  }
+  body { width: 1640px; margin: 0; padding: 24px; box-sizing: border-box; background: var(--color-surface); }
+  .frames { display: grid; grid-template-columns: 760px 760px; gap: 32px 48px; align-items: start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const EARLIER = [
+    [350, 'Lane settings open at the saved size', 378],
+    [349, 'Show the workflow number in the header', 377],
+    [348, 'Pull issues keeps the board scroll position', 376]
+  ]
+  const NEWER = [
+    [352, 'The app crashed while a release was compiling', 380],
+    [351, 'Added workflow keeps its own prompts', 379]
+  ]
+  const STEPS = [
+    ['Check the repo and credentials', 'Clean, current main. GitHub and Apple keys'],
+    ['Check the feature map', 'Every ticket has its entry on main'],
+    ['Build and tag v0.16.0', ''],
+    ['Publish on GitHub', 'Becomes the latest release'],
+    ['Move tickets to Done', ''],
+    ['Confirm the result', 'Version, lanes and pull requests']
+  ]
+  const BUILD_STEP = 2
+  const MOVE_STEP = 4
+  const MARKS = { done: '✓', failed: '✕' }
+
+  const ticketRow = ([number, title, pullRequest], reason) => `<li><span class="number">#${number}</span><span class="title">${title}</span><span class="pull-request-pill" data-state="merged">#${pullRequest} merged</span>${reason ? `<span class="reason">${reason}</span>` : ''}</li>`
+  const ticketGroup = (label, tickets, reason) => `<p class="release-group">${label} (${tickets.length})</p><ul class="release-tickets">${tickets.map((ticket) => ticketRow(ticket, reason)).join('')}</ul>`
+  const ticketColumn = (groups) => `<section class="auto-run-column"><p class="eyebrow">Tickets</p>${groups}</section>`
+  const stepColumn = (states, buildDetail, ticketCount, times = []) => {
+    const details = { [BUILD_STEP]: buildDetail, [MOVE_STEP]: `${ticketCount} tickets, stamped 0.16.0` }
+    const rows = STEPS.map(([name, detail], index) => {
+      const state = states[index] ?? 'todo'
+      return `<li class="is-${state}"><span class="mark">${MARKS[state] ?? index + 1}</span><span class="name">${name}</span><span class="time">${times[index] ?? ''}</span><span class="detail">${details[index] ?? detail}</span></li>`
+    })
+    return `<section class="auto-run-column"><p class="eyebrow">Steps</p><ol class="release-steps">${rows.join('')}</ol></section>`
+  }
+  const columns = (left, right) => `<div class="auto-run-columns">${left}${right}</div>`
+  const note = (html) => `<div class="release-note" role="alert">${html}</div>`
+  const dialog = (name, title, summary, body, actions, isTwoColumn = true) => `
+    <div><p class="frame-name">${name}</p><section class="modal auto-run-modal release-dialog ${isTwoColumn ? 'is-two-column' : ''}">
+      <p class="eyebrow">Release · Release</p><p class="auto-run-title">${title}</p><p class="release-summary">${summary}</p>
+      ${body}<div class="modal-actions">${actions}</div></section></div>`
+
+  const PUBLISH_HINT = '<p class="field-hint">Publishes to everyone on GitHub. This can\'t be cleanly undone.</p>'
+  const CONFIRM_ACTIONS = '<button class="secondary">Cancel</button><button>Resume v0.16.0</button>'
+  const MERGED_LATER = 'Merged after v0.16.0 was tagged'
+  const NOT_BUILT_AGAIN = 'Already built and tagged. Not built again'
+
+  document.querySelector('.frames').innerHTML = [
+    dialog('A · Not built yet: the tag moves', 'Resume v0.16.0',
+      'v0.16.0 is tagged but not fully built. main has newer commits, so the tag moves to main and v0.16.0 builds from there. 5 of 5 tickets ship.',
+      columns(ticketColumn(ticketGroup('Ships', [...NEWER, ...EARLIER])), stepColumn(['done'], 'Moves the tag to main, then builds', 5)) + PUBLISH_HINT,
+      CONFIRM_ACTIONS),
+    dialog('B · Already built: the tag stays', 'Resume v0.16.0',
+      'v0.16.0 is built but not published. Continues at step 4 with the 3 tickets already in it. Anything merged later waits for the next version.',
+      columns(ticketColumn(ticketGroup('Ships', EARLIER) + ticketGroup('Stays in Release', NEWER, MERGED_LATER)), stepColumn(['done', 'done', 'done'], NOT_BUILT_AGAIN, 3)) + PUBLISH_HINT,
+      CONFIRM_ACTIONS),
+    dialog('C · Tag on origin, no complete draft: ask', "v0.16.0 can't be resumed", 'Nothing was changed.',
+      note('<p><strong>v0.16.0 is on origin but has no complete draft</strong></p><p>main has newer commits, and a tag on origin is never moved. To build v0.16.0 from the current main, delete its tag on origin (git push origin :refs/tags/v0.16.0), then check again.</p>'),
+      '<button class="secondary">Check again</button><button class="secondary">Close</button>', false),
+    dialog('D · origin/main conflicts: stopped run (from B)', 'v0.16.0 stopped at Check the repo and credentials',
+      'v0.16.0 is tagged, but not published. No tickets moved.',
+      note('<p><strong>origin/main conflicts with the local main in:</strong></p><code>feature-map.md, package.json</code><p>The merge was undone, so main and the v0.16.0 tag are unchanged. Merge origin/main into main by hand.</p><p>Run again to resume from this step. The version won\'t be bumped twice.</p>') +
+      columns(ticketColumn(ticketGroup('Waiting to ship', EARLIER)), stepColumn(['failed', 'done', 'done'], NOT_BUILT_AGAIN, 3, ['0:03'])) +
+      '<pre class="machine-test-console release-output"></pre>',
+      '<button class="secondary">Close</button><button>Run again</button>')
+  ].join('')
+</script>
+</body>
+</html>

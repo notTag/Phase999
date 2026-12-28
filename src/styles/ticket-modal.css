@@ -473,12 +473,6 @@
   margin: 0;
 }
 
-.button-with-icon {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .lane-modal hr,
 .ticket-modal hr,
 .ui-demo-panel hr {

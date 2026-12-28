@@ -29,6 +29,7 @@ const check = (extra: Partial<ReleaseCheck> = {}): ReleaseCheck => ({
   id: 'check-1',
   position: 'new-batch',
   version: '0.13.0',
+  movesTag: false,
   tickets: [ticket(1), ticket(2, { hasOpenQuestions: true }), ticket(3, { ready: false, reason: 'PR not merged yet' })],
   releasedLaneName: 'Done',
   stepsAlreadyDone: [],
@@ -89,8 +90,24 @@ describe('release wording', () => {
   it('says where a resume continues', () => {
     const resume = check({ position: 'resume', stepsAlreadyDone: ['preflight', 'feature-map', 'build'], tickets: [ticket(1)] })
     expect(releaseCheckTitle(resume)).toBe('Resume v0.13.0')
-    expect(releaseCheckSummary(resume)).toBe('v0.13.0 is tagged but not published. Continues at step 4 with the 1 ticket already in it.')
-    expect(releaseStepDetail('build', resume)).toBe('Already tagged. Not bumped again')
+    expect(releaseCheckSummary(resume)).toBe(
+      'v0.13.0 is built but not published. Continues at step 4 with the 1 ticket already in it. Anything merged later waits for the next version.'
+    )
+    expect(releaseStepDetail('build', resume)).toBe('Already built and tagged. Not built again')
+  })
+
+  it('keeps its wording for a resume that only has to build', () => {
+    const unbuilt = check({ position: 'resume', stepsAlreadyDone: ['preflight', 'feature-map'], tickets: [ticket(1)] })
+    expect(releaseCheckSummary(unbuilt)).toBe('v0.13.0 is tagged but not published. Continues at step 3 with the 1 ticket already in it.')
+    expect(releaseStepDetail('build', unbuilt)).toBe('Already tagged. Builds again, not bumped again')
+  })
+
+  it('says that the tag moves when main has newer commits', () => {
+    const moving = check({ position: 'resume', movesTag: true, stepsAlreadyDone: ['preflight'] })
+    expect(releaseCheckSummary(moving)).toBe(
+      'v0.13.0 is tagged but not fully built. main has newer commits, so the tag moves to main and v0.13.0 builds from there. 2 of 3 tickets ship. 1 has open questions and still ships.'
+    )
+    expect(releaseStepDetail('build', moving)).toBe('Moves the tag to main, then builds')
   })
 
   it('says what a stopped run did and did not do', () => {
@@ -110,9 +127,10 @@ describe('release wording', () => {
     expect(formatElapsed(588_000)).toBe('9:48')
   })
 
-  it('treats a changed batch or version as another release', () => {
+  it('treats a changed batch, version or tag move as another release', () => {
     expect(isSameRelease(run(), check())).toBe(true)
     expect(isSameRelease(run(), check({ version: '0.14.0' }))).toBe(false)
+    expect(isSameRelease(run(), check({ movesTag: true }))).toBe(false)
     expect(isSameRelease(run(), check({ tickets: [ticket(1)] }))).toBe(false)
   })
 })
