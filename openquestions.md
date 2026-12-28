@@ -754,3 +754,18 @@ None
 	- Answer (agent default): "Support Phase999"
 - When are the live product, price and payment link created?
 	- Answer (Idea agent): in the In Development lane. The ticket already approves creating them live
+
+## Ticket #379, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Link element or button?
+	- Answer (PRD agent): a button that calls `window.open`. All header styles target `button`, and the main process already sends web URLs to the browser
+- Where does the button sit, and what happens in a narrow window?
+	- Answer (PRD agent): last in the group that collapses into the `⋯` menu, in both headers. Design can change the position
+- What happens offline?
+	- Answer (PRD agent): the button stays enabled and the browser shows its own error
