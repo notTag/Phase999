@@ -5961,3 +5961,22 @@ SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), pull_request_url FRO
 UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #356 Idea lane (session b4a573d1)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `166761f3-cbe1-4cdc-9b8a-7779171d0008`. No app queries changed.
+```sql
+.schema tickets
+.schema swim_lanes
+.schema projects
+.schema user_settings
+.tables
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,title,description FROM tickets WHERE project_path='<repo>' AND number=345;
+SELECT 'agent',global_agent_rules_json FROM projects WHERE path='<repo>' UNION ALL SELECT 'orch',global_orchestrator_rules_json FROM projects WHERE path='<repo>';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (description LIKE '%global rule%' OR description LIKE '%standing answer%' OR title LIKE '%standing%');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t356.md') AS TEXT), branch_name='t356-standing-answers-stop', worktree_path='<repo>/.worktrees/t356', lane_id='prd', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+SELECT typeof(description), length(description), branch_name, worktree_path, lane_id FROM tickets WHERE id='<ticket>';
+```

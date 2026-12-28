@@ -124,3 +124,20 @@ None
 	- Answer (review agent): compile it again straight away, without a restart, so the open app can still reload with its error on screen
 - Merge PR #380 before v0.16.0 is published?
 	- Answer (review agent): yes, following the later #351 decision that a pending release should not hold up the pipeline. PR #379 had already merged ahead of v0.16.0, so its tag needs sorting out by hand either way
+
+## Ticket #356, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do the existing global rules already cover standing answers?
+	- Answer (Idea agent, from the code): partly. Agent and orchestrator rules are separate lists, and the Lead orchestrator gets neither
+- One list or one per kind of agent?
+	- Answer (Idea agent): one per board, added to ticket agent, lane orchestrator and Lead orchestrator prompts
+- Should the app ship with answers already filled in?
+	- Answer (Idea agent): no, the list starts empty so the app never grants permissions by itself
+- Does a standing answer let an orchestrator start a release?
+	- Answer (Idea agent): it can give the go-ahead, but the way to start one is #345
