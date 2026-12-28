@@ -17,6 +17,20 @@
 - A save sends a whole object copied before an earlier save finished, so the later one undoes the earlier (#363 review: the window choice could erase a headless orchestrator record; same family as #356). Mitigation: #377, build board preference saves from the current state inside the save queue.
 - An in-progress flag lives in one window's memory while the run it guards is saved for every window (#378 review: a second window could end runs still launching; #241: a headless run stays running when its window misses the result). Mitigation: save the state on the run, as #378 does with `launchedAt`. #381 covers the remaining launch and kill flags.
 
+## #338 — A malformed DATABASE_URL could print the Postgres password (2026-12-28, found in review, never released)
+
+- Symptom: with an unescaped `/` in the password, such as `postgres://user:12/secret@host/db`, the server's connection error contained the rest of the password.
+- Cause: the URL still parses, with `secret@host/db` as the database name, and pgx prints the database name in connection errors.
+- Fix: `postgres.Open` refuses a database name containing `@` with a fixed message that says to percent-encode the password.
+- Tests: `server/internal/postgres/schema_test.go`
+
+## #338 — SQLite migration review findings (2026-12-28, never released)
+
+- A ticket whose `project_path` was stored as a BLOB was refused as belonging to a deleted project, with advice to open the app, which deletes such rows. Fix: keys are compared as text, and the message for real orphans says the launch deletes them.
+- An old attachment path outside the app's own parent folder was refused with advice that doesn't repair it. Fix: the message lists the tickets and says to correct the paths if they stay listed.
+- Stopping the server with an open, unused connection exited with an error after 5 seconds. Fix: remaining connections are closed when the wait ends.
+- Tests: `server/internal/migration/migration_test.go`, `server/main_test.go`
+
 ## #378 — A closed agent tab still shows as running (2026-12-28)
 
 - Symptom: after an agent's tab closed, its ticket showed **■ Kill agent** and **Agent running · terminal** for up to 45 minutes, while **↗ Go to tab** said the tab was gone.
