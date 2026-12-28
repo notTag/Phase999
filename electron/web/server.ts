@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, createIpcHandlers, type IpcHandler } from '../ipcHandlers.js'
 import { appVariable } from '../legacyNames.js'
 import { DATABASE_FILE_NAME, StateRepository } from '../storage/stateRepository.js'
+import { sqliteStorage, type StateStorage } from '../storage/storage.js'
 import { attachmentsRootOf, resolveAttachmentPath } from '../ticketImages.js'
 import { assertDatabaseRenamed, migrateLegacyUserData } from '../userDataMigration.js'
 import { IPC_CHANNELS, type IpcChannel } from '../../src/shared/bridgeApi.js'
@@ -66,7 +67,7 @@ const SECURITY_HEADERS = {
 // write old field values over another tab's edits, and tab A's writes show up
 // as outside changes in tab B exactly like the desktop app's do.
 interface Client {
-  repository: StateRepository
+  repository: StateStorage
   streams: Set<ServerResponse>
   // Fired when the client is dropped: no event stream for CLIENT_GRACE_MS.
   pageGoneListeners: Set<() => void>
@@ -201,7 +202,7 @@ export const startWebServer = async (options: WebServerOptions): Promise<Running
   const clientFor = (clientId: string) => {
     let client = clients.get(clientId)
     if (!client) {
-      client = { repository: new StateRepository(options.userDataPath), streams: new Set(), pageGoneListeners: new Set() }
+      client = { repository: sqliteStorage(new StateRepository(options.userDataPath)), streams: new Set(), pageGoneListeners: new Set() }
       clients.set(clientId, client)
       scheduleDrop(clientId, client)
     }

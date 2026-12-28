@@ -21,6 +21,7 @@ import { isReleaseCommandRunning, readBuildFile, readPackageJson, runGit, runInL
 import { readActiveSpaceId } from './spaces.js'
 import { isLiveUserData, isTestInstance, originSpaceIdFrom, showOnOriginSpace } from './testInstance.js'
 import { DATABASE_FILE_NAME, StateRepository } from './storage/stateRepository.js'
+import { sqliteStorage, type StateStorage } from './storage/storage.js'
 import { assertTrustedSenderUrl, isAppPageUrl } from './trustedSender.js'
 import { addTicketImages, attachmentsRootOf, resolveAttachmentPath } from './ticketImages.js'
 import { assertDatabaseRenamed, migrateLegacyUserData } from './userDataMigration.js'
@@ -37,8 +38,8 @@ const appPageUrl = devServerUrl ?? pathToFileURL(bundledPagePath).href
 
 // Runs recorded as running before this moment belong to a process that is gone.
 const APP_STARTED_AT = new Date().toISOString()
-let stateRepository: StateRepository
-const windowRepositories = new Map<Electron.WebContents, StateRepository>()
+let startupRepository: StateRepository | undefined
+const windowRepositories = new Map<Electron.WebContents, StateStorage>()
 const NEW_WINDOW_OFFSET = 24
 
 app.setName(APP_NAME)
@@ -129,7 +130,7 @@ const windowOf = ({ repository }: CallContext) => {
 }
 
 const createWindow = async () => {
-  const repository = new StateRepository(app.getPath('userData'))
+  const repository = sqliteStorage(new StateRepository(app.getPath('userData')))
   const window = new BrowserWindow({
     ...cascadedPosition(),
     width: 1280,
@@ -181,9 +182,9 @@ const createWindow = async () => {
 
 // The menu is built before the repository exists, so both handlers guard it.
 const backUpDatabaseNow = () => {
-  if (!stateRepository) return
+  if (!startupRepository) return
   try {
-    const snapshotPath = stateRepository.backUpNow()
+    const snapshotPath = startupRepository.backUpNow()
     shell.showItemInFolder(snapshotPath)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -192,8 +193,8 @@ const backUpDatabaseNow = () => {
 }
 
 const showBackupsInFinder = async () => {
-  if (!stateRepository) return
-  const snapshotsPath = stateRepository.snapshotsDirectory
+  if (!startupRepository) return
+  const snapshotsPath = startupRepository.snapshotsDirectory
   try {
     // openPath fails on a missing directory, and the first launch has no snapshot yet.
     mkdirSync(snapshotsPath, { recursive: true })
@@ -273,7 +274,7 @@ const sendToEveryWindow = (channel: string, message?: unknown) => {
   }
 }
 
-const registerReleaseIpc = () => {
+const registerReleaseIpc = (storage: StateStorage) => {
   const releases = createReleaseService({
     git: runGit,
     runCommand: runInLoginShell,
@@ -282,7 +283,7 @@ const registerReleaseIpc = () => {
     requestGithub: createGithubRequest(fetch, resolveGithubToken, APP_NAME),
     uploadAsset: createGithubAssetUpload(fetch, resolveGithubToken, APP_NAME),
     resolveToken: resolveGithubToken,
-    repository: stateRepository,
+    repository: storage,
     onProgress: (run) => {
       sendToEveryWindow('release:progress', run)
       if (process.connected) process.send?.({ releaseStatus: run.status })
@@ -290,22 +291,22 @@ const registerReleaseIpc = () => {
     onTicketsMoved: () => sendToEveryWindow('project-state:external-change'),
     now: Date.now
   })
-  const trustedProjectPath = (event: Electron.IpcMainInvokeEvent, projectPath: unknown) => {
+  const trustedProjectPath = async (event: Electron.IpcMainInvokeEvent, projectPath: unknown) => {
     assertTrustedSender(event)
     if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
-    return assertScannedProjectPath(stateRepository, projectPath)
+    return assertScannedProjectPath(storage, projectPath)
   }
-  ipcMain.handle('release:status', (event, projectPath: unknown) => releases.status(trustedProjectPath(event, projectPath)))
-  ipcMain.handle('release:check', (event, projectPath: unknown) => releases.check(trustedProjectPath(event, projectPath)))
-  ipcMain.handle('release:run', (event, projectPath: unknown, checkId: unknown) => {
-    const trustedPath = trustedProjectPath(event, projectPath)
+  ipcMain.handle('release:status', async (event, projectPath: unknown) => releases.status(await trustedProjectPath(event, projectPath)))
+  ipcMain.handle('release:check', async (event, projectPath: unknown) => releases.check(await trustedProjectPath(event, projectPath)))
+  ipcMain.handle('release:run', async (event, projectPath: unknown, checkId: unknown) => {
+    const trustedPath = await trustedProjectPath(event, projectPath)
     if (typeof checkId !== 'string') throw new Error('Invalid release check.')
     void releases.start(trustedPath, checkId)
   })
 }
 
-const registerIpc = () => {
-  registerReleaseIpc()
+const registerIpc = (storage: StateStorage) => {
+  registerReleaseIpc(storage)
   ipcMain.handle('page-find:search', (event, text: unknown, forward: unknown, newSession: unknown) => {
     assertTrustedSender(event)
     if (typeof text !== 'string' || !text) return
@@ -464,13 +465,13 @@ const registerIpc = () => {
   }
 }
 
-app.whenReady().then(async () => {
+void app.whenReady().then(async () => {
   app.dock?.setIcon(getIconPath())
   app.setAboutPanelOptions({ applicationName: APP_NAME, iconPath: getIconPath() })
   configureApplicationMenu()
   const userDataPath = app.getPath('userData')
   try {
-    stateRepository = new StateRepository(userDataPath)
+    startupRepository = new StateRepository(userDataPath)
   } catch (error) {
     // Without this the rejection is swallowed by whenReady: no window, the app
     // just sits in the Dock. Recovery stays manual — never move the user's file.
@@ -482,7 +483,7 @@ app.whenReady().then(async () => {
     app.quit()
     return
   }
-  registerIpc()
+  registerIpc(sqliteStorage(startupRepository))
   void refreshModelDetection()
   protocol.handle(TICKET_IMAGE_SCHEME, (request) => {
     const requestUrl = new URL(request.url)
@@ -503,7 +504,7 @@ app.whenReady().then(async () => {
   // ponytail: electron-updater's defaults already download in the background
   // and swap the app in on quit, with a native notification once it lands.
   // Add a restart-now prompt if waiting for the next quit proves too slow.
-  if (app.isPackaged) startUpdateCheck(electronUpdater.autoUpdater)
+  if (app.isPackaged) void startUpdateCheck(electronUpdater.autoUpdater)
 
   app.on('activate', async () => {
     if (BrowserWindow.getAllWindows().length === 0) await createWindow()

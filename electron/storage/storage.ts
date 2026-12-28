@@ -1,0 +1,82 @@
+import type { Ticket, TicketWritePatch } from '../../src/shared/projectTypes.js'
+import type { StateRepository } from './stateRepository.js'
+
+const ASYNC_METHODS = [
+  'getState',
+  'scanDirectories',
+  'peekState',
+  'saveState',
+  'createTicket',
+  'updateTicket',
+  'moveReleasedTickets',
+  'deleteTicket',
+  'createSwimLane',
+  'updateSwimLane',
+  'updateWorkflowLane',
+  'isActiveWorkflowLocked',
+  'reorderSwimLanes',
+  'deleteSwimLane',
+  'activateWorkflow',
+  'ensureWorkflow',
+  'createEmptyWorkflow',
+  'cloneWorkflow',
+  'setGlobalRules',
+  'setStandingAnswers',
+  'setLeadOrchestratorPrompt',
+  'updateLeadOrchestratorSettings',
+  'setDefaultWorkflow',
+  'setWorkflowLocked',
+  'deleteWorkflow',
+  'renameWorkflow',
+  'workflowSummaries',
+  'inactiveWorkflowLanes',
+  'listLaneStore',
+  'publishLane',
+  'deleteLaneStoreEntry',
+  'addLaneFromStore',
+  'laneStoreHistory',
+  'restoreLaneStoreVersion',
+  'boardsWithLaneUpdates',
+  'outdatedLinkedLaneIds',
+  'pullLaneUpdate',
+  'forceLaneUpdate',
+  'listWorkflowStore',
+  'publishWorkflow',
+  'listWorkflowStoreHistory',
+  'restoreWorkflowStoreVersion',
+  'deleteWorkflowStoreEntry',
+  'addWorkflowFromStore',
+  'boardsWithWorkflowUpdates',
+  'pullWorkflowUpdates',
+  'forceWorkflowUpdate',
+  'lane',
+  'lanesOf',
+  'updateProject',
+  'setSetting',
+  'readSetting',
+  'closedTicketMetrics',
+  'completedWorkOf'
+] as const satisfies (keyof StateRepository)[]
+
+type AsyncMethod = Exclude<(typeof ASYNC_METHODS)[number], 'updateTicket'>
+
+type Asynchronous<Method> = Method extends (...args: infer Args) => infer Result ? (...args: Args) => Promise<Result> : never
+
+export type StateStorage = { [Name in AsyncMethod]: Asynchronous<StateRepository[Name]> } & {
+  updateTicket: (id: string, patch: TicketWritePatch) => Promise<Ticket>
+} & Pick<StateRepository, 'close' | 'hasBaseline' | 'hasExternalChanges'>
+
+export const sqliteStorage = (repository: StateRepository): StateStorage => {
+  const asyncMethods = ASYNC_METHODS.map((name) => {
+    const method = repository[name] as (...args: unknown[]) => unknown
+    return [name, async (...args: unknown[]) => method.apply(repository, args)]
+  })
+  return {
+    ...Object.fromEntries(asyncMethods),
+    close: () => repository.close(),
+    get hasBaseline() {
+      return repository.hasBaseline
+    },
+    hasExternalChanges: () => repository.hasExternalChanges()
+  }
+}
