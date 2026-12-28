@@ -516,6 +516,60 @@ None
 - Is the Terminal multi-tab failure tracked?
 	- Answer: yes, #376
 
+## Ticket #354, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does "needs Design" need a new field on the ticket?
+	- Answer (Idea agent, from the code): suggested no. Next Lane rules (#218) already pick the lane; the PRD lane's rules and prompts just disagree. PRD lane to confirm
+- Where are the decision and its reason shown?
+	- Answer (Idea agent): in a `## Design` section on the ticket, as #351 already did
+
+## Ticket #354, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does "needs Design" need a new field or badge?
+	- Answer (PRD agent): no, confirmed. The rules pick the lane and the `## Design` section shows why
+- Is a bug fix on an existing screen "changed UI"?
+	- Answer (PRD agent): not if it makes the UI work as already intended. Rewording, moving, adding or removing something visible is
+- What if the agent is unsure?
+	- Answer (PRD agent): pick Design, and don't log a question
+- Does #354 itself need Design?
+	- Answer (PRD agent, by the new rule): no, only prompt text and lane settings change
+
+## Ticket #354, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- The PRD says no unit tests are needed, but four tests failed. Why?
+	- Answer (In Development agent): `evals/static/snapshots.test.ts` snapshots the assembled PRD prompt. Only the three reworded lines differ, so the snapshots were updated
+
+## Ticket #354, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- The eval board has no Next Lane rules, so its PRD agent is told to follow rules it never sees. Fix here or later?
+	- Answer (review agent): here. The eval board now has the two rules and a Design lane, and the two shortcut cases expect Design because they add visible menu text
+- Is the feature map up to date, and does `docs/bugs.md` show a new pattern?
+	- Answer (review agent, user allowed the check): added the PRD lane's Design decision to the feature map. No new bug pattern, so no new backlog ticket
+
 ## Ticket #365, Idea lane, 2026-12-28
 
 ### Open

@@ -864,6 +864,7 @@ The parts below are joined in this order, and empty parts are left out:
    - then, where set: Assignee, Labels, Branch, Worktree, Version, Pull request, Source URL, and the checklist as `- [x]` / `- [ ]` lines
 4. The ticket description.
    - Local runs then add the **Next Lane rules** section (no Move rules section; ticket `move_rules` text is no longer used): the usable ticket rows, then lane rows, numbered as `If <rule> → move to <lane> (<id>)`, the default Next Lane as the no-match fallback, and a `sqlite3` command that writes the chosen lane to `move_to_lane_id`. Absent when no row is usable.
+     - On this board the PRD lane uses them to decide Design (#354): a ticket that adds or changes UI goes to Design, any other to In Development. The agent records the decision and a one-line reason in a `## Design` section on the ticket and never logs it as an open question. The rules and lane prompt are board settings; `SwimlaneAgentPrompt/PRD/AgentPrompt.md` and `evals/fixtures/board.json` follow them.
 5. The Full auto instruction, when the ticket has Full auto on.
 6. A notice naming the machine, when the agent or its orchestrator runs on another one.
 
