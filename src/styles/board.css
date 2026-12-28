@@ -100,12 +100,12 @@ button.workflow-label:focus-visible {
   border-radius: 6px;
 }
 
-.workflow-row:hover {
-  background: var(--color-hover);
+.workflow-row:hover .theme-option:not(.selected):not(.new-workflow) {
+  background: var(--color-row-hover);
 }
 
-.workflows-list .theme-option:not(.selected):not(.new-workflow):hover {
-  background: transparent;
+.workflow-row:hover .theme-option.new-workflow:not(.selected) {
+  background-image: linear-gradient(var(--color-row-hover), var(--color-row-hover));
 }
 
 .workflows-list .theme-option.selected:is(.new-workflow, :hover) {
