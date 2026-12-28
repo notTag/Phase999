@@ -11,7 +11,7 @@ describe('lanePublishButton', () => {
     expect(lanePublishButton(undefined, false)).toEqual({
       label: 'Publish',
       disabled: false,
-      title: 'Copy this lane and its prompts to the Swimlane Store and link it'
+      title: 'Copy this lane and its prompts to Published Swimlanes and link it'
     })
   })
 

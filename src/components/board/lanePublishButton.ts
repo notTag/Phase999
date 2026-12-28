@@ -15,6 +15,6 @@ export const lanePublishButton = (link: LaneStoreLink | undefined, hasUnsavedEdi
   }
   const title = link
     ? `Published ${formatDateTime(link.publishedAt)}. Publish again to update the store copy for every linked board.`
-    : 'Copy this lane and its prompts to the Swimlane Store and link it'
+    : 'Copy this lane and its prompts to Published Swimlanes and link it'
   return { label, disabled: false, title }
 }
