@@ -737,3 +737,74 @@ None
 
 - Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
+
+## Ticket #379, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which headers get the Support button?
+	- Answer (Idea agent, from the title): the projects dashboard and the ticket board
+- Which Stripe account?
+	- Answer (Idea agent, from the ticket's example): East End Systems, which the Stripe CLI is logged in to
+- What is the live product called?
+	- Answer (agent default): "Support Phase999"
+- When are the live product, price and payment link created?
+	- Answer (Idea agent): in the In Development lane. The ticket already approves creating them live
+
+## Ticket #379, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Link element or button?
+	- Answer (PRD agent): a button that calls `window.open`. All header styles target `button`, and the main process already sends web URLs to the browser
+- Where does the button sit, and what happens in a narrow window?
+	- Answer (PRD agent): last in the group that collapses into the `⋯` menu, in both headers. Design can change the position
+- What happens offline?
+	- Answer (PRD agent): the button stays enabled and the browser shows its own error
+
+## Ticket #379, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Where does the button sit?
+	- Answer (Design agent): last in the group that collapses, in both headers, as the PRD suggested
+- Does it need its own colour or style?
+	- Answer (Design agent): no. It's a plain secondary button with a full-colour cup, and needs no new CSS
+- Is it OK that both headers now collapse into `⋯` at the default 1280px window?
+	- Answer (Design agent default): yes, the ticket asks for the button in both headers. The alternative is to keep Support permanently in `⋯` on the board
+
+## Ticket #379, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the Stripe CLI have live write access?
+	- Answer (In Development agent): yes. The product, price and payment link were created live in East End Systems
+- Does the live link enforce the amounts?
+	- Answer (In Development agent, checked on the page): yes. It suggests $20.00 and rejects $4.99 with "The minimum amount is $5.00."
+
+## Ticket #379, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the button open the link from both headers in the running app?
+	- Answer (review agent): yes, at 1600px, 1280px and 960px, by click, Enter and Space. The call that opens the browser was replaced with a recorder, so no browser tab opened
