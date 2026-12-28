@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -1372,6 +1374,26 @@ describe('lane text across a workflow switch (#308)', () => {
     call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
 
     expect(promptOf(await activate('default'), targetPath)).toBe('local edit')
+  })
+})
+
+describe('agent:sessions-alive (#378)', () => {
+  const sessionId = '3b241101-e2bb-4255-8caf-4136c566a962'
+
+  it.runIf(process.platform === 'darwin')('finds a live process by its session flag and reports a missing one', async () => {
+    const idleScript = 'setInterval(() => undefined, 1000)'
+    const agentProcess = spawn(process.execPath, ['-e', idleScript, '--', '--session-id', sessionId])
+    try {
+      await once(agentProcess, 'spawn')
+      const otherSessionId = '9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
+      expect(await setUp().call('agent:sessions-alive', { sessionIds: [sessionId, otherSessionId] })).toEqual(['alive', 'gone'])
+    } finally {
+      agentProcess.kill('SIGKILL')
+    }
+  })
+
+  it.each([undefined, 'x', [sessionId, '; rm -rf ~']])('refuses %j as session ids', async (sessionIds) => {
+    await expect(setUp().call('agent:sessions-alive', { sessionIds })).rejects.toThrow('Invalid agent session ids.')
   })
 })
 

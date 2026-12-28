@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { killAgentSession, sessionPids, type KillSignal, type ProcessHost } from './agentSessionKill.js'
+import { killAgentSession, sessionLiveness, sessionPids, type KillSignal, type ProcessHost } from './agentSessionKill.js'
 
 const SESSION = '3b241101-e2bb-4255-8caf-4136c566a962'
 const OTHER_SESSION = '9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
@@ -97,5 +97,22 @@ describe('killAgentSession', () => {
       outcome: 'failed',
       error: 'ssh: connect to host box: Connection refused'
     })
+  })
+})
+
+describe('sessionLiveness (#378)', () => {
+  const otherRuns = [['--session-id', OTHER_SESSION]]
+
+  it('answers every session from one process listing', async () => {
+    const { host } = fakeHost([agentLine(101)])
+    const listProcesses = vi.spyOn(host, 'listProcesses')
+    expect(await sessionLiveness(host, [CLAUDE_RUNS, otherRuns])).toEqual(['alive', 'gone'])
+    expect(listProcesses).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers unknown when the process list fails or comes back empty', async () => {
+    const failing = { ...fakeHost(['']).host, listProcesses: async () => Promise.reject(new Error('ps failed')) }
+    expect(await sessionLiveness(failing, [CLAUDE_RUNS])).toEqual(['unknown'])
+    expect(await sessionLiveness(fakeHost(['\n']).host, [CLAUDE_RUNS])).toEqual(['unknown'])
   })
 })

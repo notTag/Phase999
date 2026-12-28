@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
-import type { AgentSessionKill } from '../src/shared/projectTypes.js'
+import type { AgentSessionKill, TabLiveness } from '../src/shared/projectTypes.js'
 import { remoteShell, type SshMachine } from './sshHosts.js'
 
 const execFileAsync = promisify(execFile)
@@ -27,6 +27,15 @@ export const sessionPids = (psOutput: string, sessionWordRuns: string[][]): numb
     const namesSession = sessionWordRuns.some((run) => run.length > 0 && containsRun(words, run))
     return namesSession && Number.isInteger(pid) && pid > 0 ? [pid] : []
   })
+
+export const sessionLiveness = async (host: ProcessHost, wordRunsBySession: string[][][]): Promise<TabLiveness[]> => {
+  const psOutput = await host.listProcesses().catch(() => '')
+  const isReadable = psOutput.trim() !== ''
+  return wordRunsBySession.map((sessionWordRuns) => {
+    if (!isReadable) return 'unknown'
+    return sessionPids(psOutput, sessionWordRuns).length > 0 ? 'alive' : 'gone'
+  })
+}
 
 const signalLeavingSurvivorsToRescan = (pid: number, signal: KillSignal) => {
   try {

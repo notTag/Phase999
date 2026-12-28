@@ -184,6 +184,7 @@ contextBridge.exposeInMainWorld('phase999', {
     invokePlain('agent:stop-background', { projectPath, agentId, backgroundId, ...remote }),
   killTicketAgentRun: (projectPath: string, sessionId: string, remote?: RemoteTarget) =>
     invokePlain('agent:kill-ticket-run', { projectPath, sessionId, ...remote }),
+  agentSessionsAlive: (sessionIds: string[]) => invokePlain('agent:sessions-alive', { sessionIds }),
   runningBackgroundAgents: (projectPath: string, agentId: string, remote?: RemoteTarget) =>
     invokePlain('agent:running-background', { projectPath, agentId, ...remote }),
   onAgentRetry: (callback: (notice: AgentRetryEvent) => void) => {

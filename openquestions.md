@@ -808,3 +808,57 @@ None
 
 - Does the button open the link from both headers in the running app?
 	- Answer (review agent): yes, at 1600px, 1280px and 960px, by click, Enter and Space. The call that opens the browser was replaced with a recorder, so no browser tab opened
+
+## Ticket #378, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is this a real bug?
+	- Answer (Idea agent, from #367's saved run and the code): yes. Once a Ghostty tab is closed, its run stays marked running until it is 45 minutes old
+- Can a missing tab title simply count as "agent gone"?
+	- Answer (Idea agent): no. Agents can rename Ghostty and iTerm2 tabs, so a live agent would be marked ended. Check for the agent's process by session id instead
+- How long should a new run wait before a missing process counts as ended?
+	- Answer (Idea agent, suggested default for the PRD): 3 minutes. One process in today's 10-ticket Auto Run started 51 s after its run was recorded
+
+## Ticket #378, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is a PRD required?
+	- Answer (PRD agent): yes. The fix changes how every terminal run is judged finished. See `docs/prd/t378-closed-tab-still-running.md`
+- Which wins when the tab title and the process disagree?
+	- Answer (PRD agent): the process. Titles can be renamed, and a tab can stay open after its agent quits
+- Can the check reuse Kill agent's session matching as is?
+	- Answer (PRD agent, from the code): not fully. Kill agent matches built-in agents only, so a live custom agent would look ended. Match saved agents too
+
+## Ticket #378, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How does the check match custom agents (PRD R2)?
+	- Answer (In Development agent, from the code): it skips them, so they keep the 45-minute rule and a live one is never marked ended. `agents` in the app state is never saved to the database, so main has no saved agents to match
+
+## Ticket #378, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- When does the 3-minute grace period start (code review)?
+	- Answer (review agent): when the launch finishes, saved on the run as `launchedAt`. Counting from `startedAt` could end agents whose lane took over 3 minutes to open its tabs
+- Can a saved agent with a built-in id and other session flags be marked ended (code review)?
+	- Answer (review agent, from the code): not today. Nothing in the app writes `state.agents`
