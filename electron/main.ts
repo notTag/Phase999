@@ -283,7 +283,10 @@ const registerReleaseIpc = () => {
     uploadAsset: createGithubAssetUpload(fetch, resolveGithubToken, APP_NAME),
     resolveToken: resolveGithubToken,
     repository: stateRepository,
-    onProgress: (run) => sendToEveryWindow('release:progress', run),
+    onProgress: (run) => {
+      sendToEveryWindow('release:progress', run)
+      if (process.connected) process.send?.({ releaseStatus: run.status })
+    },
     onTicketsMoved: () => sendToEveryWindow('project-state:external-change'),
     now: Date.now
   })
