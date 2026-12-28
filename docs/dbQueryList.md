@@ -7044,3 +7044,36 @@ UPDATE tickets SET agent_run_json=<test run> WHERE id=<test ticket>;
 SELECT number, agent_run_json FROM tickets WHERE id IN (<test tickets>);
 ```
 Backlog ticket created with `bun run pt ticket create` (one INSERT into tickets).
+
+## 2026-12-28 — ticket #372 In Development lane (session 0c5236a4)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `568005bb-c324-4862-802e-f6c79ab425fc`. No app queries changed.
+```sql
+SELECT DISTINCT source,status,priority FROM projects;
+SELECT github_url FROM projects WHERE path LIKE '%Phase999/electron-app';
+SELECT name FROM sqlite_master WHERE type='table';
+.schema project_members
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,full_auto,move_to_lane_id,branch_name,worktree_path,pull_request_url,checklist_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Test app only, on a throwaway copy of the database (three runs, copies deleted):
+```sql
+.backup '<copy>'
+PRAGMA integrity_check;
+SELECT count(*) FROM tickets; -- on the live database and the copy
+DELETE FROM user_paths WHERE kind='scan';
+INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<scratch>/projects' FROM users;
+DELETE FROM tickets; DELETE FROM swim_lanes; DELETE FROM projects; DELETE FROM ticket_lane_visits;
+INSERT INTO projects (path,name,status,priority,notes,source,github_url,has_git,has_package_json,has_readme,last_scanned_at) VALUES (...);
+INSERT INTO project_members (project_path,user_id,joined_at) SELECT '<test-board>', id, '2026-12-01T00:00:00.000Z' FROM users;
+INSERT INTO swim_lanes (id,project_path,name,agent_prompt,agent_file_path,position,next_lane_id,closes_ticket) VALUES (...); -- 3 lanes
+INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at,full_auto,branch_name,agent_run_json) VALUES (...); -- 6 tickets
+UPDATE ticket_lane_visits SET entered_at='2026-12-28T10:00:00.000Z' WHERE ticket_id<>'c';
+SELECT number,lane_id,ready_lane_id,pull_request_state,json_extract(agent_run_json,'$.status') FROM tickets ORDER BY number;
+SELECT count(*) FROM tickets WHERE pull_request_state='merged';
+UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.status','interrupted') WHERE id='e';
+UPDATE tickets SET branch_name='t362-bulk-select-keyboard' WHERE id='f';
+SELECT coalesce(ready_lane_id,'') FROM tickets WHERE id='f';
+```

@@ -164,11 +164,12 @@ interface ProjectCompletionMoves {
 const withCompletionMoves = (
   before: Phase999State,
   after: Phase999State,
-  alsoCompletedIds: string[] = []
+  alsoCompletedIds: string[] = [],
+  projectPaths = Object.keys(after.boards ?? {})
 ): { state: Phase999State; moved: ProjectCompletionMoves[] } => {
   let state = after
   const moved: ProjectCompletionMoves[] = []
-  for (const projectPath of Object.keys(after.boards ?? {})) {
+  for (const projectPath of projectPaths) {
     const nextBoard = getBoard(after, projectPath)
     const result = completionMoves(getBoard(before, projectPath), nextBoard, alsoCompletedIds)
     if (result.board === nextBoard) continue
@@ -972,7 +973,7 @@ export const useProjectsStore = defineStore('projects', {
           const rawState = toRaw(this.state)
           const persistedState = undo ? undo(rawState) : rawState
           const candidate = update(rawState)
-          const ownMoves = withCompletionMoves(rawState, candidate, alsoCompletedIds)
+          const ownMoves = withCompletionMoves(rawState, candidate, alsoCompletedIds, [projectPath])
           const nextState = withoutStaleLanePositions(ownMoves.state, projectPath)
           const writes = boardWrites(storedBoard(persistedState, projectPath), storedBoard(nextState, projectPath))
           const handoffsBeforePatch = handoffsBetween(candidate, nextState)

@@ -905,3 +905,18 @@ None
 	- Answer (Design agent): one sentence, "Finished in this lane. Ready to move to <lane>". The label doesn't store why the ticket is ready, and the PR dot already shows the merge
 - Does other text become wrong after a merge?
 	- Answer (Design agent, from the code): yes, the Full auto hint in the ticket modal and the Full auto tooltip in lane settings. Both name only the checklist, so both change
+
+## Ticket #372, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should a write to one board also act on merged tickets on other boards, as the PRD says?
+	- Answer (dev agent, from the code): no. A board write saves only its own board, so another board's ticket would move on screen and start an agent without being saved. Each board is checked on its own writes and on every outside refresh
+- Unticking a checklist item clears the ready label. Should it after a merge?
+	- Answer (dev agent): no. The merge still counts, and clearing it would let a Full auto ticket move on the next write
+- What does the notice say when killing an agent moves a merged ticket?
+	- Answer (dev agent): both, "Agent on #N killed. Moved #N to <lane>."
