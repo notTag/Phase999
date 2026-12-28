@@ -5648,3 +5648,15 @@ SELECT json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE id = '<tick
 SELECT id FROM swim_lanes WHERE project_path = '<repo>' AND name = 'In Dev Env';
 SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
 ```
+
+## 2026-12-27 — Ticket #327 · move to In Dev Env (`in-dev`)
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `<repo>` is `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`; `<ticket>` is `eb1c604b-eebb-4911-ac25-a6755083488a`.
+
+```sql
+PRAGMA table_info(swim_lanes);
+SELECT number, lane_id FROM tickets WHERE project_path = '<repo>' AND number IN (325,333,335,327);
+SELECT next_lane_id FROM swim_lanes WHERE project_path = '<repo>' AND id = 'in-pr';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING lane_id;
+PRAGMA integrity_check;
+```
