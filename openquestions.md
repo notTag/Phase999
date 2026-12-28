@@ -797,3 +797,14 @@ None
 	- Answer (In Development agent): yes. The product, price and payment link were created live in East End Systems
 - Does the live link enforce the amounts?
 	- Answer (In Development agent, checked on the page): yes. It suggests $20.00 and rejects $4.99 with "The minimum amount is $5.00."
+
+## Ticket #379, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the button open the link from both headers in the running app?
+	- Answer (review agent): yes, at 1600px, 1280px and 960px, by click, Enter and Space. The call that opens the browser was replaced with a recorder, so no browser tab opened

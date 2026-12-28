@@ -86,6 +86,3 @@ Measured in headless Chrome with a static mock. Check in the running app: the co
 - **Button plus `window.open`, not a link element** (PRD agent): it reuses all header button styling.
 - **Collapses with the extra actions** (PRD agent): the main actions keep their space.
 - **Stays enabled offline** (PRD agent): the browser already explains the failure.
-
-## Design
-Needed: it adds a visible button to both headers.
