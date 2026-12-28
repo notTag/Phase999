@@ -737,3 +737,20 @@ None
 
 - Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
+
+## Ticket #342, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should the "SQLite file is not live" line appear only when a prompt contains `sqlite3`?
+	- Answer (Idea agent): no, on every local prompt in API mode. A text check misses the bare `SELECT` in `Merge-Request/AgentPrompt.md`, linked files, and any `CLAUDE.md`
+- How can one `SwimlaneAgentPrompt/` file serve both backends?
+	- Answer (Idea agent): the orchestrator files use the existing `{{ticket_state}}` token, and the Merge Request agent file describes the read in words
+- What does `{{database_path}}` fill in on the API?
+	- Answer (Idea agent): a "not live, use the CLI" placeholder, as it does for a remote orchestrator
+- Do 20 lanes still store `sqlite3` in their orchestrator prompt?
+	- Answer (Idea agent, checked in the live database): yes, 5 each on electron-app, Space-Tag-App, P999-Web and syzr

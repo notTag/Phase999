@@ -6821,3 +6821,23 @@ INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,
 SELECT path,name FROM projects WHERE path LIKE '%test-board%';
 SELECT project_path,count(*) FROM tickets WHERE project_path LIKE '%test-board%' GROUP BY 1;
 ```
+
+## 2026-12-28 — ticket #342 Idea lane (session b56b0b06)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `39f7037a-1f41-4bd6-9f06-406a23d7f20c`. No app queries changed.
+```sql
+.schema tickets
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (335,337,338,339,340,341,342);
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT group_concat(name) FROM pragma_table_info('swim_lanes');
+SELECT project_path, sum(orchestrator_prompt LIKE '%sqlite3%'), sum(agent_prompt LIKE '%sqlite3%'), ... , count(*) FROM swim_lanes GROUP BY 1;
+SELECT number,lane_id,length(description),branch_name,json_extract(agent_run_json,'$.status') FROM tickets WHERE project_path='<repo>' AND number BETWEEN 335 AND 342;
+SELECT description FROM tickets WHERE project_path='<repo>' AND number IN (339,341);
+SELECT project_path, id, agent_file_path, orchestrator_file_path, current_agent_orchestrator_prompt LIKE '%sqlite3%', ... FROM swim_lanes WHERE current_agent_orchestrator_prompt LIKE '%sqlite3%' OR agent_prompt LIKE '%FROM tickets%' OR ...;
+SELECT key, length(value), value LIKE '%sqlite3%', value LIKE '%FROM tickets%' FROM user_settings WHERE value LIKE '%sqlite%' OR key LIKE '%prompt%' OR key LIKE '%rules%';
+SELECT number, lane_id, branch_name, worktree_path, instr(description,'## Open questions') FROM tickets WHERE project_path='<repo>' AND number IN (338,339,340,341,370,379);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), branch_name='t342-go-backend-6', worktree_path='<repo>/.worktrees/t342', lane_id='prd', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND updated_at='2026-12-28T19:31:50.360Z' RETURNING number, lane_id;
+SELECT lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+```
