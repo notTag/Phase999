@@ -139,3 +139,18 @@ None
 	- Answer (Idea agent): the project's one Lead, in every lane's modal
 - Does the Unassigned lane get the button?
 	- Answer (Idea agent): yes, it has an Auto Run button too
+
+## Ticket #367, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do the board's search and assignee filters limit a lane's modal?
+	- Answer (PRD agent): no, same as the header's modal
+- Does another lane's failed headless check show an error in this lane's modal?
+	- Answer (PRD agent): no, only this lane's own check counts
+- Where does a ticket with an unknown lane id appear?
+	- Answer (PRD agent): under Unassigned, matching the lane shown on its row
