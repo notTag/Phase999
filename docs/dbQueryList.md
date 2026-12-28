@@ -6044,3 +6044,27 @@ SELECT number,lane_id,move_to_lane_id,next_lane_rules_json FROM tickets WHERE pr
 UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #355 Merge Request Review lane (session 98748b97)
+Live database, `<repo>` and `<ticket>` as in the Idea lane entry above. No app queries changed. The test app ran on a scratch copy, where six lanes were renamed.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=355;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id,next_lane_id,instr(coalesce(agent_prompt,'')||coalesce(current_agent_orchestrator_prompt,''),'In Dev Env'),instr(coalesce(current_agent_orchestrator_prompt,''),'Idea Swimlane'),instr(current_agent_orchestrator_prompt,'"{{lane_name}}" lane ({{lane_id}})') FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (339,344);
+SELECT max(number) FROM tickets WHERE project_path='<repo>';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (description LIKE '%{{next_lane}}%' OR title LIKE '%next_lane%');
+SELECT sql FROM sqlite_master WHERE name='tickets';
+SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name='tickets';
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' ORDER BY number DESC LIMIT 2;
+SELECT pull_request_url,lane_id FROM tickets WHERE project_path='<repo>' AND number=355;
+```
+Writes through `scripts/pt.mjs`:
+```
+pt ticket pr 355 --url https://github.com/notTag/Phase999/pull/384 --state open
+pt ticket create --title "Agent prompts name the next lane as text, so a rename leaves the old name" --lane <backlog> --labels bug --description-file <scratchpad>/desc.md
+pt ticket pr 355 --url https://github.com/notTag/Phase999/pull/384 --state merged
+pt ticket move 355 --to in-dev --from in-pr
+```

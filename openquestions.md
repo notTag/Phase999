@@ -167,3 +167,16 @@ None
 	- Answer (In Development agent, from the code): only when upgrading a database older than schema 7, so its text was left alone
 - Why do the In Development and Merge Request Review agent prompts name the next lane as text instead of `{{next_lane}}`?
 	- Answer (In Development agent, from the code and the database): the PRD lane writes a pick to `move_to_lane_id`, and a ticket an agent moves with SQL keeps it. `{{next_lane}}` would then send a merged ticket back to In Development or Design. The prompts use the current name plus the id. Once a lane change clears the pick, they can use the tokens
+
+## Ticket #355, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Could `{{next_lane}}` in the Idea agent prompt follow a leftover pick (code review)?
+	- Answer (review agent, from the code): only after a plain SQL move back to Idea. Moves made in the app or with `pt` clear the pick, and a pick set on purpose should win. Kept, as the PRD asks
+- Do the In Development and Merge Request Review agent prompts follow a rename of the next lane?
+	- Answer (review agent, tested in the app): no, the name is text, but the id stays right. #368 covers it
