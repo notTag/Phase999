@@ -139,3 +139,18 @@ None
 	- Answer (agent default): grouped by project in the Dashboard's sort order; projects with no open tabs are left out
 - Can the Lead orchestrator be started from the Dashboard's modal?
 	- Answer (agent default): no, the ticket only asks for a list. "Run" stays on the board
+
+## Ticket #366, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What shows when a check fails, given that projects with no tabs are left out?
+	- Answer (agent default): a terminal that doesn't answer gives one message for the whole modal. A silent remote machine gives a message in its own project's group, even if that group has no rows
+- Do rows wait until every project has been checked?
+	- Answer (agent default): no. Finished projects are listed while "Checking…" stays up for the rest
+- Does an expanded card, which can shift position on the Dashboard, change the group order?
+	- Answer (agent default): no, groups follow the sort order

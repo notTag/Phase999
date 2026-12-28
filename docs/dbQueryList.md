@@ -5978,3 +5978,20 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 SELECT lane_id, typeof(description), branch_name, worktree_path, labels_json FROM tickets WHERE id='<ticket>';
 ```
+
+## 2026-12-28 — ticket #366 Product Requirements Document lane (session 9a9cb9fe)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `043628f8-801c-4d3e-b298-ed3f28077608`, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. No app queries changed.
+```sql
+PRAGMA table_info(tickets);
+SELECT lane_id, move_to_lane_id, title, length(description), updated_at FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT count(*), sum(json_extract(agent_run_json,'$.mode')='terminal'), count(DISTINCT project_path) FROM tickets;
+SELECT count(*), sum(length(coalesce(json_extract(agent_run_json,'$.tabTitle'),title))) FROM tickets WHERE json_extract(agent_run_json,'$.mode')='terminal';
+SELECT project_path, count(*) FROM tickets WHERE json_extract(agent_run_json,'$.mode')='terminal' GROUP BY 1 ORDER BY 2 DESC LIMIT 8;
+SELECT count(*), count(DISTINCT id) FROM swim_lanes;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/prd-section.md') AS TEXT), move_to_lane_id='<design>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND instr(description,'# PRD — #366')=0 RETURNING number, lane_id, move_to_lane_id;
+PRAGMA integrity_check;
+SELECT lane_id, move_to_lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='<design>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+```
