@@ -115,6 +115,13 @@ describe('web server', () => {
       await expect(invoke('project-state:save', seededState(), randomUUID())).rejects.toThrow('Reload the page')
     })
 
+    it('still refuses the save after that tab ran a path check (#361)', async () => {
+      const staleTab = randomUUID()
+      const pathCheck = { projectPath, laneId: 'idea' }
+      expect(await invoke('lane:prompt-folder-status', pathCheck, staleTab)).toMatchObject({ exists: false })
+      await expect(invoke('project-state:save', seededState(), staleTab)).rejects.toThrow('Reload the page')
+    })
+
     it('answers an oversized body with its message instead of dropping the connection', async () => {
       const hugeTitle = 'x'.repeat(141 * 1024 * 1024)
       await expect(invoke('ticket:update', { id: 't1', patch: { title: hugeTitle } })).rejects.toThrow('Request body too large.')

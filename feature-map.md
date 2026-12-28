@@ -97,6 +97,7 @@ Overlay toasts in the top-right corner, just below the title strip, in both view
 - Focusing any field in the ticket modal triggers a refresh before you start typing.
 - A ticket modal text field you're editing keeps your typed text through any refresh or outside write until you leave it, then saves it; your text wins over an outside write to the same field. Fields you're not editing still update live.
 - Refreshes wait behind any pending saves so they don't conflict with them.
+- Only reads that hand the state to a window mark outside changes as seen (`getState()`). Path checks, prompt folder checks, project creation, machine settings and releases use `scanDirectories()`, `lanesOf()` or `peekState()`, so they never hide an outside change or let a later save revert it (#361).
 
 ### 1.9 Auto-update — `electron/autoUpdate.ts`
 

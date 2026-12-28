@@ -6242,3 +6242,117 @@ SELECT key, value FROM user_settings WHERE value LIKE '%autoRunDefaults%';
 SELECT value FROM user_settings WHERE key='board_preferences';
 UPDATE user_settings SET value='<json>' WHERE key='board_preferences';
 ```
+
+## 2026-12-28 — ticket #361 Idea lane (session d500d14e)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `5914d632-aa2e-440f-8423-b2d482817141`. No app queries changed.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number||' ['||lane_id||'] '||title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%audit%' OR title LIKE '%simplif%' OR title LIKE '%refactor%' OR title LIKE '%dead code%' OR title LIKE '%bottleneck%' OR title LIKE '%perf%' OR title LIKE '%slow%' OR title LIKE '%split%' OR title LIKE '%lag%') ORDER BY number;
+SELECT number, lane_id, substr(description,1,1800), substr(checklist_json,1,500), labels_json, branch_name, worktree_path FROM tickets WHERE project_path='<repo>' AND lane_id='prd' AND description!='' ORDER BY number DESC LIMIT 2;
+.backup '<scratchpad>/bench/phase999.sqlite'
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+Through the ticket CLI, on the live database:
+```
+bun run pt ticket get 361 --fields number,laneId
+bun run pt ticket update 361 --description-file <scratchpad>/desc.md --branch t361-audit-codebase-for --worktree <repo>/.worktrees/t361 --labels bug,performance,refactor
+bun run pt ticket move 361 --from idea --to prd
+```
+On the scratch copy only (deleted afterwards):
+```sql
+SELECT count(*), count(DISTINCT project_path), sum(length(description)), sum(length(agent_run_json)) FROM tickets;
+SELECT count(*) FROM projects;
+SELECT key, length(value) l FROM settings ORDER BY l DESC LIMIT 5;
+SELECT 'versions', count(*) FROM sqlite_master;
+SELECT * FROM schema_meta;
+SELECT kind, path FROM user_paths;
+SELECT terminal, count(*) FROM (SELECT json_extract(agent_run_json,'$.terminalId') terminal FROM tickets) GROUP BY 1;
+SELECT json_extract(agent_run_json,'$.agentId'), count(*) FROM tickets GROUP BY 1;
+SELECT count(*), sum(length(description)) FROM tickets WHERE closed_at IS NOT NULL;
+SELECT count(*), sum(length(description)) FROM tickets WHERE closed_at IS NULL;
+SELECT project_path, count(*), sum(length(description)) d FROM tickets GROUP BY 1 ORDER BY d DESC LIMIT 5;
+SELECT number, lane_id, title, substr(coalesce(description,''),1,150) FROM tickets WHERE project_path LIKE '%electron-app' AND lane_id NOT IN ('in-production') ORDER BY number;
+SELECT description FROM tickets WHERE number=348 AND project_path LIKE '%electron-app';
+SELECT number, substr(description,1,900) FROM tickets WHERE number IN (360,342) AND project_path LIKE '%electron-app';
+SELECT labels_json, count(*) FROM tickets WHERE project_path LIKE '%electron-app' AND labels_json LIKE '%"%' GROUP BY 1 ORDER BY 2 DESC LIMIT 8;
+UPDATE tickets SET title='OUTSIDE EDIT' WHERE id='<ticket>';
+SELECT title FROM tickets WHERE id='<ticket>';
+```
+
+## 2026-12-28 — ticket #361 Product Requirements Document lane (session 5c8ce91e)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `5914d632-aa2e-440f-8423-b2d482817141`. No app queries changed.
+```sql
+SELECT number,id,lane_id,move_to_lane_id,length(description) FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,title,substr(description,1,2500) FROM tickets WHERE number=348 AND project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET move_to_lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+PRAGMA table_info(tickets);
+SELECT lane_id, move_to_lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+```
+Through the ticket CLI, on the live database:
+```
+bun run pt ticket update 361 --description-file <scratchpad>/desc.md --branch t361-audit-codebase-for --worktree <repo>/.worktrees/t361
+bun run pt ticket move 361 --from prd --to in-development
+```
+
+## 2026-12-28 — ticket #361 In Development lane (session 43e448a5)
+App query changes. No new SQL:
+- Path checks run only `SELECT path FROM user_paths WHERE user_id = ? AND kind = ? ORDER BY path` (`scanDirectories()`), not the whole-state read
+- Prompt folder checks run `SELECT * FROM swim_lanes WHERE project_path = ? ORDER BY position` (`lanesOf()`), not the whole-state read
+- `peekState()` runs the same reads as `getState()`, without `PRAGMA data_version`, `SELECT 1 FROM projects LIMIT 1` or the seed writes
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `5914d632-aa2e-440f-8423-b2d482817141`.
+```sql
+SELECT id,lane_id,title,description FROM tickets WHERE number=348 AND project_path='<repo>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE number=348 AND project_path='<repo>';
+SELECT number,lane_id,pull_request_url FROM tickets WHERE project_path='<repo>' AND number IN (348,361);
+PRAGMA integrity_check;
+```
+Through the ticket CLI, on the live database:
+```
+bun run pt ticket update 348 --append-description-file <scratchpad>/348.md
+bun run pt ticket pr 361 <pr-url>
+bun run pt ticket move 361 --from in-development --to in-pr
+```
+On scratch copies only (old and fixed build, two runs each, deleted afterwards):
+```sql
+SELECT count(*) FROM tickets;
+BEGIN; DELETE FROM user_paths WHERE kind = 'scan'; INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<projects>' FROM users; COMMIT;
+SELECT lane_id FROM tickets WHERE id='<test-ticket>';
+UPDATE tickets SET lane_id='review' WHERE id='<test-ticket>';
+PRAGMA integrity_check;
+```
+
+## 2026-12-28 — ticket #361 Merge Request Review lane (session d5f03835)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `5914d632-aa2e-440f-8423-b2d482817141`.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=361;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT number,lane_id,closed_at,title FROM tickets WHERE project_path='<repo>' AND (number IN (348,313,341,360) OR title LIKE '%whole-state%' OR title LIKE '%whole state%' OR title LIKE '%getState%' OR title LIKE '%stale%' OR title LIKE '%overwrit%');
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+Through the ticket CLI, on the live database:
+```
+bun run pt ticket agent-run 361
+bun run pt ticket pr 361 --url https://github.com/notTag/Phase999/pull/385 --state merged
+bun run pt ticket move 361 --from in-pr --to in-dev
+bun run pt ticket move 348 --to in-production
+```
+On test app copies only (deleted afterwards):
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-app%';
+SELECT * FROM user_paths WHERE kind='scan';
+SELECT id,name FROM swim_lanes WHERE project_path LIKE '%test-board%' LIMIT 5;
+UPDATE tickets SET lane_id='<lane>' WHERE id='<test-ticket>';
+SELECT lane_id FROM tickets WHERE id='<test-ticket>';
+PRAGMA integrity_check;
+```

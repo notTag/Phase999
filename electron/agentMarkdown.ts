@@ -44,8 +44,6 @@ export const resolveAgentMarkdownPath = (target: AgentMarkdownTarget): string =>
 export const defaultLaneFolderPath = (projectPath: string, laneName: string): string =>
   path.join(path.resolve(projectPath), SWIMLANE_PROMPT_DIRECTORY, laneFolderName(laneName))
 
-const readIfExists = (filePath: string): string => (existsSync(filePath) ? readFileSync(filePath, 'utf8') : '')
-
 export const readLaneMarkdownContext = (kind: LaneMarkdownKind, filePath: string): string => {
   try {
     const content = readFileSync(filePath, 'utf8')
@@ -54,11 +52,6 @@ export const readLaneMarkdownContext = (kind: LaneMarkdownKind, filePath: string
   } catch {
     return ''
   }
-}
-
-export const readLaneMarkdown = (target: AgentMarkdownTarget): string => {
-  const markdownPath = resolveAgentMarkdownPath(target)
-  return readIfExists(markdownPath)
 }
 
 export const writeMissingLaneMarkdown = (target: Omit<AgentMarkdownTarget, 'filePath'>, content: string): string | null => {
