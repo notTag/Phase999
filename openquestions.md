@@ -124,3 +124,18 @@ None
 	- Answer (review agent): compile it again straight away, without a restart, so the open app can still reload with its error on screen
 - Merge PR #380 before v0.16.0 is published?
 	- Answer (review agent): yes, following the later #351 decision that a pending release should not hold up the pipeline. PR #379 had already merged ahead of v0.16.0, so its tag needs sorting out by hand either way
+
+## Ticket #367, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which ticket sessions belong to a lane: the ticket's current lane, or the lane its agent was started in?
+	- Answer (Idea agent): the current lane, matching the lane shown on each row
+- The Lead belongs to the project, not a lane. What does a lane's modal show?
+	- Answer (Idea agent): the project's one Lead, in every lane's modal
+- Does the Unassigned lane get the button?
+	- Answer (Idea agent): yes, it has an Auto Run button too
