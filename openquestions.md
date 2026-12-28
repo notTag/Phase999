@@ -254,6 +254,122 @@ None
 - Is the same save problem in the other settings editors fixed here?
 	- Answer (review agent): no, they were not part of this ticket. Filed as #369
 
+## Ticket #366, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which projects count as "visible"?
+	- Answer (ticket): the ones showing under the current filter. Search and the other filters count too
+- How are tabs from several projects arranged?
+	- Answer (agent default): grouped by project in the Dashboard's sort order; projects with no open tabs are left out
+- Can the Lead orchestrator be started from the Dashboard's modal?
+	- Answer (agent default): no, the ticket only asks for a list. "Run" stays on the board
+
+## Ticket #366, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What shows when a check fails, given that projects with no tabs are left out?
+	- Answer (agent default): a terminal that doesn't answer gives one message for the whole modal. A silent remote machine gives a message in its own project's group, even if that group has no rows
+- Do rows wait until every project has been checked?
+	- Answer (agent default): no. Finished projects are listed while "Checking…" stays up for the rest
+- Does an expanded card, which can shift position on the Dashboard, change the group order?
+	- Answer (agent default): no, groups follow the sort order
+
+## Ticket #366, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How are the three kinds of session told apart inside a project's group?
+	- Answer (agent default): by the row's own text, with no subheadings. The Lead's row reads "Lead orchestrator"; a lane's row has "Lane orchestrator" on the right
+- Where does "Checking…" go so late results don't push rows around?
+	- Answer (agent default): a waiting project keeps its place in the list, with a "Checking…" line the height of a row that the result replaces
+- Where does the failure message for the whole modal go?
+	- Answer (agent default): between the header and the list, where it doesn't scroll away
+- Where does the button go in the title bar?
+	- Answer (agent default): right after "+ New project", as it follows "+ Ticket" on the board
+
+## Ticket #366, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What does the button do before the projects have loaded?
+	- Answer (review agent): it is disabled, so the modal can't say "None active" about projects it hasn't seen
+
+## Ticket #361, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Where is the bottleneck?
+	- Answer: path checks read the whole database to get the scan folders (33 ms against 0.01 ms). They also hide outside edits, which a later save can revert. See `docs/research/t361-codebase-audit.md`
+- Is this the cause of #348?
+	- Answer: not proven. The symptom matches. Recheck #348 against the fix
+- Split the large files again?
+	- Answer: no. It moves lines without removing any, and #341 puts an interface over the largest one
+- Remove the upgrade code for older releases?
+	- Answer: no. Someone updating from an older release still needs it
+- Does it need design?
+	- Answer: no. No screen changes
+
+## Ticket #361, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is a PRD required?
+	- Answer: yes. It is a data-loss fix with several callers. See `docs/prd/t361-state-read-revert.md`
+- A narrow query for each caller that throws the state away, or one shared read?
+	- Answer: `scanDirectories()` for path checks, `lanesOf` for prompt folders, and one `peekState()` for the three rare callers
+- Does the web server have the same problem?
+	- Answer: yes, and one more: a path check after a server restart creates a baseline, so an old tab's save is no longer refused. The same fix covers it
+
+## Ticket #361, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the fix explain #348?
+	- Answer: yes, as far as can be tested. A path check then a save reverts an outside lane move on the old build and not on the fixed one. Quitting alone reverts nothing. The original run cannot be replayed. Close #348 when the #361 PR merges
+
+## Ticket #361, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is a new backlog ticket needed for the "old window state overwrites newer data" pattern?
+	- Answer (review agent): no. This fix covers the reads and #313 covers lane writes from a stale window
+- Remove the comment on `getState()`?
+	- Answer (review agent): no. The PRD asks for it, and it gives the reason for the rule, which the name cannot
+
 ## Ticket #353, Idea lane, 2026-12-28
 
 ### Open

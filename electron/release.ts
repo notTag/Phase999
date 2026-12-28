@@ -75,7 +75,7 @@ export interface ReleaseDependencies {
   requestGithub: GithubRequest
   uploadAsset: GithubAssetUpload
   resolveToken: () => Promise<string | undefined>
-  repository: Pick<StateRepository, 'getState' | 'moveReleasedTickets'>
+  repository: Pick<StateRepository, 'peekState' | 'moveReleasedTickets'>
   onProgress: (run: ReleaseRun) => void
   onTicketsMoved: () => void
   now: () => number
@@ -290,7 +290,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     return { position, isPublished, isBuilt, movesTag, currentVersion, tag }
   }
 
-  const boardOf = (projectPath: string) => repository.getState().boards?.[projectPath] ?? { lanes: [], tickets: [] }
+  const boardOf = (projectPath: string) => repository.peekState().boards?.[projectPath] ?? { lanes: [], tickets: [] }
 
   const laneTicketsOf = (projectPath: string) =>
     boardOf(projectPath)
