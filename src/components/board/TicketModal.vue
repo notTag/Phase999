@@ -932,7 +932,7 @@ defineExpose({
               @update:rules="editTicket(ticket, { nextLaneRules: $event, moveToLaneId: undefined })"
             />
             <p v-if="openTicketNextLaneId && openTicketIsFullAuto" class="field-hint next-lane-hint">
-              Full auto is on: moves to <b>{{ laneName(openTicketNextLaneId) }}</b> when the checklist completes.
+              Full auto is on: moves to <b>{{ laneName(openTicketNextLaneId) }}</b> when the work in this lane is finished.
             </p>
           </template>
 

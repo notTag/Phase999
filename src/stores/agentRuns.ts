@@ -926,11 +926,15 @@ export async function killTicketAgentRun(store: ProjectsStore, projectPath: stri
     }
     const at = new Date().toISOString()
     const isStillThisRun = (entry: Ticket) => isSameRun(entry, run) && entry.agentRun?.status === 'running'
+    const currentLaneId = () => store.board(projectPath).tickets.find((entry) => entry.id === ticket.id)?.laneId
+    const laneIdBeforeKill = currentLaneId()
     await store.updateBoard(projectPath, (board) => ({
       ...board,
       tickets: board.tickets.map((entry) => (isStillThisRun(entry) ? { ...entry, agentRun: killedRun(run, at) } : entry))
     }))
-    store.notice = `Agent on #${ticket.number} killed.`
+    const movedAfterKill = currentLaneId() !== laneIdBeforeKill
+    const killedNotice = `Agent on #${ticket.number} killed.`
+    store.notice = movedAfterKill && store.notice ? `${killedNotice} ${store.notice}` : killedNotice
   } catch (error) {
     store.error = killFailureNotice(ticket, ipcErrorMessage(error))
   } finally {
@@ -1022,6 +1026,7 @@ export async function reconcileAgentRuns(store: ProjectsStore): Promise<void> {
     for (const ticket of toInterrupt) endRunByTicketId.set(ticket.id, (run) => interruptedRun(run, at))
     for (const ticket of toCloseOut) endRunByTicketId.set(ticket.id, (run) => closedOutRun(run, at))
     const seenRunByTicketId = new Map(candidates.map((ticket) => [ticket.id, ticket.agentRun as TicketAgentRun]))
+    const laneIdBeforeEnding = new Map(toInterrupt.map((ticket) => [ticket.id, ticket.laneId]))
     await store.updateBoard(projectPath, (currentBoard) => ({
       ...currentBoard,
       tickets: currentBoard.tickets.map((ticket) => {
@@ -1032,7 +1037,10 @@ export async function reconcileAgentRuns(store: ProjectsStore): Promise<void> {
         return stillRunning ? { ...ticket, agentRun: endRun(seenRun) } : ticket
       })
     }))
-    const pausedNumbers = toInterrupt.filter(isFullAuto).map((ticket) => `#${ticket.number}`)
+    const ticketsAfterEnding = getBoard(store.state, projectPath).tickets
+    const stayedInLane = ({ id, laneId }: Ticket) => laneIdBeforeEnding.get(id) === laneId
+    const pausedTickets = ticketsAfterEnding.filter((ticket) => isFullAuto(ticket) && stayedInLane(ticket))
+    const pausedNumbers = pausedTickets.map((ticket) => `#${ticket.number}`)
     if (pausedNumbers.length > 0) store.notice = `Full auto paused on ${pausedNumbers.join(', ')}: agent interrupted`
   }
 }
