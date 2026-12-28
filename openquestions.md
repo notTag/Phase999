@@ -124,3 +124,16 @@ None
 	- Answer (review agent): compile it again straight away, without a restart, so the open app can still reload with its error on screen
 - Merge PR #380 before v0.16.0 is published?
 	- Answer (review agent): yes, following the later #351 decision that a pending release should not hold up the pipeline. PR #379 had already merged ahead of v0.16.0, so its tag needs sorting out by hand either way
+
+## Ticket #353, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Move the unpublished tag, or show a "release pending" state?
+	- Answer (Idea agent): let a resume handle it, and write the "merge anyway" rule from #351 into the prompts of the lanes that merge. No separate state needed
+- Should the tag always move to the new main?
+	- Answer (Idea agent, from `electron/release.ts`): no. If the installers are already built, the tag stays on the commit they were built from and newer merges wait for the next version. A tag on origin is never moved
