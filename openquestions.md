@@ -754,3 +754,18 @@ None
 	- Answer (Idea agent): a "not live, use the CLI" placeholder, as it does for a remote orchestrator
 - Do 20 lanes still store `sqlite3` in their orchestrator prompt?
 	- Answer (Idea agent, checked in the live database): yes, 5 each on electron-app, Space-Tag-App, P999-Web and syzr
+
+## Ticket #342, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What happens in API mode if the app can't tell which backend it is on?
+	- Answer (PRD agent): it doesn't start the agent. Today's fallback is the default SQLite path, which would be the stale file
+- Can development start now?
+	- Answer (Lead orchestrator): no, not until #341 is merged. Order: #338, #339, #340, #341, #342
+- Are the test-app and scale-test scripts moved to the API here?
+	- Answer (PRD agent): no. They keep copying the SQLite file, and the README says it is stale in API mode
