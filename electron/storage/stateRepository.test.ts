@@ -133,6 +133,7 @@ const memoryPromptFiles = (promptsByLaneName: Map<string, LanePrompts>): Workflo
   },
   write: (lanes, prompts) => {
     for (const lane of lanes) promptsByLaneName.set(lane.name, prompts[lane.id] ?? blankPrompts)
+    return {}
   }
 })
 

@@ -1,5 +1,7 @@
 # PRD: Ticket #242, published workflows lose lane orchestrator prompts
 
+> Replaced by #351: a prompt folder clash no longer blocks an add or an update. The lane gets its own prompt folder instead. See `t351-add-workflow-prompt-clash.md`.
+
 | Field | Value |
 |---|---|
 | Ticket | #242 |

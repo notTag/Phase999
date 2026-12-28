@@ -134,14 +134,21 @@ export interface LanePrompts {
 
 export type PromptsByLaneId = Record<string, LanePrompts>
 
-export interface WorkflowPromptFiles {
-  read: (lanes: SwimLane[]) => PromptsByLaneId
-  write: (lanes: SwimLane[], prompts: PromptsByLaneId, replacedLanes: SwimLane[]) => void
-}
-
 export interface CopiedPromptPaths {
   agentFilePath: string
   orchestratorFilePath: string
+}
+
+export type SeparatePromptPaths = Record<string, CopiedPromptPaths>
+
+export interface WorkflowPromptFiles {
+  read: (lanes: SwimLane[]) => PromptsByLaneId
+  write: (
+    lanes: SwimLane[],
+    prompts: PromptsByLaneId,
+    replacedLanes: SwimLane[],
+    workflowName: string
+  ) => SeparatePromptPaths
 }
 
 export type CopyLanePrompts = (lanes: SwimLane[], workflowName: string) => Record<string, CopiedPromptPaths>
@@ -885,6 +892,12 @@ export class StateRepository {
     this.assertWorkflowUnlocked(projectPath, this.activeWorkflowId(projectPath))
   }
 
+  private activeWorkflowName(projectPath: string): string {
+    const activeId = this.activeWorkflowId(projectPath)
+    const [workflow] = this.select('SELECT name FROM workflows WHERE project_path = ? AND id = ?', [projectPath, activeId])
+    return asText(workflow?.name) ?? DEFAULT_WORKFLOW_NAME
+  }
+
   private activeWorkflowId(projectPath: string): string {
     const [project] = this.select('SELECT active_workflow_id FROM projects WHERE path = ?', [projectPath])
     return asText(project?.active_workflow_id) ?? DEFAULT_WORKFLOW_ID
@@ -1337,9 +1350,9 @@ export class StateRepository {
         auto_run_remote_paths_json: null,
         orchestrator_host: ''
       })
-      this.autoSaveActiveWorkflow(projectPath)
       const addedRow = this.liveLaneRow(projectPath, laneId)
       const fingerprint = this.writeStorePrompts(projectPath, addedRow, payload, [], promptFiles)
+      this.autoSaveActiveWorkflow(projectPath)
       if (addsLinkedLane) {
         this.markLaneSynced(projectPath, laneId, { entryId, syncedAt: String(entry.updated_at), fingerprint })
       }
@@ -1596,9 +1609,15 @@ export class StateRepository {
   ): string {
     const lane = laneFromRow({ ...laneRow, project_path: projectPath })
     const storedPrompts = { agent: String(payload.agent_markdown), orchestrator: String(payload.orchestrator_markdown) }
-    promptFiles.write([lane], { [lane.id]: storedPrompts }, replacedLanes)
-    const writtenPrompts = promptFiles.read([lane])[lane.id]
-    return laneFingerprint(laneRow, writtenPrompts)
+    const workflowName = this.activeWorkflowName(projectPath)
+    const separatePaths = promptFiles.write([lane], { [lane.id]: storedPrompts }, replacedLanes, workflowName)
+    const writtenRow = withCopiedPromptPaths(laneRow, separatePaths[lane.id])
+    if (separatePaths[lane.id]) {
+      this.updateLaneRow(projectPath, lane.id, onlyColumns(writtenRow, ['agent_file_path', 'orchestrator_file_path']))
+    }
+    const writtenLane = laneFromRow({ ...writtenRow, project_path: projectPath })
+    const writtenPrompts = promptFiles.read([writtenLane])[lane.id]
+    return laneFingerprint(writtenRow, writtenPrompts)
   }
 
   private updateLaneRow(projectPath: string, laneId: string, laneRow: Row) {
@@ -1729,10 +1748,12 @@ export class StateRepository {
       this.assertWorkflowNameFree(projectPath, name)
       const workflowId = randomUUID()
       const noStatusRows = parseLaneRows(this.unassignedLaneRowJson(projectPath))
-      const lanesJson = this.boardLanesJson(projectPath, source, noStatusRows)
-      this.insertWorkflowRow(projectPath, workflowId, name, lanesJson)
-      if (isVersionCopy) this.writePromptsFromEntry(projectPath, source, lanesJson, [], promptFiles)
-      else this.syncPromptsFromEntry(projectPath, workflowId, entry, lanesJson, [], promptFiles)
+      const publishedLanesJson = this.boardLanesJson(projectPath, source, noStatusRows)
+      const written = this.writePromptsFromEntry(projectPath, source, publishedLanesJson, [], name, promptFiles)
+      this.insertWorkflowRow(projectPath, workflowId, name, written.lanesJson)
+      if (!isVersionCopy) {
+        this.markWorkflowSynced(projectPath, workflowId, entryId, String(entry.updated_at), written.fingerprint)
+      }
     })
     return this.getState()
   }
@@ -1899,11 +1920,20 @@ export class StateRepository {
     const workflowId = String(workflow.id)
     const entry = this.workflowStoreEntryRow(String(workflow.store_entry_id))
     const currentRows = parseLaneRows(String(workflow.lanes_json))
-    const lanesJson = this.boardLanesJson(projectPath, entry, currentRows)
+    const publishedLanesJson = this.boardLanesJson(projectPath, entry, currentRows)
+    const replacedLanes = this.promptLanesOf(projectPath, currentRows)
+    const workflowName = String(workflow.name)
+    const { lanesJson, fingerprint } = this.writePromptsFromEntry(
+      projectPath,
+      entry,
+      publishedLanesJson,
+      replacedLanes,
+      workflowName,
+      promptFiles
+    )
     this.run('UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?', [lanesJson, projectPath, workflowId])
     if (isActive) this.replaceLiveLanes(projectPath, workflowId, lanesJson)
-    const replacedLanes = this.promptLanesOf(projectPath, currentRows)
-    this.syncPromptsFromEntry(projectPath, workflowId, entry, lanesJson, replacedLanes, promptFiles)
+    this.markWorkflowSynced(projectPath, workflowId, String(entry.id), String(entry.updated_at), fingerprint)
   }
 
   private boardLanesJson(projectPath: string, entry: Row, currentRows: Row[]): string {
@@ -1920,31 +1950,22 @@ export class StateRepository {
     return JSON.stringify([...noStatusRows, ...boardLanes])
   }
 
-  private syncPromptsFromEntry(
-    projectPath: string,
-    workflowId: string,
-    entry: Row,
-    lanesJson: string,
-    replacedLanes: SwimLane[],
-    promptFiles: WorkflowPromptFiles
-  ) {
-    const fingerprint = this.writePromptsFromEntry(projectPath, entry, lanesJson, replacedLanes, promptFiles)
-    this.markWorkflowSynced(projectPath, workflowId, String(entry.id), String(entry.updated_at), fingerprint)
-  }
-
   private writePromptsFromEntry(
     projectPath: string,
     entry: Row,
-    lanesJson: string,
+    publishedLanesJson: string,
     replacedLanes: SwimLane[],
+    workflowName: string,
     promptFiles: WorkflowPromptFiles
-  ): string {
-    const laneRows = parseLaneRows(lanesJson)
-    const promptLanes = this.promptLanesOf(projectPath, laneRows)
+  ): { lanesJson: string; fingerprint: string } {
+    const publishedRows = parseLaneRows(publishedLanesJson)
     const publishedPrompts = parseJson<PromptsByLaneId>(String(entry.prompts_json), {})
-    promptFiles.write(promptLanes, publishedPrompts, replacedLanes)
-    const writtenPrompts = promptFiles.read(promptLanes)
-    return sharedLanesFingerprint(sharedWorkflowLanes(laneRows), writtenPrompts)
+    const publishedLanes = this.promptLanesOf(projectPath, publishedRows)
+    const separatePaths = promptFiles.write(publishedLanes, publishedPrompts, replacedLanes, workflowName)
+    const laneRows = publishedRows.map((row) => withCopiedPromptPaths(row, separatePaths[String(row.id)]))
+    const writtenPrompts = promptFiles.read(this.promptLanesOf(projectPath, laneRows))
+    const fingerprint = sharedLanesFingerprint(sharedWorkflowLanes(laneRows), writtenPrompts)
+    return { lanesJson: JSON.stringify(laneRows), fingerprint }
   }
 
   lane(projectPath: string, laneId: string): SwimLane | undefined {
