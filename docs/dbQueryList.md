@@ -7045,3 +7045,19 @@ SELECT * FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 SELECT lane_id,move_to_lane_id,pull_request_url FROM tickets WHERE id='<ticket>';
 UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 ```
+
+## Ticket #370, Merge Request Review lane, 2026-12-28
+
+`<repo>` = the main checkout path, `<ticket>` = the ticket id. No app queries changed.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=370; -- at start and before merging
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT substr(lead_orchestrator_prompt,-900) FROM projects WHERE lead_orchestrator_prompt LIKE '%openquestions%';
+SELECT current_agent_orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='in-dev';
+.backup '<scratchpad>/db-live.sqlite' -- read below to check the built prompts
+SELECT * FROM projects WHERE path='<repo>';
+SELECT * FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id, pull_request_url;
+PRAGMA integrity_check;
+```

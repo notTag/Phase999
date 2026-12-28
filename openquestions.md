@@ -835,3 +835,16 @@ None
 
 - Did the app's prompt builder change the new path in any prompt?
 	- Answer (In Development agent, from the built prompts): no. The Lead, lane and Release prompts all name the full path
+
+## Ticket #370, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Can two orchestrators overwrite each other in the shared notes file (code review)?
+	- Answer (review agent): yes, if both save at the same moment, and there is no git history to recover from. Kept as the PRD has it: the rule says to read again right before each edit and change only your own entries. If an entry is ever lost, give each orchestrator its own file
+- Does anything from the old "Lead orchestrator" section still need copying?
+	- Answer (Lead, via the review orchestrator, and a line-by-line compare): no. Only the two open entries differ, and the new file has newer wording for both
