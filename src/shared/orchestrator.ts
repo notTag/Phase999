@@ -1,6 +1,6 @@
 import type { SwimLane } from './tickets.js'
 import { type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } from './board.js'
-import { isFullAuto, laneHasAgentWork, promptRules, rulesToPrompt, withGlobalRules } from './moveRules.js'
+import { isFullAuto, laneHasAgentWork, promptRules, rulesToPrompt, standingAnswersSection, withGlobalRules } from './moveRules.js'
 import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext, withDatabasePathReplaced, withLiveDatabasePath } from './agents.js'
 import { plural } from './github.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
@@ -176,6 +176,7 @@ export interface OrchestratorPromptContext {
   placement?: MachinePlacement
   appDefaultPrompt: string
   globalRules?: string[]
+  standingAnswers?: string[]
 }
 
 const THIS_MAC = 'this Mac'
@@ -228,7 +229,8 @@ export const orchestratorPromptContext = (
   terminalLabel: terminal.label,
   databasePath,
   appDefaultPrompt,
-  globalRules: board.globalOrchestratorRules
+  globalRules: board.globalOrchestratorRules,
+  standingAnswers: board.standingAnswers
 })
 
 // Warp tabs exit with their agent (`; exit`, warpTabConfigToml), so ending the
@@ -561,7 +563,8 @@ export const orchestratorPrompt = (
   const filledPrompt = filledSavedPrompt(savedPrompt, parts, context)
   const prompt = [projectIdentityLines(parts), filledPrompt].join('\n\n')
   const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts)
-  return withAdditionalContext(prompt, filledOrchestratorFileContext)
+  const promptWithFile = withAdditionalContext(prompt, filledOrchestratorFileContext)
+  return [promptWithFile, standingAnswersSection(context.standingAnswers)].filter(Boolean).join('\n\n')
 }
 
 export const buildOrchestratorLaunch = (
@@ -692,7 +695,9 @@ export const leadOrchestratorPrompt = (context: OrchestratorPromptContext, board
   const runsOnAnotherMachine = Boolean(context.placement?.orchestratorHost)
   const poll = runsOnAnotherMachine ? { ...savedPoll, orchestratorPollActive: true } : savedPoll
   const pollStep = leadPollStep(poll)
-  return [promptWithFile, leadBoardContext(context), pollStep, LEAD_SAFETY_RULES].join('\n\n')
+  const standingAnswers = standingAnswersSection(context.standingAnswers)
+  const sections = [promptWithFile, leadBoardContext(context), pollStep, standingAnswers, LEAD_SAFETY_RULES]
+  return sections.filter(Boolean).join('\n\n')
 }
 
 export const buildLeadOrchestratorLaunch = (

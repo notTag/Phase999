@@ -10,6 +10,7 @@ import MetricsPanel from '@/components/MetricsPanel.vue'
 import UiSettingsPanel from '@/components/UiSettingsPanel.vue'
 import AutoRunConfirmModal from '@/components/board/AutoRunConfirmModal.vue'
 import LeadOrchestratorSettings from '@/components/board/LeadOrchestratorSettings.vue'
+import StandingAnswersSettings from '@/components/board/StandingAnswersSettings.vue'
 import AutoRunDefaultsSettings from '@/components/board/AutoRunDefaultsSettings.vue'
 import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunChoice, type AutoRunPicks } from '@/shared/autoRun'
 import BoardFilters from '@/components/board/BoardFilters.vue'
@@ -59,6 +60,7 @@ import {
   isRemoteMachine,
   isTicketOnActiveWorkflow,
   joinNotices,
+  knownSessionWindows,
   launchOnMachine,
   LOCAL_MACHINE,
   orchestratorAgentChoice,
@@ -72,6 +74,7 @@ import {
   UNASSIGNED_LANE_NAME,
   type Agent,
   type GraphPosition,
+  type SessionWindowChoice,
   type SwimLane,
   type Ticket,
   type WorkflowSummary
@@ -93,6 +96,7 @@ const {
   toggleLaneVisibility,
   editLane,
   promptContext,
+  preferences,
   autoRunTerminal,
   orchestratorContextFor
 } = useBoardContext()
@@ -651,6 +655,13 @@ const rememberMachines = (lane: SwimLane, picks: AutoRunPicks) => {
   if (Object.keys(patch).length > 0) editLane(lane, patch)
 }
 
+const rememberSessionWindows = (changedSessionWindows: SessionWindowChoice) => {
+  const sessionWindows = { ...knownSessionWindows(preferences.value.sessionWindows), ...changedSessionWindows }
+  const hasChanges = Object.keys(changedSessionWindows).length > 0
+  if (hasChanges) void store.saveSessionWindows(projectPath.value, changedSessionWindows)
+  return sessionWindows
+}
+
 const machineForRun = (ticket: Ticket, picks: AutoRunPicks) => effectiveMachine(ticket, { autoRunHost: picks.machine })
 
 const remoteHostLabel = (machineRef: string) => (isRemoteMachine(machineRef) ? machines.labelOf(machineRef) : undefined)
@@ -667,6 +678,7 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
   autoRunConfirmRequest.value = null
   if (!lane || !split) return
   rememberMachines(lane, picks)
+  const sessionWindows = rememberSessionWindows(picks.changedSessionWindows)
   const agent = findAgent(agents.value, picks.agentId)
   const useWorktrees = autoRunUsesWorktrees(lane)
   const { skipped } = split
@@ -681,7 +693,7 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
   const launch =
     picks.terminalId === HEADLESS_AUTO_RUN_ID
       ? launchHeadlessAutoRun(lane, agent, picks, runnable, useWorktrees)
-      : launchTerminalAutoRun(lane, agent, picks, runnable, useWorktrees)
+      : launchTerminalAutoRun(lane, agent, picks, runnable, useWorktrees, sessionWindows)
   // Shown whether or not the launch went ahead: a refused second Auto Run is the case this notice is for.
   void launch.then(() => {
     if (skippedNotice) store.notice = joinNotices(store.notice, skippedNotice)
@@ -745,7 +757,8 @@ const launchTerminalAutoRun = async (
   agent: Agent,
   picks: AutoRunChoice,
   runnable: Ticket[],
-  useWorktrees: boolean
+  useWorktrees: boolean,
+  sessionWindows: SessionWindowChoice
 ) => {
   const model = picks.model
   const chosenTerminal = TERMINAL_TARGETS.find((target) => target.id === picks.terminalId)
@@ -804,7 +817,8 @@ const launchTerminalAutoRun = async (
     orchestrator,
     picks.orchestratorMachine,
     remotePaths,
-    leadOrchestrator
+    leadOrchestrator,
+    sessionWindows
   )
 }
 </script>
@@ -834,6 +848,9 @@ const launchTerminalAutoRun = async (
     </template>
     <template #leadOrchestrator>
       <LeadOrchestratorSettings />
+    </template>
+    <template #standingAnswers>
+      <StandingAnswersSettings :key="projectPath" />
     </template>
     <template #workflows>
       <WorkflowsSettings :project-path="projectPath" />

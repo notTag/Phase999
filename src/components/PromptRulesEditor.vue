@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { makeRuleGlobal, makeRuleLaneOnly, moveRule, promptRules, rulesToPrompt, type ScopedRules } from '@/shared/projectTypes'
+import { makeRuleGlobal, makeRuleLaneOnly, moveRule, promptRules, rulesToPrompt, standingAnswerLine, type ScopedRules } from '@/shared/projectTypes'
 import { lockedControl, lockedText } from '@/components/lockedAttributes'
 import GlobeIcon from '@/components/icons/GlobeIcon.vue'
 
@@ -11,12 +11,25 @@ interface RuleRow {
   text: string
 }
 
-const props = withDefaults(defineProps<{ prompt: string; label: string; globalRules?: string[]; offersGlobalRules?: boolean; lockedReason?: string }>(), {
+const props = withDefaults(defineProps<{
+  prompt: string
+  label: string
+  globalRules?: string[]
+  offersGlobalRules?: boolean
+  lockedReason?: string
+  noun?: string
+  newRuleLabel?: string
+  emptyText?: string
+  placeholder?: string
+  singleLine?: boolean
+}>(), {
   globalRules: () => [],
   offersGlobalRules: true,
-  lockedReason: ''
+  lockedReason: '',
+  noun: 'rule',
+  emptyText: 'No rules yet'
 })
-const emit = defineEmits<{ save: [prompt: string]; draft: [prompt: string]; saveGlobal: [rules: string[]] }>()
+const emit = defineEmits<{ save: [prompt: string]; draft: [prompt: string]; saveGlobal: [rules: string[]]; ruleScopeMoved: [] }>()
 
 const laneRules = computed(() => promptRules(props.prompt))
 const savedGlobalRules = ref([...props.globalRules])
@@ -41,7 +54,8 @@ const vFocusWhen = {
   }
 }
 
-const keptRules = (rules: string[]) => rules.map(rule => rule.trim()).filter(Boolean)
+const cleanRule = (rule: string) => (props.singleLine ? standingAnswerLine(rule) : rule.trim())
+const keptRules = (rules: string[]) => rules.map(cleanRule).filter(Boolean)
 const promptFromRules = (rules: string[]) => rulesToPrompt(keptRules(rules))
 
 const unsavedGlobalEdit = ref<{ groupIndex: number; text: string } | null>(null)
@@ -94,6 +108,7 @@ function toggleGlobal(row: RuleRow) {
   const scopedRules = { globalRules: savedGlobalRules.value, laneRules: laneRules.value }
   const toggle = row.group === 'global' ? makeRuleLaneOnly : makeRuleGlobal
   saveScopedRules(toggle(scopedRules, row.groupIndex))
+  emit('ruleScopeMoved')
 }
 const globeLabel = (row: RuleRow, index: number) =>
   row.group === 'global' ? `Make rule ${index + 1} lane-only` : `Make rule ${index + 1} global`
@@ -173,7 +188,7 @@ function commitOnEnter(event: KeyboardEvent) {
           type="button"
           class="secondary graph-rule-handle"
           draggable="true"
-          :aria-label="`Reorder rule ${index + 1}`"
+          :aria-label="`Reorder ${noun} ${index + 1}`"
           title="Drag or use arrow keys to reorder"
           v-bind="lockedControl(lockedReasonOf(row.group))"
           @dragstart="startRuleDrag(index, $event)"
@@ -184,14 +199,14 @@ function commitOnEnter(event: KeyboardEvent) {
         <textarea
           rows="1"
           :value="row.text"
-          :aria-label="`${label} rule ${index + 1}`"
+          :aria-label="`${label} ${noun} ${index + 1}`"
           v-bind="lockedText(lockedReasonOf(row.group))"
           @keydown="commitOnEnter"
           @input="draftRuleEdit(row, ($event.target as HTMLTextAreaElement).value)"
           @change="editRule(row, ($event.target as HTMLTextAreaElement).value)"
         />
         <div class="graph-rule-controls">
-          <button type="button" class="secondary graph-rule-delete" :aria-label="`Delete rule ${index + 1}`" title="Delete rule" v-bind="lockedControl(lockedReasonOf(row.group))" @click="deleteRule(row)">×</button>
+          <button type="button" class="secondary graph-rule-delete" :aria-label="`Delete ${noun} ${index + 1}`" :title="`Delete ${noun}`" v-bind="lockedControl(lockedReasonOf(row.group))" @click="deleteRule(row)">×</button>
           <button
             v-if="offersGlobalRules"
             type="button"
@@ -205,17 +220,18 @@ function commitOnEnter(event: KeyboardEvent) {
         </div>
       </div>
     </template>
-    <p v-if="!rows.length && !isAddingRule">No rules yet</p>
+    <p v-if="!rows.length && !isAddingRule">{{ emptyText }}</p>
     <div v-if="isAddingRule" class="graph-rule">
       <textarea
         v-focus-when="true"
         rows="1"
-        :aria-label="`New ${label} rule`"
+        :aria-label="newRuleLabel ?? `New ${label} ${noun}`"
+        :placeholder="placeholder"
         @keydown="commitOnEnter"
         @input="draftNewRule(($event.target as HTMLTextAreaElement).value)"
         @blur="addRule(($event.target as HTMLTextAreaElement).value)"
       />
     </div>
-    <button v-else type="button" class="secondary graph-rule-add" v-bind="lockedControl(lockedReason)" @click="isAddingRule = true">+ Add rule</button>
+    <button v-else type="button" class="secondary graph-rule-add" v-bind="lockedControl(lockedReason)" @click="isAddingRule = true">+ Add {{ noun }}</button>
   </div>
 </template>

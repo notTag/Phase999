@@ -141,6 +141,15 @@ describe('Auto Run orchestrator', () => {
       expect(launch.command).toContain('Never close any tab')
     })
 
+    it('puts standing answers between the poll step and the app safety rules (#356)', () => {
+      const standingAnswers = ['Start {{next_lane}}: yes']
+      const prompt = leadOrchestratorPrompt({ ...leadContext, standingAnswers }, {})
+      const positions = ['Polling (from the app', '- Start {{next_lane}}: yes', 'Rules from the app'].map((text) => prompt.indexOf(text))
+      expect(positions).not.toContain(-1)
+      expect(positions).toEqual([...positions].sort((first, second) => first - second))
+      expect(leadOrchestratorPrompt({ ...leadContext, standingAnswers: [] }, {})).toBe(leadOrchestratorPrompt(leadContext, {}))
+    })
+
     it('points a Lead on another machine at the lane orchestrators, not the local ticket DB', () => {
       const remoteContext = { ...leadContext, placement: { orchestratorHost: 'build-box' } }
 
@@ -426,6 +435,18 @@ describe('Auto Run orchestrator', () => {
       expect(launched).not.toContain('Agent only.')
     })
 
+    it('ends with the standing answers, after the markdown file and with tokens untouched (#356)', () => {
+      const board = { ...createDefaultBoard(), standingAnswers: ['Close {{tickets}}: yes'] }
+      const { standingAnswers } = orchestratorPromptContext(board, '/code/app', { id: 'ghostty', label: 'Ghostty' }, '')
+      const additionalContext = { filePath: '/code/app/Orchestrator.md', content: 'From the file.' }
+      const plainContext = { ...context('ghostty', 'Ghostty'), additionalContext }
+      const plainPrompt = orchestratorPrompt(inDev, entries, plainContext)
+      const prompt = orchestratorPrompt(inDev, entries, { ...plainContext, standingAnswers })
+      expect(prompt.startsWith(`${plainPrompt}\n\nStanding answers (`)).toBe(true)
+      expect(prompt).toContain('- Close {{tickets}}: yes\n')
+      expect(orchestratorPrompt(inDev, entries, { ...plainContext, standingAnswers: [] })).toBe(plainPrompt)
+    })
+
     it('keeps an app-default lane on the default when globals exist', () => {
       const appDefault = 'Watch {{tickets}}'
       const shownPrompt = laneOrchestratorPrompt(inDev, appDefault)
@@ -542,6 +563,20 @@ describe('Auto Run orchestrator', () => {
       expect(withoutProjectIdentity(withContext)).toBe('Watch 12, 13\n\nAdditional context (from /code/app/notes.md):\nPing me on Slack.')
       const generatedWithContext = orchestratorPrompt(inDev, entries, { ...ghostty, additionalContext })
       expect(generatedWithContext.startsWith(generated)).toBe(true)
+    })
+
+    it("names a renamed lane by its new name and id in this repo's saved orchestrator prompts", () => {
+      const promptFolders = ['Idea', 'PRD', 'In-Development', 'Merge-Request', 'In-Dev-Env']
+      for (const folder of promptFolders) {
+        const savedPrompt = readFileSync(`SwimlaneAgentPrompt/${folder}/AgentOrchestratorPrompt.md`, 'utf8')
+        const savedLane = { ...inDev, name: 'Old Name', currentAgentOrchestratorPrompt: savedPrompt }
+        const renamedLane = { ...savedLane, name: 'New Name' }
+        expect(orchestratorPrompt(savedLane, entries, ghostty)).toContain('"Old Name" lane (in-dev)')
+        const renamedPrompt = orchestratorPrompt(renamedLane, entries, ghostty)
+        expect(renamedPrompt).toContain('"New Name" lane (in-dev)')
+        expect(renamedPrompt).not.toContain('Old Name')
+        expect(renamedPrompt).not.toMatch(/\{\{(next_)?lane/)
+      }
     })
 
     it('fills the lane and poll tokens at launch, so a saved prompt follows renames and the poll stepper', () => {

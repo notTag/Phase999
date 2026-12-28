@@ -12,6 +12,7 @@ import {
 } from './agents.js'
 import { LOCAL_MACHINE, effectiveMachine, isRemoteMachine } from './machines.js'
 import { resolveAutoRunTerminal, type OpenInTarget } from './openInTargets.js'
+import type { SessionWindowChoice } from './sessionWindows.js'
 import { type ProjectBoard, type WorkflowSummary, workflowMoveBlock } from './board.js'
 
 export const HEADLESS_AUTO_RUN_ID = 'headless'
@@ -37,7 +38,11 @@ export type AutoRunLaneOverrides = Pick<
   | 'orchestratorHost'
 >
 
-export type AutoRunChoice = AutoRunPicks & { autoApprove: boolean; startsLeadOrchestrator: boolean }
+export type AutoRunChoice = AutoRunPicks & {
+  autoApprove: boolean
+  startsLeadOrchestrator: boolean
+  changedSessionWindows: SessionWindowChoice
+}
 
 export type BoardAutoRunDefaults = Partial<AutoRunPicks>
 

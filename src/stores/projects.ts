@@ -36,6 +36,7 @@ import {
   getBoard,
   getBoardPreferences,
   keepParkedLaneIds,
+  knownSessionWindows,
   mergeScannedProjects,
   lanePlacementIn,
   placeLaneInBoard,
@@ -49,6 +50,7 @@ import {
   type CompletionMove,
   type FullAutoHandoff,
   type BoardPreferences,
+  type SessionWindowChoice,
   type LanePlacement,
   type NewProjectRequest,
   type NextLaneRule,
@@ -363,6 +365,15 @@ export const useProjectsStore = defineStore('projects', {
       }))
     },
 
+    async saveSessionWindows(projectPath: string, changedSessionWindows: SessionWindowChoice) {
+      return this.save((currentState) => {
+        const preferences = getBoardPreferences(currentState, projectPath)
+        const sessionWindows = { ...knownSessionWindows(preferences.sessionWindows), ...changedSessionWindows }
+        const nextPreferences = { ...preferences, sessionWindows }
+        return { ...currentState, boardPreferences: { ...currentState.boardPreferences, [projectPath]: nextPreferences } }
+      })
+    },
+
     headlessOrchestratorRun(projectPath: string, laneId: string): HeadlessOrchestratorRun | undefined {
       return this.boardPreferences(projectPath).headlessOrchestrators?.[laneId]
     },
@@ -551,6 +562,10 @@ export const useProjectsStore = defineStore('projects', {
 
     async setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]) {
       return this.writeWorkflow(projectPath, () => phase999Api.setGlobalRules(projectPath, kind, rules))
+    },
+
+    async setStandingAnswers(projectPath: string, answers: string[]) {
+      return this.writeWorkflow(projectPath, () => phase999Api.setStandingAnswers(projectPath, answers))
     },
 
     async setLeadOrchestratorPrompt(projectPath: string, prompt: string) {
@@ -898,9 +913,9 @@ export const useProjectsStore = defineStore('projects', {
       const assignee = this.state.users.find((user) => user.id === ticket.assigneeId)
       const board = this.board(projectPath)
       const lanes = boardLanesWithUnassigned(board)
-      const globalAgentRules = board.globalAgentRules
+      const { globalAgentRules, standingAnswers } = board
       const projectName = this.projectName(projectPath)
-      return { assigneeName: assignee?.name, projectPath, projectName, lanes, globalAgentRules, databasePath: this.databasePath }
+      return { assigneeName: assignee?.name, projectPath, projectName, lanes, globalAgentRules, standingAnswers, databasePath: this.databasePath }
     },
 
     projectName(projectPath: string): string {
@@ -1233,7 +1248,9 @@ export const useProjectsStore = defineStore('projects', {
       orchestrator?: TerminalTab | Promise<TerminalTab>,
       orchestratorMachine?: string,
       remotePaths?: Record<string, string>,
-      leadOrchestrator?: TerminalTab
+      leadOrchestrator?: TerminalTab,
+      sessionWindows?: SessionWindowChoice,
+      isHandoff?: boolean
     ): Promise<boolean> {
       return agentRuns.autoRunLane(
         this,
@@ -1246,7 +1263,9 @@ export const useProjectsStore = defineStore('projects', {
         orchestrator,
         orchestratorMachine,
         remotePaths,
-        leadOrchestrator
+        leadOrchestrator,
+        sessionWindows,
+        isHandoff
       )
     },
 
