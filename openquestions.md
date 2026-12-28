@@ -48,7 +48,9 @@
 
 ### Open
 
-None
+- Merge PR #379 now, or publish v0.16.0 first?
+	- The 0.16.0 commit and tag are only on local main. From `electron/release.ts` and #352, any new commit on origin/main stops that release from resuming
+	- Recommended: publish first, then merge
 
 ### Answered
 

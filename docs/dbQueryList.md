@@ -5871,3 +5871,32 @@ SELECT count(*) FROM tickets WHERE number=9046;
 UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #351 Merge Request Review (session d77ddfb8)
+`<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `be37da9e-9f05-4436-ad78-67601c2c7555`. Reads used `-readonly` / `mode=ro`.
+
+Live database
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=351;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT pull_request_url, updated_at FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/Phase999/pull/379', updated_at='<now>' WHERE id='<ticket>';
+SELECT pull_request_url FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number=352;
+SELECT lane_id, substr(description,1,5000) FROM tickets WHERE number=352 AND project_path='<repo>';
+```
+
+Test app, on a throwaway copy of the database
+```sql
+SELECT id,name,origin_project_path,json_array_length(lanes_json) FROM workflow_store;
+SELECT path,active_workflow_id FROM projects WHERE path LIKE '%test-board%';
+SELECT id,name,project_path FROM workflows WHERE project_path LIKE '%test-board%';
+SELECT w.name, w.synced_at IS NOT NULL, json_extract(l.value,'$.name'), json_extract(l.value,'$.agent_file_path') FROM workflows w, json_each(w.lanes_json) l WHERE w.project_path LIKE '%test-board' AND w.name IN ('Development Company','GenDev-Test') AND json_extract(l.value,'$.agent_file_path')<>'';
+SELECT count(*) FROM workflows WHERE project_path LIKE '%test-board';
+SELECT agent_file_path FROM swim_lanes WHERE id='collide';
+SELECT prompts_json FROM workflow_store WHERE name=?;
+SELECT lanes_json FROM workflows WHERE name=? AND project_path LIKE '%test-board';
+```
