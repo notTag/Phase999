@@ -7583,3 +7583,30 @@ Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>
 SELECT number, lane_id, title, updated_at FROM tickets WHERE project_path='<repo>' AND number BETWEEN 335 AND 342;
 SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 ```
+
+## 2026-12-28 — ticket #341 In Development lane (session b94c6411)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `8bd5fef6-2b0a-48d6-9669-681af6cf78db`.
+
+App queries: none added or changed in SQLite. With `"backend": "api"` in `backend.json` the app sends no SQL. `ApiStorage` calls the endpoints in `docs/api/db-query-audit.md` sections 6 and 7, and the Go server runs the Postgres queries listed under #338, #339 and #340.
+
+Tests only, on throwaway databases:
+```sql
+CREATE DATABASE phase999_test_<id>;
+SELECT id FROM users;
+SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('schema_meta', 'users');
+TRUNCATE <those tables>;
+DELETE FROM users WHERE id <> '<default user>';
+SELECT * FROM lane_store;
+SELECT * FROM workflow_store;
+SELECT * FROM workflow_store_versions ORDER BY published_at;
+DROP DATABASE phase999_test_<id> WITH (FORCE);
+```
+
+Ticket tracking, live database:
+```sql
+SELECT id, lane_id, title, updated_at, full_auto, move_to_lane_id FROM tickets WHERE id='<ticket>' AND project_path='<repo>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='<pr>', pull_request_state='open', lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

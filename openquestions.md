@@ -1168,3 +1168,26 @@ None
 	- Answer (Design agent): a visible second line under each (`sublabel`, macOS 14.4 or later), because DESIGN.md UX-09 rules out relying on hover
 - May an error quote the bad value from the config?
 	- Answer (Design agent): no. Someone could have pasted the token there, so the text names only the field
+
+## Ticket #341, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How is a forgotten `await` on a path check caught?
+	- Answer (Development agent): twice. The checked path is a promise, so using it unawaited fails typecheck, and `electron/floatingPromises.test.ts` fails on any promise nothing waits for. A third test calls every handler that checks a path with one outside the scan directories, on both backends
+- Do path checks need a cached copy of the scan directories?
+	- Answer (Development agent): no. The request takes about 3 ms on a local server
+- What does a window do after a save whose answer never came?
+	- Answer (Development agent): it reports the failure and treats what it sent as saved, so a later save can't send it again. Then it reloads and shows what the server has
+- Can `bun run pt` use a server on another machine?
+	- Answer (Development agent): no. The Go CLI only connects to `127.0.0.1`, so with another address in `url` both scripts stop and say so. The app itself can use an `https` address
+- Does the server check that image paths are inside the attachments folder (from #339's review)?
+	- Answer (Development agent): still no, and #341 doesn't need it to. The app opens and serves only files inside its attachments folder, on both backends. Another caller with the token can still store any path
+- Does the server check link schemes (from #339's review)?
+	- Answer (Development agent): still no. The desktop app only opens `http` and `https` links. `TicketModal.vue` shows `externalUrl` as a link without checking it, which matters in the web app and is the same on SQLite. Needs its own ticket
+- Do the two backends differ anywhere?
+	- Answer (Development agent): in four small ways. The API refuses a new ticket in a lane the board doesn't have, refuses a blank ticket title or creation date, refuses a store update for a workflow whose saved lanes can't be read (SQLite treats them as empty), and keeps a retired default prompt that SQLite drops. The app doesn't send the first two

@@ -159,6 +159,7 @@ const sendExternalChange = (webContents: Electron.WebContents) => {
 
 const createWindow = async () => {
   if (!openStorage) return
+  const repository = openStorage(() => sendExternalChange(webContents))
   const window = new BrowserWindow({
     ...cascadedPosition(),
     width: 1280,
@@ -182,7 +183,6 @@ const createWindow = async () => {
     }
   })
   const { webContents } = window
-  const repository = openStorage(() => sendExternalChange(webContents))
   windowRepositories.set(webContents, repository)
   window.on('closed', () => {
     windowRepositories.get(webContents)?.close()

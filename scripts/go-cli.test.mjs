@@ -1,11 +1,6 @@
-import { execFile, spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { once } from 'node:events'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
+import { execFile } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
@@ -205,7 +200,7 @@ describe('#339 Go CLI additions', () => {
     await git('init', '-q', repository)
     await git('-C', repository, 'commit', '-q', '--allow-empty', '-m', 't339')
     await git('-C', repository, 'worktree', 'add', '-q', worktree)
-    const failure = await execFileAsync(binary, ['lanes', 'list', '--user-data', cli.userDataPath], {
+    const failure = await execFileAsync(apiServer.binary, ['lanes', 'list', '--user-data', cli.userDataPath], {
       cwd: worktree,
       env: { ...process.env, PHASE999_API_PORT: cli.port }
     }).catch((error) => error)
