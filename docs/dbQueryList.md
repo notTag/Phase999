@@ -6873,3 +6873,10 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #341 In Development lane (session b94c6411)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`. Read-only checks while on hold for #340. No app queries changed.
+```sql
+SELECT number, lane_id, title, updated_at FROM tickets WHERE project_path='<repo>' AND number BETWEEN 335 AND 342;
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+```
