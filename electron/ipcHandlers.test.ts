@@ -976,7 +976,7 @@ describe('Auto Run with no tickets (#301)', () => {
   ])('opens only %s', async (_case, launches, openedTab) => {
     const { run, openTabs, sourcePath } = setUpEmptyRun()
     expect(await run(launches)).toEqual({ runDirectories: [] })
-    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [openedTab])
+    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [{ window: 'orchestrator', tabs: [openedTab] }], false)
   })
 
   it('prepares the repo on a remote orchestrator machine, so a missing one is cloned', async () => {
@@ -997,7 +997,29 @@ describe('Auto Run with no tickets (#301)', () => {
     await run({ leadOrchestrator: leadTab, orchestratorMachine: 'box', remotePaths: { box: '/srv/repo' } })
 
     const sshLeadTab = { title: leadTab.title, command: expect.stringContaining('ssh') }
-    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [sshLeadTab])
+    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [{ window: 'orchestrator', tabs: [sshLeadTab] }], false)
+  })
+
+  it('opens a separate Lead in its own window', async () => {
+    const { run, openTabs, sourcePath } = setUpEmptyRun()
+    await run({ orchestrator: laneTab, leadOrchestrator: leadTab, sessionWindows: { leadSeparate: true } })
+    const windowGroups = [
+      { window: 'lead', tabs: [leadTab] },
+      { window: 'orchestrator', tabs: [laneTab] }
+    ]
+    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, windowGroups, false)
+  })
+
+  it('tells the terminal when a handoff opens the tabs', async () => {
+    const { run, openTabs, sourcePath } = setUpEmptyRun()
+    await run({ orchestrator: laneTab, isHandoff: true })
+    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [{ window: 'orchestrator', tabs: [laneTab] }], true)
+  })
+
+  it.each([null, 'separate', [], { ticketsSeparate: 'yes' }, { leadSeparate: 1 }])('refuses the window choice %j', async (sessionWindows) => {
+    const { run, openTabs } = setUpEmptyRun()
+    await expect(run({ orchestrator: laneTab, sessionWindows })).rejects.toThrow('Invalid Auto Run windows.')
+    expect(openTabs).not.toHaveBeenCalled()
   })
 
   it.each([{}, { tickets: undefined, orchestrator: laneTab }])('refuses a run with nothing to open: %j', async (payload) => {

@@ -12,7 +12,7 @@
  * that tests can reach.
  */
 
-import { shellQuote, type TabLiveness, type TerminalTab } from '../src/shared/projectTypes.js'
+import { shellQuote, type SessionWindowGroup, type TabLiveness, type TerminalTab } from '../src/shared/projectTypes.js'
 
 // Warp's Tab Config file stems are snake_case.
 export const WARP_TAB_CONFIG_PREFIX = 'phase999_ticket_'
@@ -77,14 +77,15 @@ export const warpTabConfigToml = (projectPath: string, tab: TerminalTab): string
 
 export const WARP_LAUNCH_CONFIG_PREFIX = 'phase999_launch_'
 
-export const warpLaunchConfigYaml = (launchName: string, projectPath: string, tabs: TerminalTab[]): string => {
-  const tabLines = tabs.flatMap((tab) => [
+export const warpLaunchConfigYaml = (launchName: string, projectPath: string, groups: SessionWindowGroup[]): string => {
+  const tabLines = (tab: TerminalTab) => [
     ...(tab.title ? [`      - title: ${doubleQuotedString(tab.title)}`, '        layout:'] : ['      - layout:']),
     `          cwd: ${doubleQuotedString(projectPath)}`,
     '          commands:',
     `            - exec: ${doubleQuotedString(commandThenCleanExit(tab))}`
-  ])
-  return ['---', `name: ${doubleQuotedString(launchName)}`, 'windows:', '  - tabs:', ...tabLines, ''].join('\n')
+  ]
+  const windowLines = groups.flatMap(({ tabs }) => ['  - tabs:', ...tabs.flatMap(tabLines)])
+  return ['---', `name: ${doubleQuotedString(launchName)}`, 'windows:', ...windowLines, ''].join('\n')
 }
 
 const NORMAL_WINDOW_LAYER = 0
