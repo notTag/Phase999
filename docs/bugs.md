@@ -10,6 +10,15 @@
 - A lane move written outside `ticketLandedInLane` skips the landing rules (#335 audit: the release move keeps an old next lane, and 153 of 230 plain agent SQL moves did not clear `move_to_lane_id`). A leftover next lane can send the ticket on again later. Mitigation: #344 fixes the release move, #339 gives agents one move endpoint that always applies the rules.
 - A side effect runs before the save it depends on succeeds (#330 review: hiding a filter control cleared its filter even when the preference save failed, in both the new right-click menu and Display). `store.persist` returns `false` instead of throwing, so a caller that ignores the result carries on. Mitigation: #350, audit save callers and gate side effects on the result.
 - Theme-dependent visuals checked in one theme or one size only (#307 icon garbled at small sizes, #322 → #327 row hover invisible in Theme+ and Gruvbox). Mitigation: #349, a contrast test over every theme for state tokens against the surfaces they sit on.
+- A name copied as text goes stale when the thing it names is renamed (#355: "In Dev Env" in saved lane prompts and prompt files; #327: nobody could tell which lane that was). Mitigation: name lanes with the prompt tokens plus the id. #368 covers the two agent prompts that still name the next lane as text.
+
+## #355 — Agent prompts call a renamed lane by its old name (2026-12-28)
+
+- Symptom: the Release lane's orchestrator was told it runs "In Dev Env", and merged tickets were to be moved to "In Dev Env". Five orchestrators were told to track "this Idea Swimlane".
+- Cause: the names were typed into the saved prompts and prompt files. Only tokens are filled at launch.
+- Fix: orchestrator prompts and the Idea agent prompt use the lane tokens. The In Development and Merge Request Review agent prompts use the current name plus id.
+- Known limit (#368): those two still need an edit when the next lane is renamed.
+- Tests: `src/shared/orchestrator.test.ts`, `evals/static/snapshots.test.ts`
 
 ## #366 — Dashboard Open Tab wrong right after launch (found in review, fixed 2026-12-28)
 
