@@ -105,6 +105,22 @@ describe('workflow-store:* handlers (#204)', () => {
   const reviewFlowOf = (state: State, projectPath: string) =>
     state.boards?.[projectPath].workflows?.find((workflow) => workflow.name === 'Review Flow')
 
+  const addedReviewLane = (repository: StateRepository, projectPath: string) =>
+    repository
+      .inactiveWorkflowLanes(projectPath)
+      .find((workflow) => workflow.name === 'Review Flow')
+      ?.lanes.find((lane) => lane.id === 'review')
+
+  const writeTargetPrompt = (targetPath: string, content: string) => {
+    mkdirSync(path.dirname(laneFile(targetPath, 'AgentPrompt.md')), { recursive: true })
+    writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), content, 'utf8')
+  }
+
+  const republish = async (call: ReturnType<typeof setUp>['call'], sourcePath: string, workflowId: string) => {
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    call('workflow-store:publish', { projectPath: sourcePath, workflowId })
+  }
+
   it('rejects malformed payloads and projects outside the scan directories', async () => {
     const { call } = setUp()
     expect(() => call('workflow:ensure', { projectPath: 1 })).toThrow('Invalid workflow ensure payload.')
@@ -147,17 +163,123 @@ describe('workflow-store:* handlers (#204)', () => {
     expect(readFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('# Review orchestrator')
   })
 
-  it('blocks adding over a different prompt, leaving every file and workflow as it was', async () => {
+  it('gives an added lane its own folder when only one of its prompts clashes (#351)', async () => {
     const { call, repository, sourcePath, targetPath } = setUp()
     const { entry } = publishedReviewFlow(call, sourcePath)
     mkdirSync(path.dirname(laneFile(targetPath, 'AgentPrompt.md')), { recursive: true })
-    writeFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'hand-written', 'utf8')
+    writeFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'Old copy {{ticket_numbers}}', 'utf8')
 
-    await expect(call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })).rejects.toThrow(
-      'different prompt in the "In-Review" folder'
-    )
+    const state = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
+
     expect(existsSync(laneFile(targetPath, 'AgentPrompt.md'))).toBe(false)
-    expect(readFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('hand-written')
+    expect(readFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('Old copy {{ticket_numbers}}')
+    expect(addedReviewLane(repository, targetPath)).toMatchObject({
+      agentFilePath: reviewFlowCopy(targetPath, 'AgentPrompt.md'),
+      orchestratorFilePath: reviewFlowCopy(targetPath, 'AgentOrchestratorPrompt.md')
+    })
+    expect(readFileSync(reviewFlowCopy(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+    expect(readFileSync(reviewFlowCopy(targetPath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('# Review orchestrator')
+    expect(reviewFlowOf(state, targetPath)?.updatePending).toBe(false)
+  })
+
+  it('leaves the clashing lane of the active workflow on its own file (#351)', async () => {
+    const { call, repository, sourcePath, targetPath } = setUp()
+    const { entry } = publishedReviewFlow(call, sourcePath)
+    const lane = { id: 'own-review', name: 'In Review', agentPrompt: '', agentFilePath: '' }
+    call('lane:create', { projectPath: targetPath, lane })
+    writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'hand-written', 'utf8')
+
+    const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
+
+    expect(repository.lane(targetPath, 'own-review')?.agentFilePath).toBe(laneFile(targetPath, 'AgentPrompt.md'))
+    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
+    expect(readFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('')
+
+    call('workflow:activate', { projectPath: targetPath, workflowId: reviewFlowOf(added, targetPath)?.id })
+    expect(repository.lane(targetPath, 'review')?.agentFilePath).toBe(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
+  })
+
+  it.each(['active', 'inactive'])('republishes into the separate folder of an %s workflow, also after a rename (#351)', async (kind) => {
+    const { call, repository, sourcePath, targetPath } = setUp()
+    const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
+    writeTargetPrompt(targetPath, 'hand-written')
+    const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
+    const targetWorkflowId = reviewFlowOf(added, targetPath)?.id
+    if (kind === 'active') call('workflow:activate', { projectPath: targetPath, workflowId: targetWorkflowId })
+
+    call('workflow:activate', { projectPath: sourcePath, workflowId })
+    call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'Checked' } })
+    const sameNameLane = { id: 'second', name: 'In Review', agentPrompt: '', agentFilePath: 'second.md' }
+    writeFileSync(path.join(sourcePath, 'second.md'), '# Second agent', 'utf8')
+    call('lane:create', { projectPath: sourcePath, lane: sameNameLane })
+    writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
+    await republish(call, sourcePath, workflowId)
+    const loaded = (await call('project-state:get')) as State
+
+    const targetFlow = reviewFlowOf(loaded, targetPath)
+    expect(targetFlow?.updatePending).toBe(false)
+    expect(targetFlow?.lanes.map((lane) => lane.name)).toEqual(['Checked', 'In Review'])
+    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
+    expect(readFileSync(reviewFlowCopy(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent v2')
+    if (kind === 'inactive') call('workflow:activate', { projectPath: targetPath, workflowId: targetWorkflowId })
+    const secondLane = repository.lane(targetPath, 'second')
+    expect(secondLane?.agentFilePath).toContain('In-Review-Review-Flow-2')
+    expect(readFileSync(secondLane?.agentFilePath ?? '', 'utf8')).toBe('# Second agent')
+  })
+
+  it('never writes a new lane over the default file a renamed lane still points to (#351)', async () => {
+    const { call, repository, sourcePath, targetPath } = setUp()
+    const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
+    const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
+    call('workflow:activate', { projectPath: targetPath, workflowId: reviewFlowOf(added, targetPath)?.id })
+    call('lane:ensure-markdown-files', { projectPath: targetPath, laneId: 'review' })
+
+    call('workflow:activate', { projectPath: sourcePath, workflowId })
+    call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'Checked' } })
+    writeFileSync(path.join(sourcePath, 'second.md'), '# Review agent', 'utf8')
+    const secondLane = { id: 'second', name: 'In Review', agentPrompt: '', agentFilePath: 'second.md' }
+    call('lane:create', { projectPath: sourcePath, lane: secondLane })
+    call('lane:reorder', { projectPath: sourcePath, laneIds: ['second', 'review'] })
+    writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '', 'utf8')
+    await republish(call, sourcePath, workflowId)
+    await call('project-state:get')
+
+    const renamedPath = repository.lane(targetPath, 'review')?.agentFilePath ?? ''
+    const secondPath = repository.lane(targetPath, 'second')?.agentFilePath ?? ''
+    expect(renamedPath).toBe(laneFile(targetPath, 'AgentPrompt.md'))
+    expect(readFileSync(renamedPath, 'utf8')).toBe('')
+    expect(readFileSync(secondPath, 'utf8')).toBe('# Review agent')
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('treats an unreadable prompt file as a clash (#351)', async () => {
+    const { call, repository, sourcePath, targetPath } = setUp()
+    const { entry } = publishedReviewFlow(call, sourcePath)
+    writeTargetPrompt(targetPath, 'hand-written')
+    chmodSync(laneFile(targetPath, 'AgentPrompt.md'), 0o200)
+
+    await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
+
+    chmodSync(laneFile(targetPath, 'AgentPrompt.md'), 0o600)
+    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
+    expect(addedReviewLane(repository, targetPath)?.agentFilePath).toBe(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
+  })
+
+  it('removes the separate folder and the workflow when an add fails after writing (#351)', async () => {
+    const { call, repository, sourcePath, targetPath } = setUp()
+    const { entry } = publishedReviewFlow(call, sourcePath)
+    writeTargetPrompt(targetPath, 'hand-written')
+    const separateFolder = path.dirname(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
+    const failingStep = repository as unknown as { markWorkflowSynced: () => void }
+    const markSynced = vi.spyOn(failingStep, 'markWorkflowSynced').mockImplementation(() => {
+      expect(existsSync(separateFolder)).toBe(true)
+      throw new Error('disk full')
+    })
+
+    await expect(call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })).rejects.toThrow('disk full')
+
+    markSynced.mockRestore()
+    expect(existsSync(separateFolder)).toBe(false)
+    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
     expect(repository.workflowSummaries(targetPath)).toEqual([])
   })
 
@@ -199,7 +321,7 @@ describe('workflow-store:* handlers (#204)', () => {
   })
 
   it('lists history, restores an old version and copies one to a board (#205)', async () => {
-    const { call, sourcePath, targetPath } = setUp()
+    const { call, repository, sourcePath, targetPath } = setUp()
     const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
     writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
     await new Promise((resolve) => setTimeout(resolve, 2))
@@ -222,9 +344,11 @@ describe('workflow-store:* handlers (#204)', () => {
     expect(copy?.storeEntryId).toBeUndefined()
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
 
-    await expect(
-      call('workflow-store:add', { projectPath: sourcePath, entryId: entry.id, versionId: history[0].id })
-    ).rejects.toThrow('different prompt in the "In-Review" folder')
+    await call('workflow-store:add', { projectPath: sourcePath, entryId: entry.id, versionId: history[0].id })
+    const secondCopy = repository.inactiveWorkflowLanes(sourcePath).find((workflow) => workflow.name === 'Review Flow (v2)')
+    const copiedPromptPath = secondCopy?.lanes[0].agentFilePath ?? ''
+    expect(copiedPromptPath).not.toBe('')
+    expect(readFileSync(copiedPromptPath, 'utf8')).toBe('# Review agent v2')
     expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
   })
 
@@ -254,21 +378,24 @@ describe('workflow-store:* handlers (#204)', () => {
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
   })
 
-  it('leaves an update pending when a renamed lane would take over another lane\'s prompt folder', async () => {
-    const { call, sourcePath, targetPath } = setUp()
+  it('applies a rename onto a taken prompt folder by giving the lane its own (#351)', async () => {
+    const { call, repository, sourcePath, targetPath } = setUp()
     const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
     await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
     const ideaPrompt = path.join(targetPath, 'SwimlaneAgentPrompt', 'Idea', 'AgentPrompt.md')
     mkdirSync(path.dirname(ideaPrompt), { recursive: true })
     writeFileSync(ideaPrompt, '# Target idea agent', 'utf8')
 
+    call('workflow:activate', { projectPath: sourcePath, workflowId })
     call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'Idea' } })
-    await new Promise((resolve) => setTimeout(resolve, 2))
-    call('workflow-store:publish', { projectPath: sourcePath, workflowId })
+    await republish(call, sourcePath, workflowId)
     const loaded = (await call('project-state:get')) as State
 
     expect(readFileSync(ideaPrompt, 'utf8')).toBe('# Target idea agent')
-    expect(reviewFlowOf(loaded, targetPath)?.lanes.map((lane) => lane.name)).toContain('In Review')
+    expect(reviewFlowOf(loaded, targetPath)).toMatchObject({ updatePending: false, lanes: [{ name: 'Idea' }] })
+    const renamedLane = addedReviewLane(repository, targetPath)
+    expect(renamedLane?.agentFilePath).toContain('Idea-Review-Flow')
+    expect(readFileSync(renamedLane?.agentFilePath ?? '', 'utf8')).toBe('# Review agent')
   })
 
   it('deletes an entry and unlinks the boards', () => {
@@ -481,21 +608,43 @@ describe('lane-store:* handlers (#146, #206)', () => {
     expect(readFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('# Review orchestrator')
   })
 
-  it('adds over an identical prompt, but blocks and rolls back over a different one', async () => {
+  it.each(['linked lane', 'version copy'])('adds a %s into its own folder over a different prompt, and keeps it on switching (#351)', async (kind) => {
     const { call, repository, sourcePath, targetPath } = setUp()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent')
     const { entry } = publishReview(call, sourcePath)
 
+    const [version] = call('lane-store:history', { entryId: entry.id }) as { id: string }[]
+    const versionId = kind === 'version copy' ? version.id : undefined
     writeLanePrompt(targetPath, 'AgentPrompt.md', 'hand-written')
-    await expect(call('lane-store:add', { projectPath: targetPath, entryId: entry.id })).rejects.toThrow(
-      'already has a different prompt'
-    )
-    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
-    expect(repository.lane(targetPath, 'review')).toBeUndefined()
 
+    const state = (await call('lane-store:add', { projectPath: targetPath, entryId: entry.id, versionId })) as State
+
+    const separatePath = repository.lane(targetPath, 'review')?.agentFilePath ?? ''
+    expect(separatePath).toContain('In-Review-Development-Workflow')
+    expect(readFileSync(separatePath, 'utf8')).toBe('# Review agent')
+    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
+    if (kind === 'linked lane') expect(state.boards?.[targetPath].laneStoreLinks?.review?.updatePending).toBe(false)
+
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent v2')
+    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
+    await call('project-state:get')
+    expect(readFileSync(separatePath, 'utf8')).toBe(kind === 'linked lane' ? '# Review agent v2' : '# Review agent')
+
+    const cloned = call('workflow:clone', { projectPath: targetPath, name: 'Other' }) as State
+    const otherId = cloned.boards?.[targetPath].workflows?.find((workflow) => workflow.name === 'Other')?.id
+    call('workflow:activate', { projectPath: targetPath, workflowId: otherId })
+    call('workflow:activate', { projectPath: targetPath, workflowId: 'default' })
+    expect(repository.lane(targetPath, 'review')?.agentFilePath).toBe(separatePath)
+  })
+
+  it('adds a lane over an identical prompt in the default folder', async () => {
+    const { call, repository, sourcePath, targetPath } = setUp()
+    writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent')
+    const { entry } = publishReview(call, sourcePath)
     writeLanePrompt(targetPath, 'AgentPrompt.md', '# Review agent')
-    const state = (await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })) as State
-    expect(state.boards?.[targetPath].lanes.map((lane) => lane.id)).toEqual(['idea', 'review'])
+    await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
+    expect(repository.lane(targetPath, 'review')?.agentFilePath).toBe('')
   })
 
   it('pulls a republish into linked boards on load, and leaves locally edited prompts for Get update', async () => {

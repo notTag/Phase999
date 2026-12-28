@@ -11,6 +11,13 @@
 - A side effect runs before the save it depends on succeeds (#330 review: hiding a filter control cleared its filter even when the preference save failed, in both the new right-click menu and Display). `store.persist` returns `false` instead of throwing, so a caller that ignores the result carries on. Mitigation: #350, audit save callers and gate side effects on the result.
 - Theme-dependent visuals checked in one theme or one size only (#307 icon garbled at small sizes, #322 → #327 row hover invisible in Theme+ and Gruvbox). Mitigation: #349, a contrast test over every theme for state tokens against the surfaces they sit on.
 
+## #351 — Adding a published workflow fails over a leftover prompt folder (2026-12-28)
+
+- Symptom: Settings → Workflows → Published Workflows → **+** showed `Another lane here already has a different prompt in the "Idea" folder.` and added nothing.
+- Cause: lanes without a custom path share `SwimlaneAgentPrompt/<lane name>/` across the project. Any different file there, even one no lane uses, refused the whole workflow (#204 rule). Ownership was decided by lane name, not by file.
+- Fix: a lane whose agent or orchestrator prompt clashes gets both prompts in its own folder, and its two file paths point there. Ownership is per lane and by resolved path. Covers workflow add, Copy to board, lane add, Get update, Restore and automatic updates.
+- Tests: `electron/ipcHandlers.test.ts`
+
 ## #327 — Workflow and store rows don't highlight on hover (fixed 2026-12-27)
 - `--color-hover` on the settings background had contrast 1.00–1.39, invisible in Theme+ and Gruvbox
 - Fix: `--color-row-hover`, a 13% black/white wash by theme type, painted on the row's name area

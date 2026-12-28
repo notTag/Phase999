@@ -5841,3 +5841,33 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, branch_name, worktree_path;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #351 In Development (session 560351b6)
+`<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `be37da9e-9f05-4436-ad78-67601c2c7555`.
+
+New in the app code (`stateRepository.ts`)
+```sql
+SELECT name FROM workflows WHERE project_path = ? AND id = ?;  -- active workflow's name, for the lane's own prompt folder
+UPDATE swim_lanes SET agent_file_path = ?, orchestrator_file_path = ? WHERE project_path = ? AND id = ?;  -- published lane that got its own folder
+```
+A workflow's new paths are part of the existing `INSERT INTO workflows` / `UPDATE workflows SET lanes_json`.
+
+Test app, on a throwaway copy of the database
+```sql
+SELECT id,name FROM workflow_store;
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT kind,path FROM user_paths WHERE kind='scan';
+SELECT name,id,store_entry_id FROM workflows WHERE project_path LIKE '%test-board';
+SELECT w.name, json_extract(l.value,'$.name'), json_extract(l.value,'$.agent_file_path') FROM workflows w, json_each(w.lanes_json) l WHERE w.project_path LIKE '%test-board' AND w.name='Development Workflow';
+SELECT json_extract(p.value,'$.agent') FROM workflow_store, json_each(prompts_json) p WHERE name='Development Workflow' AND p.key='idea';
+```
+
+Live database
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id='<ticket>';
+SELECT count(*) FROM tickets WHERE number=9046;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

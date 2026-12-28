@@ -62,3 +62,5 @@ None
 	- Answer (PRD agent, from `assertPromptFolderFree`): yes, that separate rule stays
 - Does it need Design?
 	- Answer (PRD agent): no, there is no new or changed UI. Goes to In Development
+- Who owns a prompt file when a republish renames one lane and gives another lane its old name?
+	- Answer (In Development agent): the lane whose own file path it was. The other lane gets its own folder

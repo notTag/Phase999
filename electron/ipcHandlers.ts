@@ -248,6 +248,8 @@ const PROMPT_FILE_NAMES: Record<LaneMarkdownKind, string> = {
   orchestrator: ORCHESTRATOR_PROMPT_FILE_NAME
 }
 
+const PROMPT_KINDS: LaneMarkdownKind[] = ['agent', 'orchestrator']
+
 const errorCodeOf = (error: unknown) => (error as NodeJS.ErrnoException).code ?? String(error)
 
 const promptFilePathOf = (lane: SwimLane, kind: LaneMarkdownKind) =>
@@ -303,23 +305,29 @@ const publishPromptFiles = (repository: StateRepository, projectPath: string): P
   return { read: (lanes) => Object.fromEntries(lanes.map(readPublishable)) }
 }
 
+const freePromptCopyFolder = (projectPath: string, laneName: string, workflowName: string) => {
+  const promptDirectory = path.join(path.resolve(projectPath), SWIMLANE_PROMPT_DIRECTORY)
+  const baseName = `${laneFolderName(laneName)}-${laneFolderName(workflowName)}`
+  let folderPath = path.join(promptDirectory, baseName)
+  for (let suffix = 2; existsSync(folderPath); suffix++) {
+    folderPath = path.join(promptDirectory, `${baseName}-${suffix}`)
+  }
+  return folderPath
+}
+
 const workflowPromptFiles = (repository: StateRepository, projectPath: string) => {
   const scanDirectories = scanDirectoriesOf(repository)
   const contentBeforeWrite = new Map<string, string | null>()
   const createdFolders: string[] = []
 
-  const writePrompt = (lane: SwimLane, kind: LaneMarkdownKind, content: string, ownedFolders: Set<string>) => {
-    const promptPath = resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath: promptFilePathOf(lane, kind) })
-    if (!isInsideAny(promptPath, scanDirectories)) throw new Error('Prompt file is outside configured scan directories.')
+  const promptPathOf = (lane: SwimLane, kind: LaneMarkdownKind) =>
+    resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath: promptFilePathOf(lane, kind) })
+
+  const writePrompt = (lane: SwimLane, kind: LaneMarkdownKind, content: string) => {
+    const promptPath = promptPathOf(lane, kind)
     const currentPrompt = readLanePrompts(scanDirectories, projectPath, lane)[kind]
     if (currentPrompt === content) return
     if (content === '' && wasDroppedByPreVerbatimPublish(kind, currentPrompt, lane)) return
-    const folder = laneFolderName(lane.name)
-    const isAppWrittenCopy = kind === 'agent' && isAppWrittenAgentCopy(currentPrompt, lane)
-    const takesOverAnotherPrompt = Boolean(currentPrompt.trim()) && !isAppWrittenCopy && !ownedFolders.has(folder)
-    if (takesOverAnotherPrompt) {
-      throw new Error(`Another lane here already has a different prompt in the "${folder}" folder.`)
-    }
     const existingContent = existsSync(promptPath) ? readFileSync(promptPath, 'utf8') : null
     if (!contentBeforeWrite.has(promptPath)) contentBeforeWrite.set(promptPath, existingContent)
     const createdFolder = mkdirSync(path.dirname(promptPath), { recursive: true })
@@ -327,22 +335,81 @@ const workflowPromptFiles = (repository: StateRepository, projectPath: string) =
     writeFileSync(promptPath, content, 'utf8')
   }
 
+  const wouldReplaceExistingPrompt = (lane: SwimLane, kind: LaneMarkdownKind, content: string) => {
+    if (!existsSync(promptPathOf(lane, kind))) return false
+    let currentPrompt: string
+    try {
+      currentPrompt = readLanePrompt(scanDirectories, projectPath, lane, kind)
+    } catch {
+      return true
+    }
+    if (!currentPrompt.trim() || currentPrompt === content) return false
+    if (content === '' && wasDroppedByPreVerbatimPublish(kind, currentPrompt, lane)) return false
+    const isReplaceableCopy = kind === 'agent' && isAppWrittenAgentCopy(currentPrompt, lane)
+    return !isReplaceableCopy
+  }
+
+  const writeToSeparateFolder = (lane: SwimLane, prompts: LanePrompts, workflowName: string): CopiedPromptPaths => {
+    const folderPath = freePromptCopyFolder(projectPath, lane.name, workflowName)
+    const createdFolder = mkdirSync(folderPath, { recursive: true })
+    if (createdFolder) createdFolders.push(createdFolder)
+    const agentFilePath = path.join(folderPath, PROMPT_FILE_NAMES.agent)
+    const orchestratorFilePath = path.join(folderPath, PROMPT_FILE_NAMES.orchestrator)
+    writeFileSync(agentFilePath, prompts.agent, 'utf8')
+    writeFileSync(orchestratorFilePath, prompts.orchestrator, 'utf8')
+    return { agentFilePath, orchestratorFilePath }
+  }
+
+  const writePrompts: WorkflowPromptFiles['write'] = (lanes, prompts, replacedLanes, workflowName) => {
+    const publishedPromptsOf = (lane: SwimLane): LanePrompts => prompts[lane.id] ?? { agent: '', orchestrator: '' }
+    const replacedLaneById = new Map(replacedLanes.map((lane) => [lane.id, lane]))
+    const ownsPrompt = (lane: SwimLane, kind: LaneMarkdownKind) => {
+      const replacedLane = replacedLaneById.get(lane.id)
+      return replacedLane !== undefined && promptPathOf(replacedLane, kind) === promptPathOf(lane, kind)
+    }
+
+    const claimedContentByPath = new Map<string, string>()
+    const claimPrompt = (lane: SwimLane, kind: LaneMarkdownKind) => {
+      const promptPath = promptPathOf(lane, kind)
+      if (!claimedContentByPath.has(promptPath)) claimedContentByPath.set(promptPath, publishedPromptsOf(lane)[kind])
+    }
+    const clashes = (lane: SwimLane, kind: LaneMarkdownKind) => {
+      const content = publishedPromptsOf(lane)[kind]
+      const claimedContent = claimedContentByPath.get(promptPathOf(lane, kind))
+      if (claimedContent !== undefined) return claimedContent !== content
+      return wouldReplaceExistingPrompt(lane, kind, content)
+    }
+
+    for (const lane of lanes) {
+      const ownedKinds = PROMPT_KINDS.filter((kind) => ownsPrompt(lane, kind))
+      for (const kind of ownedKinds) claimPrompt(lane, kind)
+    }
+
+    const separatePaths: Record<string, CopiedPromptPaths> = {}
+    for (const lane of lanes) {
+      const promptPaths = PROMPT_KINDS.map((kind) => promptPathOf(lane, kind))
+      const areInsideScanDirectories = promptPaths.every((promptPath) => isInsideAny(promptPath, scanDirectories))
+      if (!areInsideScanDirectories) throw new Error('Prompt file is outside configured scan directories.')
+      const publishedPrompts = publishedPromptsOf(lane)
+      const needsSeparateFolder = PROMPT_KINDS.some((kind) => clashes(lane, kind))
+      if (needsSeparateFolder) {
+        separatePaths[lane.id] = writeToSeparateFolder(lane, publishedPrompts, workflowName)
+        continue
+      }
+      for (const kind of PROMPT_KINDS) {
+        claimPrompt(lane, kind)
+        writePrompt(lane, kind, publishedPrompts[kind])
+      }
+    }
+    return separatePaths
+  }
+
   const readPrompts = (lanes: SwimLane[]) => {
     const promptsByLane = lanes.map((lane): [string, LanePrompts] => [lane.id, readLanePrompts(scanDirectories, projectPath, lane)])
     return Object.fromEntries(promptsByLane)
   }
 
-  const promptFiles: WorkflowPromptFiles = {
-    read: readPrompts,
-    write: (lanes, prompts, replacedLanes) => {
-      const ownedFolders = new Set(replacedLanes.map((lane) => laneFolderName(lane.name)))
-      for (const lane of lanes) {
-        const published = prompts[lane.id] ?? { agent: '', orchestrator: '' }
-        writePrompt(lane, 'agent', published.agent, ownedFolders)
-        writePrompt(lane, 'orchestrator', published.orchestrator, ownedFolders)
-      }
-    }
-  }
+  const promptFiles: WorkflowPromptFiles = { read: readPrompts, write: writePrompts }
 
   const restore = () => {
     for (const [promptPath, previousContent] of contentBeforeWrite) {
@@ -367,16 +434,6 @@ const withPromptFiles = <Result>(
     restore()
     throw error
   }
-}
-
-const freePromptCopyFolder = (projectPath: string, laneName: string, workflowName: string) => {
-  const promptDirectory = path.join(path.resolve(projectPath), SWIMLANE_PROMPT_DIRECTORY)
-  const baseName = `${laneFolderName(laneName)}-${laneFolderName(workflowName)}`
-  let folderPath = path.join(promptDirectory, baseName)
-  for (let suffix = 2; existsSync(folderPath); suffix++) {
-    folderPath = path.join(promptDirectory, `${baseName}-${suffix}`)
-  }
-  return folderPath
 }
 
 const lanePromptCopier = (repository: StateRepository, projectPath: string) => {
