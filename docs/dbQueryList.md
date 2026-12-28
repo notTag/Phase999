@@ -5793,3 +5793,14 @@ SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects
 SELECT pull_request_url, move_to_lane_id FROM tickets WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3';
 -- bun run test-app: .backup of the live DB into its scratch userdata, app run against the copy
 ```
+
+## 2026-12-27 — ticket #328 Merge Request Review, post-merge (session 521d6fa9)
+```sql
+SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), lane_id FROM tickets WHERE project_path='<repo>' AND number=328;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', pull_request_merged_at='2026-12-28T00:08:30.000Z', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3' AND lane_id='in-pr' RETURNING number, lane_id, pull_request_url;
+PRAGMA integrity_check;
+SELECT pull_request_state, pull_request_merged_at, count(*) FROM tickets WHERE project_path='<repo>' AND pull_request_state IS NOT NULL GROUP BY 1 ORDER BY 3 DESC LIMIT 5;
+UPDATE tickets SET pull_request_merged_at='2026-12-28T00:08:30Z' WHERE id='16e7a8b1-dc74-45ee-adc2-ef6048d711c3' RETURNING lane_id, pull_request_state, pull_request_merged_at;
+PRAGMA integrity_check;
+```
