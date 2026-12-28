@@ -15,6 +15,7 @@
 - A window holding old state writes it back over newer data (#308: a window that has not refreshed writes to the wrong workflow; #348 and #361: a save put an agent's lane move back). Mitigation: #361 stops internal reads from marking outside edits as seen, #313 refuses lane writes from a stale window.
 - A release builds in the shared main checkout (#352: the dev watcher restarted the app during a build; #353 review: a pull can change files during a build, and packages are not installed after a merge). Mitigation: #375, build in a temporary worktree at the tagged commit.
 - A save sends a whole object copied before an earlier save finished, so the later one undoes the earlier (#363 review: the window choice could erase a headless orchestrator record; same family as #356). Mitigation: #377, build board preference saves from the current state inside the save queue.
+- An in-progress flag lives in one window's memory while the run it guards is saved for every window (#378 review: a second window could end runs still launching; #241: a headless run stays running when its window misses the result). Mitigation: save the state on the run, as #378 does with `launchedAt`. #381 covers the remaining launch and kill flags.
 
 ## #378 — A closed agent tab still shows as running (2026-12-28)
 

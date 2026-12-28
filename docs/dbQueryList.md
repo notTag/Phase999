@@ -6986,3 +6986,4 @@ SELECT id, number, lane_id FROM tickets WHERE project_path='<repo>' ORDER BY num
 UPDATE tickets SET agent_run_json=<test run> WHERE id=<test ticket>;
 SELECT number, agent_run_json FROM tickets WHERE id IN (<test tickets>);
 ```
+Backlog ticket created with `bun run pt ticket create` (one INSERT into tickets).
