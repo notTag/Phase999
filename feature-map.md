@@ -799,8 +799,9 @@ Ships every ready ticket in the lane as one minor version, without an agent. A p
 - Lane time: `ticket_lane_visits` holds one row per stay in a lane (`entered_at`, `left_at` NULL while open). SQLite triggers write it on ticket insert and on any `lane_id` change, so moves from the CLI or agents, even with the app closed, are timed. The app only reads it; it loads with the board and on the outside-change poll. Upgrading opens one `backfilled` visit per existing ticket at upgrade time. In-app deletes cascade; visits orphaned by CLI deletes are removed on launch.
 - Saves write only what changed: changed fields for tickets, changed rows for everything else.
 - Text written as a BLOB, for example with a bare `readfile()`, is decoded as UTF-8 when read.
-- When a board is read, any ticket whose lane no longer exists moves to No status, and tickets without a number get one.
+- When a board is read, a ticket whose lane no longer exists shows under No status (`normalizeBoard`) but keeps its stored `lane_id` on save (`keepParkedLaneIds`), so a later workflow swap that brings the lane back puts it back there. Tickets without a number get one.
 - The web build (4.8) reaches the same file through the local web server, one repository connection per browser tab.
+- Query audit (#335): `docs/api/db-query-audit.md` lists every query shape agents, orchestrators, the app and scripts run, who runs it, the tables it touches, and its planned endpoint (E1–E45) or removal. Planned next step: a local Go API in `server/` over Postgres, with `pt` calling it and SQLite kept as the default behind a setting (`docs/prd/t335-go-backend-api.md`, slices #338–#342). Not built yet.
 - Local only today. Cloud provider costs for 1 → 1M users (AWS, Azure, GCP, Cloudflare): `docs/research/t78-cloud-db-cost-analysis.pdf`, re-runnable via `python3 -I docs/research/t78-cost-model.py`.
 
 ### 4.3 Agents — `src/shared/agents.ts`, `electron/agentRun.ts`
