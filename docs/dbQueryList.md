@@ -7524,3 +7524,22 @@ At the end, after a `.backup`:
 UPDATE tickets SET pull_request_url='https://github.com/notTag/Phase999/pull/398', lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #383 Idea lane (session a06d0075)
+
+App database (`phase999.sqlite`), read-only:
+
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title, substr(description,1,300) FROM tickets WHERE project_path='<repo>' AND (description LIKE '%fetch origin%' OR title LIKE '%fetch%' OR description LIKE '%ref-lock%' OR description LIKE '%cannot lock ref%');
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=277;
+```
+
+At the end, after a `.backup`:
+
+```sql
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t383.md') AS TEXT), branch_name='t383-auto-run-err', worktree_path='<repo>/.worktrees/t383', updated_at='<now>' WHERE id='<ticket>' RETURNING number, lane_id;
+UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

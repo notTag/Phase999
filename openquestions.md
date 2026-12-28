@@ -1119,3 +1119,20 @@ None
 	- Answer (dev agent): E31 and E32 return the lane, and E39-E41 the workflow summary. The first call returns `revision`, `workflowName`, `lanes`, `prompts` and `replacedLanes`
 - Does a store save fail if another workflow on the board changes in between?
 	- Answer (dev agent): no. The revision covers the board's lanes, the target workflow, which one is active, and the store entry with its versions
+
+## Ticket #383 — Auto Run fails with "Could not fetch origin — Command failed" (Idea, 2026-12-28)
+
+### Open
+
+None.
+
+### Answered
+
+- Is the error specific to the Product Requirements Document lane?
+	- Answer (idea agent, checked in the code): no. Every local Auto Run that uses worktrees fetches origin first
+- Why does the message give no reason?
+	- Answer (idea agent, tested): git printed nothing. A fetch killed by a time limit gives the same form of message, so the 60-second limit is the likely cause. The original failure wasn't captured
+- Should Auto Run start from an old `origin/main` when the fetch fails?
+	- Answer (user, in #277): no, keep failing
+- How many retries after a timeout?
+	- Answer (idea agent, default): one, since each try can take 60 seconds
