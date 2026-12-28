@@ -124,3 +124,17 @@ None
 	- Answer (review agent): compile it again straight away, without a restart, so the open app can still reload with its error on screen
 - Merge PR #380 before v0.16.0 is published?
 	- Answer (review agent): yes, following the later #351 decision that a pending release should not hold up the pipeline. PR #379 had already merged ahead of v0.16.0, so its tag needs sorting out by hand either way
+
+## Ticket #362, Idea lane, 2026-12-28
+
+### Open
+
+- Which key toggles single tickets: Command or Control? The request says Control "like native macOS", but native macOS uses Command, and Control-click is right-click, which opens the ticket menu
+	- Recommended: Command-click toggles, Control-click keeps opening the menu
+
+### Answered
+
+- Can a Shift range cross lanes?
+	- Answer (agent default): no. Shift-click in another lane checks just that card and makes it the new anchor
+- Does a range replace the existing selection?
+	- Answer (agent default): no, it adds to it
