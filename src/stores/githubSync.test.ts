@@ -12,7 +12,9 @@ import {
 import { useProjectsStore } from '@/stores/projects'
 import { api, offlineError } from '@/stores/projectsApiMock'
 import {
+  flushLaunches,
   mockEntityWrites,
+  openedInProject,
   PROJECT_PATH,
   stateWithTicketIn
 } from '@/stores/projectsStoreHarness'
@@ -96,6 +98,65 @@ describe('refreshPullRequest', () => {
 
     expect(savedTicket(store)).toMatchObject({ pullRequestUrl: pastedUrl, pullRequestState: 'open' })
     expect(api.updateTicket).not.toHaveBeenCalled()
+  })
+
+  describe('learning of a merge with no agent running (#372)', () => {
+    const OTHER_PATH = '/code/other'
+    const mergedAt = '2026-01-05T00:00:00Z'
+
+    const storeWithPullRequestInPrd = (fullAuto: boolean) => {
+      const store = storeWithOpenPullRequest()
+      const board = getBoard(store.state, PROJECT_PATH)
+      const lanes = board.lanes.map((lane) => (lane.id === 'prd' ? { ...lane, nextLaneId: 'dev' } : lane))
+      const laneVisits = [{ laneId: 'prd', enteredAt: SEEDED_UPDATED_AT }]
+      const tickets = board.tickets.map((ticket) => ({ ...ticket, laneId: 'prd', fullAuto, laneVisits }))
+      store.state = { ...store.state, boards: { [PROJECT_PATH]: { ...board, lanes, tickets } } }
+      return store
+    }
+
+    beforeEach(() => {
+      mockEntityWrites()
+      api.autoRunLane.mockImplementation(openedInProject)
+      api.fetchTicketPullRequest.mockResolvedValue({ url: PULL_REQUEST_URL, state: 'merged', mergedAt })
+    })
+
+    it('marks a ticket without Full auto ready', async () => {
+      const store = storeWithPullRequestInPrd(false)
+
+      await store.refreshPullRequest(PROJECT_PATH, savedTicket(store))
+      await flushLaunches()
+
+      expect(savedTicket(store)).toMatchObject({ laneId: 'prd', readyLaneId: 'prd' })
+      expect(api.updateTicket).toHaveBeenCalledWith('ticket-1', expect.objectContaining({ readyLaneId: 'prd' }))
+      expect(api.autoRunLane).not.toHaveBeenCalled()
+    })
+
+    it("moves a full auto ticket and starts the next lane's agent once", async () => {
+      const store = storeWithPullRequestInPrd(true)
+
+      await store.refreshPullRequest(PROJECT_PATH, savedTicket(store))
+      await store.refreshPullRequest(PROJECT_PATH, savedTicket(store))
+      await flushLaunches()
+
+      expect(savedTicket(store).laneId).toBe('dev')
+      expect(api.updateTicket).toHaveBeenCalledWith('ticket-1', expect.objectContaining({ laneId: 'dev' }))
+      expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves a merged ticket alone when the write is for another board', async () => {
+      const store = storeWithPullRequestInPrd(true)
+      Object.assign(savedTicket(store), { pullRequestState: 'merged', pullRequestMergedAt: mergedAt })
+      const otherBoard = getBoard(stateWithTicketIn('idea'), PROJECT_PATH)
+      const [otherTicket] = otherBoard.tickets
+      const boards = { ...store.state.boards, [OTHER_PATH]: { ...otherBoard, tickets: [{ ...otherTicket, id: 'other-1' }] } }
+      store.state = { ...store.state, boards }
+
+      await store.updateTicket(OTHER_PATH, 'other-1', { title: 'Renamed' })
+      await flushLaunches()
+
+      expect(savedTicket(store).laneId).toBe('prd')
+      expect(api.autoRunLane).not.toHaveBeenCalled()
+    })
   })
 })
 
@@ -309,6 +370,40 @@ describe('refreshBoardPullRequests', () => {
 
     expect(api.fetchTicketPullRequest).toHaveBeenCalledTimes(1)
     expect(store.error).toBeNull()
+  })
+
+  it('shares a check that is still running instead of starting a second one (#372)', async () => {
+    const store = storeWithProject(PROJECT_PATH, 'https://github.com/o/r')
+    const { boards } = stateWithTicketIn('dev')
+    getBoard({ ...store.state, boards }, PROJECT_PATH).tickets[0].branchName = 't7'
+    store.state = { ...store.state, boards }
+    api.fetchTicketPullRequest.mockResolvedValue(null)
+
+    await Promise.all([store.refreshBoardPullRequests(PROJECT_PATH), store.refreshBoardPullRequests(PROJECT_PATH)])
+    expect(api.fetchTicketPullRequest).toHaveBeenCalledTimes(1)
+
+    await store.refreshBoardPullRequests(PROJECT_PATH)
+    expect(api.fetchTicketPullRequest).toHaveBeenCalledTimes(2)
+  })
+
+  it('checks a merged ticket only while its merge time is missing (#372)', async () => {
+    const store = storeWithProject(PROJECT_PATH, 'https://github.com/o/r')
+    const { boards } = stateWithTicketIn('dev')
+    const url = 'https://github.com/o/r/pull/7'
+    const mergedAt = '2026-01-05T00:00:00Z'
+    Object.assign(getBoard({ ...store.state, boards }, PROJECT_PATH).tickets[0], {
+      pullRequestUrl: url,
+      pullRequestState: 'merged'
+    })
+    store.state = { ...store.state, boards }
+    mockEntityWrites()
+    api.fetchTicketPullRequest.mockResolvedValue({ url, state: 'merged', mergedAt })
+
+    await store.refreshBoardPullRequests(PROJECT_PATH)
+    await store.refreshBoardPullRequests(PROJECT_PATH)
+
+    expect(getBoard(store.state, PROJECT_PATH).tickets[0].pullRequestMergedAt).toBe(mergedAt)
+    expect(api.fetchTicketPullRequest).toHaveBeenCalledTimes(1)
   })
 
   it('stops after the first request during a GitHub outage', async () => {

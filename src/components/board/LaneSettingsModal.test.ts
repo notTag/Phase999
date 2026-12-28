@@ -77,7 +77,7 @@ describe('LaneSettingsModal Full auto', () => {
     expect(toggle.attributes('title')).toContain(hoverState)
     expect(toggle.attributes('title')).toContain('new tickets created in this lane start with Full auto on')
     expect(explanation.text()).toBe(
-      'Full auto: new tickets created in this lane start with Full auto on. Tickets already on the board keep their own setting. Next Lane rules (and their Otherwise lane) set where a ticket moves when its checklist is done.'
+      'Full auto: new tickets created in this lane start with Full auto on. Tickets already on the board keep their own setting. Next Lane rules (and their Otherwise lane) set where a ticket moves when its work in the lane is finished.'
     )
   })
 

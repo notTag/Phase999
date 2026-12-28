@@ -115,10 +115,12 @@ export async function refreshPullRequest(store: ProjectsStore, projectPath: stri
 // ponytail: sequential, one request per ticket. Fine for a board's worth of
 // in-flight tickets against the 5000/h authed limit; batch via GraphQL if
 // boards grow into the hundreds.
-export async function refreshBoardPullRequests(store: ProjectsStore, projectPath: string): Promise<void> {
-  const ticketsToCheck = store.board(projectPath).tickets.filter(
-    (ticket) => (ticket.branchName || ticket.pullRequestUrl) && !isPullRequestSettled(ticket.pullRequestState)
-  )
+const checkBoardPullRequests = async (store: ProjectsStore, projectPath: string): Promise<void> => {
+  const ticketsToCheck = store.board(projectPath).tickets.filter((ticket) => {
+    const mayHavePullRequest = Boolean(ticket.branchName || ticket.pullRequestUrl)
+    const mergeIsRecorded = isPullRequestSettled(ticket.pullRequestState) && Boolean(ticket.pullRequestMergedAt)
+    return mayHavePullRequest && !mergeIsRecorded
+  })
   for (const ticket of ticketsToCheck) {
     try {
       await store.refreshPullRequest(projectPath, ticket)
@@ -130,6 +132,16 @@ export async function refreshBoardPullRequests(store: ProjectsStore, projectPath
       if (isRateLimited || isGithubTransientError(error)) return
     }
   }
+}
+
+const runningPullRequestChecks = new Map<string, Promise<void>>()
+
+export function refreshBoardPullRequests(store: ProjectsStore, projectPath: string): Promise<void> {
+  const runningCheck = runningPullRequestChecks.get(projectPath)
+  if (runningCheck) return runningCheck
+  const check = checkBoardPullRequests(store, projectPath).finally(() => runningPullRequestChecks.delete(projectPath))
+  runningPullRequestChecks.set(projectPath, check)
+  return check
 }
 
 // At most once per project per app launch. Marked before the await so two
