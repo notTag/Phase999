@@ -138,4 +138,8 @@ button.open-tab-row:focus-visible,
 .modal p.open-tab-note { margin: 4px 0 0; padding-left: 11px; color: var(--color-text); font-size: 0.75rem; }
 .modal p.open-tab-note.field-error { color: var(--color-destructive); }
 .modal p.open-tab-empty { margin: 0; min-height: 40px; line-height: 40px; font-size: 0.875rem; color: var(--color-text); }
+.open-tab-list h3.open-tab-project { gap: 12px; font-size: 0.875rem; }
+.open-tab-project span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal p.open-tab-empty.field-error { color: var(--color-destructive); }
+.modal p.open-tab-failure { margin: 0; padding: 0 24px 8px; color: var(--color-destructive); font-size: 0.75rem; }
 .open-tab-glyph { font-family: ui-monospace, SFMono-Regular, monospace; font-weight: 700; }

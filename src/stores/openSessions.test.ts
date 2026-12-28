@@ -9,7 +9,7 @@ import {
   type HeadlessOrchestratorRun
 } from '@/shared/projectTypes'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
-import { checkOpenSessions } from '@/stores/openSessions'
+import { checkOpenSessions, checkTabsOfProjects } from '@/stores/openSessions'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 import { mockEntityWrites, openedInProject, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
@@ -112,6 +112,24 @@ describe('checkOpenSessions', () => {
     await store.saveHeadlessOrchestratorRun(PROJECT_PATH, LEAD_ORCHESTRATOR_RUN_KEY, runOf('box'))
 
     expect((await checkOpenSessions(store, PROJECT_PATH).lead)?.tab).toBeDefined()
+  })
+})
+
+describe('checkTabsOfProjects', () => {
+  it('asks each terminal once for every project and gives each project its own tabs', async () => {
+    const otherPath = '/code/web'
+    const otherDevTitle = orchestratorTabTitle({ name: 'In Development' }, otherPath)
+    const store = useProjectsStore()
+    store.state.boards = { ...store.state.boards, [otherPath]: structuredClone(stateWithTicketIn('dev').boards![PROJECT_PATH]) }
+    openTabsIn('ghostty', [DEV_TITLE, otherDevTitle])
+
+    const tabCheck = checkTabsOfProjects(store, [PROJECT_PATH, otherPath])
+    const lanes = await checkOpenSessions(store, PROJECT_PATH, tabCheck).lanes
+    const otherLanes = await checkOpenSessions(store, otherPath, tabCheck).lanes
+
+    expect(lanes.sessions.map(({ tab }) => tab?.title)).toEqual([DEV_TITLE])
+    expect(otherLanes.sessions.map(({ tab }) => tab?.title)).toEqual([otherDevTitle])
+    expect(api.terminalTabsAlive).toHaveBeenCalledTimes(TERMINAL_TARGETS.length)
   })
 })
 

@@ -302,6 +302,7 @@ export const ADDED_COLUMNS = [
   { table: 'projects', column: 'default_workflow_id', definition: 'TEXT' },
   { table: 'projects', column: 'global_agent_rules_json', definition: 'TEXT' },
   { table: 'projects', column: 'global_orchestrator_rules_json', definition: 'TEXT' },
+  { table: 'projects', column: 'standing_answers_json', definition: 'TEXT' },
   { table: 'projects', column: 'lead_orchestrator_prompt', definition: 'TEXT' },
   { table: 'projects', column: 'lead_orchestrator_file_path', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'projects', column: 'lead_orchestrator_poll_minutes', definition: 'INTEGER NOT NULL DEFAULT 2' },
