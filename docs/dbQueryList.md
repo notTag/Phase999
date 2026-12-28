@@ -6009,3 +6009,13 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #366 In Development lane (session ab28f79f)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `043628f8-801c-4d3e-b298-ed3f28077608`. No app queries changed. The app was checked with `scripts/test-app.mjs --ticket 366`, whose own queries ran on a copy of the database.
+```sql
+SELECT position,id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
