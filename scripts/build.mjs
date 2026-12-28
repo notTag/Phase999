@@ -72,7 +72,7 @@ const runStage = async ({ name, command, args }) => {
   const startedAt = performance.now()
   const binary = path.join('node_modules', '.bin', command)
   const outcome = await promisify(execFile)(binary, args, { maxBuffer: Infinity }).then(
-    ({ stdout }) => ({ succeeded: true, output: stdout }),
+    ({ stdout, stderr }) => ({ succeeded: true, output: `${stdout}${stderr}` }),
     (error) => ({ succeeded: false, output: `${error.stdout ?? ''}${error.stderr ?? ''}` || error.message })
   )
   const seconds = ((performance.now() - startedAt) / 1000).toFixed(2)
