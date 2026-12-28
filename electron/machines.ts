@@ -24,7 +24,7 @@ const USER_PATTERN = /^[A-Za-z0-9._-]+$/
 export interface SettingsStore {
   readSetting: (key: string) => string | undefined
   setSetting: (key: string, value: string) => void
-  getState: () => Phase999State
+  peekState: () => Phase999State
 }
 
 export type ConfigHostLister = (sshConfigPath: string) => string[]
@@ -142,7 +142,7 @@ export const remotePathsFromLanes = (state: Phase999State): RemoteRepoPaths => {
 const storedRemoteRepoPaths = (store: SettingsStore): RemoteRepoPaths => {
   const storedPaths = store.readSetting(SETTING_REMOTE_REPO_PATHS)
   if (storedPaths !== undefined) return parseJsonSetting<RemoteRepoPaths>(storedPaths, {})
-  const carriedOverPaths = remotePathsFromLanes(store.getState())
+  const carriedOverPaths = remotePathsFromLanes(store.peekState())
   store.setSetting(SETTING_REMOTE_REPO_PATHS, JSON.stringify(carriedOverPaths))
   return carriedOverPaths
 }

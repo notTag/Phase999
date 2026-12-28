@@ -231,7 +231,7 @@ const reportPullRequests = async (githubUrl: string | undefined, range: ReportRa
 const isInsideAny = (target: string, parents: string[]) =>
   parents.some((parent) => target === parent || target.startsWith(`${parent}/`))
 
-const scanDirectoriesOf = (repository: StateRepository) => repository.getState().scanDirectories.map(normalizePath)
+const scanDirectoriesOf = (repository: StateRepository) => repository.scanDirectories().map(normalizePath)
 
 export const assertScannedProjectPath = (repository: StateRepository, projectPath: string) => {
   const normalized = normalizePath(projectPath)
@@ -536,7 +536,7 @@ const isSessionName = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== '' && value.length <= SESSION_NAME_MAX_LENGTH && !/\p{Cc}/u.test(value)
 
 const backgroundAgentOf = (repository: StateRepository, agentId: unknown): Agent => {
-  const agent = availableAgents(repository.getState()).find((entry) => entry.id === agentId)
+  const agent = availableAgents({}).find((entry) => entry.id === agentId)
   if (!agent) throw new Error(`Unknown agent: ${String(agentId)}`)
   if (!canRunInBackground(agent)) throw new Error(`${agent.name} cannot run in the background.`)
   return agent
@@ -1121,7 +1121,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
     'project:create': async (payload, { repository }) => {
       if (!isNewProjectRequest(payload)) throw new Error('Invalid new project payload.')
-      const state = repository.getState()
+      const state = repository.peekState()
       const projectPaths = state.snapshot.projects.map((project) => project.path)
       const scope = { scanDirectories: state.scanDirectories, projectPaths, hiddenPaths: state.hiddenPaths }
       return createProject(payload, scope)
@@ -1281,7 +1281,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (sessionName !== undefined && !isSessionName(sessionName)) throw new Error('Invalid agent session name.')
       // Resolved by id against known agents rather than taking a command from the
       // payload, so the renderer can pick which agent runs but never what binary.
-      const agent = availableAgents(repository.getState()).find((entry) => entry.id === agentId)
+      const agent = availableAgents({}).find((entry) => entry.id === agentId)
       if (!agent) throw new Error(`Unknown agent: ${agentId}`)
       const normalized = assertScannedProjectPath(repository, projectPath)
       const onRetry = (notice: { attempt: number; of: number; delayMs: number }) => onAgentRetry({ sessionId, ...notice })
@@ -1343,7 +1343,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       assertScannedProjectPath(repository, projectPath)
       const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
       const host = isRemote ? remoteProcessHost(resolveMachine(machine, machineSettingsOf(repository))) : localProcessHost
-      const agents = availableAgents(repository.getState())
+      const agents = availableAgents({})
       const sessionWordRuns = agents.flatMap((agent) => [agentSessionWords(agent, sessionId), agentResumeWords(agent, sessionId)])
       const kill = killAgentSession(host, sessionWordRuns)
       const sessionKilled = kill.then((result) => result.outcome !== 'failed')

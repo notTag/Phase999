@@ -226,7 +226,7 @@ describe('release service', { timeout: 30_000 }, () => {
       },
       resolveToken: async () => token,
       repository: {
-        getState: () => ({ boards: { [projectPath]: { lanes, tickets } } }) as unknown as Phase999State,
+        peekState: () => ({ boards: { [projectPath]: { lanes, tickets } } }) as unknown as Phase999State,
         moveReleasedTickets: (_path, ticketIds, version) => {
           const isInLane = (id: string) => tickets.some((candidate) => candidate.id === id && candidate.laneId === 'in-dev')
           if (!ticketIds.every(isInLane)) throw new Error('tickets left the lane')

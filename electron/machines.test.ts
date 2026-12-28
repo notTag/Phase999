@@ -80,7 +80,7 @@ describe('remote repo paths carried over from #167 lanes', () => {
     const store: SettingsStore = {
       readSetting: (key) => settings.get(key),
       setSetting: (key, value) => settings.set(key, value),
-      getState: () => {
+      peekState: () => {
         stateReads += 1
         return stateWithLanePaths()
       }
