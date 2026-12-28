@@ -181,6 +181,79 @@ None
 - Do the In Development and Merge Request Review agent prompts follow a rename of the next lane?
 	- Answer (review agent, tested in the app): no, the name is text, but the id stays right. #368 covers it
 
+## Ticket #356, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do the existing global rules already cover standing answers?
+	- Answer (Idea agent, from the code): partly. Agent and orchestrator rules are separate lists, and the Lead orchestrator gets neither
+- One list or one per kind of agent?
+	- Answer (Idea agent): one per board, added to ticket agent, lane orchestrator and Lead orchestrator prompts
+- Should the app ship with answers already filled in?
+	- Answer (Idea agent): no, the list starts empty so the app never grants permissions by itself
+- Does a standing answer let an orchestrator start a release?
+	- Answer (Idea agent): it can give the go-ahead, but the way to start one is #345
+
+## Ticket #356, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is a PRD required?
+	- Answer (PRD agent): yes, `docs/prd/t356-standing-answers.md`
+- Does the ticket need Design?
+	- Answer (PRD agent): yes, the list needs a place to be edited
+- Where does the section go in each prompt?
+	- Answer (PRD agent): ticket agent, before the full auto text. Lane orchestrator, last. Lead orchestrator, just before the app's safety rules
+- What wins when a standing answer conflicts with something else?
+	- Answer (PRD agent): other rules from the app, and newer instructions from the user
+- Are `{{tokens}}` in an entry filled in?
+	- Answer (PRD agent): no, entries are inserted as typed
+
+## Ticket #356, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Where is the list edited?
+	- Answer (Design agent): Settings → Board Settings → Standing Answers, its own section after Lead Orchestrator, because the list reaches every agent
+- Does deleting an answer ask for confirmation?
+	- Answer (Design agent): no, same as deleting a rule
+
+## Ticket #356, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which board gets an answer still being typed when the user switches boards?
+	- Answer (In Development agent): the board it was typed on
+
+## Ticket #356, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What should the list show after a failed save?
+	- Answer (review agent): what is stored, with the app's error message, so a deleted permission never looks gone while agents still get it
+- Is the same save problem in the other settings editors fixed here?
+	- Answer (review agent): no, they were not part of this ticket. Filed as #369
+
 ## Ticket #366, Idea lane, 2026-12-28
 
 ### Open

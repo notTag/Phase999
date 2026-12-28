@@ -722,6 +722,19 @@ describe('load', () => {
     expect(store.promptContextFor(ticket, PROJECT_PATH).databasePath).toBe('/tmp/x y/phase999.sqlite')
   })
 
+  it("hands a board's standing answers to its full auto handoff prompts (#356)", async () => {
+    const state = stateWithTicketIn('dev')
+    getBoard(state, PROJECT_PATH).standingAnswers = ['Delete merged branches: yes']
+    api.getProjectState.mockResolvedValue(state)
+    const store = useProjectsStore()
+
+    await store.load()
+
+    const [ticket] = getBoard(store.state, PROJECT_PATH).tickets
+    expect(store.promptContextFor(ticket, PROJECT_PATH).standingAnswers).toEqual(['Delete merged branches: yes'])
+    expect(store.promptContextFor(ticket, '/another/board').standingAnswers).toBeUndefined()
+  })
+
   it('learns the database from a refresh that lands before load', async () => {
     api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
     const store = useProjectsStore()
