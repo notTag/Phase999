@@ -188,6 +188,13 @@ export const describeTicketCli = (cliName, openCli) => {
         expect(await ticketRow('a1')).toMatchObject({ labels_json: null, branch_name: null, move_to_lane_id: null })
       })
 
+      it('saves the other edits when the text to append is blank', async () => {
+        const blankFile = textFile('blank.md', ' \n')
+        const moved = await pt('ticket', 'update', '1', '--append-description-file', blankFile, '--branch', 'b', '--to', 'dev')
+        expect(moved).toMatchObject({ branchName: 'b', laneId: 'dev' })
+        expect((await ticketRow('a1')).description.trim()).toBe('Original')
+      })
+
       it('clears an unconditional next lane but keeps conditional rules', async () => {
         await pt('ticket', 'update', '1', '--next-lane', '')
         expect(await pt('ticket', 'get', '1', '--fields', 'nextLaneRules,moveToLaneId')).toEqual({ nextLaneRules: null, moveToLaneId: null })

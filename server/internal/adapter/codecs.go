@@ -27,6 +27,7 @@ var (
 	errNeedsFilledText  = errors.New("must be text that isn't blank")
 	errNeedsWholeNumber = errors.New("must be a whole number")
 	errNeedsFlag        = errors.New("must be true or false")
+	errNeedsTextList    = errors.New("must be a list of text")
 	errNeedsState       = errors.New("must be one of " + strings.Join(PullRequestStates, ", "))
 )
 
@@ -41,7 +42,7 @@ var (
 	version      = codec{read: readValue, store: optional(storeVersion)}
 	state        = codec{read: readValue, store: optional(storePullRequestState)}
 	agentRun     = storedJSON(isJSONObject, "must be an object")
-	textList     = storedJSON(isTextList, "must be a list of text")
+	textList     = codec{read: readJSON, store: optional(storeTextList)}
 	checklist    = storedJSON(isChecklist, "must be a list of items like {\"text\": \"…\", \"done\": false}")
 	laneVisits   = storedJSON(isJSONObject, "can't be edited")
 	rules        = codec{read: readNextLaneRules, store: optional(storeNextLaneRules)}
@@ -200,6 +201,14 @@ func storedJSON(isValid func(json.RawMessage) bool, requirement string) codec {
 		return compact.String(), nil
 	}
 	return codec{read: readJSON, store: optional(store)}
+}
+
+func storeTextList(value json.RawMessage) (any, error) {
+	if !isTextList(value) {
+		return nil, errNeedsTextList
+	}
+	entries, _ := decode[[]string](value)
+	return string(encodeJSON(entries)), nil
 }
 
 func isJSONObject(value json.RawMessage) bool {

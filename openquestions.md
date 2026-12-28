@@ -1038,3 +1038,16 @@ None
 	- Answer (In Development agent): refused, so the stored text isn't lost. Replacing the whole checklist works
 - Does a search for `"` or `\` match the JSON around labels and links?
 	- Answer (In Development agent): no. Those columns are searched with the text escaped the way JSON stores it
+
+## Ticket #339, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What does `ticket list --lane` do with a lane that is no longer on the board?
+	- Answer (review agent): it lists the tickets that still store that lane id. An id no ticket holds is refused as unknown, so a typo doesn't look like an empty lane
+- What does appending a blank file do?
+	- Answer (review agent): nothing is appended, and the command's other edits are saved

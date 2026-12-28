@@ -198,6 +198,10 @@ func TestListTickets(t *testing.T) {
 		server.equal(parameters, server.numbersFor(parameters), expected)
 	}
 
+	var relabelled ticketBody
+	server.accepts("PATCH", "/v1/tickets/a1", `{"labels":["\u00fcber"]}`, &relabelled)
+	server.equal("the search for an escaped label", server.numbersFor("search="+url.QueryEscape("über")), "[1]")
+
 	response := server.send("GET", "/v1/tickets?project=/repo-a&number=2&fields=agentRun.status,agentRun.seenAt,version,title", "")
 	server.equal("the chosen fields", response.Body.String(), `[{"agentRun.seenAt":null,"agentRun.status":"running","title":"Second","version":null}]`+"\n")
 

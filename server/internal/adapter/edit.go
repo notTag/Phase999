@@ -130,7 +130,7 @@ func invalidField(name string, err error) error {
 func (edit *ticketEdit) addAction(action string, value json.RawMessage) error {
 	switch action {
 	case appendDescriptionAction:
-		text, err := storeFilledText(value)
+		text, err := storeRequiredText(value)
 		if err != nil {
 			return invalidField(action, err)
 		}
@@ -207,7 +207,7 @@ func pullRequestFrom(value json.RawMessage) (*pullRequest, error) {
 
 func (edit ticketEdit) changesTo(current Row) (Row, error) {
 	changes := maps.Clone(edit.columns)
-	if edit.addedText != "" {
+	if strings.TrimSpace(edit.addedText) != "" {
 		changes["description"] = appendedDescription(current["description"].(string), edit.addedText)
 	}
 	if edit.checklistChange != nil {

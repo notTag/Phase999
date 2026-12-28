@@ -16,6 +16,14 @@
 - Several writers share the main checkout (#352: the dev watcher restarted the app during a build; #353 review: a pull can change files during a build, and packages are not installed after a merge; #370: orchestrators' uncommitted notes blocked pulls and releases). Mitigation: #375, build in a temporary worktree at the tagged commit. #370 moved orchestrator notes outside the repo.
 - A save sends a whole object copied before an earlier save finished, so the later one undoes the earlier (#363 review: the window choice could erase a headless orchestrator record; same family as #356). Mitigation: #377, build board preference saves from the current state inside the save queue.
 - An in-progress flag lives in one window's memory while the run it guards is saved for every window (#378 review: a second window could end runs still launching; #241: a headless run stays running when its window misses the result). Mitigation: save the state on the run, as #378 does with `launchedAt`. #381 covers the remaining launch and kill flags, #384 the resume flag (#372 review).
+- A rule written again in Go drifts from the TypeScript one (#339 review: a blank append and a lane no longer on the board were refused; #338 review: rows SQLite accepts were refused). Mitigation: put each shared case in `scripts/ticket-cli-suite.mjs`, which runs against both CLIs. No ticket needed: CI runs it.
+
+## #339 — Go ticket CLI and API review findings (2026-12-28, never released)
+
+- `ticket update --append-description-file` with a blank file refused the whole command, so its other edits and move were lost. Fix: blank text appends nothing and the rest is saved, as `pt` does.
+- `ticket list --lane` and `--watch-lane` refused a lane that is no longer on the board, though tickets still store it. Fix: a lane id that tickets still hold is accepted; an id nothing holds is still refused.
+- Search missed labels, images and links sent with `\u` escapes, because they were stored as sent. Fix: text lists are stored in one encoding.
+- Tests: `scripts/ticket-cli-suite.mjs`, `scripts/go-cli.test.mjs`, `server/internal/api/tickets_test.go`
 
 ## #372 — A PR saved as merged without a merge time was never acted on (2026-12-28, found in review, never released)
 

@@ -148,6 +148,13 @@ describe('#339 Go CLI additions', () => {
     await expectRefusal(['ticket', 'list', '--limit', '-1'], 'limit must be')
   })
 
+  it('lists tickets whose lane is no longer on the board', async () => {
+    await cli.query(`UPDATE tickets SET lane_id = 'parked', agent_run_json = '{"laneId":"parked"}' WHERE id = 'a2'`)
+    expect(numbersOf(await run('ticket', 'list', '--lane', 'parked'))).toEqual([2])
+    expect(numbersOf(await run('ticket', 'list', '--watch-lane', 'parked'))).toEqual([2])
+    await expectRefusal(['ticket', 'list', '--lane', 'nope'], 'Unknown lane "nope"')
+  })
+
   it('reads one lane and chosen lane fields', async () => {
     expect(await run('lanes', 'list', '--lane', 'prd')).toEqual([{ id: 'prd', name: 'PRD', position: 0 }])
     const lanes = await run('lanes', 'list', '--fields', 'id,nextLaneId,agentPrompt')

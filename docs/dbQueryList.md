@@ -7377,3 +7377,21 @@ Live database, SQLite. The copy was compared with the API in a temporary Postgre
 UPDATE tickets SET pull_request_url=?, pull_request_state='open', updated_at=? WHERE id=?;
 UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at=? WHERE id=?;
 ```
+
+## Ticket #339, Merge Request Review lane, 2026-12-28 (session f9c0b7a2)
+
+`<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`. The only app query added is the CLI's lookup of a lane that is off the board: the ticket list above with `lane_id = $n` and `LIMIT 1`.
+
+Live database, SQLite:
+```sql
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), json_extract(agent_run_json,'$.status') FROM tickets WHERE project_path='<repo>' AND number=339; -- ownership check, at start and before the merge
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pull%' OR name LIKE '%pr%';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (339,340,341);
+SELECT pull_request_url, pull_request_state FROM tickets WHERE project_path='<repo>' AND number=339;
+.backup '<scratchpad>/t339-copy.sqlite'
+-- after the merge, through `bun run pt ticket pr --state merged` and `ticket move --to in-dev --from in-pr`
+UPDATE tickets SET pull_request_state='merged', pull_request_merged_at=?, updated_at=? WHERE id=?;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at=? WHERE id=?;
+```
+The copy was migrated into a temporary Postgres database `t339_manual`. The Go CLI created, edited, moved and versioned one test ticket there.

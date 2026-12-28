@@ -55,7 +55,7 @@ func listLanes(_ context.Context, board board, options options, _ []string) (any
 }
 
 func listTickets(ctx context.Context, board board, options options, _ []string) (any, error) {
-	filters, err := board.ticketFilters(options)
+	filters, err := board.ticketFilters(ctx, options)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +85,7 @@ func listTickets(ctx context.Context, board board, options options, _ []string) 
 	return summaries, nil
 }
 
-func (board board) ticketFilters(options options) (url.Values, error) {
+func (board board) ticketFilters(ctx context.Context, options options) (url.Values, error) {
 	filters := url.Values{}
 	for optionName, parameter := range map[string]string{"lane": "lane", "watch-lane": "watchLane"} {
 		if !options.has(optionName) {
@@ -95,7 +95,7 @@ func (board board) ticketFilters(options options) (url.Values, error) {
 		if err != nil {
 			return nil, err
 		}
-		laneID, err := board.laneIDOf(reference)
+		laneID, err := board.laneIDWithTickets(ctx, reference)
 		if err != nil {
 			return nil, err
 		}
@@ -122,6 +122,22 @@ func (board board) ticketFilters(options options) (url.Values, error) {
 		filters.Set(name, options[name])
 	}
 	return filters, nil
+}
+
+func (board board) laneIDWithTickets(ctx context.Context, reference string) (string, error) {
+	laneID, errNotOnBoard := board.laneIDOf(reference)
+	if errNotOnBoard == nil {
+		return laneID, nil
+	}
+	var ticketsInMissingLane []adapter.Object
+	filters := url.Values{"lane": {reference}, "limit": {"1"}}
+	if err := board.listTickets(ctx, filters, []string{"id"}, &ticketsInMissingLane); err != nil {
+		return "", err
+	}
+	if len(ticketsInMissingLane) == 0 {
+		return "", errNotOnBoard
+	}
+	return reference, nil
 }
 
 func getTicket(ctx context.Context, board board, options options, positionals []string) (any, error) {
