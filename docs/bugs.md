@@ -12,6 +12,8 @@
 - Theme-dependent visuals checked in one theme or one size only (#307 icon garbled at small sizes, #322 → #327 row hover invisible in Theme+ and Gruvbox). Mitigation: #349, a contrast test over every theme for state tokens against the surfaces they sit on.
 - A name copied as text goes stale when the thing it names is renamed (#355: "In Dev Env" in saved lane prompts and prompt files; #327: nobody could tell which lane that was). Mitigation: name lanes with the prompt tokens plus the id. #368 covers the two agent prompts that still name the next lane as text.
 - A settings editor with its own copy of a value treats its own earlier save as an outside change (#356 review, also in the Lead Orchestrator and global rule editors). Overlapping saves bring back older text, and a failed save looks stored. Mitigation: #369, ignore updates while saves are pending, then sync to what is stored.
+- A window holding old state writes it back over newer data (#308: a window that has not refreshed writes to the wrong workflow; #348 and #361: a save put an agent's lane move back). Mitigation: #361 stops internal reads from marking outside edits as seen, #313 refuses lane writes from a stale window.
+- A release builds in the shared main checkout (#352: the dev watcher restarted the app during a build; #353 review: a pull can change files during a build, and packages are not installed after a merge). Mitigation: #375, build in a temporary worktree at the tagged commit.
 - A save sends a whole object copied before an earlier save finished, so the later one undoes the earlier (#363 review: the window choice could erase a headless orchestrator record; same family as #356). Mitigation: #377, build board preference saves from the current state inside the save queue.
 
 ## #363 — Separate Auto Run windows (review findings, 2026-12-28)
@@ -21,6 +23,15 @@
 - A box ticked and put back was saved as a choice for every terminal. Fix: only a real change is saved.
 - Saving the choice could erase another preference still being saved. Fix: `saveSessionWindows` reads the current preferences inside the save queue. Other callers: #377.
 - Tests: `src/shared/sessionWindows.test.ts`, `src/components/board/AutoRunConfirmModal.test.ts`, `src/stores/projects.test.ts`
+
+## #361 — A path check hid outside edits, and the next save reverted them (2026-12-28)
+
+- Symptom: an agent, `pt` or second window changed a ticket and the open window put the old value back.
+- Cause: `getState()` also records that the window has seen everything. Path checks, prompt folder checks, agent lookups, project creation, first machine settings read and release called it for a small piece of the state and threw the rest away. The poll then found nothing new, and the next whole-state save wrote the window's old value.
+- Second effect: on the web server, a path check from a tab opened before a restart created a baseline, so its stale save was no longer refused.
+- Fix: these callers use `scanDirectories()`, `lanesOf()` or `peekState()`, which never touch the marker. `getState()` is only for handlers that return the state to the renderer.
+- #348 recheck, in the real app on database copies. Old build: outside lane move, path check, then a board preference save put the lane back, at once and after a full poll. Fixed build: the move is kept both times. Quitting straight after an outside move changed nothing in either build, so the quit itself was not the cause.
+- Tests: `electron/ipcHandlers.test.ts`, `electron/web/server.test.ts`.
 
 ## #356 — Standing answers could show a list that was not saved (review finding, 2026-12-28)
 

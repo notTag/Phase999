@@ -312,6 +312,129 @@ None
 - What does the button do before the projects have loaded?
 	- Answer (review agent): it is disabled, so the modal can't say "None active" about projects it hasn't seen
 
+## Ticket #361, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Where is the bottleneck?
+	- Answer: path checks read the whole database to get the scan folders (33 ms against 0.01 ms). They also hide outside edits, which a later save can revert. See `docs/research/t361-codebase-audit.md`
+- Is this the cause of #348?
+	- Answer: not proven. The symptom matches. Recheck #348 against the fix
+- Split the large files again?
+	- Answer: no. It moves lines without removing any, and #341 puts an interface over the largest one
+- Remove the upgrade code for older releases?
+	- Answer: no. Someone updating from an older release still needs it
+- Does it need design?
+	- Answer: no. No screen changes
+
+## Ticket #361, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is a PRD required?
+	- Answer: yes. It is a data-loss fix with several callers. See `docs/prd/t361-state-read-revert.md`
+- A narrow query for each caller that throws the state away, or one shared read?
+	- Answer: `scanDirectories()` for path checks, `lanesOf` for prompt folders, and one `peekState()` for the three rare callers
+- Does the web server have the same problem?
+	- Answer: yes, and one more: a path check after a server restart creates a baseline, so an old tab's save is no longer refused. The same fix covers it
+
+## Ticket #361, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the fix explain #348?
+	- Answer: yes, as far as can be tested. A path check then a save reverts an outside lane move on the old build and not on the fixed one. Quitting alone reverts nothing. The original run cannot be replayed. Close #348 when the #361 PR merges
+
+## Ticket #361, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Is a new backlog ticket needed for the "old window state overwrites newer data" pattern?
+	- Answer (review agent): no. This fix covers the reads and #313 covers lane writes from a stale window
+- Remove the comment on `getState()`?
+	- Answer (review agent): no. The PRD asks for it, and it gives the reason for the rule, which the name cannot
+
+## Ticket #353, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Move the unpublished tag, or show a "release pending" state?
+	- Answer (Idea agent): let a resume handle it, and write the "merge anyway" rule from #351 into the prompts of the lanes that merge. No separate state needed
+- Should the tag always move to the new main?
+	- Answer (Idea agent, from `electron/release.ts`): no. If the installers are already built, the tag stays on the commit they were built from and newer merges wait for the next version. A tag on origin is never moved
+
+## Ticket #353, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Must an incomplete draft from the old commit be removed before rebuilding?
+	- Answer (PRD agent): yes. The release script reuses it, and a rebuild that stops partway could leave old and new installers in a draft that looks complete
+- Merge or rebase to bring in `origin/main`?
+	- Answer (PRD agent): merge. A rebase rewrites the tagged bump commit
+- Does it need design?
+	- Answer (PRD agent): yes, for the wording on the release confirmation screen. No new layout
+
+## Ticket #353, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does today's "publish or delete the tag by hand" still fit when the tag is on origin?
+	- Answer (Design agent, from `electron/release.ts`): no. Deleting only the tag on origin makes it case A, so the text now says that and gives the command
+- Does the dialog need a flag to tell a built release with newer merges from one without?
+	- Answer (Design agent): no. One sentence is true for both
+
+## Ticket #353, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does `ReleaseDialog.vue` need a change to show the new text?
+	- Answer (dev agent, checked in the running app): no
+
+## Ticket #353, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should a resume that moves the tag be allowed to ship no tickets?
+	- Answer (review agent): no. It is now blocked with the same message as a new batch
+- Fix the shared-checkout risks found in review here?
+	- Answer (review agent): no. The PRD puts them out of scope, and new batches have them too. Filed as #375
+
 ## Ticket #363, Idea lane, 2026-12-28
 
 ### Open

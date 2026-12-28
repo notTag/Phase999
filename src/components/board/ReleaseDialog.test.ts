@@ -16,6 +16,7 @@ const readyCheck: ReleaseCheck = {
   id: 'check-1',
   position: 'new-batch',
   version: '0.13.0',
+  movesTag: false,
   tickets: [
     { id: 'a', number: 1, title: 'One', ready: true, hasOpenQuestions: true, pullRequest: { url: 'https://github.com/o/r/pull/9', number: 9, state: 'merged' } },
     { id: 'b', number: 2, title: 'Two', ready: false, reason: 'No pull request found', hasOpenQuestions: false }

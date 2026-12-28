@@ -97,6 +97,7 @@ Overlay toasts in the top-right corner, just below the title strip, in both view
 - Focusing any field in the ticket modal triggers a refresh before you start typing.
 - A ticket modal text field you're editing keeps your typed text through any refresh or outside write until you leave it, then saves it; your text wins over an outside write to the same field. Fields you're not editing still update live.
 - Refreshes wait behind any pending saves so they don't conflict with them.
+- Only reads that hand the state to a window mark outside changes as seen (`getState()`). Path checks, prompt folder checks, project creation, machine settings and releases use `scanDirectories()`, `lanesOf()` or `peekState()`, so they never hide an outside change or let a later save revert it (#361).
 
 ### 1.9 Auto-update — `electron/autoUpdate.ts`
 
@@ -778,14 +779,18 @@ Ships every ready ticket in the lane as one minor version, without an agent. A p
 - **Check** (on open, read-only): lists every ticket in the lane with its pull request, read live from GitHub by the ticket's PR link or else its branch. A ticket ships when its PR is merged into `main`, or into a branch that has since reached `main`; the rest are listed under "Stays in <lane>" with the reason. A ticket whose `## Open questions` section holds anything but "None" gets a warning and still ships.
 - **Blockers** turn the Release button off and name the fix: uncommitted changes in the main checkout, no GitHub token, Apple credentials that fail `scripts/check-release-env.mjs`, no `in-production` lane on the board, no ready ticket, nothing new on `main`. **Check again** re-reads.
 - **Steps**, shown before, during and after the run with elapsed time. The run stops at the first failure:
-  1. Clean tree, switch to `main`, `git pull --ff-only`, token, credentials, `main` still as it was when checked, and every shipping ticket's merge commit on `main`.
+  1. Clean tree, switch to `main`, `git pull --ff-only` (a resume merges `origin/main` instead; a conflict is undone and the files are named), token, credentials, `main` still as it was when checked, and every shipping ticket's merge commit on `main`.
   2. Every ticket has a commit on `main` that touches `feature-map.md` and names it in the subject. Merge commits don't count.
-  3. `mise run release:minor`.
+  3. `mise run release:minor`. A resume runs `bun run release`, or nothing when the installers are already built.
   4. The tag on origin matches the local one, then the draft holding `latest-mac.yml` is published as the latest release. A missing zip blockmap is uploaded from `dist/`, and an extra draft of the same tag that holds only a blockmap is deleted. Drafts of other versions are never touched.
   5. The batch gets the version and moves to `in-production` in one transaction. If any ticket left the lane meanwhile, none move.
   6. The release and the tickets are read back.
-- **Resume**: nothing extra is stored; git and GitHub say where a run stopped. Tagged but unpublished continues at the build (no complete draft) or at publishing, and never bumps again. Published with tickets of that release still in the lane only moves those tickets, even when `main` has newer commits; the rest wait for the next release. An unpublished tag with newer commits on `main` needs a person. A resumed batch holds only tickets whose merge commit is in the tag.
-- **Run again** checks first, and starts by itself only when the version and tickets are the same as in the stopped run. Otherwise it shows the confirm view. Closing the dialog during that check cancels it. After a stop at the last step, when the tickets have already moved, **Check again** replaces it.
+- **Resume**: nothing extra is stored; git and GitHub say where a run stopped. Tagged but unpublished continues at the build (no complete draft) or at publishing, and never bumps again. Published with tickets of that release still in the lane only moves those tickets, even when `main` has newer commits; the rest wait for the next release. A resumed batch holds only tickets whose merge commit is in the tag.
+- **Resume after newer merges**: pull requests can merge onto `main` while a release is pending, and the confirm view says which case applies.
+  - No complete draft, tag not on origin: the feature map is checked again, this version's drafts are deleted, the tag moves to `main` and the build runs from there. Every ready ticket ships. Blocked when no ticket is ready.
+  - Complete draft: the tag stays on the commit that was built, `main` is pushed and the draft is published. Later tickets wait for the next version.
+  - Tag on origin, no complete draft: needs a person. A tag on origin is never moved.
+- **Run again** checks first, and starts by itself only when the version, tickets and tag move are the same as in the stopped run. Otherwise it shows the confirm view. Closing the dialog during that check cancels it. After a stop at the last step, when the tickets have already moved, **Check again** replaces it.
 - **Progress bar on the lane button** (`LaneReleaseButton.vue`, `releaseProgressFraction` in `src/shared/release.ts`, `src/styles/release.css`): while a run is going or stopped, a 25% accent fill grows left to right behind the button's label, so progress shows without reading it. Each finished step counts one, the current or failed step a half, out of six. It pulses softly while running; a stopped run keeps its width in the destructive color, without the pulse. No run, or a finished one, shows no bar. The label darkens (light themes) or lightens (dark themes) to stay readable, and reduced motion turns off the pulse and the width animation.
 - Closing the dialog (Esc, backdrop, Close) never stops a run; the lane button leads back to it. Quitting the app stops it. One release at a time across all windows, and a start is refused when another window has checked again since.
 - Focus starts on Cancel. Step changes are announced to screen readers; command output is not.

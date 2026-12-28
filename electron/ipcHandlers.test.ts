@@ -4,9 +4,10 @@ import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createSeedState, type MachineSettings, type Phase999State, type SwimLane } from '../src/shared/projectTypes.js'
-import { createIpcHandlers, type CallContext } from './ipcHandlers.js'
+import { createSeedState, UNASSIGNED_LANE_ID, type MachineSettings, type Phase999State, type SwimLane } from '../src/shared/projectTypes.js'
+import { assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { run as runCommand } from './launchers.js'
+import { readMachineSettings } from './machines.js'
 import { runningAgentsByProject } from './metrics.js'
 import { prepareRemoteRun } from './sshHosts.js'
 import { StateRepository } from './storage/stateRepository.js'
@@ -48,7 +49,8 @@ const setUp = (sourceLanes: SwimLane[] = [reviewLane]) => {
   mkdirSync(targetPath, { recursive: true })
   const seed = createSeedState()
   const project = seed.snapshot.projects[0]
-  const repository = new StateRepository(path.join(root, 'userData'))
+  const userDataPath = path.join(root, 'userData')
+  const repository = new StateRepository(userDataPath)
   repository.saveState({
     ...seed,
     scanDirectories: [scanDirectory],
@@ -79,7 +81,7 @@ const setUp = (sourceLanes: SwimLane[] = [reviewLane]) => {
   })
   const context = { repository } as unknown as CallContext
   const call = (channel: keyof typeof handlers, payload?: unknown) => handlers[channel](payload, context)
-  return { call, repository, sourcePath, targetPath, scanDirectory }
+  return { call, repository, sourcePath, targetPath, scanDirectory, userDataPath }
 }
 
 const laneFile = (projectPath: string, fileName: string) =>
@@ -1400,5 +1402,52 @@ describe('terminal:tabs-alive when the terminal does not list its tabs', () => {
   it('answers unknown to every other check', async () => {
     listingFailsWhile('true')
     expect(await checkTabs()).toEqual(['unknown'])
+  })
+})
+
+describe('internal reads leave outside edits visible to the window (#361)', () => {
+  const setUpOutsideEdit = () => {
+    const context = setUp()
+    const { repository, sourcePath, userDataPath } = context
+    const ticket = { id: 'agent-ticket', laneId: 'review', title: 'Before', description: '', createdAt: '2026-01-01T00:00:00.000Z' }
+    repository.createTicket(sourcePath, ticket)
+    const windowState = repository.getState()
+    const outsideWriter = new StateRepository(userDataPath)
+    outsideWriter.updateTicket(ticket.id, { title: 'Outside edit', laneId: UNASSIGNED_LANE_ID })
+    outsideWriter.close()
+    return { ...context, windowState }
+  }
+
+  const internalReads: [string, (context: ReturnType<typeof setUpOutsideEdit>) => unknown][] = [
+    ['a path check', ({ repository, sourcePath }) => assertScannedProjectPath(repository, sourcePath)],
+    ['a prompt folder check', ({ call, sourcePath }) => call('lane:prompt-folder-status', { projectPath: sourcePath, laneId: 'review' })],
+    ['a machine settings read', ({ repository }) => readMachineSettings(repository, () => [])],
+    [
+      'creating a project',
+      ({ call, scanDirectory }) => call('project:create', { parentDirectory: scanDirectory, name: 'created', gitInit: false })
+    ]
+  ]
+
+  it.each(internalReads)('keeps an outside edit through %s and a whole-state save', async (_name, internalRead) => {
+    const context = setUpOutsideEdit()
+    const { call, repository, sourcePath, windowState } = context
+    await internalRead(context)
+    expect(repository.hasExternalChanges()).toBe(true)
+
+    const saved = call('project-state:save', { ...windowState, boardPreferences: {} }) as Phase999State
+    expect(saved.boards?.[sourcePath].tickets[0]).toMatchObject({ title: 'Outside edit', laneId: UNASSIGNED_LANE_ID })
+  })
+
+  it('gives a new repository no baseline on a path check', () => {
+    const { sourcePath, userDataPath } = setUp()
+    const newRepository = new StateRepository(userDataPath)
+    expect(assertScannedProjectPath(newRepository, sourcePath)).toBe(sourcePath)
+    expect(newRepository.hasBaseline).toBe(false)
+    newRepository.close()
+  })
+
+  it('peeks at the same state the window gets', () => {
+    const { repository } = setUp()
+    expect(repository.peekState()).toEqual(repository.getState())
   })
 })
