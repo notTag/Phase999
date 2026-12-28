@@ -290,6 +290,18 @@ func TestWorkflowsArePublishedAddedUpdatedAndRestored(t *testing.T) {
 	server.equal("the links", server.text("SELECT count(*)::text FROM workflows WHERE store_entry_id = $1", entryID), "0")
 }
 
+func TestAnUnreadableStoredWorkflowLeavesTheBoardAlone(t *testing.T) {
+	server := newWorkflowServer(t)
+	entryID := server.publishHeld("overwrite", "one")["id"].(string)
+	server.post("/v1/workflows/held/activate", object{"project": "/repo-a"})
+	update := object{"project": "/repo-a", "force": true}
+	for _, unreadableLanes := range []string{"{", "[null]", "{}"} {
+		server.exec("UPDATE workflow_store SET lanes_json = $1", unreadableLanes)
+		server.refusesPost("/v1/workflows/held/store-update", update, 409, "Workflow lanes are not a list.")
+		server.refusesPost("/v1/workflow-store/"+entryID+"/add", object{"project": "/repo-b"}, 409, "Workflow lanes are not a list.")
+	}
+}
+
 func TestALockedBoardFollowsTheStoreRules(t *testing.T) {
 	server := newWorkflowServer(t)
 	entryID := server.publishDev()

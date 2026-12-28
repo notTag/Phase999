@@ -282,7 +282,7 @@ func (adapter *Adapter) AddWorkflowFromStore(ctx context.Context, entryID string
 		if err != nil {
 			return nil, "", err
 		}
-		return board.workflowWritePlan(source, name, noStatusLanes(liveLanes), func(writtenLanes []Row) (any, error) {
+		plan, err := board.workflowWritePlan(source, name, noStatusLanes(liveLanes), func(writtenLanes []Row) (any, error) {
 			workflowID := newID()
 			if err := board.insertWorkflow(ctx, workflowID, name, writtenLanes); err != nil {
 				return nil, err
@@ -293,7 +293,8 @@ func (adapter *Adapter) AddWorkflowFromStore(ctx context.Context, entryID string
 				}
 			}
 			return board.workflowSummary(ctx, workflowID)
-		}), "", nil
+		})
+		return plan, "", err
 	})
 }
 
@@ -319,9 +320,13 @@ func (board board) linkWorkflow(ctx context.Context, workflowID string, entry Ro
 	return board.tx.Update(ctx, "workflows", board.workflowMatch(workflowID), link)
 }
 
-func (board board) workflowWritePlan(source Row, name string, currentLanes []Row, save func(lanes []Row) (any, error)) *promptWritePlan {
+func (board board) workflowWritePlan(source Row, name string, currentLanes []Row, save func(lanes []Row) (any, error)) (*promptWritePlan, error) {
+	sourceLanes, err := storedLanes(source["lanes_json"])
+	if err != nil {
+		return nil, err
+	}
 	publishedPrompts := storedPrompts(source["prompts_json"])
-	publishedLanes := mapRows(readableStoredLanes(source["lanes_json"]), func(lane Row) Row {
+	publishedLanes := mapRows(sourceLanes, func(lane Row) Row {
 		laneID := textOf(lane["id"])
 		boardLane := withColumns(lane, onlyColumns(rowWithID(currentLanes, laneID), boardLaneColumns...))
 		boardLane["project_path"] = board.projectPath
@@ -338,7 +343,7 @@ func (board board) workflowWritePlan(source Row, name string, currentLanes []Row
 		save: func(writtenLanes []Row) (any, error) {
 			return save(append(noStatusLanes(currentLanes), writtenLanes...))
 		},
-	}
+	}, nil
 }
 
 func storedPrompts(promptsJSON any) PromptsByLane {
@@ -366,9 +371,12 @@ func (board board) hasUnpublishedEdits(ctx context.Context, workflow Row, isActi
 	return !matchesFingerprint(workflow["synced_fingerprint"], sharedLanes(lanes), request.currentPrompts), nil
 }
 
-func (board board) applyWorkflowPlan(ctx context.Context, request promptWriteRequest, workflow, source Row, isActive bool, saveSource func() (entry Row, err error)) *promptWritePlan {
+func (board board) applyWorkflowPlan(ctx context.Context, request promptWriteRequest, workflow, source Row, isActive bool, saveSource func() (entry Row, err error)) (*promptWritePlan, error) {
 	workflowID := textOf(workflow["id"])
-	currentLanes := readableStoredLanes(workflow["lanes_json"])
+	currentLanes, err := storedLanes(workflow["lanes_json"])
+	if err != nil {
+		return nil, err
+	}
 	return board.workflowWritePlan(source, textOf(workflow["name"]), currentLanes, func(writtenLanes []Row) (any, error) {
 		entry, err := saveSource()
 		if err != nil {
@@ -461,7 +469,7 @@ func (board board) restoreWorkflowPlan(ctx context.Context, workflowID, versionI
 			return nil, err
 		}
 		return restoredEntry, board.recordWorkflowVersion(ctx, restoredEntry)
-	}), nil
+	})
 }
 
 func (board boardReader) linkedWorkflow(ctx context.Context, workflowID string) (Row, error) {
@@ -492,7 +500,8 @@ func (adapter *Adapter) UpdateWorkflowFromStore(ctx context.Context, workflowID 
 			return nil, "", err
 		}
 		unchangedEntry := func() (Row, error) { return entry, nil }
-		return board.applyWorkflowPlan(ctx, request, workflow, entry, isActive, unchangedEntry), "", nil
+		plan, err := board.applyWorkflowPlan(ctx, request, workflow, entry, isActive, unchangedEntry)
+		return plan, "", err
 	})
 }
 
