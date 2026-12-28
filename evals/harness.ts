@@ -193,7 +193,7 @@ export const runCaseAgent = async (sandbox: Sandbox, evalCase: EvalCase) => {
   const agent = evalAgent()
   const lane = laneById(evalCase.laneId)
   const ticket = ticketFromCase(evalCase)
-  const context = { projectPath: sandbox.repoPath, databasePath: sandbox.databasePath }
+  const context = { projectPath: sandbox.repoPath, databasePath: sandbox.databasePath, lanes: fixtureLanes }
   const lanePrompt = ticketAgentPrompt(ticket, lane, context)
   const preamble = evalPreamble(sandbox)
   // Claude Code takes the preamble as system prompt; other CLIs have no

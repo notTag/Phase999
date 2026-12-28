@@ -5962,6 +5962,113 @@ UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND 
 PRAGMA integrity_check;
 ```
 
+## 2026-12-28 — ticket #355 Idea lane (session 662653c2)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `d9c44e2d-89e6-4a0e-9fe8-3b0ddc6ab5d2`. No app queries changed.
+```sql
+.schema tickets
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT name FROM pragma_table_info('swim_lanes');
+SELECT project_path,id,name,agent_file_path, instr(agent_prompt,'In Dev Env'), instr(coalesce(orchestrator_prompt_override,''),'In Dev Env') FROM swim_lanes WHERE agent_prompt LIKE '%In Dev Env%' OR orchestrator_prompt_override LIKE '%In Dev Env%' OR name='In Dev Env';
+SELECT id,name,agent_file_path,length(orchestrator_prompt_override), substr(orchestrator_prompt_override,1,200) FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT project_path,id,name,length(orchestrator_prompt_override),length(current_agent_orchestrator_prompt),instr(current_agent_orchestrator_prompt,'In Dev Env'),orchestrator_file_path FROM swim_lanes WHERE length(orchestrator_prompt_override)>0 OR length(current_agent_orchestrator_prompt)>0;
+SELECT project_path,name,substr(current_agent_orchestrator_prompt,1,90) FROM swim_lanes WHERE current_agent_orchestrator_prompt LIKE '%orchestrator for the "%' AND current_agent_orchestrator_prompt NOT LIKE '%{{lane_name}}%';
+SELECT project_path,id,name,next_lane_id FROM swim_lanes WHERE id IN ('idea','prd','in-development','in-pr','in-dev') OR project_path='<repo>';
+SELECT name||' AGENT', agent_prompt FROM swim_lanes WHERE project_path='<repo>' UNION ALL SELECT name||' ORCH', current_agent_orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>';
+SELECT current_agent_orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='in-dev';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), branch_name='t355-agent-prompts-should', worktree_path='<repo>/.worktrees/t355', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+SELECT typeof(description), length(description), branch_name, worktree_path, lane_id FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-28 — ticket #355 PRD lane (session b2159b26)
+Live database, `<repo>` and `<ticket>` as in the Idea lane entry above. No app queries changed.
+```sql
+.schema swim_lanes
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT sql FROM sqlite_master WHERE name='tickets';
+SELECT id,lane_id,move_to_lane_id,length(description) FROM tickets WHERE id='<ticket>';
+SELECT id, next_lane_id, agent_file_path, orchestrator_file_path, agent_prompt, current_agent_orchestrator_prompt, orchestrator_prompt_override, orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description||char(10)||char(10)||CAST(readfile('docs/prd/t355-lane-names-in-agent-prompts.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+SELECT typeof(description), length(description), branch_name, worktree_path, move_to_lane_id FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-28 — ticket #355 In Development lane (session b4dbd3d3)
+Live database, `<repo>` and `<ticket>` as in the Idea lane entry above. No app queries changed.
+```sql
+SELECT id,name,next_lane_id,agent_file_path,orchestrator_file_path,agent_prompt,current_agent_orchestrator_prompt,orchestrator_prompt_override FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT count(*) FROM tickets WHERE number=9046;
+PRAGMA table_info(swim_lanes);
+PRAGMA table_info(workflows);
+SELECT id,name,length(lanes_json),instr(lanes_json,'In Dev Env'),instr(lanes_json,'this Idea Swimlane') FROM workflows WHERE project_path='<repo>';
+SELECT key,length(value),instr(value,'In Dev Env') FROM user_settings WHERE key LIKE '%prompt%' OR key LIKE '%rule%';
+SELECT id,orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND trim(coalesce(orchestrator_prompt,''))<>'';
+SELECT name,sql FROM sqlite_master WHERE sql LIKE '%workflow%';
+SELECT json_extract(value,'$.id'),json_extract(value,'$.name'),instr(value,'In Dev Env') FROM workflows, json_each(lanes_json) WHERE workflows.id='default' AND project_path='<repo>';
+SELECT active_workflow_id,default_workflow_id,length(lead_orchestrator_prompt),instr(coalesce(lead_orchestrator_prompt,'')||coalesce(global_agent_rules_json,'')||coalesce(global_orchestrator_rules_json,''),'In Dev Env') FROM projects WHERE path='<repo>';
+SELECT id,name,locked FROM workflows WHERE project_path='<repo>';
+SELECT id,name,origin_project_path,instr(lanes_json||prompts_json,'In Dev Env') FROM workflow_store;
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+UPDATE swim_lanes SET current_agent_orchestrator_prompt = replace(current_agent_orchestrator_prompt, '"In Dev Env" lane', '"{{lane_name}}" lane ({{lane_id}})') WHERE project_path='<repo>' AND id='in-dev' AND instr(current_agent_orchestrator_prompt, '"In Dev Env" lane')>0 RETURNING 'own name', id;
+UPDATE swim_lanes SET current_agent_orchestrator_prompt = replace(current_agent_orchestrator_prompt, '"Merge Request" lane', '"{{lane_name}}" lane ({{lane_id}})') WHERE project_path='<repo>' AND id='in-pr' AND instr(current_agent_orchestrator_prompt, '"Merge Request" lane')>0 RETURNING 'own name', id;
+UPDATE swim_lanes SET current_agent_orchestrator_prompt = replace(current_agent_orchestrator_prompt, 'not in this Idea Swimlane then', 'not in the "{{lane_name}}" lane ({{lane_id}}) then') WHERE project_path='<repo>' AND id IN ('idea','prd','85cbe823-60ff-4ab2-9268-6e025800da00','in-development','in-pr','in-dev') AND instr(current_agent_orchestrator_prompt, 'not in this Idea Swimlane then')>0 RETURNING 'track rule', id;
+UPDATE swim_lanes SET agent_prompt = replace(agent_prompt, 'Move the ticket to "In Dev Env".', 'Move the ticket to "{{next_lane}}" ({{next_lane_id}}).') WHERE project_path='<repo>' AND id='in-pr' AND next_lane_id='in-dev' AND instr(agent_prompt, 'Move the ticket to "In Dev Env".')>0 RETURNING 'agent', id;
+UPDATE swim_lanes SET agent_prompt = replace(agent_prompt, 'to the Merge request swimlane', 'to the "{{next_lane}}" swimlane ({{next_lane_id}})') WHERE project_path='<repo>' AND id='in-development' AND next_lane_id='in-pr' AND instr(agent_prompt, 'to the Merge request swimlane')>0 RETURNING 'agent', id;
+UPDATE swim_lanes SET agent_prompt = replace(agent_prompt, 'ticket status to ''PRD''.', 'ticket status to "{{next_lane}}" ({{next_lane_id}}).') WHERE project_path='<repo>' AND id='idea' AND next_lane_id='prd' AND instr(agent_prompt, 'ticket status to ''PRD''.')>0 RETURNING 'agent', id;
+COMMIT;
+PRAGMA integrity_check;
+BEGIN IMMEDIATE;
+UPDATE swim_lanes SET agent_prompt = replace(agent_prompt, 'Move the ticket to "{{next_lane}}" ({{next_lane_id}}).', 'Move the ticket to "Release" (in-dev).') WHERE project_path='<repo>' AND id='in-pr' AND instr(agent_prompt,'{{next_lane}}')>0 RETURNING id;
+UPDATE swim_lanes SET agent_prompt = replace(agent_prompt, 'to the "{{next_lane}}" swimlane ({{next_lane_id}})', 'to the "Merge Request Review" swimlane (in-pr)') WHERE project_path='<repo>' AND id='in-development' AND instr(agent_prompt,'{{next_lane}}')>0 RETURNING id;
+COMMIT;
+PRAGMA integrity_check;
+SELECT id,agent_prompt,current_agent_orchestrator_prompt,orchestrator_prompt_override FROM swim_lanes ORDER BY project_path,position;
+SELECT * FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT value FROM user_settings WHERE key='default_agent_orchestrator_prompt';
+SELECT lane_id,move_to_lane_id,branch_name,json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE id='<ticket>';
+SELECT name,sql FROM sqlite_master WHERE type='trigger' AND tbl_name='tickets';
+SELECT number,lane_id,move_to_lane_id,next_lane_rules_json FROM tickets WHERE project_path='<repo>' AND lane_id<>'in-production' AND (coalesce(move_to_lane_id,'')<>'' OR coalesce(next_lane_rules_json,'') NOT IN ('','[]','null'));
+SELECT lane_id,move_to_lane_id,count(*),max(number) FROM tickets WHERE project_path='<repo>' AND coalesce(move_to_lane_id,'')<>'' GROUP BY 1,2;
+SELECT number,lane_id,move_to_lane_id,json_extract(agent_run_json,'$.startedAt'),json_extract(agent_run_json,'$.laneId'),json_extract(agent_run_json,'$.tabTitle') FROM tickets WHERE project_path='<repo>' AND json_extract(agent_run_json,'$.startedAt')>'2026-12-28T17:00';
+SELECT v.ticket_id,t.number,v.lane_id,v.entered_at,v.left_at FROM ticket_lane_visits v JOIN tickets t ON t.id=v.ticket_id WHERE t.project_path='<repo>' AND v.lane_id IN ('in-pr','in-development') AND v.entered_at>'2026-12-28T17:00';
+SELECT id,instr(agent_prompt,'{{next_lane}}') FROM swim_lanes WHERE project_path='<repo>' AND id IN ('idea','in-pr','in-development');
+SELECT number,lane_id,move_to_lane_id,next_lane_rules_json FROM tickets WHERE project_path='<repo>' AND number IN (361,365);
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-28 — ticket #355 Merge Request Review lane (session 98748b97)
+Live database, `<repo>` and `<ticket>` as in the Idea lane entry above. No app queries changed. The test app ran on a scratch copy, where six lanes were renamed.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=355;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id,next_lane_id,instr(coalesce(agent_prompt,'')||coalesce(current_agent_orchestrator_prompt,''),'In Dev Env'),instr(coalesce(current_agent_orchestrator_prompt,''),'Idea Swimlane'),instr(current_agent_orchestrator_prompt,'"{{lane_name}}" lane ({{lane_id}})') FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (339,344);
+SELECT max(number) FROM tickets WHERE project_path='<repo>';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (description LIKE '%{{next_lane}}%' OR title LIKE '%next_lane%');
+SELECT sql FROM sqlite_master WHERE name='tickets';
+SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name='tickets';
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' ORDER BY number DESC LIMIT 2;
+SELECT pull_request_url,lane_id FROM tickets WHERE project_path='<repo>' AND number=355;
+```
+Writes through `scripts/pt.mjs`:
+```
+pt ticket pr 355 --url https://github.com/notTag/Phase999/pull/384 --state open
+pt ticket create --title "Agent prompts name the next lane as text, so a rename leaves the old name" --lane <backlog> --labels bug --description-file <scratchpad>/desc.md
+pt ticket pr 355 --url https://github.com/notTag/Phase999/pull/384 --state merged
+pt ticket move 355 --to in-dev --from in-pr
+```
+
 ## 2026-12-28 — ticket #356 Idea lane (session b4a573d1)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `166761f3-cbe1-4cdc-9b8a-7779171d0008`. No app queries changed.
 ```sql
