@@ -7476,3 +7476,22 @@ DELETE FROM <table> WHERE <column> = $1;
 | `lane_store`, `workflow_store` | E15, E21-E25 | | | |
 
 E43 counts closed tickets with one grouped `SELECT` over `projects`, `project_members`, `tickets` and `swim_lanes` (`server/internal/postgres/metrics.go`).
+
+Stores (E27-E42), Go server on Postgres. Same statement shapes as above:
+| Tables | Read | Insert | Update | Delete |
+|---|---|---|---|---|
+| `lane_store` | E27-E32, E34 | E28 | E28, E30 | E29 |
+| `lane_store_versions` | E30-E33 | E28, E30 | | cascade |
+| `workflow_store` | E35, E36, E39-E42 | E36 | E36, E40 | E37 |
+| `workflow_store_versions` | E38-E41 | E36, E40 | | cascade |
+| `swim_lanes` | E27-E32, E34, E36, E39-E41 | E31, E40, E41 | E28, E29, E31, E32 | E40, E41 |
+| `workflows` | E27-E32, E35-E42 | E36, E39-E41 | E28, E29, E31, E32, E36, E37, E39-E41 | |
+| `tickets` | | | E40, E41 (clears `closed_at` in open lanes) | |
+| `projects` | E28-E33, E36-E41 | | E36, E39-E41 | |
+
+Run on the temporary database `t340_live`, to compare "has local edits" with the app's code:
+```sql
+UPDATE workflows SET synced_at = NULL, locked = 0 WHERE store_entry_id IS NOT NULL;
+UPDATE swim_lanes SET synced_at = NULL WHERE store_entry_id IS NOT NULL;
+UPDATE workflows SET locked = 0;
+```

@@ -152,6 +152,7 @@ go run . serve
 - Endpoints are listed in `server/internal/api/routes.go`. Projects are named by path, in the query or body.
 - `GET /v1/state` is a full load, and `POST /v1/state/changes` saves a set of changed rows, all or nothing.
 - `GET /v1/events` is a Server-Sent Events stream. `ready` comes first, then `change` with the project and the writer's `X-Client-Id`. No project means reload everything. Rows changed directly in Postgres send no event.
+- Taking lanes or a workflow from a store is two calls to the same endpoint. The first returns the prompts and a `revision` and saves nothing. The caller writes the prompt files, then sends the request again with `revision`, the text it read back in `written`, and any new `paths`. A `409` means something changed in between.
 - `migrate-sqlite` only reads the SQLite file. It copies everything or nothing, and each refusal says how to fix it.
 - `docker compose down` stops Postgres and keeps its data; add `-v` to delete the data too.
 
