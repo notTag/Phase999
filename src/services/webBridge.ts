@@ -146,8 +146,30 @@ export const webBridge = {
   createProject: (request) => invoke('project:create', request),
   openProjectIn: (projectPath, targetId, command, title, remote) =>
     invoke('project:open-in', { projectPath, targetId, command, title, ...remote }),
-  autoRunLane: (projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator) =>
-    invoke('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator }),
+  autoRunLane: (
+    projectPath,
+    targetId,
+    tickets,
+    useWorktrees,
+    orchestrator,
+    orchestratorMachine,
+    remotePaths,
+    leadOrchestrator,
+    sessionWindows,
+    isHandoff
+  ) =>
+    invoke('lane:auto-run', {
+      projectPath,
+      targetId,
+      tickets,
+      useWorktrees,
+      orchestrator,
+      orchestratorMachine,
+      remotePaths,
+      leadOrchestrator,
+      sessionWindows,
+      isHandoff
+    }),
   listMachines: () => invoke('machines:list'),
   saveMachine: (machine) => invoke('machines:save', machine),
   removeMachine: (machineId) => invoke('machines:remove', machineId),

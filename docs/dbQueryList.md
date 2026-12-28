@@ -6015,3 +6015,15 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #363 In Development lane (session 9b2ae6ac)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as above. No app queries changed: the window choice is saved inside the existing `boardPreferences` JSON.
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,next_lane_rules_json,checklist_json,github_pr_url FROM tickets WHERE id='<ticket>'; -- failed: no such column github_pr_url
+SELECT group_concat(name,' ') FROM pragma_table_info('tickets');
+SELECT lane_id,move_to_lane_id,next_lane_rules_json,checklist_json,pull_request_url,labels_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='<pr-url>', lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

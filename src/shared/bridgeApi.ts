@@ -25,6 +25,7 @@ import type {
   SavedMachine,
   ScanProgress,
   ScanResult,
+  SessionWindowChoice,
   SwimLane,
   TabFocusResult,
   TabLiveness,
@@ -238,7 +239,9 @@ export interface Phase999Bridge {
     orchestrator?: TerminalTab,
     orchestratorMachine?: string,
     remotePaths?: Record<string, string>,
-    leadOrchestrator?: TerminalTab
+    leadOrchestrator?: TerminalTab,
+    sessionWindows?: SessionWindowChoice,
+    isHandoff?: boolean
   ): Promise<{ runDirectories: string[] }>
   listMachines(): Promise<MachineSettings>
   saveMachine(machine: Omit<SavedMachine, 'id'> & { id?: string }): Promise<MachineSettings>

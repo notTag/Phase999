@@ -49,6 +49,7 @@ import {
   type CompletionMove,
   type FullAutoHandoff,
   type BoardPreferences,
+  type SessionWindowChoice,
   type LanePlacement,
   type NewProjectRequest,
   type NextLaneRule,
@@ -1233,7 +1234,9 @@ export const useProjectsStore = defineStore('projects', {
       orchestrator?: TerminalTab | Promise<TerminalTab>,
       orchestratorMachine?: string,
       remotePaths?: Record<string, string>,
-      leadOrchestrator?: TerminalTab
+      leadOrchestrator?: TerminalTab,
+      sessionWindows?: SessionWindowChoice,
+      isHandoff?: boolean
     ): Promise<boolean> {
       return agentRuns.autoRunLane(
         this,
@@ -1246,7 +1249,9 @@ export const useProjectsStore = defineStore('projects', {
         orchestrator,
         orchestratorMachine,
         remotePaths,
-        leadOrchestrator
+        leadOrchestrator,
+        sessionWindows,
+        isHandoff
       )
     },
 

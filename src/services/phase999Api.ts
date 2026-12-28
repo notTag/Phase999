@@ -21,6 +21,7 @@ import type {
   SavedMachine,
   ScanProgress,
   ScanResult,
+  SessionWindowChoice,
   SwimLane,
   PublishMode,
   TerminalTab,
@@ -301,9 +302,22 @@ export const phase999Api = {
     orchestrator?: TerminalTab,
     orchestratorMachine?: string,
     remotePaths?: Record<string, string>,
-    leadOrchestrator?: TerminalTab
+    leadOrchestrator?: TerminalTab,
+    sessionWindows?: SessionWindowChoice,
+    isHandoff?: boolean
   ) {
-    return bridge().autoRunLane(path, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator)
+    return bridge().autoRunLane(
+      path,
+      targetId,
+      tickets,
+      useWorktrees,
+      orchestrator,
+      orchestratorMachine,
+      remotePaths,
+      leadOrchestrator,
+      sessionWindows,
+      isHandoff
+    )
   },
 
   prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[], remote?: RemoteTarget) {

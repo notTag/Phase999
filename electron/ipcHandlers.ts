@@ -38,6 +38,7 @@ import {
   patchRejection
 } from './ipcValidators.js'
 import {
+  groupTabsByTitle,
   openGhosttyWithCommands,
   openItermWithCommands,
   openTerminalWithCommands,
@@ -47,7 +48,7 @@ import {
 } from './launchers.js'
 import { firstCommitDay, metricWindows, prCounts, pullRequestTimestamps, runningAgentsByProject } from './metrics.js'
 import { createProject } from './newProject.js'
-import { openProjectIn } from './openIn.js'
+import { openProjectIn, type CommandRunner } from './openIn.js'
 import { TERMINAL_TARGETS } from '../src/shared/openInTargets.js'
 import {
   defaultConfigHostLister,
@@ -126,14 +127,19 @@ import {
   homeRelativeRemotePath,
   isAppWrittenAgentCopy,
   isAppWrittenOrchestratorCopy,
+  groupSessionTabs,
   isRemoteMachine,
+  isSessionWindowChoice,
   LOCAL_MACHINE,
   isUuid,
+  needsOwnWindows,
+  sessionWindowsFor,
   shellQuote,
   toPullRequestStatus,
   type Agent,
   type AgentRetryEvent,
   type AutoRunTicketLaunch,
+  type SessionWindowGroup,
   type TabFocusResult,
   type TerminalTab,
   type SwimLane,
@@ -184,7 +190,11 @@ export interface HandlerDependencies {
   renderPdf?: (html: string) => Promise<Uint8Array>
 }
 
-type TerminalCommandRunner = (projectPath: string, tabs: TerminalTab[]) => Promise<unknown>
+type TerminalCommandRunner = (
+  projectPath: string,
+  groups: SessionWindowGroup[],
+  joinsFocusedWindow: boolean
+) => Promise<unknown>
 
 export interface CallContext {
   repository: StateRepository
@@ -619,30 +629,31 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     }
   }
 
-  const openWarpLaunchConfig = async (projectPath: string, tabs: TerminalTab[]) => {
+  const openWarpLaunchConfig = async (projectPath: string, groups: SessionWindowGroup[]) => {
     const configDirectory = sweptWarpConfigDirectory('launch_configurations', WARP_LAUNCH_CONFIG_PREFIX, '.yaml')
     const stem = uniqueStem(WARP_LAUNCH_CONFIG_PREFIX)
     const configPath = path.join(configDirectory, `${stem}.yaml`)
-    writeFileSync(configPath, warpLaunchConfigYaml(stem, projectPath, tabs), 'utf8')
+    writeFileSync(configPath, warpLaunchConfigYaml(stem, projectPath, groups), 'utf8')
     await openUri(`warp://launch/${stem}`)
     removeAfterWarpReadsIt(configPath)
   }
 
-  const openWarpWithCommands = (projectPath: string, tabs: TerminalTab[]) => {
+  const openWarpWithCommands: TerminalCommandRunner = (projectPath, groups, joinsFocusedWindow) => {
     const launch = warpLaunchQueue.then(async () => {
-      const openWarpTabs = (await warpHasWindow()) ? openWarpTabConfigs : openWarpLaunchConfig
-      await openWarpTabs(projectPath, tabs)
+      const opensNewWindows = needsOwnWindows(groups, joinsFocusedWindow) || !(await warpHasWindow())
+      if (opensNewWindows) return openWarpLaunchConfig(projectPath, groups)
+      const tabs = groups.flatMap((group) => group.tabs)
+      return openWarpTabConfigs(projectPath, tabs)
     })
     warpLaunchQueue = launch.catch(() => undefined)
     return launch
   }
 
   // Only the terminals can run a ticket's command; the editors in the allowlist
-  // have no shell to run it in and keep the clipboard hand-off. Warp adds its
-  // tabs to the focused Warp window, or opens one when none is; Ghostty to one
-  // window per project, Space and role (ticket agents or orchestrators) while
-  // that window is still open; Terminal and iTerm2 open
-  // one new window per launch with a tab per command.
+  // have no shell to run it in and keep the clipboard hand-off. Warp adds a
+  // single window group to the focused Warp window, or opens one window per
+  // group; Ghostty keeps one window per project, Space and group while that
+  // window is still open; Terminal and iTerm2 open one new window per group.
   const MAC_COMMAND_RUNNERS: Record<string, TerminalCommandRunner> = {
     warp: openWarpWithCommands,
     terminal: openTerminalWithCommands,
@@ -651,13 +662,18 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
   }
   const platformCommandRunners = process.platform === 'darwin' ? MAC_COMMAND_RUNNERS : {}
   const launchingRunners = dependencies.commandRunners ?? platformCommandRunners
-  const clearingExitMarkers = (runCommands: TerminalCommandRunner): TerminalCommandRunner => (projectPath, tabs) => {
+  const clearingExitMarkers = (runCommands: TerminalCommandRunner): TerminalCommandRunner => (projectPath, groups, joinsFocusedWindow) => {
+    const tabs = groups.flatMap((group) => group.tabs)
     clearExitMarkers(tabExitMarkerDirectory, tabs)
-    return runCommands(projectPath, tabs)
+    return runCommands(projectPath, groups, joinsFocusedWindow)
   }
   const COMMAND_RUNNERS = Object.fromEntries(
     Object.entries(launchingRunners).map(([targetId, runCommands]) => [targetId, clearingExitMarkers(runCommands)])
   )
+  const openInCommandRunnerFor = (targetId: string): CommandRunner | undefined => {
+    const runCommands = process.platform === 'darwin' ? COMMAND_RUNNERS[targetId] : undefined
+    return runCommands && ((projectPath, tabs) => runCommands(projectPath, groupTabsByTitle(tabs), true))
+  }
   const RUNNERS_THAT_HAND_FOCUS_BACK = new Set(['ghostty'])
   const launchInFrontOf = <T>(caller: CallContext, targetId: string, launch: () => Promise<T>) => {
     const keepInFront = dependencies.keepCallerWindowInFront
@@ -1132,7 +1148,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return openProjectIn(payload, {
         assertScannedProjectPath: (projectPath) => assertScannedProjectPath(repository, projectPath),
         writeClipboard: (text) => void dependencies.writeClipboard(text),
-        commandRunnerFor: (targetId) => (isMac ? COMMAND_RUNNERS[targetId] : undefined),
+        commandRunnerFor: openInCommandRunnerFor,
         openFolder: (appName, projectPath) => (isMac ? openWithApp(appName, projectPath) : dependencies.openPath(projectPath)),
         remoteCommandFor: (machineRef, remotePath, command) => {
           const settings = machineSettingsOf(repository)
@@ -1148,7 +1164,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     // resolved against the runner table, so only a known terminal is launched.
     'lane:auto-run': async (payload, caller) => {
       const { repository } = caller
-      const { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator } = (payload ?? {}) as {
+      const { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator, sessionWindows = {}, isHandoff } = (payload ?? {}) as {
         projectPath?: unknown
         targetId?: unknown
         tickets?: unknown
@@ -1157,10 +1173,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         orchestratorMachine?: unknown
         remotePaths?: unknown
         leadOrchestrator?: unknown
+        sessionWindows?: unknown
+        isHandoff?: unknown
       }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
       if (!Array.isArray(tickets)) throw new Error('No tickets to run.')
       if (!tickets.every(isAutoRunTicketLaunch)) throw new Error('Invalid Auto Run ticket.')
+      if (!isSessionWindowChoice(sessionWindows)) throw new Error('Invalid Auto Run windows.')
       const orchestratorLaunch = orchestratorTab(orchestrator)
       const leadOrchestratorLaunch = orchestratorTab(leadOrchestrator)
       const opensOrchestrator = Boolean(orchestratorLaunch || leadOrchestratorLaunch)
@@ -1231,14 +1250,19 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         const title = usableTabTitle(ticket.title)
         return { command: tabCommandFor(ticket, runDirectories[index], title), title }
       })
-      const orchestratorTabs = () => {
-        const launches = [orchestratorLaunch, leadOrchestratorLaunch].filter((launch) => launch !== undefined)
-        if (!orchestratorRemoteRun) return launches
+      const onOrchestratorMachine = (launch: TerminalTab | undefined): TerminalTab[] => {
+        if (!launch) return []
+        if (!orchestratorRemoteRun) return [launch]
         const orchestratorRoot = ownOrchestratorRun?.remoteRoot ?? remoteRootByRef.get(orchestratorMachineRef) ?? orchestratorRemoteRun.path
-        return launches.map((launch) => remoteTab(launch, orchestratorRemoteRun.machine, orchestratorRoot))
+        return [remoteTab(launch, orchestratorRemoteRun.machine, orchestratorRoot)]
       }
-      const allTabs = [...ticketTabs, ...orchestratorTabs()]
-      await launchInFrontOf(caller, targetId, () => runCommands(normalized, allTabs))
+      const sessionTabs = {
+        ticketTabs,
+        orchestratorTabs: onOrchestratorMachine(orchestratorLaunch),
+        leadTabs: onOrchestratorMachine(leadOrchestratorLaunch)
+      }
+      const windowGroups = groupSessionTabs(sessionTabs, sessionWindowsFor(targetId, sessionWindows))
+      await launchInFrontOf(caller, targetId, () => runCommands(normalized, windowGroups, isHandoff === true))
       return { runDirectories }
     },
 

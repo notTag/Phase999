@@ -175,3 +175,16 @@ None
 	- Answer (Design agent): in Terminal, iTerm2 and Warp whenever a visible window box is unchecked, once, under the first unchecked box
 - Where does the Lead window box go?
 	- Answer (Design agent): indented under "Start a Lead orchestrator", shown only while that box is ticked and usable
+
+## Ticket #363, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do separate and shared windows work in each terminal?
+	- Answer (tested live): yes in Ghostty, iTerm2 and Warp. Terminal opens separate windows, but any launch with two or more tabs in one window fails on this Mac with "Terminal did not open a new tab."
+- Is that Terminal failure from this ticket?
+	- Answer: no. The script on `main` fails the same way

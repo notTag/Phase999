@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import { launchOnMachine, type AutoRunChoice, type BoardAutoRunDefaults } from '@/shared/autoRun'
-import { effectiveMachine, type AutoRunLaunchEntry, type LeadOrchestratorSettings, type SwimLane, type Ticket } from '@/shared/projectTypes'
+import { effectiveMachine, type AutoRunLaunchEntry, type LeadOrchestratorSettings, type SessionWindowChoice, type SwimLane, type Ticket } from '@/shared/projectTypes'
 import { useMachinesStore } from '@/stores/machines'
 import AutoRunConfirmModal from './AutoRunConfirmModal.vue'
 
@@ -12,6 +12,7 @@ const PROJECT_PATH = '/code/app'
 const REMOTE_MACHINE = 'pc'
 
 const boardDefaults = ref<BoardAutoRunDefaults>({})
+const savedSessionWindows = ref<SessionWindowChoice>({})
 const isLeadOrchestratorRunning = vi.fn(async () => false)
 const leadOrchestratorSettings = ref<LeadOrchestratorSettings>({})
 
@@ -33,6 +34,7 @@ vi.mock('./boardContext', () => ({
     autoRunDefaults: boardDefaults,
     board: computed(() => ({ leadOrchestratorSettings: leadOrchestratorSettings.value })),
     openInStore: { selectedId: 'ghostty' },
+    preferences: computed(() => ({ sessionWindows: savedSessionWindows.value })),
     projectPath: computed(() => PROJECT_PATH),
     store: { isLeadOrchestratorRunning }
   })
@@ -344,5 +346,104 @@ describe('AutoRunConfirmModal with no tickets to run (#301)', () => {
 
   it('offers no orchestrator start when a ticket run loses its tickets while open', () => {
     expect(mountEmpty(false).find('.auto-run-title').text()).not.toContain('orchestrator')
+  })
+})
+
+describe('AutoRunConfirmModal session windows (#363)', () => {
+  const TICKET_LABEL = 'Open ticket agents in a separate window from the orchestrator'
+  const LEAD_LABEL = 'Open the Lead in a separate window from the orchestrator'
+  const START_LEAD_LABEL = 'Start a Lead orchestrator'
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    boardDefaults.value = {}
+    savedSessionWindows.value = {}
+    leadOrchestratorSettings.value = {}
+    isLeadOrchestratorRunning.mockResolvedValue(false)
+  })
+
+  const mountModal = (props: { tickets?: Ticket[]; startsOrchestratorOnly?: boolean } = {}) => {
+    const wrapper = mount(AutoRunConfirmModal, { props: { lane, tickets: [ticketWithoutMachine], ...props } })
+    const boxLabelled = (text: string) =>
+      wrapper.findAll('label').find((label) => label.text() === text)?.find<HTMLInputElement>('input')
+    const isChecked = (text: string) => boxLabelled(text)?.element.checked
+    const pickTerminal = (terminalId: string) => wrapper.find('select[aria-label="Shell"]').setValue(terminalId)
+    const hints = () => wrapper.findAll('#auto-run-window-hint')
+    return { wrapper, boxLabelled, isChecked, pickTerminal, hints }
+  }
+
+  it("starts each box on the picked terminal's default", async () => {
+    const { boxLabelled, isChecked, pickTerminal } = mountModal()
+    await boxLabelled(START_LEAD_LABEL)!.setValue(true)
+    expect([isChecked(TICKET_LABEL), isChecked(LEAD_LABEL)]).toEqual([true, false])
+    for (const terminalId of ['terminal', 'iterm2', 'warp']) {
+      await pickTerminal(terminalId)
+      expect([isChecked(TICKET_LABEL), isChecked(LEAD_LABEL)]).toEqual([false, false])
+    }
+  })
+
+  it('keeps a saved or changed box when the terminal changes', async () => {
+    savedSessionWindows.value = { ticketsSeparate: false }
+    const { boxLabelled, isChecked, pickTerminal } = mountModal()
+    expect(isChecked(TICKET_LABEL)).toBe(false)
+    await boxLabelled(TICKET_LABEL)!.setValue(true)
+    await pickTerminal('warp')
+    expect(isChecked(TICKET_LABEL)).toBe(true)
+  })
+
+  it('shows the Lead box only while a Lead is being started, and keeps its value', async () => {
+    const { boxLabelled, isChecked } = mountModal()
+    expect(boxLabelled(LEAD_LABEL)).toBeUndefined()
+    await boxLabelled(START_LEAD_LABEL)!.setValue(true)
+    await boxLabelled(LEAD_LABEL)!.setValue(true)
+    await boxLabelled(START_LEAD_LABEL)!.setValue(false)
+    expect(boxLabelled(LEAD_LABEL)).toBeUndefined()
+    await boxLabelled(START_LEAD_LABEL)!.setValue(true)
+    expect(isChecked(LEAD_LABEL)).toBe(true)
+  })
+
+  it('hides the Lead box when a Lead is already running', async () => {
+    isLeadOrchestratorRunning.mockResolvedValue(true)
+    const { boxLabelled } = mountModal()
+    await flushPromises()
+    expect(boxLabelled(LEAD_LABEL)).toBeUndefined()
+  })
+
+  it('hides both boxes for Headless', async () => {
+    const { boxLabelled, pickTerminal } = mountModal()
+    await boxLabelled(START_LEAD_LABEL)!.setValue(true)
+    await pickTerminal('headless')
+    expect(boxLabelled(TICKET_LABEL)).toBeUndefined()
+    expect(boxLabelled(LEAD_LABEL)).toBeUndefined()
+  })
+
+  it('hides the ticket box when the orchestrator starts alone', () => {
+    const { boxLabelled } = mountModal({ tickets: [], startsOrchestratorOnly: true })
+    expect(boxLabelled(TICKET_LABEL)).toBeUndefined()
+  })
+
+  it('shows one hint, described by every unchecked box', async () => {
+    const { boxLabelled, pickTerminal, hints } = mountModal()
+    await boxLabelled(START_LEAD_LABEL)!.setValue(true)
+    expect(hints()).toHaveLength(0)
+    await pickTerminal('iterm2')
+    expect(hints()).toHaveLength(1)
+    expect(hints()[0].text()).toContain("iTerm2 can't add tabs to a window that's already open")
+    const describedBy = [TICKET_LABEL, LEAD_LABEL].map((text) => boxLabelled(text)!.attributes('aria-describedby'))
+    expect(describedBy).toEqual(['auto-run-window-hint', 'auto-run-window-hint'])
+    await boxLabelled(TICKET_LABEL)!.setValue(true)
+    expect(hints()).toHaveLength(1)
+    expect(hints()[0].element.closest('.auto-run-lead-window')).not.toBeNull()
+    await boxLabelled(LEAD_LABEL)!.setValue(true)
+    expect(hints()).toHaveLength(0)
+  })
+
+  it('emits only the boxes the user changed', async () => {
+    const untouched = await emittedPicks(mountModal().wrapper)
+    expect(untouched.changedSessionWindows).toEqual({})
+    const { wrapper, boxLabelled } = mountModal()
+    await boxLabelled(TICKET_LABEL)!.setValue(false)
+    const changed = await emittedPicks(wrapper)
+    expect(changed.changedSessionWindows).toEqual({ ticketsSeparate: false })
   })
 })
