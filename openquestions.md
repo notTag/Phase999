@@ -737,3 +737,18 @@ None
 
 - Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
+
+## Ticket #371, Idea lane, 2026-12-28
+
+### Open
+
+- May agents use grep in shell commands, or does the ban stay?
+	- Recommended: allow it, by adding `grep` and `rg` to RTK's `exclude_commands` and updating the grep line in `~/.claude/CLAUDE.md`. Both are the user's own settings, so an agent should not decide this
+	- Otherwise: keep the ban and add a board rule telling agents to avoid grep and run required steps on their own
+
+### Answered
+
+- Would project allow rules have prevented the denials on #354 and #362?
+	- Answer (Idea agent, from the transcripts): no. Both commands contained a grep, which the RTK hook turns into the denied `rtk grep`, and a deny rule wins over an allow rule
+- Should the app check lane prompt commands when Auto Run starts?
+	- Answer (Idea agent): no. It would not have caught these cases, and the app cannot predict the commands an agent writes
