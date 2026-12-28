@@ -769,3 +769,18 @@ None
 	- Answer (PRD agent): last in the group that collapses into the `⋯` menu, in both headers. Design can change the position
 - What happens offline?
 	- Answer (PRD agent): the button stays enabled and the browser shows its own error
+
+## Ticket #379, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Where does the button sit?
+	- Answer (Design agent): last in the group that collapses, in both headers, as the PRD suggested
+- Does it need its own colour or style?
+	- Answer (Design agent): no. It's a plain secondary button with a full-colour cup, and needs no new CSS
+- Is it OK that both headers now collapse into `⋯` at the default 1280px window?
+	- Answer (Design agent default): yes, the ticket asks for the button in both headers. The alternative is to keep Support permanently in `⋯` on the board

@@ -56,6 +56,27 @@ Create once, live, in East End Systems (`acct_1Um0E6DUtna9y25T`), during In Deve
 - [ ] One component test: the name is "Support" and a click opens the payment link
 - [ ] `feature-map.md` lists the button in both headers
 
+## Design
+Mock: `Design/t379-support-button.html`, 7 frames on the app's real CSS. Attached to the ticket as "Design 1". Stitch timed out with no screen.
+
+- **Button:** `☕ Support`, a plain `button.secondary`. Same height, border, fill, hover and focus ring as its neighbours. **No new CSS**
+- **Cup:** the `☕` emoji in full colour, like `📊` on Metrics. Markup: `<span aria-hidden="true">☕</span> Support`
+- **Tooltip:** "Support Phase999 (opens Stripe in your browser)"
+- **Position:** last in the group that collapses, as the PRD has it. Dashboard: after "Dirs", before "Scan". Board: after "+ Swim lane", before "⚙ Settings"
+- **In the `⋯` menu:** last row, full width, left-aligned like the others
+- **Motion, badge or accent colour:** none. It shouldn't compete with "Scan" or "+ Ticket"
+
+**Both headers now collapse at the default 1280px window.** Support adds about 114px:
+
+| Header | Width needed before | With Support |
+|---|---|---|
+| Dashboard | 1168px | 1282px |
+| Board | about 1278px | 1391px |
+
+So at 1280px, "Open Tab", "Pull issues", "+ Swim lane" and the others move into `⋯` along with Support. Widths vary with the theme, "Open In", workflow and project names. Accepted, because the ticket asks for the button in both headers and the `⋯` menu keeps everything reachable. If one-click access at 1280px matters more, keep Support permanently in `⋯` on the board.
+
+Measured in headless Chrome with a static mock. Check in the running app: the collapse at 1280px and 960px, and keyboard focus.
+
 ## Out of scope
 - Recurring support, other currencies, in-app checkout
 - Webhooks, supporter badges, tracking who paid
