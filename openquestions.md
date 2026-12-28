@@ -124,3 +124,18 @@ None
 	- Answer (review agent): compile it again straight away, without a restart, so the open app can still reload with its error on screen
 - Merge PR #380 before v0.16.0 is published?
 	- Answer (review agent): yes, following the later #351 decision that a pending release should not hold up the pipeline. PR #379 had already merged ahead of v0.16.0, so its tag needs sorting out by hand either way
+
+## Ticket #366, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which projects count as "visible"?
+	- Answer (ticket): the ones showing under the current filter. Search and the other filters count too
+- How are tabs from several projects arranged?
+	- Answer (agent default): grouped by project in the Dashboard's sort order; projects with no open tabs are left out
+- Can the Lead orchestrator be started from the Dashboard's modal?
+	- Answer (agent default): no, the ticket only asks for a list. "Run" stays on the board

@@ -5961,3 +5961,20 @@ SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), pull_request_url FRO
 UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #366 Idea lane (session 31a53d76)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `043628f8-801c-4d3e-b298-ed3f28077608`. No app queries changed.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND title LIKE '%tab%' ORDER BY number;
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=336;
+SELECT labels_json,count(*) FROM tickets WHERE project_path='<repo>' AND number>300 GROUP BY 1 ORDER BY 2 DESC LIMIT 12;
+SELECT count(*) FROM projects;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description, updated_at FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["feature","agents"]', branch_name='t366-add-open-tab', worktree_path='<repo>/.worktrees/t366', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND updated_at='2026-12-28T17:16:02.213Z' RETURNING number, lane_id;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+SELECT lane_id, typeof(description), branch_name, worktree_path, labels_json FROM tickets WHERE id='<ticket>';
+```
