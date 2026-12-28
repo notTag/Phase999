@@ -737,3 +737,20 @@ None
 
 - Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
+
+## Ticket #341, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What if the config file is broken or names an unknown backend?
+	- Answer (Idea agent): launch stops with the error dialog. Falling back to SQLite would split the data, the same as with an unreachable server
+- Should a timed-out write be sent again?
+	- Answer (Idea agent): no. It may have been committed, so report the failure and reload
+- Can agents use a board in API mode before #342?
+	- Answer (Idea agent): not for real work. Their prompts still name the SQLite file, so the README says so
+- Do all storage tests run against both backends?
+	- Answer (Idea agent): the behavior tests do. Migration, backfill and snapshot tests are about the SQLite file and stay SQLite-only
