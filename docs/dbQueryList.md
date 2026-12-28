@@ -5999,3 +5999,48 @@ SELECT typeof(description), length(description), branch_name, worktree_path, mov
 UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #355 In Development lane (session b4dbd3d3)
+Live database, `<repo>` and `<ticket>` as in the Idea lane entry above. No app queries changed.
+```sql
+SELECT id,name,next_lane_id,agent_file_path,orchestrator_file_path,agent_prompt,current_agent_orchestrator_prompt,orchestrator_prompt_override FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT count(*) FROM tickets WHERE number=9046;
+PRAGMA table_info(swim_lanes);
+PRAGMA table_info(workflows);
+SELECT id,name,length(lanes_json),instr(lanes_json,'In Dev Env'),instr(lanes_json,'this Idea Swimlane') FROM workflows WHERE project_path='<repo>';
+SELECT key,length(value),instr(value,'In Dev Env') FROM user_settings WHERE key LIKE '%prompt%' OR key LIKE '%rule%';
+SELECT id,orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND trim(coalesce(orchestrator_prompt,''))<>'';
+SELECT name,sql FROM sqlite_master WHERE sql LIKE '%workflow%';
+SELECT json_extract(value,'$.id'),json_extract(value,'$.name'),instr(value,'In Dev Env') FROM workflows, json_each(lanes_json) WHERE workflows.id='default' AND project_path='<repo>';
+SELECT active_workflow_id,default_workflow_id,length(lead_orchestrator_prompt),instr(coalesce(lead_orchestrator_prompt,'')||coalesce(global_agent_rules_json,'')||coalesce(global_orchestrator_rules_json,''),'In Dev Env') FROM projects WHERE path='<repo>';
+SELECT id,name,locked FROM workflows WHERE project_path='<repo>';
+SELECT id,name,origin_project_path,instr(lanes_json||prompts_json,'In Dev Env') FROM workflow_store;
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+UPDATE swim_lanes SET current_agent_orchestrator_prompt = replace(current_agent_orchestrator_prompt, '"In Dev Env" lane', '"{{lane_name}}" lane ({{lane_id}})') WHERE project_path='<repo>' AND id='in-dev' AND instr(current_agent_orchestrator_prompt, '"In Dev Env" lane')>0 RETURNING 'own name', id;
+UPDATE swim_lanes SET current_agent_orchestrator_prompt = replace(current_agent_orchestrator_prompt, '"Merge Request" lane', '"{{lane_name}}" lane ({{lane_id}})') WHERE project_path='<repo>' AND id='in-pr' AND instr(current_agent_orchestrator_prompt, '"Merge Request" lane')>0 RETURNING 'own name', id;
+UPDATE swim_lanes SET current_agent_orchestrator_prompt = replace(current_agent_orchestrator_prompt, 'not in this Idea Swimlane then', 'not in the "{{lane_name}}" lane ({{lane_id}}) then') WHERE project_path='<repo>' AND id IN ('idea','prd','85cbe823-60ff-4ab2-9268-6e025800da00','in-development','in-pr','in-dev') AND instr(current_agent_orchestrator_prompt, 'not in this Idea Swimlane then')>0 RETURNING 'track rule', id;
+UPDATE swim_lanes SET agent_prompt = replace(agent_prompt, 'Move the ticket to "In Dev Env".', 'Move the ticket to "{{next_lane}}" ({{next_lane_id}}).') WHERE project_path='<repo>' AND id='in-pr' AND next_lane_id='in-dev' AND instr(agent_prompt, 'Move the ticket to "In Dev Env".')>0 RETURNING 'agent', id;
+UPDATE swim_lanes SET agent_prompt = replace(agent_prompt, 'to the Merge request swimlane', 'to the "{{next_lane}}" swimlane ({{next_lane_id}})') WHERE project_path='<repo>' AND id='in-development' AND next_lane_id='in-pr' AND instr(agent_prompt, 'to the Merge request swimlane')>0 RETURNING 'agent', id;
+UPDATE swim_lanes SET agent_prompt = replace(agent_prompt, 'ticket status to ''PRD''.', 'ticket status to "{{next_lane}}" ({{next_lane_id}}).') WHERE project_path='<repo>' AND id='idea' AND next_lane_id='prd' AND instr(agent_prompt, 'ticket status to ''PRD''.')>0 RETURNING 'agent', id;
+COMMIT;
+PRAGMA integrity_check;
+BEGIN IMMEDIATE;
+UPDATE swim_lanes SET agent_prompt = replace(agent_prompt, 'Move the ticket to "{{next_lane}}" ({{next_lane_id}}).', 'Move the ticket to "Release" (in-dev).') WHERE project_path='<repo>' AND id='in-pr' AND instr(agent_prompt,'{{next_lane}}')>0 RETURNING id;
+UPDATE swim_lanes SET agent_prompt = replace(agent_prompt, 'to the "{{next_lane}}" swimlane ({{next_lane_id}})', 'to the "Merge Request Review" swimlane (in-pr)') WHERE project_path='<repo>' AND id='in-development' AND instr(agent_prompt,'{{next_lane}}')>0 RETURNING id;
+COMMIT;
+PRAGMA integrity_check;
+SELECT id,agent_prompt,current_agent_orchestrator_prompt,orchestrator_prompt_override FROM swim_lanes ORDER BY project_path,position;
+SELECT * FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT value FROM user_settings WHERE key='default_agent_orchestrator_prompt';
+SELECT lane_id,move_to_lane_id,branch_name,json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE id='<ticket>';
+SELECT name,sql FROM sqlite_master WHERE type='trigger' AND tbl_name='tickets';
+SELECT number,lane_id,move_to_lane_id,next_lane_rules_json FROM tickets WHERE project_path='<repo>' AND lane_id<>'in-production' AND (coalesce(move_to_lane_id,'')<>'' OR coalesce(next_lane_rules_json,'') NOT IN ('','[]','null'));
+SELECT lane_id,move_to_lane_id,count(*),max(number) FROM tickets WHERE project_path='<repo>' AND coalesce(move_to_lane_id,'')<>'' GROUP BY 1,2;
+SELECT number,lane_id,move_to_lane_id,json_extract(agent_run_json,'$.startedAt'),json_extract(agent_run_json,'$.laneId'),json_extract(agent_run_json,'$.tabTitle') FROM tickets WHERE project_path='<repo>' AND json_extract(agent_run_json,'$.startedAt')>'2026-12-28T17:00';
+SELECT v.ticket_id,t.number,v.lane_id,v.entered_at,v.left_at FROM ticket_lane_visits v JOIN tickets t ON t.id=v.ticket_id WHERE t.project_path='<repo>' AND v.lane_id IN ('in-pr','in-development') AND v.entered_at>'2026-12-28T17:00';
+SELECT id,instr(agent_prompt,'{{next_lane}}') FROM swim_lanes WHERE project_path='<repo>' AND id IN ('idea','in-pr','in-development');
+SELECT number,lane_id,move_to_lane_id,next_lane_rules_json FROM tickets WHERE project_path='<repo>' AND number IN (361,365);
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

@@ -750,7 +750,7 @@ One section, two captioned groups laid out in wrapping rows that span the modal 
 
 ---
 
-### 3.13 Release dialog (Release… on the In Dev Env lane) — `src/components/board/ReleaseDialog.vue`, `electron/release.ts`
+### 3.13 Release dialog (Release… on the Release lane (`in-dev`)) — `src/components/board/ReleaseDialog.vue`, `electron/release.ts`
 
 Ships every ready ticket in the lane as one minor version, without an agent. A person always confirms; nothing starts a release on its own.
 

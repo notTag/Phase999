@@ -152,3 +152,18 @@ None
 	- Answer (PRD agent): no. It changes prompt text, a doc heading and tests, so it goes to In Development
 - Are there stale lane names the Idea lane missed?
 	- Answer (PRD agent, from the database): yes. Five other lanes' orchestrators say "this Idea Swimlane", and the In Development agent prompt names the Merge request lane. Both are in the PRD
+
+## Ticket #355, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Are tokens in the "Additional context" file text filled at launch?
+	- Answer (In Development agent, from the code): yes, by `filledMarkdownContext`, for lane agents and lane orchestrators
+- Does the app still read `orchestrator_prompt_override`?
+	- Answer (In Development agent, from the code): only when upgrading a database older than schema 7, so its text was left alone
+- Why do the In Development and Merge Request Review agent prompts name the next lane as text instead of `{{next_lane}}`?
+	- Answer (In Development agent, from the code and the database): the PRD lane writes a pick to `move_to_lane_id`, and a ticket an agent moves with SQL keeps it. `{{next_lane}}` would then send a merged ticket back to In Development or Design. The prompts use the current name plus the id. Once a lane change clears the pick, they can use the tokens
