@@ -5,27 +5,26 @@
     "": {
       "name": "phase999",
       "dependencies": {
-        "@nick_tag_tech/themes": "^0.1.2",
-        "@vitejs/plugin-vue": "^5.2.4",
-        "dompurify": "^3.4.8",
-        "electron-is-dev": "^3.0.1",
         "electron-updater": "^6.8.9",
-        "pinia": "^2.3.1",
-        "vue": "^3.5.16",
-        "vue-router": "^4.5.1",
       },
       "devDependencies": {
+        "@nick_tag_tech/themes": "^0.1.2",
         "@types/dompurify": "^3.2.0",
         "@types/node": "^22.15.29",
+        "@vitejs/plugin-vue": "^5.2.4",
         "@vue/test-utils": "^2.6.0",
         "@vue/tsconfig": "^0.7.0",
         "concurrently": "^9.1.2",
+        "dompurify": "^3.4.8",
         "electron": "^35.4.0",
         "electron-builder": "^26.15.5",
         "happy-dom": "^21.0.4",
+        "pinia": "^2.3.1",
         "typescript": "^5.8.3",
         "vite": "^6.3.5",
         "vitest": "^3.2.2",
+        "vue": "^3.5.16",
+        "vue-router": "^4.5.1",
         "vue-tsc": "^2.2.10",
         "wait-on": "^8.0.3",
       },
@@ -425,8 +424,6 @@
     "electron-builder": ["electron-builder@26.18.0", "", { "dependencies": { "app-builder-lib": "26.18.0", "builder-util": "26.16.0", "builder-util-runtime": "9.7.0", "chalk": "^4.1.2", "ci-info": "^4.2.0", "dmg-builder": "26.18.0", "fs-extra": "^10.1.0", "lazy-val": "^1.0.5", "simple-update-notifier": "2.0.0", "yargs": "^17.6.2" }, "bin": { "electron-builder": "./cli.js", "install-app-deps": "./install-app-deps.js" } }, "sha512-ASgIuQnOq4RuD8jMhS9hI0LS3EMRT1I/M5R6utqifB/BHN80IcCjBdt+DED+NmNPvmBgEtrlExXZitNdA7kXOg=="],
 
     "electron-builder-squirrel-windows": ["electron-builder-squirrel-windows@26.15.2", "", { "dependencies": { "app-builder-lib": "26.15.2", "builder-util": "26.15.0", "electron-winstaller": "5.4.0" } }, "sha512-PNl+SSRoma9mXhxycNGxutZPgvmK19v41mn8F9oecpAU2QNAldpB4HfMuA1LwFC2j8aRzzV5M9HKlKe6dfpvNw=="],
-
-    "electron-is-dev": ["electron-is-dev@3.0.1", "", {}, "sha512-8TjjAh8Ec51hUi3o4TaU0mD3GMTOESi866oRNavj9A3IQJ7pmv+MJVmdZBFGw4GFT36X7bkqnuDNYvkQgvyI8Q=="],
 
     "electron-publish": ["electron-publish@26.18.0", "", { "dependencies": { "@types/fs-extra": "^9.0.11", "aws4": "^1.13.2", "builder-util": "26.16.0", "builder-util-runtime": "9.7.0", "chalk": "^4.1.2", "form-data": "^4.0.5", "fs-extra": "^10.1.0", "lazy-val": "^1.0.5", "mime": "^2.5.2" } }, "sha512-MagnqaZSALSWjcdKu5HEVhYUZD/2BDL3q7XzrqWwub6gf/UfD3ItMgmthVDv9w5y9E0gH1C3JWqKaXwf6f4ROg=="],
 

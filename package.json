@@ -7,12 +7,13 @@
   "main": "out/main/electron/main.js",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "build": "rm -rf out && vue-tsc --noEmit && vite build && tsc -p tsconfig.electron.json",
+    "build": "node scripts/build.mjs",
     "typecheck": "vue-tsc --noEmit && tsc -p tsconfig.electron.json --noEmit && tsc -p evals/tsconfig.json",
     "test": "vitest run --passWithNoTests",
     "eval": "vitest run --config evals/vitest.config.ts",
-    "dist": "node scripts/check-release-env.mjs --notarize-only && bun run build && electron-builder --mac",
-    "release": "node scripts/check-release-env.mjs && bun run build && node scripts/ensure-release-draft.mjs && electron-builder --mac --publish always",
+    "dist": "node scripts/check-release-env.mjs --notarize-only && bun run build --force && electron-builder --mac",
+    "dist:local": "node scripts/dist-local.mjs",
+    "release": "node scripts/check-release-env.mjs && bun run build --force && node scripts/ensure-release-draft.mjs && electron-builder --mac --publish always",
     "set-version": "node --disable-warning=ExperimentalWarning scripts/set-ticket-version.mjs",
     "pt": "node scripts/pt.mjs",
     "start:prod": "node scripts/open-packaged-app.mjs",
@@ -22,27 +23,26 @@
     "test-app": "node scripts/test-app.mjs"
   },
   "dependencies": {
-    "@nick_tag_tech/themes": "^0.1.2",
-    "@vitejs/plugin-vue": "^5.2.4",
-    "dompurify": "^3.4.8",
-    "electron-is-dev": "^3.0.1",
-    "electron-updater": "^6.8.9",
-    "pinia": "^2.3.1",
-    "vue": "^3.5.16",
-    "vue-router": "^4.5.1"
+    "electron-updater": "^6.8.9"
   },
   "devDependencies": {
+    "@nick_tag_tech/themes": "^0.1.2",
     "@types/dompurify": "^3.2.0",
     "@types/node": "^22.15.29",
+    "@vitejs/plugin-vue": "^5.2.4",
     "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.7.0",
     "concurrently": "^9.1.2",
+    "dompurify": "^3.4.8",
     "electron": "^35.4.0",
     "electron-builder": "^26.15.5",
     "happy-dom": "^21.0.4",
+    "pinia": "^2.3.1",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
     "vitest": "^3.2.2",
+    "vue": "^3.5.16",
+    "vue-router": "^4.5.1",
     "vue-tsc": "^2.2.10",
     "wait-on": "^8.0.3"
   },
@@ -63,6 +63,7 @@
       "artifactName": "Phase999-${version}-${arch}-mac.${ext}",
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
+      "signIgnore": "\\.pak$",
       "extendInfo": {
         "NSAppleEventsUsageDescription": "Phase999 uses your terminal app to open a project and run the command for each ticket you hand off."
       },

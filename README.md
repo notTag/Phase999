@@ -59,6 +59,8 @@ Build the renderer and Electron main process:
 bun run build
 ```
 
+Typecheck, renderer and main process build in parallel. If nothing changed since the last build, it skips all three. `bun run build --force` always rebuilds; `dist` and `release` use it.
+
 To debug the build locally, run it with Electron:
 
 ```bash
@@ -77,6 +79,14 @@ and stops before building without them. A build that is signed but not
 notarized opens on your Mac but shows "Phase999 is damaged" on any other.
 After the `.app` is notarized, the `.dmg` is also submitted to `notarytool` and
 stapled, so it opens offline on a machine that has never seen it.
+
+To test the packaged app on this Mac, sign it but skip notarization, the `.dmg` and the `.zip`:
+
+```bash
+bun run dist:local
+```
+
+The first run packages Electron. After that, code edits are swapped into the existing `.app`, and an unchanged app is left alone. Never ship this build.
 
 For a quick local package with no signing or notarization:
 
