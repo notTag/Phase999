@@ -750,3 +750,20 @@ None
 	- Answer (Idea agent, from the code): both, by the existing rule. Full auto tickets move to their Next Lane, the others get the `ready → <Next Lane>` label
 - Do `move_rules` and `move_on_complete` already cover this?
 	- Answer (Idea agent, from the code): no. `move_on_complete` is a leftover column and `move_rules` is only stored and loaded
+
+## Ticket #372, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How often should open PRs be re-checked while a board is open?
+	- Answer (PRD agent): every 5 minutes after the last pass finishes, also when the window is in the background
+- Does a failed, blocked or interrupted run stop the merge from counting?
+	- Answer (PRD agent): no. Only a run still marked running holds it back
+- Does the merge count with unticked checklist items?
+	- Answer (PRD agent, from the code): yes, as a completed run does today
+- Does the ticket need Design?
+	- Answer (PRD agent): yes. The ready label shows in a new situation and its tooltip text changes

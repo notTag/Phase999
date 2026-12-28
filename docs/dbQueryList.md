@@ -6843,3 +6843,24 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), l
 PRAGMA integrity_check;
 SELECT lane_id,branch_name,worktree_path,labels_json,typeof(description),length(description) FROM tickets WHERE id='<ticket>';
 ```
+
+## 2026-12-28 — ticket #372 Product Requirements Document lane (session b96b51a7)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `568005bb-c324-4862-802e-f6c79ab425fc`. No app queries changed.
+```sql
+SELECT id,name,next_lane_id,closes_ticket,full_auto FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,full_auto,branch_name,worktree_path,length(description),next_lane_rules_json FROM tickets WHERE id='<ticket>';
+SELECT sql FROM sqlite_master WHERE name='ticket_lane_visits';
+SELECT project_path, count(*) FROM tickets WHERE closed_at IS NULL AND (branch_name IS NOT NULL OR pull_request_url IS NOT NULL) AND coalesce(pull_request_state,'') NOT IN ('merged','closed') GROUP BY 1;
+SELECT t.project_path,t.number,t.lane_id,t.pull_request_merged_at,(SELECT max(entered_at) FROM ticket_lane_visits v WHERE v.ticket_id=t.id),t.full_auto,json_extract(t.agent_run_json,'$.status'),json_extract(t.agent_run_json,'$.mode'),l.closes_ticket FROM tickets t JOIN swim_lanes l ON l.id=t.lane_id AND l.project_path=t.project_path WHERE pull_request_state='merged' AND l.closes_ticket=0;
+SELECT number,lane_id,pull_request_state,json_extract(agent_run_json,'$.status'),json_extract(agent_run_json,'$.mode'),json_extract(agent_run_json,'$.laneId'),full_auto FROM tickets WHERE project_path='<repo>' AND (number IN (327,364) OR (branch_name IS NOT NULL AND coalesce(pull_request_state,'')<>'merged'));
+SELECT number,title,lane_id,substr(description,1,1500) FROM tickets WHERE number=378 AND project_path LIKE '%Phase999/electron-app';
+SELECT description FROM tickets WHERE id='<ticket>';
+SELECT t.project_path,t.number,l.name,t.full_auto FROM tickets t JOIN swim_lanes l ON l.id=t.lane_id AND l.project_path=t.project_path JOIN ticket_lane_visits v ON v.ticket_id=t.id AND v.left_at IS NULL AND v.lane_id=t.lane_id WHERE pull_request_state='merged' AND l.closes_ticket=0 AND julianday(pull_request_merged_at)>julianday(v.entered_at);
+SELECT max(c) FROM (SELECT count(*) c FROM tickets WHERE (coalesce(branch_name,'')<>'' OR coalesce(pull_request_url,'')<>'') AND coalesce(pull_request_state,'')<>'merged' GROUP BY project_path);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd';
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='<ticket>';
+```
