@@ -1,12 +1,18 @@
 import { spawn } from 'node:child_process'
-import { realpathSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 
 import electronBinary from 'electron'
 
+import { filesUnder } from './build.mjs'
+
 const TSC_ARGS = ['-p', 'tsconfig.electron.json', '--watch', '--preserveWatchOutput']
 const COMPILE_SUMMARY = /Found (\d+) errors?\. Watching for file changes/
+const MAIN_OUTPUT_DIR = 'out/main'
+const MAIN_ENTRY_FILE = 'out/main/electron/main.js'
+const EXECUTABLE_FILE = /\.c?js$/
 
 export const compileSucceeded = (tscLine) => {
   const summary = COMPILE_SUMMARY.exec(tscLine)
@@ -15,12 +21,37 @@ export const compileSucceeded = (tscLine) => {
   return errorCount === 0
 }
 
+export const nextAction = ({ event, releaseStatus, hasCompileErrors, isOutputComplete, hasOutputChanged }) => {
+  if (releaseStatus === 'running') return 'hold'
+  const isReleaseEnd = event === 'release-ended'
+  if (isReleaseEnd && (releaseStatus === 'failed' || hasCompileErrors)) return 'none'
+  if (!isOutputComplete) return 'restart-watcher'
+  if (isReleaseEnd && !hasOutputChanged) return 'none'
+  return 'restart-electron'
+}
+
+export const hashOutput = (outputDir) => {
+  const executableFiles = filesUnder(outputDir).filter((filePath) => EXECUTABLE_FILE.test(filePath))
+  const hashEntries = executableFiles.map((filePath) => {
+    const contentHash = createHash('sha256').update(readFileSync(filePath)).digest('hex')
+    return [filePath, contentHash]
+  })
+  return new Map(hashEntries)
+}
+
+export const hasNewOutput = (launchedHashes, currentHashes) =>
+  [...currentHashes].some(([filePath, contentHash]) => launchedHashes.get(filePath) !== contentHash)
+
 const runElectronWithMainReload = () => {
+  let tsc = null
   let electronApp = null
+  let launchedHashes = new Map()
+  let releaseStatus = null
+  let hasCompileErrors = false
+  let wasOutputWiped = false
+  let hasLoggedHold = false
   let isRestarting = false
   let isShuttingDown = false
-
-  const tsc = spawn('tsc', TSC_ARGS, { stdio: ['ignore', 'pipe', 'inherit'] })
 
   const shutDown = (exitCode) => {
     if (isShuttingDown) return
@@ -36,9 +67,21 @@ const runElectronWithMainReload = () => {
   }
 
   const launchElectron = () => {
-    electronApp = spawn(electronBinary, ['.'], { stdio: 'inherit' })
-    electronApp.on('error', failToSpawn('Electron'))
-    electronApp.on('exit', (exitCode, signal) => {
+    releaseStatus = null
+    if (!existsSync(MAIN_ENTRY_FILE)) {
+      electronApp = null
+      restartWatcher()
+      return
+    }
+
+    launchedHashes = hashOutput(MAIN_OUTPUT_DIR)
+    const launchedApp = spawn(electronBinary, ['.'], { stdio: ['inherit', 'inherit', 'inherit', 'ipc'] })
+    electronApp = launchedApp
+    launchedApp.on('error', failToSpawn('Electron'))
+    launchedApp.on('message', (message) => {
+      if (launchedApp === electronApp) onReleaseStatus(message?.releaseStatus)
+    })
+    launchedApp.on('exit', (exitCode, signal) => {
       if (isRestarting && !isShuttingDown) {
         isRestarting = false
         launchElectron()
@@ -49,24 +92,82 @@ const runElectronWithMainReload = () => {
     })
   }
 
-  const relaunchElectron = () => {
+  const restartElectron = () => {
+    if (!electronApp) {
+      launchElectron()
+      return
+    }
     if (isRestarting) return
     console.log('Main process recompiled, restarting Electron')
     isRestarting = true
     electronApp.kill()
   }
 
+  const startWatcher = () => {
+    const watcher = spawn('tsc', TSC_ARGS, { stdio: ['ignore', 'pipe', 'inherit'] })
+    tsc = watcher
+    createInterface({ input: watcher.stdout }).on('line', (tscLine) => {
+      if (watcher === tsc) onTscLine(tscLine)
+    })
+    watcher.on('error', failToSpawn('tsc'))
+    watcher.on('exit', (exitCode) => {
+      if (watcher === tsc) shutDown(exitCode || 1)
+    })
+  }
+
+  const restartWatcher = () => {
+    console.log(`${MAIN_OUTPUT_DIR} is incomplete, compiling it again`)
+    const previousWatcher = tsc
+    wasOutputWiped = false
+    startWatcher()
+    previousWatcher.kill()
+  }
+
+  const logHold = () => {
+    if (hasLoggedHold) return
+    hasLoggedHold = true
+    console.log('Main process recompiled, holding the Electron restart until the release ends')
+  }
+
+  const actions = {
+    hold: logHold,
+    none: () => {},
+    'restart-watcher': restartWatcher,
+    'restart-electron': restartElectron
+  }
+
+  const isOutputComplete = () => !wasOutputWiped && existsSync(MAIN_ENTRY_FILE)
+
+  const onReleaseEnded = () => {
+    wasOutputWiped ||= !existsSync(MAIN_ENTRY_FILE)
+    const action = nextAction({
+      event: 'release-ended',
+      releaseStatus,
+      hasCompileErrors,
+      isOutputComplete: isOutputComplete(),
+      hasOutputChanged: hasNewOutput(launchedHashes, hashOutput(MAIN_OUTPUT_DIR))
+    })
+    actions[action]()
+  }
+
+  const onReleaseStatus = (reportedStatus) => {
+    if (isShuttingDown || !reportedStatus || reportedStatus === releaseStatus) return
+    releaseStatus = reportedStatus
+    hasLoggedHold = false
+    if (releaseStatus !== 'running') onReleaseEnded()
+  }
+
   const onTscLine = (tscLine) => {
     console.log(tscLine)
     const succeeded = compileSucceeded(tscLine)
-    if (!succeeded || isShuttingDown) return
-    if (electronApp) relaunchElectron()
-    else launchElectron()
+    if (succeeded === null || isShuttingDown) return
+    hasCompileErrors = !succeeded
+    if (hasCompileErrors) return
+    const action = nextAction({ event: 'clean-compile', releaseStatus, isOutputComplete: isOutputComplete() })
+    actions[action]()
   }
 
-  createInterface({ input: tsc.stdout }).on('line', onTscLine)
-  tsc.on('error', failToSpawn('tsc'))
-  tsc.on('exit', (exitCode) => shutDown(exitCode || 1))
+  startWatcher()
 }
 
 const entryScriptUrl = () => {

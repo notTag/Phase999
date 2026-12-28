@@ -75,3 +75,14 @@ None
 	- Answer: no. The run lives only in memory, so a restart would erase the error
 - Does it need design?
 	- Answer: no. Dev script only, no screen changes
+
+## Ticket #352, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What if the last compile had errors when the release succeeds?
+	- Answer: no restart, same as outside a release. The next clean compile restarts the app

@@ -11,6 +11,13 @@
 - A side effect runs before the save it depends on succeeds (#330 review: hiding a filter control cleared its filter even when the preference save failed, in both the new right-click menu and Display). `store.persist` returns `false` instead of throwing, so a caller that ignores the result carries on. Mitigation: #350, audit save callers and gate side effects on the result.
 - Theme-dependent visuals checked in one theme or one size only (#307 icon garbled at small sizes, #322 → #327 row hover invisible in Theme+ and Gruvbox). Mitigation: #349, a contrast test over every theme for state tokens against the surfaces they sit on.
 
+## #352 — Dev app crashes while it runs a release (2026-12-28)
+
+- Symptom: a release started from the `bun run dev` app closed the app after the version bump, with "Unable to find Electron app … Cannot find module `out/main/electron/main.js`". The release stopped half done.
+- Cause: the version bump made `tsc --watch` recompile, and `scripts/dev-electron.mjs` restarted Electron on every clean compile. Quitting stopped the release, and its build had already deleted `out/`.
+- Fix: the app reports the release status to the dev script, which holds restarts until the release ends. It then restarts once, only after a success that changed the main-process output. Electron is never launched without `main.js`; the watcher is restarted to write everything again.
+- Tests: `scripts/dev-electron.test.mjs`
+
 ## #327 — Workflow and store rows don't highlight on hover (fixed 2026-12-27)
 - `--color-hover` on the settings background had contrast 1.00–1.39, invisible in Theme+ and Gruvbox
 - Fix: `--color-row-hover`, a 13% black/white wash by theme type, painted on the row's name area
