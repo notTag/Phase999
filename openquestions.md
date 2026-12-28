@@ -154,3 +154,14 @@ None
 	- Answer (PRD agent): pick Design, and don't log a question
 - Does #354 itself need Design?
 	- Answer (PRD agent, by the new rule): no, only prompt text and lane settings change
+
+## Ticket #354, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- The PRD says no unit tests are needed, but four tests failed. Why?
+	- Answer (In Development agent): `evals/static/snapshots.test.ts` snapshots the assembled PRD prompt. Only the three reworded lines differ, so the snapshots were updated

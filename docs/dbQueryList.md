@@ -6001,3 +6001,25 @@ UPDATE tickets SET move_to_lane_id='in-development', updated_at=strftime('%Y-%m-
 UPDATE tickets SET lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, branch_name, worktree_path;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #354 In Development lane (session 2484fdcd)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `1cf56f17-e94c-4eb2-912a-6025eb1e4bf6`. No app queries changed.
+```sql
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id,lane_id,title FROM tickets WHERE project_path='<repo>' AND number=354;
+SELECT next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' AND id='prd';
+SELECT agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='prd';
+.schema swim_lanes
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+SELECT agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='prd';
+UPDATE swim_lanes SET agent_prompt='<new prompt>', next_lane_rules_json='<new rules>' WHERE project_path='<repo>' AND id='prd';
+COMMIT;
+PRAGMA integrity_check;
+SELECT agent_prompt, next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' AND id='prd';
+SELECT id,name,agent_prompt,agent_file_path,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,next_lane_id FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

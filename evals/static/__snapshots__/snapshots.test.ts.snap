@@ -588,11 +588,11 @@ Full auto is on. Work without stopping to ask for confirmation. Leave the ticket
 
 exports[`assembled prompt: prd > bare 1`] = `
 "Instructions:
-- Determine if a PRD is required for the feature, if it is then proceed on to the next steps. If not then move the ticket to the "In Development" Swimlane.
+- Determine if a PRD is required for the feature. If it is not, skip the PRD steps, but still record the Design decision and follow the Next Lane rules.
 - Create a Project Requirements Doc for the ticket to be used as additional context for the development phase. 
 - Add the PRD to the ticket. 
-- If there are no open questions move the ticket, update the ticket status to 'In Development'. 
-- If a branch/worktree has been made, make sure that is noted in the ticket so the "In Development" swimlane can work off of it. 
+- If there are no open questions, move the ticket to the lane the Next Lane rules pick.
+- If a branch/worktree has been made, make sure that is noted in the ticket so the next lane can work off of it. 
 - As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
@@ -608,11 +608,11 @@ Make it work."
 
 exports[`assembled prompt: prd > branch + worktree 1`] = `
 "Instructions:
-- Determine if a PRD is required for the feature, if it is then proceed on to the next steps. If not then move the ticket to the "In Development" Swimlane.
+- Determine if a PRD is required for the feature. If it is not, skip the PRD steps, but still record the Design decision and follow the Next Lane rules.
 - Create a Project Requirements Doc for the ticket to be used as additional context for the development phase. 
 - Add the PRD to the ticket. 
-- If there are no open questions move the ticket, update the ticket status to 'In Development'. 
-- If a branch/worktree has been made, make sure that is noted in the ticket so the "In Development" swimlane can work off of it. 
+- If there are no open questions, move the ticket to the lane the Next Lane rules pick.
+- If a branch/worktree has been made, make sure that is noted in the ticket so the next lane can work off of it. 
 - As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
@@ -630,11 +630,11 @@ Make it work."
 
 exports[`assembled prompt: prd > checklist 1`] = `
 "Instructions:
-- Determine if a PRD is required for the feature, if it is then proceed on to the next steps. If not then move the ticket to the "In Development" Swimlane.
+- Determine if a PRD is required for the feature. If it is not, skip the PRD steps, but still record the Design decision and follow the Next Lane rules.
 - Create a Project Requirements Doc for the ticket to be used as additional context for the development phase. 
 - Add the PRD to the ticket. 
-- If there are no open questions move the ticket, update the ticket status to 'In Development'. 
-- If a branch/worktree has been made, make sure that is noted in the ticket so the "In Development" swimlane can work off of it. 
+- If there are no open questions, move the ticket to the lane the Next Lane rules pick.
+- If a branch/worktree has been made, make sure that is noted in the ticket so the next lane can work off of it. 
 - As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
@@ -653,11 +653,11 @@ Make it work."
 
 exports[`assembled prompt: prd > full auto 1`] = `
 "Instructions:
-- Determine if a PRD is required for the feature, if it is then proceed on to the next steps. If not then move the ticket to the "In Development" Swimlane.
+- Determine if a PRD is required for the feature. If it is not, skip the PRD steps, but still record the Design decision and follow the Next Lane rules.
 - Create a Project Requirements Doc for the ticket to be used as additional context for the development phase. 
 - Add the PRD to the ticket. 
-- If there are no open questions move the ticket, update the ticket status to 'In Development'. 
-- If a branch/worktree has been made, make sure that is noted in the ticket so the "In Development" swimlane can work off of it. 
+- If there are no open questions, move the ticket to the lane the Next Lane rules pick.
+- If a branch/worktree has been made, make sure that is noted in the ticket so the next lane can work off of it. 
 - As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
