@@ -2,9 +2,9 @@
 // timestamped, so never ship it; `dist` and `release` do not use this script.
 // Repackaging Electron takes seconds, so when only app code changed this swaps
 // out/ inside the existing app.asar and re-signs the outer bundle.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -12,6 +12,7 @@ import { build, describeFile, digest, filesUnder, fingerprintOutputs, readStamp 
 
 const APP = `dist/mac-${process.arch}/Phase999.app`
 const ASAR = `${APP}/Contents/Resources/app.asar`
+const NEXT_ASAR = 'dist/next-app.asar'
 const INFO_PLIST = `${APP}/Contents/Info.plist`
 const CODE_RESOURCES = `${APP}/Contents/_CodeSignature/CodeResources`
 const STAMP_FILE = 'node_modules/.tmp/dist-local-stamp'
@@ -20,7 +21,9 @@ const PACKAGE_ARGS = ['--mac', '--dir', '--publish', 'never', '-c.mac.notarize=f
 // Everything in the .app that does not come from out/.
 const fingerprintShell = () => {
   const shellFiles = ['package.json', 'bun.lock', 'scripts/dist-local.mjs', ...filesUnder('assets'), ...filesUnder('build')]
-  return digest(shellFiles.map(describeFile))
+  const signingVariables = Object.entries(process.env).filter(([name]) => name.startsWith('CSC_'))
+  const variableLines = signingVariables.map(([name, value]) => `${name}=${value}`)
+  return digest([...shellFiles.map(describeFile), ...variableLines])
 }
 
 // Changes when `dist` or `release` replaces the app, which forces a repackage.
@@ -44,10 +47,14 @@ const swapAppCode = async () => {
     const packedOut = path.join(contents, 'out')
     rmSync(packedOut, { recursive: true, force: true })
     cpSync('out', packedOut, { recursive: true })
-    await asar.createPackage(contents, ASAR)
+    // Its own process: createPackage resolves before the file is fully flushed.
+    execFileSync('node_modules/.bin/asar', ['pack', contents, NEXT_ASAR])
   } finally {
     rmSync(contents, { recursive: true, force: true })
   }
+
+  // A rename leaves an app that is running right now on its old file.
+  renameSync(NEXT_ASAR, ASAR)
 
   // Electron checks this hash only if the asar integrity fuse is on (it is off
   // today); keep it correct so turning the fuse on does not break this build.
@@ -58,16 +65,17 @@ const swapAppCode = async () => {
   execFileSync('plutil', ['-replace', integrityKey, '-string', headerHash, INFO_PLIST])
 }
 
-const signingIdentity = () => {
-  const findArgs = ['find-identity', '-v', '-p', 'codesigning']
-  const identities = execFileSync('security', findArgs, { encoding: 'utf8' })
-  return /([0-9A-F]{40}) "Developer ID Application/.exec(identities)?.[1]
+// The frameworks inside keep their signature, so the outer app must reuse the
+// same identity. Undefined when the app is not Developer ID signed.
+const currentIdentity = () => {
+  const { stderr } = spawnSync('codesign', ['--display', '--verbose=2', APP], { encoding: 'utf8' })
+  return /^Authority=(Developer ID Application: .+)$/m.exec(stderr)?.[1]
 }
 
 const resignApp = (identity) => {
   const preserved = '--preserve-metadata=entitlements,requirements,flags,runtime'
   execFileSync('codesign', ['--force', '--sign', identity, '--timestamp=none', preserved, APP], { stdio: 'pipe' })
-  execFileSync('codesign', ['--verify', '--strict', APP])
+  execFileSync('codesign', ['--verify', '--deep', '--strict', APP])
 }
 
 const distLocal = async () => {
@@ -84,7 +92,7 @@ const distLocal = async () => {
 
   // A run that dies halfway must not leave a stamp vouching for a broken app.
   rmSync(STAMP_FILE, { force: true })
-  const identity = action === 'swap' ? signingIdentity() : undefined
+  const identity = action === 'swap' ? currentIdentity() : undefined
   if (identity) {
     await swapAppCode()
     resignApp(identity)
