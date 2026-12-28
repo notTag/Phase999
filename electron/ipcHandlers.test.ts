@@ -1487,3 +1487,70 @@ describe('internal reads leave outside edits visible to the window (#361)', () =
     expect(await repository.peekState()).toEqual(await repository.getState())
   })
 })
+
+describe('handlers that wait for storage (#341)', () => {
+  const outsidePath = '/etc'
+  const sessionId = '3b241101-e2bb-4255-8caf-4136c566a962'
+  const anyRequest = {
+    projectPath: outsidePath,
+    laneId: 'review',
+    laneName: 'In Review',
+    entryId: 'entry',
+    versionId: 'version',
+    workflowId: 'default',
+    name: 'Copy',
+    targetId: 'iterm2',
+    tickets: [{ number: 1, title: '1-Dev', command: 'claude', branchName: 'b' }],
+    agentId: 'claude-code',
+    prompt: 'Build it.',
+    sessionName: 'Dev',
+    sessionId,
+    backgroundId: 'abc12345',
+    kind: 'agent',
+    filePath: ''
+  }
+
+  it.each([
+    'lane:ensure-markdown-files',
+    'lane:prompt-folder-status',
+    'lane:trash-prompt-folder',
+    'workflow:clone',
+    'lane-store:publish',
+    'lane-store:add',
+    'lane-store:restore',
+    'lane-store:get-update',
+    'workflow-store:publish',
+    'workflow-store:add',
+    'workflow-store:restore',
+    'workflow-store:get-update',
+    'project:open-in',
+    'lane:auto-run',
+    'lane:prepare-worktrees',
+    'ticket:run-agent',
+    'agent:start-background',
+    'agent:stop-background',
+    'agent:running-background',
+    'agent:kill-ticket-run',
+    'lane:read-markdown-context'
+  ] as const)('%s refuses a project outside the scan directories', async (channel) => {
+    const { call } = await setUp()
+    await expect(call(channel, anyRequest)).rejects.toThrow('outside configured scan directories')
+  })
+
+  it('refuses a README and an agent directory outside the scan directories', async () => {
+    const { call, sourcePath } = await setUp()
+    await expect(call('project:read-readme', outsidePath)).rejects.toThrow('outside configured scan directories')
+    const agentRun = { ...anyRequest, projectPath: sourcePath, cwd: outsidePath }
+    await expect(call('ticket:run-agent', agentRun)).rejects.toThrow('outside configured scan directories')
+  })
+
+  it('keeps both machines when two saves arrive together', async () => {
+    const { call } = await setUp()
+    await Promise.all([
+      call('machines:save', { name: 'First', host: 'first.example' }),
+      call('machines:save', { name: 'Second', host: 'second.example' })
+    ])
+    const { machines } = await call('machines:list')
+    expect(machines.map(({ name }: { name: string }) => name).sort()).toEqual(['First', 'Second'])
+  })
+})

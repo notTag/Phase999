@@ -44,8 +44,6 @@ if (usesApi) {
 
 export const testServer = () => api
 
-export const testConnection = () => connection
-
 export const prepareUserData = (userDataPath: string) => {
   if (!usesApi) return
   const config = { backend: 'api', url: api.url, cliPath: testApi.binary }
@@ -53,8 +51,8 @@ export const prepareUserData = (userDataPath: string) => {
   copyFileSync(connection.tokenPath, path.join(userDataPath, API_TOKEN_FILE_NAME))
 }
 
-export const openApiStorage = (options?: ApiStorageOptions) => {
-  const storage = new ApiStorage(connection, options)
+export const openApiStorage = (options?: ApiStorageOptions, url = connection.url) => {
+  const storage = new ApiStorage({ ...connection, url }, options)
   openStorages.add(storage)
   return storage
 }

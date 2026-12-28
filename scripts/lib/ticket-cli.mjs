@@ -291,6 +291,12 @@ const databaseFileNameIn = (userDataPath) => {
   return basename(existingDatabase(databasePath, legacyDatabasePath))
 }
 
+export const userDataPathFrom = (commandArguments) => {
+  const options = { 'user-data': { type: 'string' } }
+  const { values } = parseArgs({ args: commandArguments, options, strict: false, allowPositionals: true })
+  return folderOption(values['user-data'], '--user-data <dir>', runningAppFolder)
+}
+
 export const runTicketCommand = (commandArguments) => {
   const { command, options, numberToken } = parseCommand(commandArguments)
   const projectPath = folderOption(options.project, '--project <path>', mainCheckoutPath)

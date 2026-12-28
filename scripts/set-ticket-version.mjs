@@ -1,10 +1,10 @@
 import { existsSync, realpathSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { parseArgs as parseNodeArgs } from 'node:util'
 
-import { LIVE_DB } from './lib/live-data.mjs'
+import { appVariable, LIVE_DB, LIVE_USER_DATA } from './lib/live-data.mjs'
 import { mainCheckoutPath } from './lib/project-path.mjs'
 
 const USAGE = 'Usage: bun run set-version <version> <ticket> [<ticket>...] [--project <path>] [--db <path>]'
@@ -75,11 +75,31 @@ export const applyVersion = ({ db, projectPath, version, ticketNumbers }) => {
 
 const formatChange = ({ number, title, from, to }) => `#${number} ${title}: ${from ?? 'unset'} → ${to}`
 
-const main = (argv) => {
+const setThroughApi = (runApiCli, { version, ticketNumbers, projectPath }) => {
+  const commandArguments = ['ticket', 'version', version, ...ticketNumbers.map(String), '--project', projectPath]
+  const { exitCode, stdout } = runApiCli(commandArguments, ['ignore', 'pipe', 'inherit'])
+  if (exitCode !== 0) process.exit(exitCode)
+  return JSON.parse(stdout)
+}
+
+const userDataPathFor = (dbPath) => {
+  if (dbPath) return dirname(resolve(dbPath))
+  return resolve(appVariable(process.env, 'USER_DATA') ?? LIVE_USER_DATA)
+}
+
+const main = async (argv) => {
   const { version, ticketNumbers, projectPath, dbPath } = parseArgs(argv)
   // The app stores project_path via path.resolve. `bun run` runs from the
   // package root and sets no INIT_CWD, so relative paths resolve there.
   const resolvedProjectPath = projectPath ? resolve(projectPath) : mainCheckoutPath()
+  const { apiCliFor } = await import('./lib/api-cli.mjs')
+  const runApiCli = apiCliFor(userDataPathFor(dbPath))
+  if (runApiCli) {
+    if (dbPath) throw new Error('--db names a SQLite file, but this data folder uses the API.')
+    const changes = setThroughApi(runApiCli, { version, ticketNumbers, projectPath: resolvedProjectPath })
+    for (const change of changes) console.log(formatChange(change))
+    return
+  }
   const databasePath = dbPath ? resolve(dbPath) : LIVE_DB
   // DatabaseSync creates missing files; an empty DB at the app's path would confuse its first launch.
   if (!existsSync(databasePath)) throw new Error(`No tracker database at ${databasePath}`)
@@ -103,7 +123,7 @@ const isRunDirectly = import.meta.url === entryScriptUrl
 
 if (isRunDirectly) {
   try {
-    main(process.argv.slice(2))
+    await main(process.argv.slice(2))
   } catch (error) {
     console.error(error.message)
     process.exit(1)
