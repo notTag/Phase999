@@ -13,15 +13,18 @@ import { useOpenInStore } from '@/stores/openIn'
 import type { ProjectHandoffs, ProjectsStore } from '@/stores/projects'
 import {
   agentResumeCommand,
+  agentSupportsResume,
   autoRunUsesWorktrees,
   availableAgents,
   boardLaneById,
   buildAutoRunLaunch,
   buildOrchestratorLaunch,
   canResume,
+  DEFAULT_AGENT,
   currentLaneOf,
   effectiveMachine,
   isRemoteMachine,
+  isUuid,
   knownSessionWindows,
   launchOnMachine,
   LOCAL_MACHINE,
@@ -433,7 +436,7 @@ export async function autoRunLane(
       const launchedRun = runByTicketId.get(ticket.id)
       const runIsOurs = launchedRun !== undefined && isSameRun(ticket, launchedRun)
       if (!runIsOurs || !ticket.agentRun) return ticket
-      return { ...ticket, agentRun: { ...ticket.agentRun, cwd: directory } }
+      return { ...ticket, agentRun: { ...ticket.agentRun, cwd: directory, launchedAt: updatedAt } }
     }
     const updatedAt = new Date().toISOString()
     const launchedPlacementByTicketId = new Map(
@@ -969,12 +972,40 @@ export async function tabLivenessFor(board: ProjectBoard, candidates: Ticket[]):
   return livenessByTicketId
 }
 
+const sessionCheckableAgentIds = new Set(
+  availableAgents({})
+    .filter(agentSupportsResume)
+    .map((agent) => agent.id)
+)
+
+const checkableSessionId = ({ agentRun: run }: Ticket): string | undefined => {
+  const isLocalTerminalRun = run?.status === 'running' && run.mode === 'terminal' && !run.host
+  const hasFinishedLaunching = run?.launchedAt !== undefined
+  const hasCheckableAgent = sessionCheckableAgentIds.has(run?.agentId ?? DEFAULT_AGENT.id)
+  return isLocalTerminalRun && hasFinishedLaunching && hasCheckableAgent && isUuid(run.sessionId) ? run.sessionId : undefined
+}
+
+const checkLocalSessions = async (store: ProjectsStore): Promise<Record<string, TabLiveness>> => {
+  const sessionIds = Object.values(store.state.boards ?? {}).flatMap((board) =>
+    board.tickets.flatMap((ticket) => {
+      const sessionId = checkableSessionId(ticket)
+      const isBeingKilled = store.agentKilling[ticket.id]
+      return sessionId && !isBeingKilled ? [sessionId] : []
+    })
+  )
+  if (sessionIds.length === 0) return {}
+  const liveness = await phase999Api.agentSessionsAlive(sessionIds).catch((): TabLiveness[] => [])
+  return Object.fromEntries(sessionIds.map((sessionId, index) => [sessionId, liveness[index] ?? 'unknown']))
+}
+
 // On app start, then on a timer: a run still marked running whose process
 // or tab is gone becomes interrupted. Full auto needs nothing else to
 // pause — a dead agent never moves its ticket, so no handoff fires — only
 // the notice saying why the chain stopped.
 export async function reconcileAgentRuns(store: ProjectsStore): Promise<void> {
   const startedAt = await appStartedAt()
+  const checkedAt = Date.now()
+  const livenessBySessionId = await checkLocalSessions(store)
   for (const projectPath of Object.keys(store.state.boards ?? {})) {
     await reconcileHeadlessOrchestrators(store, projectPath)
     const board = getBoard(store.state, projectPath)
@@ -982,9 +1013,8 @@ export async function reconcileAgentRuns(store: ProjectsStore): Promise<void> {
     const candidates = markedRunning.filter((ticket) => !store.agentRunning[ticket.id])
     if (candidates.length === 0) continue
     const livenessByTicketId = await store.tabLivenessFor(board, candidates)
-    const now = Date.now()
-    const toInterrupt = runsToInterrupt(candidates, livenessByTicketId, now, startedAt)
-    const toCloseOut = runsToCloseOut(candidates, livenessByTicketId, now, startedAt)
+    const toInterrupt = runsToInterrupt(candidates, livenessByTicketId, checkedAt, startedAt, livenessBySessionId)
+    const toCloseOut = runsToCloseOut(candidates, livenessByTicketId, checkedAt, startedAt, livenessBySessionId)
     if (toInterrupt.length === 0 && toCloseOut.length === 0) continue
 
     const at = new Date().toISOString()
@@ -1030,6 +1060,7 @@ export async function resumeTicketAgent(store: ProjectsStore, projectPath: strin
       ...run,
       at: startedAt,
       startedAt,
+      launchedAt: startedAt,
       status: 'running',
       mode: 'terminal',
       succeeded: undefined,

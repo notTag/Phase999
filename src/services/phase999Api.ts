@@ -353,6 +353,10 @@ export const phase999Api = {
     return bridge().killTicketAgentRun(path, sessionId, remote)
   },
 
+  agentSessionsAlive(sessionIds: string[]) {
+    return bridge().agentSessionsAlive(sessionIds)
+  },
+
   runningBackgroundAgents(path: string, agentId: string, remote?: RemoteTarget) {
     return bridge().runningBackgroundAgents(path, agentId, remote)
   },

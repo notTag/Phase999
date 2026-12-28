@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 
-import { GITHUB_UNREACHABLE_MESSAGE, type MachineSettings, type ScanProgress } from '@/shared/projectTypes'
+import { GITHUB_UNREACHABLE_MESSAGE, type MachineSettings, type ScanProgress, type TabLiveness } from '@/shared/projectTypes'
 
 export const api = {
   getProjectState: vi.fn(),
@@ -27,6 +27,7 @@ export const api = {
   startBackgroundAgent: vi.fn(),
   stopBackgroundAgent: vi.fn(),
   killTicketAgentRun: vi.fn(),
+  agentSessionsAlive: vi.fn(async (sessionIds: string[]): Promise<TabLiveness[]> => sessionIds.map(() => 'unknown')),
   runningBackgroundAgents: vi.fn(async (): Promise<string[]> => []),
   prepareTicketWorktrees: vi.fn(),
   fetchProjectGithubIssues: vi.fn(),
