@@ -713,3 +713,16 @@ None
 	- Answer (Design agent): only in the checkbox tooltip
 - How is text highlight stopped?
 	- Answer (Design agent, tested in headless Chrome): `user-select: none` on the card, so no mousedown handling
+
+## Ticket #362, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does Control-click only open the ticket menu?
+	- Answer (In Development agent, tested in the app): yes. The ticket stays closed and the selection is unchanged
+- Do dragging and Find on page still work with `user-select: none` on cards?
+	- Answer (In Development agent, tested in the app): yes, single and bulk drag both move tickets, and Find still matches card text

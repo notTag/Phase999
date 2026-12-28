@@ -6766,3 +6766,35 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #362 In Development lane (session 2601bf99)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<ticket>` = `0873b767-e315-4c24-84eb-22276f1a3496`. No app queries changed.
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+pt lanes list
+pt ticket pr 362 --url <pull request> --state open
+pt ticket move 362 --to in-pr --from in-development
+SELECT lane_id, move_to_lane_id, pull_request_url FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+```
+Throwaway test app copy (`scripts/test-app.mjs`), deleted afterwards. `<board>` = its `projects/test-board` and `projects/test-board-2`:
+```sql
+.schema projects
+.schema tickets
+.schema swim_lanes
+.schema project_members
+.tables
+SELECT path,name FROM projects WHERE path LIKE '%test-board%';
+SELECT project_path,position,id,name FROM swim_lanes WHERE project_path LIKE '%test-board%';
+SELECT DISTINCT source,status,priority FROM projects;
+SELECT id FROM users;
+INSERT OR IGNORE INTO projects(path,name,status,priority,notes,source,has_git,has_package_json,has_readme,last_scanned_at) VALUES('<board>',...);
+INSERT INTO project_members(project_path,user_id,joined_at) SELECT path,'local','<now>' FROM projects WHERE path LIKE '%test-board%';
+INSERT OR REPLACE INTO swim_lanes(id,project_path,name,agent_prompt,agent_file_path,position) VALUES('idea','<board>','Lane A','','',0),('backlog2','<board>','Lane B','','',1);
+DELETE FROM tickets WHERE project_path='<board>';
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,pull_request_url) SELECT ... FROM c; -- 65 test tickets
+SELECT project_path,count(*),min(lane_id) FROM tickets WHERE project_path LIKE '%test-board%' GROUP BY 1;
+SELECT group_concat(lane_id) FROM (SELECT lane_id FROM tickets WHERE id IN (<ids>) ORDER BY number);
+PRAGMA journal_mode;
+PRAGMA wal_checkpoint;
+```

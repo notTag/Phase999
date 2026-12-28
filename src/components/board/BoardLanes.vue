@@ -41,6 +41,7 @@ const emit = defineEmits<{
   newTicket: [laneId: string]
   newLane: []
   toggleSelected: [ticketId: string]
+  selectRange: [laneId: string, ticketId: string]
   ticketMenu: [point: MenuPoint, ticketId: string]
   laneMenu: [point: MenuPoint, laneId: string]
 }>()
@@ -321,6 +322,7 @@ defineExpose({
             :assignee-name="assigneeName(ticket.assigneeId)"
             @open="emit('openTicket', $event)"
             @toggle-select="emit('toggleSelected', $event)"
+            @select-range="emit('selectRange', lane.id, $event)"
             @drag-start="startTicketDrag"
             @drag-end="endTicketDrag"
             @move="moveTicketByKeyboard(ticket, $event)"

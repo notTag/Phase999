@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick } from 'vue'
 import {
   agentRunBadge,
   checklistProgress,
@@ -37,11 +37,32 @@ const worktreeTitle = computed(() => {
 const emit = defineEmits<{
   open: [ticketId: string]
   'toggle-select': [ticketId: string]
+  'select-range': [ticketId: string]
   'drag-start': [event: DragEvent, ticketId: string]
   'drag-end': []
   move: [direction: 'up' | 'down']
   'context-menu': [point: { x: number; y: number }, ticketId: string]
 }>()
+
+const SELECT_HINT = [
+  'Select (run / move)',
+  '⌘-click a card to add or remove it',
+  '⇧-click a card to select a range'
+].join('\n')
+
+const handleCardClick = (event: MouseEvent) => {
+  if (event.shiftKey) emit('select-range', props.ticket.id)
+  else if (event.metaKey) emit('toggle-select', props.ticket.id)
+  else emit('open', props.ticket.id)
+}
+
+const handleCheckboxClick = async (event: MouseEvent) => {
+  const checkbox = event.currentTarget as HTMLInputElement
+  if (event.shiftKey) emit('select-range', props.ticket.id)
+  else emit('toggle-select', props.ticket.id)
+  await nextTick()
+  checkbox.checked = props.selected
+}
 
 const openContextMenuAt = (x: number, y: number) => emit('context-menu', { x, y }, props.ticket.id)
 
@@ -100,14 +121,14 @@ const showsLaneTime = computed(() => showsField('laneTime') && timeInLane.value 
   <article
     class="ticket"
     :data-ticket-id="ticket.id"
-    :class="{ 'ticket-carried': carried }"
+    :class="{ 'ticket-carried': carried, 'ticket-selected': selected }"
     draggable="true"
     tabindex="0"
     aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Shift+F10"
     @keydown="handleCardKey"
     @dragstart="emit('drag-start', $event, ticket.id)"
     @dragend="emit('drag-end')"
-    @click="emit('open', ticket.id)"
+    @click="handleCardClick"
     @contextmenu.prevent="openContextMenuAt($event.clientX, $event.clientY)"
   >
     <input
@@ -115,9 +136,8 @@ const showsLaneTime = computed(() => showsField('laneTime') && timeInLane.value 
       class="ticket-select"
       :checked="selected"
       :aria-label="`Select #${ticket.number} (run / move)`"
-      title="Select (run / move)"
-      @click.stop
-      @change="emit('toggle-select', ticket.id)"
+      :title="SELECT_HINT"
+      @click.stop="handleCheckboxClick"
     />
     <h3>
       <span

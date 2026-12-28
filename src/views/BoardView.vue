@@ -67,6 +67,7 @@ import {
   skippedRunsNotice,
   ticketMachinesHost,
   splitRunnable,
+  ticketIdsInRange,
   ticketsToRun,
   workflowMoveSplit,
   TICKET_DESCRIPTION_TEMPLATE,
@@ -218,11 +219,25 @@ const anyModalOpen = computed(
 // ponytail: in-memory only — a pick for the next run, not ticket data. Persist
 // it (store or board preferences) if it should survive leaving the board.
 const selectedTicketIds = ref(new Set<string>())
-watch(projectPath, () => selectedTicketIds.value.clear())
+const selectionAnchorId = ref<string | null>(null)
+watch(projectPath, () => {
+  selectedTicketIds.value.clear()
+  selectionAnchorId.value = null
+})
 
 const toggleTicketSelected = (ticketId: string) => {
   if (selectedTicketIds.value.has(ticketId)) selectedTicketIds.value.delete(ticketId)
   else selectedTicketIds.value.add(ticketId)
+  selectionAnchorId.value = ticketId
+}
+
+const selectTicketRange = (laneId: string, clickedTicketId: string) => {
+  const laneTicketIds = ticketsInLane(laneId).map((ticket) => ticket.id)
+  const anchorId = selectionAnchorId.value
+  const anchorIsInLane = anchorId !== null && laneTicketIds.includes(anchorId)
+  const rangeIds = ticketIdsInRange(laneTicketIds, anchorId, clickedTicketId)
+  rangeIds.forEach((ticketId) => selectedTicketIds.value.add(ticketId))
+  if (!anchorIsInLane) selectionAnchorId.value = clickedTicketId
 }
 
 const { ticketMenu, laneMenu, closeMenus, showTicketMenu, showLaneMenu } = useBoardContextMenus()
@@ -911,6 +926,7 @@ const launchTerminalAutoRun = async (
       @new-ticket="startTicketDraft"
       @new-lane="laneDraftName = ''"
       @toggle-selected="toggleTicketSelected"
+      @select-range="selectTicketRange"
       @ticket-menu="openTicketMenu"
       @lane-menu="openLaneMenu"
     />
