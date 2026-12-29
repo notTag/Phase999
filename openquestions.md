@@ -1282,3 +1282,16 @@ None
 	- Answer (Idea agent, from the ticket's stamping rule and the git tags): #354, #363, #364, #365 and #366 get 0.17.0 and move to Done. #338 and #340 are in no tag yet, so they join the next release
 - Is the Release button's stamping gap fixed in this ticket?
 	- Left for the PRD agent. Suggested: yes
+
+## Ticket #390, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Is the Release button's stamping gap fixed in this ticket?
+	- Answer (PRD agent, as the ticket suggests): yes. Each ticket gets its own version there too, so the dialog's text needs Design
+- Did #354, #363, #364, #365 and #366 ship in 0.17.0?
+	- Answer (PRD agent, from git and GitHub): no. The v0.17.0 tag is only on this Mac and has no GitHub release. A tag counts as shipped only once its release is published

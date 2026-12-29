@@ -7743,3 +7743,22 @@ UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lan
 ```sql
 SELECT DISTINCT worktree_path FROM tickets WHERE worktree_path IS NOT NULL LIMIT 3;
 ```
+
+## 2026-12-29 — ticket #390 Product Requirements Document lane (session e69927b7)
+Same database, `<repo>` and `<ticket>` as the section above. No app queries changed; the planned one is in `docs/prd/t390-release-orchestrator-skips.md`.
+```sql
+SELECT current_agent_orchestrator_prompt FROM swim_lanes WHERE id='in-dev' AND project_path='<repo>';
+SELECT number, lane_id, version, pull_request_state, pull_request_url, json_extract(agent_run_json,'$.laneId') FROM tickets WHERE project_path='<repo>' AND (lane_id='in-dev' OR number IN (354,363,364,365,366,338,340));
+SELECT project_path, id, name, length(current_agent_orchestrator_prompt), current_agent_orchestrator_prompt LIKE '%laneId%', next_lane_id FROM swim_lanes WHERE id IN ('in-dev','in-production');
+SELECT project_path, name, current_agent_orchestrator_prompt=(SELECT current_agent_orchestrator_prompt FROM swim_lanes WHERE id='in-dev' AND project_path LIKE '%Phase999/electron-app') FROM swim_lanes WHERE id='in-dev' AND length(current_agent_orchestrator_prompt)>0;
+SELECT name FROM sqlite_master WHERE type='table';
+SELECT group_concat(name,', ') FROM pragma_table_info('<lane_store | workflow_store | lane_store_versions | workflow_store_versions | workflows>');
+SELECT id, name FROM <lane_store | workflow_store | workflows> WHERE <lanes_json | prompts_json | lane_json | orchestrator_markdown> LIKE '%agent_run_json%';
+SELECT count(*) FROM <lane_store_versions | workflow_store_versions> WHERE <same columns> LIKE '%agent_run_json%';
+SELECT number, lane_id, title FROM tickets WHERE project_path LIKE '%Phase999/electron-app' AND title LIKE '%elease%' AND lane_id NOT IN ('in-production');
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, move_to_lane_id, typeof(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+```
