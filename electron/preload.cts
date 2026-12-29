@@ -14,6 +14,7 @@ import type {
   SavedMachine,
   NewProjectRequest,
   ScanProgress,
+  SessionWindowChoice,
   SwimLane,
   TerminalTab,
   Ticket,
@@ -105,6 +106,8 @@ contextBridge.exposeInMainWorld('phase999', {
     invokePlain('workflow:setLocked', { projectPath, workflowId, locked }),
   setGlobalRules: (projectPath: string, kind: LaneMarkdownKind, rules: string[]) =>
     invokePlain('project:set-global-rules', { projectPath, kind, rules }),
+  setStandingAnswers: (projectPath: string, answers: string[]) =>
+    invokePlain('project:set-standing-answers', { projectPath, answers }),
   setLeadOrchestratorPrompt: (projectPath: string, prompt: string) =>
     invokePlain('project:set-lead-orchestrator-prompt', { projectPath, prompt }),
   updateLeadOrchestratorSettings: (projectPath: string, patch: LeadOrchestratorSettings) =>
@@ -140,9 +143,22 @@ contextBridge.exposeInMainWorld('phase999', {
     orchestrator?: TerminalTab,
     orchestratorMachine?: string,
     remotePaths?: Record<string, string>,
-    leadOrchestrator?: TerminalTab
+    leadOrchestrator?: TerminalTab,
+    sessionWindows?: SessionWindowChoice,
+    isHandoff?: boolean
   ) =>
-    invokePlain('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator }),
+    invokePlain('lane:auto-run', {
+      projectPath,
+      targetId,
+      tickets,
+      useWorktrees,
+      orchestrator,
+      orchestratorMachine,
+      remotePaths,
+      leadOrchestrator,
+      sessionWindows,
+      isHandoff
+    }),
   listMachines: () => invokePlain('machines:list'),
   saveMachine: (machine: Omit<SavedMachine, 'id'> & { id?: string }) => invokePlain('machines:save', machine),
   removeMachine: (machineId: string) => invokePlain('machines:remove', machineId),
@@ -168,6 +184,7 @@ contextBridge.exposeInMainWorld('phase999', {
     invokePlain('agent:stop-background', { projectPath, agentId, backgroundId, ...remote }),
   killTicketAgentRun: (projectPath: string, sessionId: string, remote?: RemoteTarget) =>
     invokePlain('agent:kill-ticket-run', { projectPath, sessionId, ...remote }),
+  agentSessionsAlive: (sessionIds: string[]) => invokePlain('agent:sessions-alive', { sessionIds }),
   runningBackgroundAgents: (projectPath: string, agentId: string, remote?: RemoteTarget) =>
     invokePlain('agent:running-background', { projectPath, agentId, ...remote }),
   onAgentRetry: (callback: (notice: AgentRetryEvent) => void) => {

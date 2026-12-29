@@ -6,10 +6,126 @@
 - Renderer and main apply different rules to the same action (#263, #309). The UI offers something main then refuses. Mitigation: #312, use main's running-agents check for the workflow actions that stay blocked.
 - A lane id alone does not name a workflow, because clones share lane ids (#308, both causes and the review finding below). A window that has not refreshed can write to the wrong workflow. Mitigation: #313, send the workflow id with every lane write and refuse stale ones.
 - Workflows on one board share prompt files (by lane name) and machine choices (by lane id), so a change made through one shows up in another (#308 clones, #321 review: both get around the workflow lock; #351: a leftover folder refused a whole workflow). Mitigation: #323, decide whether each belongs to the workflow or the board.
-- UI state outlives the context it was set in (#319 Settings open flag kept across screens, #331 Settings size kept across window sizes, #332 review: page-load error kept after the page opened). Mitigation: re-check kept state against the current screen and window before using it. The other kept widths were checked in #331 and are already bounded: ticket and lane modals by CSS `max-width`, the graph side panel re-clamped when the window shrinks. No ticket needed.
+- UI state outlives the context it was set in (#319 Settings open flag kept across screens, #331 Settings size kept across window sizes, #332 review: page-load error kept after the page opened, #365 review: cancelled flag kept after stepping to another lane, #362 review: selection anchor kept on a ticket Auto Run had just launched). Mitigation: re-check kept state against the current screen and window before using it. The other kept widths were checked in #331 and are already bounded: ticket and lane modals by CSS `max-width`, the graph side panel re-clamped when the window shrinks. No ticket needed.
 - A lane move written outside `ticketLandedInLane` skips the landing rules (#335 audit: the release move keeps an old next lane, and 153 of 230 plain agent SQL moves did not clear `move_to_lane_id`). A leftover next lane can send the ticket on again later. Mitigation: #344 fixes the release move, #339 gives agents one move endpoint that always applies the rules.
 - A side effect runs before the save it depends on succeeds (#330 review: hiding a filter control cleared its filter even when the preference save failed, in both the new right-click menu and Display). `store.persist` returns `false` instead of throwing, so a caller that ignores the result carries on. Mitigation: #350, audit save callers and gate side effects on the result.
 - Theme-dependent visuals checked in one theme or one size only (#307 icon garbled at small sizes, #322 → #327 row hover invisible in Theme+ and Gruvbox). Mitigation: #349, a contrast test over every theme for state tokens against the surfaces they sit on.
+- A name copied as text goes stale when the thing it names is renamed (#355: "In Dev Env" in saved lane prompts and prompt files; #327: nobody could tell which lane that was). Mitigation: name lanes with the prompt tokens plus the id. #368 covers the two agent prompts that still name the next lane as text.
+- A settings editor with its own copy of a value treats its own earlier save as an outside change (#356 review, also in the Lead Orchestrator and global rule editors). Overlapping saves bring back older text, and a failed save looks stored. Mitigation: #369, ignore updates while saves are pending, then sync to what is stored.
+- A window holding old state writes it back over newer data (#308: a window that has not refreshed writes to the wrong workflow; #348 and #361: a save put an agent's lane move back). Mitigation: #361 stops internal reads from marking outside edits as seen, #313 refuses lane writes from a stale window.
+- Several writers share the main checkout (#352: the dev watcher restarted the app during a build; #353 review: a pull can change files during a build, and packages are not installed after a merge; #370: orchestrators' uncommitted notes blocked pulls and releases). Mitigation: #375, build in a temporary worktree at the tagged commit. #370 moved orchestrator notes outside the repo.
+- A save sends a whole object copied before an earlier save finished, so the later one undoes the earlier (#363 review: the window choice could erase a headless orchestrator record; same family as #356). Mitigation: #377, build board preference saves from the current state inside the save queue.
+- An in-progress flag lives in one window's memory while the run it guards is saved for every window (#378 review: a second window could end runs still launching; #241: a headless run stays running when its window misses the result). Mitigation: save the state on the run, as #378 does with `launchedAt`. #381 covers the remaining launch and kill flags, #384 the resume flag (#372 review).
+- Code that relied on SQLite answering at once breaks when storage takes time (#341 review: saves before the first load, during a reload, after a lost answer and at quit). Mitigation: a new storage call needs a test with a slow, failed or lost answer, using the proxy in `electron/storage/apiStorage.api.test.ts`. No ticket needed: the pattern only exists on the API, and #341 fixed the known cases.
+- A rule written again in Go drifts from the TypeScript one (#339 review: a blank append and a lane no longer on the board were refused; #338 review: rows SQLite accepts were refused; #340 review: `[] [...]` in stored lanes was read as an empty list). Mitigation: put each shared case in `scripts/ticket-cli-suite.mjs`, which runs against both CLIs. No ticket needed: CI runs it.
+
+## #341 — App on the API review findings (2026-12-28, never released)
+
+- A window that had not loaded yet could save its placeholder state and delete every project. Fix: `project-state:save` refuses until that page has read the state once, also after ⌘R, on both backends.
+- After a save whose answer was lost, the next save sent old values over newer ones. Fix: the baseline stays at the state the renderer goes back to.
+- A save made while the window was reloading undid another client's edit. Fix: it is compared with the state the window had when it sent the save.
+- Quitting dropped writes still on their way. Fix: quitting waits for them, up to 10 seconds.
+- A store write or clone that was saved, but whose answer was lost, had its prompt files put back or deleted. Fix: the app asks the server whether it landed.
+- `pt` missed `backend.json` when only the old `Project999` database existed, and `set-version` read the setting from one folder and the database from another. Fix: both use the app's data folder.
+- Tests: `electron/storage/apiStorage.api.test.ts`, `electron/ipcHandlers.test.ts`, `scripts/api-cli.test.mjs`. The wait on quit was checked in the running app only.
+
+## #340 — Go lane and workflow API review findings (2026-12-28, never released)
+
+- Switching to a workflow whose stored lanes had text after the list, such as `[] [...]`, read only the first value and emptied the board. Fix: the whole text must be one valid JSON list, as `JSON.parse` requires.
+- Updating or restoring from a store entry whose lanes can't be read treated them as an empty list and deleted the live lanes. Fix: the Go API refuses, as switching workflows does. The app's `parseLaneRows` still does this on SQLite.
+- Tests: `server/internal/api/board_test.go`, `server/internal/api/stores_test.go`
+
+## #339 — Go ticket CLI and API review findings (2026-12-28, never released)
+
+- `ticket update --append-description-file` with a blank file refused the whole command, so its other edits and move were lost. Fix: blank text appends nothing and the rest is saved, as `pt` does.
+- `ticket list --lane` and `--watch-lane` refused a lane that is no longer on the board, though tickets still store it. Fix: a lane id that tickets still hold is accepted; an id nothing holds is still refused.
+- Search missed labels, images and links sent with `\u` escapes, because they were stored as sent. Fix: text lists are stored in one encoding.
+- Tests: `scripts/ticket-cli-suite.mjs`, `scripts/go-cli.test.mjs`, `server/internal/api/tickets_test.go`
+
+## #372 — A PR saved as merged without a merge time was never acted on (2026-12-28, found in review, never released)
+
+- Symptom: a ticket whose agent wrote `pull_request_state = 'merged'` but no merge time got no ready label and did not move. 14 tickets on this machine are saved that way, all in closed lanes.
+- Cause: the merge rule needs the merge time, and the board's PR check skipped every merged ticket, so the time was never fetched.
+- Fix: `checkBoardPullRequests` skips a merged ticket only once its merge time is saved.
+- Tests: `src/stores/githubSync.test.ts`
+
+## #338 — A malformed DATABASE_URL could print the Postgres password (2026-12-28, found in review, never released)
+
+- Symptom: with an unescaped `/` in the password, such as `postgres://user:12/secret@host/db`, the server's connection error contained the rest of the password.
+- Cause: the URL still parses, with `secret@host/db` as the database name, and pgx prints the database name in connection errors.
+- Fix: `postgres.Open` refuses a database name containing `@` with a fixed message that says to percent-encode the password.
+- Tests: `server/internal/postgres/schema_test.go`
+
+## #338 — SQLite migration review findings (2026-12-28, never released)
+
+- A ticket whose `project_path` was stored as a BLOB was refused as belonging to a deleted project, with advice to open the app, which deletes such rows. Fix: keys are compared as text, and the message for real orphans says the launch deletes them.
+- An old attachment path outside the app's own parent folder was refused with advice that doesn't repair it. Fix: the message lists the tickets and says to correct the paths if they stay listed.
+- Stopping the server with an open, unused connection exited with an error after 5 seconds. Fix: remaining connections are closed when the wait ends.
+- Tests: `server/internal/migration/migration_test.go`, `server/main_test.go`
+
+## #378 — A closed agent tab still shows as running (2026-12-28)
+
+- Symptom: after an agent's tab closed, its ticket showed **■ Kill agent** and **Agent running · terminal** for up to 45 minutes, while **↗ Go to tab** said the tab was gone.
+- Cause: a missing Ghostty or iTerm2 title proves nothing, because agents rename their tabs, so the run waited for the 45-minute stale rule.
+- Fix: `agent:sessions-alive` looks for each local run's process by session id, with one `ps` read per check. A run with no process ends 3 minutes after its launch finished (`launchedAt` on the run). If `ps` can't be read, the title and 45-minute rules apply. A Go to tab miss runs the check at once.
+- Limits: remote runs, runs without a session id and custom agents keep the old rules. Saved custom agents are not stored in the database, so main cannot know their session flags. Ghostty keeps a closed tab's process for a few seconds, so a Go to tab click right after closing can still find it; the next 60 s check clears it. A run without `launchedAt` (its tabs are still opening, or it started before this fix) keeps the 45-minute rule.
+- Found in review, never released: a launch slower than 3 minutes could end its own agents, also from a second window, because the grace period counted from `startedAt`. A check during Kill agent could record the kill as a success; runs being killed are now skipped.
+- Tests: `electron/agentSessionKill.test.ts`, `electron/ipcHandlers.test.ts`, `src/shared/agentSession.test.ts`, `src/stores/agentRuns.test.ts`, `src/components/board/focusAgentTab.test.ts`
+
+## #362 — Shift-click could re-check a ticket Auto Run had just launched (2026-12-28, found in review, never released)
+
+- Symptom: Command-click a card, Auto Run it, then Shift-click another: the launched ticket was checked again, and the next Auto Run would start a second agent on it.
+- Cause: Auto Run unchecked the launched tickets but left the range anchor on one of them. A checked ticket overrides the already-running guard.
+- Fix: `deselectTickets` in `useTicketSelection.ts` also clears the anchor when that ticket is deselected.
+- Tests: `src/components/board/useTicketSelection.test.ts`
+
+## #363 — Separate Auto Run windows (review findings, 2026-12-28)
+
+- Warp opened two new windows on every full auto handoff once "separate" was saved: Warp can't list its tabs, so the orchestrator was opened again each time. Fix: handoffs always use the focused window.
+- A Lead window that failed to open marked running tickets as failed when tickets shared the orchestrator's window. Fix: the window with the ticket tabs opens last.
+- A box ticked and put back was saved as a choice for every terminal. Fix: only a real change is saved.
+- Saving the choice could erase another preference still being saved. Fix: `saveSessionWindows` reads the current preferences inside the save queue. Other callers: #377.
+- Tests: `src/shared/sessionWindows.test.ts`, `src/components/board/AutoRunConfirmModal.test.ts`, `src/stores/projects.test.ts`
+
+## #361 — A path check hid outside edits, and the next save reverted them (2026-12-28)
+
+- Symptom: an agent, `pt` or second window changed a ticket and the open window put the old value back.
+- Cause: `getState()` also records that the window has seen everything. Path checks, prompt folder checks, agent lookups, project creation, first machine settings read and release called it for a small piece of the state and threw the rest away. The poll then found nothing new, and the next whole-state save wrote the window's old value.
+- Second effect: on the web server, a path check from a tab opened before a restart created a baseline, so its stale save was no longer refused.
+- Fix: these callers use `scanDirectories()`, `lanesOf()` or `peekState()`, which never touch the marker. `getState()` is only for handlers that return the state to the renderer.
+- #348 recheck, in the real app on database copies. Old build: outside lane move, path check, then a board preference save put the lane back, at once and after a full poll. Fixed build: the move is kept both times. Quitting straight after an outside move changed nothing in either build, so the quit itself was not the cause.
+- Tests: `electron/ipcHandlers.test.ts`, `electron/web/server.test.ts`.
+
+## #356 — Standing answers could show a list that was not saved (review finding, 2026-12-28)
+
+- Symptom: after two quick deletes the first deleted answer could come back, and the next edit would save it again. After a failed save a deleted answer stayed off screen but still reached agents.
+- Cause: `StandingAnswersSettings.vue` compared each store update with its latest edit, so its own earlier save looked like an outside change. It also ignored a failed save.
+- Fix: store updates are ignored while saves are pending; after the last one the list shows what is stored.
+- Tests: `src/components/board/StandingAnswersSettings.test.ts`
+
+## #365 — Cancel in the swimlane modal could lose a moved rule (2026-12-28, found in review, never released)
+
+- Symptom: make a global rule lane-only in the Rules view, then Cancel: the rule was gone from both lists. The other way round it was in both, so agents got it twice.
+- Cause: a globe move writes the global rules and the lane prompt, but Cancel restored only the lane prompt.
+- Also found: cancelling one lane dropped another lane's pending Save as app default, because the cancelled flag did not name its lane.
+- Fix: a globe move restarts that prompt's undo from the text after the move. The flag now holds the cancelled lane's key.
+- Known limits: an edit made while Get update is running can't be undone. "Counts as closed" goes back without the tickets' original closing dates.
+- Tests: `src/components/board/LaneSettingsModal.test.ts`, `src/components/PromptRulesEditor.test.ts`
+
+## #355 — Agent prompts call a renamed lane by its old name (2026-12-28)
+
+- Symptom: the Release lane's orchestrator was told it runs "In Dev Env", and merged tickets were to be moved to "In Dev Env". Five orchestrators were told to track "this Idea Swimlane".
+- Cause: the names were typed into the saved prompts and prompt files. Only tokens are filled at launch.
+- Fix: orchestrator prompts and the Idea agent prompt use the lane tokens. The In Development and Merge Request Review agent prompts use the current name plus id.
+- Known limit (#368): those two still need an edit when the next lane is renamed.
+- Tests: `src/shared/orchestrator.test.ts`, `evals/static/snapshots.test.ts`
+
+## #366 — Dashboard Open Tab wrong right after launch (found in review, fixed 2026-12-28)
+
+- Symptom: before any board had been opened, a headless orchestrator on a remote machine showed "Couldn't check" and machine names were missing. Opened before the projects had loaded, the modal said "None active" and stayed that way.
+- Cause: only `BoardView` loaded the machines store on mount, so code moved to the Dashboard ran with empty machine settings. The modal copies the project list when it opens, and the button was clickable before there was one.
+- Fix: the modal loads the machines before checking. The button is disabled until the projects have loaded.
+- Tests: `src/components/DashboardOpenTabModal.test.ts`, `src/views/DashboardView.test.ts`
 
 ## #352 — Dev app crashes while it runs a release (2026-12-28)
 

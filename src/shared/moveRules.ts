@@ -34,6 +34,22 @@ export const withGlobalRules = (globalRules: string[] | undefined, prompt: strin
   return [globalPrompt, prompt.trim()].filter(Boolean).join('\n')
 }
 
+const LINE_BREAKS = /\s*[\r\n\u2028\u2029]+\s*/g
+
+export const standingAnswerLine = (answer: string): string => answer.trim().replace(LINE_BREAKS, ' ')
+
+export const keptStandingAnswers = (answers: string[]): string[] => answers.map(standingAnswerLine).filter(Boolean)
+
+export const standingAnswersSection = (answers: string[] = []): string => {
+  if (answers.length === 0) return ''
+  const answerLines = answers.map((answer) => `- ${answer}`)
+  return [
+    'Standing answers (the user already decided these for this board):',
+    ...answerLines,
+    "Act on them without asking again, and don't list them as open questions. Each one covers only what it says: anything beyond it is still a question for the user. Other rules from the app, and newer instructions from the user, win over a standing answer."
+  ].join('\n')
+}
+
 export const GLOBAL_RULES_FIELD = { agent: 'globalAgentRules', orchestrator: 'globalOrchestratorRules' } as const
 
 export const boardGlobalRules = (board: ProjectBoard, kind: LaneMarkdownKind): string[] => board[GLOBAL_RULES_FIELD[kind]] ?? []
@@ -141,12 +157,36 @@ export const moveGatePasses = (ticket: Ticket | undefined): boolean => {
   return checklist.length > 0 && checklist.every((item) => item.done)
 }
 
-export const isReadyToMove = (ticket: Ticket, board: ProjectBoard): string | undefined => {
+const reachableNextLane = (ticket: Ticket, board: ProjectBoard): SwimLane | undefined => {
   const currentLane = boardLaneById(board, ticket.laneId)
-  const targetLaneId = effectiveNextLaneId(ticket, currentLane)
-  if (!targetLaneId || targetLaneId === ticket.laneId) return undefined
-  if (!boardLaneById(board, targetLaneId)) return undefined
-  return ticket.readyLaneId === ticket.laneId ? targetLaneId : undefined
+  const nextLaneId = effectiveNextLaneId(ticket, currentLane)
+  if (!nextLaneId || nextLaneId === ticket.laneId) return undefined
+  return boardLaneById(board, nextLaneId)
+}
+
+export const isReadyToMove = (ticket: Ticket, board: ProjectBoard): string | undefined => {
+  const nextLane = reachableNextLane(ticket, board)
+  return ticket.readyLaneId === ticket.laneId ? nextLane?.id : undefined
+}
+
+const currentLaneEnteredAt = (ticket: Ticket): string | undefined => {
+  const currentVisit = ticket.laneVisits?.find((visit) => visit.laneId === ticket.laneId && visit.leftAt === undefined)
+  return currentVisit?.enteredAt
+}
+
+const mergedInCurrentLane = (ticket: Ticket): boolean => {
+  const mergedAt = ticket.pullRequestMergedAt
+  const enteredAt = currentLaneEnteredAt(ticket)
+  if (ticket.pullRequestState !== 'merged' || !mergedAt || !enteredAt) return false
+  return Date.parse(mergedAt) > Date.parse(enteredAt)
+}
+
+const isFinishedByMerge = (ticket: Ticket, board: ProjectBoard): boolean => {
+  const currentLane = boardLaneById(board, ticket.laneId)
+  const isInOpenLane = currentLane !== undefined && !currentLane.closesTicket
+  const agentIsRunning = ticket.agentRun?.status === 'running'
+  const hasNextLane = reachableNextLane(ticket, board) !== undefined
+  return isInOpenLane && !agentIsRunning && hasNextLane && mergedInCurrentLane(ticket)
 }
 
 const withoutStaleConfirmations = (ticket: Ticket, previousTicket: Ticket | undefined): Ticket => {
@@ -186,16 +226,19 @@ export const completionMoves = (
     const gateJustPassed = stayedInLane && gatePassesNow && !moveGatePasses(previousTicket)
     const runLaneId = ticket.agentRun?.laneId ?? ticket.laneId
     const runCompleted = alsoCompletedIds.includes(ticket.id) && runLaneId === ticket.laneId
-    return gateJustPassed || runCompleted
+    const alreadyReady = ticket.readyLaneId === ticket.laneId
+    const newlyFinishedByMerge = !alreadyReady && isFinishedByMerge(ticket, nextBoard)
+    return gateJustPassed || runCompleted || newlyFinishedByMerge
   }
   const gateJustFailed = (ticket: Ticket) =>
     !moveGatePasses(ticket) && moveGatePasses(previousTicketById.get(ticket.id))
+  const isNoLongerReady = (ticket: Ticket) => gateJustFailed(ticket) && !isFinishedByMerge(ticket, nextBoard)
 
   const moves: CompletionMove[] = []
   const tickets = nextBoard.tickets.map((incomingTicket) => {
     const previousTicket = previousTicketById.get(incomingTicket.id)
     let ticket = withoutStaleConfirmations(incomingTicket, previousTicket)
-    if (ticket.readyLaneId && gateJustFailed(ticket)) ticket = { ...ticket, readyLaneId: undefined }
+    if (ticket.readyLaneId && isNoLongerReady(ticket)) ticket = { ...ticket, readyLaneId: undefined }
     if (ticket !== incomingTicket) ticket = { ...ticket, updatedAt: at }
     const currentLane = boardLaneById(nextBoard, ticket.laneId)
     const hiddenByWorkflow = currentLane === undefined
@@ -204,10 +247,8 @@ export const completionMoves = (
       if (ticket.readyLaneId === ticket.laneId) return ticket
       return { ...ticket, readyLaneId: ticket.laneId, updatedAt: at }
     }
-    const toLaneId = effectiveNextLaneId(ticket, currentLane)
-    const toLane = toLaneId ? boardLaneById(nextBoard, toLaneId) : undefined
-    const movesLane = toLane !== undefined && toLane.id !== ticket.laneId
-    if (!movesLane) return ticket
+    const toLane = reachableNextLane(ticket, nextBoard)
+    if (!toLane) return ticket
     const moved = ticketLandedInLane(ticket, toLane.id, at)
     moves.push({ ticket: moved, toLane })
     return moved

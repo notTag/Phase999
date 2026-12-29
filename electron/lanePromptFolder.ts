@@ -4,9 +4,23 @@ import path from 'node:path'
 import type { LanePromptFolderStatus, LanePromptFolderUser } from '../src/shared/bridgeApi.js'
 import { SWIMLANE_PROMPT_DIRECTORY, laneFolderName, type SwimLane } from '../src/shared/projectTypes.js'
 import { defaultLaneFolderPath } from './agentMarkdown.js'
-import type { StateRepository } from './storage/stateRepository.js'
+import type { StateStorage } from './storage/storage.js'
 
 export type TrashItem = (targetPath: string) => Promise<void>
+
+export interface FolderLanes {
+  liveLanes: SwimLane[]
+  inactiveWorkflows: { name: string; lanes: SwimLane[] }[]
+}
+
+export const loadFolderLanes = async (
+  repository: Pick<StateStorage, 'lanesOf' | 'inactiveWorkflowLanes'>,
+  projectPath: string
+): Promise<FolderLanes> => {
+  const positionedLanes = await repository.lanesOf(projectPath)
+  const inactiveWorkflows = await repository.inactiveWorkflowLanes(projectPath)
+  return { liveLanes: positionedLanes.map(({ lane }) => lane), inactiveWorkflows }
+}
 
 const sameFolderName = (first: string, second: string) =>
   laneFolderName(first).toLowerCase() === laneFolderName(second).toLowerCase()
@@ -35,22 +49,19 @@ const laneUsingFolder = (
   )
 
 const folderUser = (
-  repository: StateRepository,
+  { liveLanes, inactiveWorkflows }: FolderLanes,
   projectPath: string,
   laneName: string,
   folderPath: string,
   deletedLaneId?: string
 ): LanePromptFolderUser | undefined => {
-  const board = repository.getState().boards?.[projectPath]
-  const unassignedLanes = board?.unassignedLane ? [board.unassignedLane] : []
-  const liveLanes = [...(board?.lanes ?? []), ...unassignedLanes]
   const otherLiveLanes = liveLanes.filter((lane) => lane.id !== deletedLaneId)
   const liveLane = laneUsingFolder(otherLiveLanes, projectPath, laneName, folderPath)
   if (liveLane) return { kind: 'lane', name: liveLane.name }
 
-  const workflow = repository
-    .inactiveWorkflowLanes(projectPath)
-    .find((candidate) => laneUsingFolder(candidate.lanes, projectPath, laneName, folderPath))
+  const workflow = inactiveWorkflows.find((candidate) =>
+    laneUsingFolder(candidate.lanes, projectPath, laneName, folderPath)
+  )
   return workflow ? { kind: 'workflow', name: workflow.name } : undefined
 }
 
@@ -60,7 +71,7 @@ const assertDirectlyUnderPromptDirectory = (projectPath: string, folderPath: str
 }
 
 const inspectPromptFolder = (
-  repository: StateRepository,
+  folderLanes: FolderLanes,
   projectPath: string,
   laneName: string,
   deletedLaneId?: string
@@ -70,25 +81,26 @@ const inspectPromptFolder = (
   const status: LanePromptFolderStatus = {
     folder: `${SWIMLANE_PROMPT_DIRECTORY}/${laneFolderName(laneName)}/`,
     exists: existsSync(folderPath),
-    sharedWith: folderUser(repository, projectPath, laneName, folderPath, deletedLaneId)
+    sharedWith: folderUser(folderLanes, projectPath, laneName, folderPath, deletedLaneId)
   }
   return { folderPath, status }
 }
 
 export const promptFolderStatus = (
-  repository: StateRepository,
+  folderLanes: FolderLanes,
   projectPath: string,
   laneName: string,
   deletedLaneId?: string
-): LanePromptFolderStatus => inspectPromptFolder(repository, projectPath, laneName, deletedLaneId).status
+): LanePromptFolderStatus => inspectPromptFolder(folderLanes, projectPath, laneName, deletedLaneId).status
 
 export const trashPromptFolder = async (
-  repository: StateRepository,
+  repository: StateStorage,
   projectPath: string,
   laneName: string,
   trashItem: TrashItem
 ): Promise<void> => {
-  const { folderPath, status } = inspectPromptFolder(repository, projectPath, laneName)
+  const folderLanes = await loadFolderLanes(repository, projectPath)
+  const { folderPath, status } = inspectPromptFolder(folderLanes, projectPath, laneName)
   if (!status.exists) throw new Error(`${status.folder} doesn't exist.`)
   if (status.sharedWith) {
     throw new Error(`${status.folder} is still used by ${status.sharedWith.kind} ${status.sharedWith.name}.`)

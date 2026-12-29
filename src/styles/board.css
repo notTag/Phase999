@@ -575,6 +575,7 @@ button.workflow-lock[aria-pressed='true'] {
   border-radius: var(--ui-radius-card, 6px);
   text-align: var(--ui-card-text-align, left);
   cursor: grab;
+  user-select: none;
   flex: 0 0 auto;
   transition: opacity 180ms ease, transform 180ms ease;
   /* Checkbox column on the left; every other child stacks in the second
@@ -594,6 +595,10 @@ button.workflow-lock[aria-pressed='true'] {
   border-radius: inherit;
   background: color-mix(in srgb, var(--color-surface) calc(var(--ui-alpha-card, 100) * 1%), transparent);
   transition: border-color 120ms ease, top 180ms ease, bottom 180ms ease;
+}
+
+.ticket-selected::before {
+  box-shadow: inset 4px 0 0 var(--color-accent);
 }
 
 .board:not(.board-ticket-dragging) .ticket:not(.ticket-carried):is(:hover, :focus-visible) {

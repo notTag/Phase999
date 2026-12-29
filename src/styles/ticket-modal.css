@@ -222,13 +222,20 @@
   white-space: nowrap;
 }
 
-.ticket-modal-actions-header button.secondary {
+.ticket-modal-actions-header button.secondary,
+.modal-actions > .ticket-modal-header-group button.secondary {
   border: 1px solid var(--color-border);
 }
 
-.ticket-modal-actions-header button.secondary:not(:disabled):hover {
+.ticket-modal-actions-header button.secondary:not(:disabled):hover,
+.modal-actions > .ticket-modal-header-group button.secondary:not(:disabled):hover {
   border-color: var(--color-accent);
   box-shadow: none;
+}
+
+.modal-actions > .ticket-modal-header-group button.secondary.kill-agent,
+.modal-actions > .ticket-modal-header-group button.secondary.kill-agent:not(:disabled):hover {
+  border-color: var(--color-destructive);
 }
 
 .ticket-modal-actions-header .filter-menu {
@@ -247,7 +254,21 @@
 }
 
 .lane-modal {
-  scroll-padding-top: 212px;
+  scroll-padding-top: 166px;
+  scroll-padding-bottom: 85px;
+}
+
+.lane-modal:has(> .lane-modal-footer:focus-within) {
+  scroll-padding-bottom: 0;
+}
+
+.modal-actions.lane-modal-footer {
+  position: sticky;
+  bottom: -24px;
+  margin: 4px -24px -24px;
+  padding: 12px 24px 24px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
 }
 
 .lane-modal > .ticket-modal-header {
@@ -273,10 +294,6 @@
   color: var(--color-destructive);
 }
 
-.lane-modal-actions .lane-delete {
-  margin-right: 12px;
-}
-
 .lane-modal-actions .lane-get-update {
   min-width: 116px;
 }
@@ -300,7 +317,7 @@
 }
 
 .lane-modal:has(.lane-modal-locked) {
-  scroll-padding-top: 236px;
+  scroll-padding-top: 186px;
 }
 
 :is(.lane-modal, .graph-details) :is(input, textarea)[readonly] {
@@ -454,12 +471,6 @@
 
 .label-with-tip > .eyebrow {
   margin: 0;
-}
-
-.button-with-icon {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .lane-modal hr,
@@ -1068,6 +1079,15 @@ span.ticket-image-thumb {
   gap: 8px;
   white-space: nowrap;
 }
+
+.auto-run-lead-window {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 24px;
+}
+
+.auto-run-lead-window > p { margin: 0; }
 
 /* The fast-forward glyph is drawn larger than the ⚙ text glyph, so it drops
    the padding to sit in the same box. */

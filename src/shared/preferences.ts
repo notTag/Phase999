@@ -1,5 +1,6 @@
 import type { BoardAutoRunDefaults, HeadlessOrchestratorRun } from './autoRun.js'
 import type { Phase999State } from './projects.js'
+import type { SessionWindowChoice } from './sessionWindows.js'
 
 // What a ticket card can show on the board. Ids are persisted, so renaming one
 // silently drops that field from every saved preference — add, never rename.
@@ -109,6 +110,7 @@ export interface BoardPreferences {
   knownFilterControls?: BoardFilterControl[]
   laneFilterChipIds: string[]
   autoRunDefaults?: BoardAutoRunDefaults
+  sessionWindows?: SessionWindowChoice
   headlessOrchestrators?: Record<string, HeadlessOrchestratorRun>
 }
 

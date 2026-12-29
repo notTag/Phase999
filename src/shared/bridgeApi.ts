@@ -25,6 +25,7 @@ import type {
   SavedMachine,
   ScanProgress,
   ScanResult,
+  SessionWindowChoice,
   SwimLane,
   TabFocusResult,
   TabLiveness,
@@ -71,6 +72,7 @@ export const IPC_CHANNELS = [
   'workflow:setDefault',
   'workflow:setLocked',
   'project:set-global-rules',
+  'project:set-standing-answers',
   'project:set-lead-orchestrator-prompt',
   'project:update-lead-orchestrator-settings',
   'workflow:rename',
@@ -107,6 +109,7 @@ export const IPC_CHANNELS = [
   'agent:start-background',
   'agent:stop-background',
   'agent:kill-ticket-run',
+  'agent:sessions-alive',
   'agent:running-background',
   'app:started-at',
   'app:database-path',
@@ -206,6 +209,7 @@ export interface Phase999Bridge {
   setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<Phase999State>
   setWorkflowLocked(projectPath: string, workflowId: string, locked: boolean): Promise<Phase999State>
   setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<Phase999State>
+  setStandingAnswers(projectPath: string, answers: string[]): Promise<Phase999State>
   setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<Phase999State>
   updateLeadOrchestratorSettings(projectPath: string, patch: LeadOrchestratorSettings): Promise<Phase999State>
   renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<Phase999State>
@@ -238,7 +242,9 @@ export interface Phase999Bridge {
     orchestrator?: TerminalTab,
     orchestratorMachine?: string,
     remotePaths?: Record<string, string>,
-    leadOrchestrator?: TerminalTab
+    leadOrchestrator?: TerminalTab,
+    sessionWindows?: SessionWindowChoice,
+    isHandoff?: boolean
   ): Promise<{ runDirectories: string[] }>
   listMachines(): Promise<MachineSettings>
   saveMachine(machine: Omit<SavedMachine, 'id'> & { id?: string }): Promise<MachineSettings>
@@ -264,6 +270,7 @@ export interface Phase999Bridge {
   startBackgroundAgent(path: string, launch: BackgroundAgentLaunch, remote?: RemoteTarget): Promise<BackgroundAgentStart>
   stopBackgroundAgent(path: string, agentId: string, backgroundId: string, remote?: RemoteTarget): Promise<{ stopped: boolean; output: string }>
   killTicketAgentRun(path: string, sessionId: string, remote?: RemoteTarget): Promise<AgentSessionKill>
+  agentSessionsAlive(sessionIds: string[]): Promise<TabLiveness[]>
   runningBackgroundAgents(path: string, agentId: string, remote?: RemoteTarget): Promise<string[]>
   onAgentRetry(callback: (notice: AgentRetryEvent) => void): () => void
   appStartedAt(): Promise<string>

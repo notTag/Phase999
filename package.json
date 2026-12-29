@@ -10,6 +10,7 @@
     "build": "node scripts/build.mjs",
     "typecheck": "vue-tsc --noEmit && tsc -p tsconfig.electron.json --noEmit && tsc -p evals/tsconfig.json",
     "test": "vitest run --passWithNoTests",
+    "test:go-cli": "vitest run --config scripts/go-cli.vitest.config.ts",
     "eval": "vitest run --config evals/vitest.config.ts",
     "dist": "node scripts/check-release-env.mjs --notarize-only && bun run build --force && electron-builder --mac",
     "dist:local": "node scripts/dist-local.mjs",
@@ -27,7 +28,6 @@
   },
   "devDependencies": {
     "@nick_tag_tech/themes": "^0.1.2",
-    "@types/dompurify": "^3.2.0",
     "@types/node": "^22.15.29",
     "@vitejs/plugin-vue": "^5.2.4",
     "@vue/test-utils": "^2.6.0",

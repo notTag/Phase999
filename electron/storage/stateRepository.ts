@@ -50,7 +50,7 @@ import {
   workflowAfterDeleting
 } from '../../src/shared/projectTypes.js'
 import type { CompletedItem } from '../../src/shared/metricsReport.js'
-import { ticketLandedInLane } from '../../src/shared/moveRules.js'
+import { keptStandingAnswers, ticketLandedInLane } from '../../src/shared/moveRules.js'
 import { RELEASED_LANE_ID, RELEASE_LANE_ID } from '../../src/shared/release.js'
 import {
   asBool,
@@ -101,8 +101,23 @@ import {
   snapshotIfStale,
   SNAPSHOTS_DIRECTORY_NAME
 } from './snapshots.js'
+import {
+  keyBy,
+  listChanges,
+  positionedLanes,
+  settingsOf,
+  withLaneOrder,
+  withoutLane,
+  withoutTicket,
+  withStoredLane,
+  withStoredProject,
+  withStoredTicket,
+  type PositionedLane
+} from './stateChanges.js'
 import { formerUserDataPathsBeside } from '../legacyNames.js'
 import { attachmentsRootOf } from '../ticketImages.js'
+
+export type { PositionedLane } from './stateChanges.js'
 
 export const DATABASE_FILE_NAME = 'phase999.sqlite'
 
@@ -113,8 +128,6 @@ const LEAD_ORCHESTRATOR_COLUMNS: Record<keyof LeadOrchestratorSettings, string> 
   orchestratorAgentId: 'lead_orchestrator_agent_id',
   orchestratorModel: 'lead_orchestrator_model'
 }
-
-export type PositionedLane = { lane: SwimLane; position: number }
 
 export type TicketPatchSource = TicketWritePatch | ((current: Ticket) => TicketWritePatch)
 
@@ -149,6 +162,7 @@ export interface WorkflowPromptFiles {
     replacedLanes: SwimLane[],
     workflowName: string
   ) => SeparatePromptPaths
+  keepWritten?: () => void
 }
 
 export type CopyLanePrompts = (lanes: SwimLane[], workflowName: string) => Record<string, CopiedPromptPaths>
@@ -171,34 +185,6 @@ export interface ClosedTicketMetrics {
   hasClosingLanes: boolean
   closed: MetricWindowCounts
 }
-
-const keyBy = <T>(items: T[], keyOf: (item: T) => string) => new Map(items.map((item) => [keyOf(item), item]))
-
-const positionedLanes = (board: ProjectBoard): PositionedLane[] => {
-  const normalizeLane = (lane: SwimLane): SwimLane => ({
-    ...lane,
-    orchestratorPrompt: lane.orchestratorPrompt ?? '',
-    orchestratorFilePath: lane.orchestratorFilePath ?? '',
-    currentAgentOrchestratorPrompt: lane.currentAgentOrchestratorPrompt ?? ''
-  })
-  // Position -1 keeps the unassigned column ahead of the ordered lanes.
-  const unassigned = board.unassignedLane
-    ? [{ lane: normalizeLane({ ...board.unassignedLane, id: UNASSIGNED_LANE_ID }), position: -1 }]
-    : []
-  const ordered = board.lanes.map((lane, position) => ({ lane: normalizeLane(lane), position }))
-  return [...unassigned, ...ordered]
-}
-
-const settingsOf = (state: Phase999State): Record<string, string | undefined> => ({
-  [SETTING_VERSION]: String(state.version),
-  [SETTING_UPDATED_AT]: state.updatedAt,
-  [SETTING_SCAN_FAILURES]: JSON.stringify(state.snapshot.failures ?? []),
-  [SETTING_BOARD_PREFERENCES]: JSON.stringify(state.boardPreferences ?? {}),
-  [SETTING_SCANNED_AT]: state.snapshot.scannedAt,
-  [SETTING_THEME]: state.themeId,
-  [SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT]: state.defaultAgentOrchestratorPrompt
-})
-
 
 const requiredWorkflowName = (name: string): string => {
   const trimmedName = name.trim()
@@ -287,7 +273,7 @@ const withPreV9FingerprintShape = (row: Row): Row => ({ [LEGACY_DEFAULT_ORCHESTR
 const withSortedKeys = (row: Row): Row =>
   Object.fromEntries(Object.entries(row).sort(([first], [second]) => first.localeCompare(second)))
 
-const sharedLanesFingerprint = (sharedLanes: Row[], prompts: PromptsByLaneId): string => {
+export const sharedLanesFingerprint = (sharedLanes: Row[], prompts: PromptsByLaneId): string => {
   const canonicalLanes = sharedLanes.map(withPreV9FingerprintShape).map(withSortedKeys)
   const laneIds = Object.keys(prompts).sort()
   const canonicalPrompts = laneIds.map((laneId) => [laneId, prompts[laneId].agent, prompts[laneId].orchestrator])
@@ -300,11 +286,6 @@ const laneFingerprint = (laneRow: Row, prompts: LanePrompts): string =>
 
 const isNewerThanSync = (entryUpdatedAt: unknown, syncedAt: unknown): boolean =>
   asText(syncedAt) === undefined || String(entryUpdatedAt) > String(syncedAt)
-
-const listChanges = (next: string[], previous: string[]) => ({
-  added: next.filter((entry) => !previous.includes(entry)),
-  removed: previous.filter((entry) => !next.includes(entry))
-})
 
 const attachmentPathJsonPrefix = (userDataPath: string) => {
   const quotedRoot = JSON.stringify(`${attachmentsRootOf(userDataPath)}/`)
@@ -653,33 +634,49 @@ export class StateRepository {
     return this.baseline !== undefined
   }
 
+  dropBaseline(): void {
+    this.baseline = undefined
+  }
+
   // Cheap enough to poll: a header check, no table reads.
   hasExternalChanges(): boolean {
     return this.dataVersion() !== this.dataVersionAtLastRead
   }
 
+  // Records that the renderer has seen everything, so only a handler that returns
+  // the state to the renderer may call this. Other readers use peekState.
   getState(): Phase999State {
     // Taken before reading, so a commit landing mid-read shows up as a change
     // on the next check instead of being missed.
     this.dataVersionAtLastRead = this.dataVersion()
-    const projects = this.readProjects()
     // Seed only into a genuinely empty database. Checking this user's projects
     // instead would re-seed for every new user and collide with shared rows.
     const databaseIsEmpty = this.select('SELECT 1 FROM projects LIMIT 1').length === 0
-    if (projects.length === 0 && databaseIsEmpty && this.readSetting(SETTING_VERSION) === undefined) {
+    if (databaseIsEmpty && this.readSetting(SETTING_VERSION) === undefined) {
       return this.saveState({ ...createSeedState(), userId: this.userId })
     }
 
-    const state: Phase999State = {
+    const state = this.peekState()
+    // Cloned because callers may mutate what they get back before saving it.
+    this.baseline = structuredClone(state)
+    return state
+  }
+
+  scanDirectories(): string[] {
+    return this.readUserPaths(PATH_KIND_SCAN)
+  }
+
+  peekState(): Phase999State {
+    return {
       userId: this.userId,
       users: this.readUsers(),
       version: Number(this.readSetting(SETTING_VERSION) ?? 1),
       updatedAt: this.readSetting(SETTING_UPDATED_AT) ?? new Date().toISOString(),
-      scanDirectories: this.readUserPaths(PATH_KIND_SCAN),
+      scanDirectories: this.scanDirectories(),
       hiddenPaths: this.readProjectPaths(PATH_KIND_HIDDEN),
       thirdPartyPaths: this.readProjectPaths(PATH_KIND_THIRD_PARTY),
       snapshot: {
-        projects,
+        projects: this.readProjects(),
         scannedAt: this.readSetting(SETTING_SCANNED_AT),
         failures: parseJson<ScanFailure[]>(this.readSetting(SETTING_SCAN_FAILURES), [])
       },
@@ -691,9 +688,6 @@ export class StateRepository {
       themeId: this.readSetting(SETTING_THEME),
       defaultAgentOrchestratorPrompt: this.appDefaultOrchestratorPrompt()
     }
-    // Cloned because callers may mutate what they get back before saving it.
-    this.baseline = structuredClone(state)
-    return state
   }
 
   // ponytail: whole state is only sent for the seed, scan merges
@@ -720,7 +714,7 @@ export class StateRepository {
       this.insertTicketRow(projectPath, numbered)
       return this.readTicket(ticket.id)
     })
-    this.spliceBaselineTicket(projectPath, created)
+    this.patchBaseline((baseline) => withStoredTicket(baseline, projectPath, created))
     return created
   }
 
@@ -736,7 +730,7 @@ export class StateRepository {
       this.updateTicketRow(projectPath, merged)
       return { ticket: this.readTicket(id), projectPath }
     })
-    this.spliceBaselineTicket(updated.projectPath, updated.ticket)
+    this.patchBaseline((baseline) => withStoredTicket(baseline, updated.projectPath, updated.ticket))
     return updated.ticket
   }
 
@@ -757,7 +751,7 @@ export class StateRepository {
       this.updateTicketRow(projectPath, landed)
       return { ticket: this.readTicket(id), projectPath, fromLaneId: current.laneId }
     })
-    this.spliceBaselineTicket(moved.projectPath, moved.ticket)
+    this.patchBaseline((baseline) => withStoredTicket(baseline, moved.projectPath, moved.ticket))
     return { ticket: moved.ticket, fromLaneId: moved.fromLaneId }
   }
 
@@ -776,20 +770,12 @@ export class StateRepository {
       }
       return ticketIds.map((id) => this.readTicket(id))
     })
-    for (const ticket of releasedTickets) this.spliceBaselineTicket(projectPath, ticket)
+    for (const ticket of releasedTickets) this.patchBaseline((baseline) => withStoredTicket(baseline, projectPath, ticket))
   }
 
   deleteTicket(id: string) {
-    const projectPath = this.transaction(() => {
-      const [row] = this.select('SELECT project_path FROM tickets WHERE id = ?', [id])
-      this.deleteTicketRow(id)
-      return row ? String(row.project_path) : undefined
-    })
-    if (!projectPath) return
-    this.patchBaselineBoard(projectPath, (board) => ({
-      ...board,
-      tickets: board.tickets.filter((ticket) => ticket.id !== id)
-    }))
+    this.transaction(() => this.deleteTicketRow(id))
+    this.patchBaseline((baseline) => withoutTicket(baseline, id))
   }
 
   // Appended after every lane already on the board, whatever the caller's copy
@@ -808,7 +794,7 @@ export class StateRepository {
       this.autoSaveActiveWorkflow(projectPath)
       return this.readLane(projectPath, lane.id)
     })
-    this.spliceBaselineLane(projectPath, created)
+    this.patchBaseline((baseline) => withStoredLane(baseline, projectPath, created))
     return created
   }
 
@@ -819,7 +805,7 @@ export class StateRepository {
       this.assertActiveWorkflowUnlocked(projectPath)
       return this.patchLiveLane(projectPath, laneId, patch)
     })
-    this.spliceBaselineLane(projectPath, updated)
+    this.patchBaseline((baseline) => withStoredLane(baseline, projectPath, updated))
     return updated
   }
 
@@ -831,7 +817,7 @@ export class StateRepository {
       this.patchStoredLane(projectPath, workflowId, laneId, patch)
       return null
     })
-    if (liveLane) this.spliceBaselineLane(projectPath, liveLane)
+    if (liveLane) this.patchBaseline((baseline) => withStoredLane(baseline, projectPath, liveLane))
     return liveLane
   }
 
@@ -919,11 +905,7 @@ export class StateRepository {
       })
       this.autoSaveActiveWorkflow(projectPath)
     })
-    this.patchBaselineBoard(projectPath, (board) => {
-      const laneById = keyBy(board.lanes, (lane) => lane.id)
-      const order = orderedIds([...laneById.keys()], laneIds)
-      return { ...board, lanes: order.map((laneId) => laneById.get(laneId)!) }
-    })
+    this.patchBaseline((baseline) => withLaneOrder(baseline, projectPath, laneIds))
   }
 
   deleteSwimLane(projectPath: string, laneId: string) {
@@ -932,10 +914,7 @@ export class StateRepository {
       this.deleteLaneRow(projectPath, laneId)
       this.autoSaveActiveWorkflow(projectPath)
     })
-    this.patchBaselineBoard(projectPath, (board) => ({
-      ...board,
-      lanes: board.lanes.filter((lane) => lane.id !== laneId)
-    }))
+    this.patchBaseline((baseline) => withoutLane(baseline, projectPath, laneId))
   }
 
   // The insert trigger only fills a NULL closed_at, so swaps never re-date one.
@@ -1000,6 +979,12 @@ export class StateRepository {
   setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Phase999State {
     const column = kind === 'agent' ? 'global_agent_rules_json' : 'global_orchestrator_rules_json'
     this.run(`UPDATE projects SET ${column} = ? WHERE path = ?`, [JSON.stringify(rules), projectPath])
+    return this.getState()
+  }
+
+  setStandingAnswers(projectPath: string, answers: string[]): Phase999State {
+    const answersJson = JSON.stringify(keptStandingAnswers(answers))
+    this.run('UPDATE projects SET standing_answers_json = ? WHERE path = ?', [answersJson, projectPath])
     return this.getState()
   }
 
@@ -1992,12 +1977,7 @@ export class StateRepository {
       this.writeProjectRow({ ...current, ...Object.fromEntries(definedEntries) })
       return this.readProject(projectPath)
     })
-    if (this.baseline) {
-      const projects = this.baseline.snapshot.projects.map((project) =>
-        project.path === projectPath ? structuredClone(updated) : project
-      )
-      this.baseline = { ...this.baseline, snapshot: { ...this.baseline.snapshot, projects } }
-    }
+    this.patchBaseline((baseline) => withStoredProject(baseline, updated))
     return updated
   }
 
@@ -2192,34 +2172,8 @@ export class StateRepository {
   }
 
   // No baseline yet means nothing has been handed out, so nothing can be reverted.
-  private patchBaselineBoard(projectPath: string, patch: (board: ProjectBoard) => ProjectBoard) {
-    if (!this.baseline) return
-    const board = this.baseline.boards?.[projectPath] ?? { lanes: [], tickets: [] }
-    const boards = { ...this.baseline.boards, [projectPath]: patch(board) }
-    this.baseline = { ...this.baseline, boards }
-  }
-
-  private spliceBaselineTicket(projectPath: string, ticket: Ticket) {
-    const stored = structuredClone(ticket)
-    this.patchBaselineBoard(projectPath, (board) => {
-      const exists = board.tickets.some((entry) => entry.id === ticket.id)
-      const tickets = exists
-        ? board.tickets.map((entry) => (entry.id === ticket.id ? stored : entry))
-        : [...board.tickets, stored]
-      return { ...board, tickets }
-    })
-  }
-
-  private spliceBaselineLane(projectPath: string, lane: SwimLane) {
-    const stored = structuredClone(lane)
-    this.patchBaselineBoard(projectPath, (board) => {
-      if (lane.id === UNASSIGNED_LANE_ID) return { ...board, unassignedLane: stored }
-      const exists = board.lanes.some((entry) => entry.id === lane.id)
-      const lanes = exists
-        ? board.lanes.map((entry) => (entry.id === lane.id ? stored : entry))
-        : [...board.lanes, stored]
-      return { ...board, lanes }
-    })
+  private patchBaseline(patch: (baseline: Phase999State) => Phase999State) {
+    if (this.baseline) this.baseline = patch(this.baseline)
   }
 
   readSetting(key: string): string | undefined {
@@ -2312,15 +2266,16 @@ export class StateRepository {
       [this.userId]
     )
     for (const row of defaultRows) boardFor(String(row.path)).defaultWorkflowId = String(row.default_workflow_id)
-    const globalRuleRows = this.select(
-      `SELECT path, global_agent_rules_json, global_orchestrator_rules_json FROM projects
-       WHERE (global_agent_rules_json IS NOT NULL OR global_orchestrator_rules_json IS NOT NULL) AND path IN (${visibleProjects})`,
+    const boardRuleRows = this.select(
+      `SELECT path, global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json FROM projects
+       WHERE COALESCE(global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json) IS NOT NULL AND path IN (${visibleProjects})`,
       [this.userId]
     )
-    for (const row of globalRuleRows) {
+    for (const row of boardRuleRows) {
       const board = boardFor(String(row.path))
       board.globalAgentRules = parseJson<string[]>(row.global_agent_rules_json, [])
       board.globalOrchestratorRules = parseJson<string[]>(row.global_orchestrator_rules_json, [])
+      board.standingAnswers = parseJson<string[]>(row.standing_answers_json, [])
     }
     const leadPromptRows = this.select(
       `SELECT path, lead_orchestrator_prompt FROM projects WHERE lead_orchestrator_prompt IS NOT NULL AND path IN (${visibleProjects})`,

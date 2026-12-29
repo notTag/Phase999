@@ -104,6 +104,7 @@ export const useBoardContext = () => {
     projectName: projectName.value,
     lanes: boardLanesWithUnassigned(board.value),
     globalAgentRules: board.value.globalAgentRules,
+    standingAnswers: board.value.standingAnswers,
     databasePath: store.databasePath
   })
 

@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import DOMPurify from 'dompurify'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { moveFocusWithArrow } from '@/arrowNavigation'
 
 import CardMetrics from '@/components/CardMetrics.vue'
+import DashboardOpenTabModal from '@/components/DashboardOpenTabModal.vue'
 import MetricsPanel from '@/components/MetricsPanel.vue'
 import OfflineBadge from '@/components/OfflineBadge.vue'
 import MessageBanners from '@/components/MessageBanners.vue'
 import NewProjectModal from '@/components/NewProjectModal.vue'
 import OpenInPicker from '@/components/OpenInPicker.vue'
 import ProjectToolbar from '@/components/ProjectToolbar.vue'
+import SupportButton from '@/components/SupportButton.vue'
 import ThemePicker from '@/components/ThemePicker.vue'
 import TitlebarOverflow, { TITLEBAR_OVERFLOW_MENU } from '@/components/TitlebarOverflow.vue'
 import UiSettingsPanel from '@/components/UiSettingsPanel.vue'
@@ -45,6 +47,18 @@ const newProjectBlockedReason = computed(() => {
   return null
 })
 const titlebarActionsCollapsed = ref(false)
+const showsOpenTab = phase999Api.canFocusTerminalTab()
+const openTabModalOpen = ref(false)
+const openTabButton = ref<HTMLButtonElement | null>(null)
+const overflowMenu = ref<InstanceType<typeof TitlebarOverflow> | null>(null)
+const focusOpenTab = () => (titlebarActionsCollapsed.value ? overflowMenu.value?.focus() : openTabButton.value?.focus())
+watch(
+  openTabModalOpen,
+  (isOpen) => {
+    if (!isOpen) focusOpenTab()
+  },
+  { flush: 'post' }
+)
 const directoryPendingRemoval = ref<string | null>(null)
 const expandedProjectPath = ref<string | null>(null)
 const activeTabs = ref<Record<string, ProjectTab>>({})
@@ -144,6 +158,10 @@ const sortedProjects = computed(() => {
   })
 })
 
+const openTabProjects = computed(() =>
+  sortedProjects.value.map((project) => ({ path: project.path, name: getProjectDisplayName(project) }))
+)
+
 const displayProjects = computed(() => {
   const projects = [...sortedProjects.value]
   const expandedIndex = projects.findIndex((project) => project.path === expandedProjectPath.value)
@@ -237,6 +255,12 @@ const toggleProjectFromKeyboard = (event: KeyboardEvent, project: ProjectRecord)
 
 const handleDashboardKeydown = (event: KeyboardEvent) => {
   if (newProjectOpen.value) return
+  if (openTabModalOpen.value) {
+    if (event.key !== 'Escape') return
+    openTabModalOpen.value = false
+    event.preventDefault()
+    return
+  }
   if (!uiDemoPanelOpen.value && !directoryPendingRemoval.value) moveFocusWithArrow(event, projectCards(), 'grid')
   if (event.key !== 'Escape') return
   if (directoryPendingRemoval.value) {
@@ -457,8 +481,19 @@ const renderMarkdown = (markdown: string | null) => {
         >
           + New project
         </button>
+        <button
+          v-if="showsOpenTab"
+          ref="openTabButton"
+          class="secondary"
+          :disabled="!store.loaded"
+          title="See and jump to running agent tabs in the projects shown"
+          @click="openTabModalOpen = true"
+        >
+          <span class="open-tab-glyph" aria-hidden="true">&gt;_</span> Open Tab
+        </button>
         <button class="secondary" :disabled="store.scanning" @click="addScanDirectory">Add</button>
         <button class="secondary" @click="showDirs = !showDirs">Dirs</button>
+        <SupportButton />
       </Teleport>
       <span v-if="store.scanning" class="scan-progress" :title="store.scanProgress?.currentPath">
         <span>{{ scanProgressLabel }}</span>
@@ -473,7 +508,7 @@ const renderMarkdown = (markdown: string | null) => {
         {{ store.scanning ? 'Scanning...' : 'Scan' }}
       </button>
       <button class="secondary" title="Settings" @click="uiDemoPanelOpen = !uiDemoPanelOpen">⚙ Settings</button>
-      <TitlebarOverflow v-model:collapsed="titlebarActionsCollapsed" />
+      <TitlebarOverflow ref="overflowMenu" v-model:collapsed="titlebarActionsCollapsed" />
     </div>
   </header>
 
@@ -506,6 +541,8 @@ const renderMarkdown = (markdown: string | null) => {
     <MessageBanners />
 
     <NewProjectModal v-if="newProjectOpen" @close="newProjectOpen = false" />
+
+    <DashboardOpenTabModal v-if="openTabModalOpen" :projects="openTabProjects" @close="openTabModalOpen = false" />
 
     <section class="metrics">
       <button class="metric" :class="{ selected: activeMetric === 'total' }" @click="setMetricFilter('total')">

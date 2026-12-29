@@ -1,0 +1,106 @@
+package postgres
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+)
+
+const (
+	CurrentSchemaVersion = 12
+	LocalUserID          = "local"
+
+	localUserName        = "Local"
+	schemaAdvisoryLockID = 999338
+)
+
+//go:embed schema.sql
+var schemaSQL string
+
+func (gateway *Gateway) EnsureSchema(ctx context.Context) error {
+	return gateway.inTransaction(ctx, func(tx pgx.Tx) error {
+		return ensureSchema(ctx, tx)
+	})
+}
+
+func ensureSchema(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", schemaAdvisoryLockID); err != nil {
+		return err
+	}
+	if err := requireUTF8(ctx, tx); err != nil {
+		return err
+	}
+	tableNames, err := existingTables(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if len(tableNames) == 0 {
+		return createSchema(ctx, tx)
+	}
+	return requireCurrentVersion(ctx, tx, tableNames)
+}
+
+func requireUTF8(ctx context.Context, tx pgx.Tx) error {
+	var encoding string
+	if err := tx.QueryRow(ctx, "SHOW server_encoding").Scan(&encoding); err != nil {
+		return err
+	}
+	if encoding != "UTF8" {
+		return fmt.Errorf("the Postgres database uses the %s encoding: create one with ENCODING 'UTF8' and point DATABASE_URL at it", encoding)
+	}
+	return nil
+}
+
+func existingTables(ctx context.Context, tx pgx.Tx) (map[string]bool, error) {
+	rows, err := tx.Query(ctx, "SELECT tablename::text FROM pg_tables WHERE schemaname = current_schema()")
+	if err != nil {
+		return nil, err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	tableNames := make(map[string]bool, len(names))
+	for _, name := range names {
+		tableNames[name] = true
+	}
+	return tableNames, nil
+}
+
+func createSchema(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, schemaSQL); err != nil {
+		return fmt.Errorf("create the schema: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO schema_meta (version) VALUES ($1)", CurrentSchemaVersion); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx,
+		"INSERT INTO users (id, name, created_at) VALUES ($1, $2, statement_time_text())",
+		LocalUserID, localUserName)
+	return err
+}
+
+func requireCurrentVersion(ctx context.Context, tx pgx.Tx, tableNames map[string]bool) error {
+	errNoVersion := errors.New("the Postgres database has tables but no schema version, so it is not a Phase999 database: point DATABASE_URL at an empty database")
+	if !tableNames["schema_meta"] {
+		return errNoVersion
+	}
+	rows, err := tx.Query(ctx, "SELECT version FROM schema_meta")
+	if err != nil {
+		return err
+	}
+	versions, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	if len(versions) == 0 {
+		return errNoVersion
+	}
+	if len(versions) > 1 || versions[0] != CurrentSchemaVersion {
+		return fmt.Errorf("the Postgres schema version is %v, but this server needs %d: run the server build that matches the database, or point DATABASE_URL at an empty one", versions, CurrentSchemaVersion)
+	}
+	return nil
+}

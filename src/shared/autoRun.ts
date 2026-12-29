@@ -12,6 +12,7 @@ import {
 } from './agents.js'
 import { LOCAL_MACHINE, effectiveMachine, isRemoteMachine } from './machines.js'
 import { resolveAutoRunTerminal, type OpenInTarget } from './openInTargets.js'
+import type { SessionWindowChoice } from './sessionWindows.js'
 import { type ProjectBoard, type WorkflowSummary, workflowMoveBlock } from './board.js'
 
 export const HEADLESS_AUTO_RUN_ID = 'headless'
@@ -37,7 +38,11 @@ export type AutoRunLaneOverrides = Pick<
   | 'orchestratorHost'
 >
 
-export type AutoRunChoice = AutoRunPicks & { autoApprove: boolean; startsLeadOrchestrator: boolean }
+export type AutoRunChoice = AutoRunPicks & {
+  autoApprove: boolean
+  startsLeadOrchestrator: boolean
+  changedSessionWindows: SessionWindowChoice
+}
 
 export type BoardAutoRunDefaults = Partial<AutoRunPicks>
 
@@ -184,6 +189,7 @@ export const autoRunStartPicks = (
 // Long enough for a real terminal run to be well under way; past it, a tab
 // nobody can see is presumed gone.
 export const STALE_RUN_MS = 45 * 60 * 1000
+export const SESSION_START_GRACE_MS = 3 * 60 * 1000
 export const HERMES_EXIT_GRACE_MS = 60 * 1000
 
 export type TabLiveness = 'alive' | 'gone' | 'unknown'
@@ -235,7 +241,8 @@ const runIsOver = (
   ticket: Ticket,
   livenessByTicketId: Record<string, TabLiveness>,
   now: number,
-  appStartedAt: number
+  appStartedAt: number,
+  livenessBySessionId: Record<string, TabLiveness>
 ): boolean => {
   const run = ticket.agentRun as TicketAgentRun
   const startedAt = Date.parse(run.startedAt ?? run.at)
@@ -243,6 +250,12 @@ const runIsOver = (
   const age = now - startedAt
   const isStale = age > STALE_RUN_MS
   if (run.mode !== 'terminal') return startedBeforeApp
+  const sessionLiveness = livenessBySessionId[run.sessionId ?? ''] ?? 'unknown'
+  if (sessionLiveness === 'alive') return false
+  if (sessionLiveness === 'gone') {
+    const launchedAt = Date.parse(run.launchedAt ?? run.startedAt ?? run.at)
+    return now - launchedAt > SESSION_START_GRACE_MS
+  }
   const liveness = livenessByTicketId[ticket.id] ?? 'unknown'
   if (liveness === 'alive') return false
   if (liveness === 'gone') return startedBeforeApp || isStale || (run.agentId === 'hermes' && age > HERMES_EXIT_GRACE_MS)
@@ -253,8 +266,11 @@ export const runsToInterrupt = (
   tickets: Ticket[],
   livenessByTicketId: Record<string, TabLiveness>,
   now: number,
-  appStartedAt: number
-): Ticket[] => runningAgentRuns(tickets).filter((ticket) => runIsOver(ticket, livenessByTicketId, now, appStartedAt))
+  appStartedAt: number,
+  livenessBySessionId: Record<string, TabLiveness> = {}
+): Ticket[] => runningAgentRuns(tickets).filter((ticket) =>
+  runIsOver(ticket, livenessByTicketId, now, appStartedAt, livenessBySessionId)
+)
 
 export const leftLaneAgentRuns = (tickets: Ticket[]): Ticket[] =>
   tickets.filter((ticket) => ticket.agentRun?.status === 'running' && ticket.agentRun.laneId !== ticket.laneId)
@@ -263,8 +279,11 @@ export const runsToCloseOut = (
   tickets: Ticket[],
   livenessByTicketId: Record<string, TabLiveness>,
   now: number,
-  appStartedAt: number
-): Ticket[] => leftLaneAgentRuns(tickets).filter((ticket) => runIsOver(ticket, livenessByTicketId, now, appStartedAt))
+  appStartedAt: number,
+  livenessBySessionId: Record<string, TabLiveness> = {}
+): Ticket[] => leftLaneAgentRuns(tickets).filter((ticket) =>
+  runIsOver(ticket, livenessByTicketId, now, appStartedAt, livenessBySessionId)
+)
 
 // Enough of the title to recognise the ticket; the number already identifies it.
 const BRANCH_SLUG_WORD_COUNT = 3
@@ -493,3 +512,16 @@ export const carriedTicketIds = (
   selectedTicketIds: ReadonlySet<string>,
   visibleTickets: Ticket[]
 ): string[] => carriedTickets(draggedTicketId, selectedTicketIds, visibleTickets).map((ticket) => ticket.id)
+
+export const ticketIdsInRange = (
+  laneTicketIds: string[],
+  anchorId: string | null,
+  clickedId: string
+): string[] => {
+  const anchorIndex = anchorId === null ? -1 : laneTicketIds.indexOf(anchorId)
+  const clickedIndex = laneTicketIds.indexOf(clickedId)
+  if (anchorIndex === -1 || clickedIndex === -1) return [clickedId]
+  const firstIndex = Math.min(anchorIndex, clickedIndex)
+  const lastIndex = Math.max(anchorIndex, clickedIndex)
+  return laneTicketIds.slice(firstIndex, lastIndex + 1)
+}

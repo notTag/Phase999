@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<!-- #372 Design: what the board shows when a PR merges outside its agent, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. No new CSS: only words change. Ticket and PR data are samples. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#372 PR merged outside its agent</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Mock layout only */
+  .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-text: #657B83; --color-text-muted: #93A1A1;
+    --color-text-on-accent: #FFFFFF; --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1; --color-link: #268BD2;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-text: #839496; --color-text-muted: #657B83;
+    --color-text-on-accent: #FFFFFF; --color-accent: #2AA198; --color-accent-cyan: #2AA198; --color-border: #2b3c41; --color-link: #268BD2;
+    color-scheme: dark;
+  }
+  .contrast {
+    --color-surface: #000000; --color-surface-raised: #0a0a0a; --color-text: #FFFFFF; --color-text-muted: #CCCCCC;
+    --color-text-on-accent: #FFFFFF; --color-accent: #FFA500; --color-accent-cyan: #00FFFF; --color-border: #6FC3DF; --color-link: #21A6FF;
+    color-scheme: dark;
+  }
+  html, body { height: auto; }
+  html { scrollbar-width: none; }
+  body { width: 1264px; margin: 0; padding: 24px; box-sizing: border-box; background: #fff; }
+  main { display: grid; grid-template-columns: repeat(4, 280px); gap: 28px 32px; align-items: start; }
+  .frame-name { min-height: 40px; margin: 0 0 8px; font-size: 14px; font-weight: 700; line-height: 20px; color: #333; }
+  .stage { padding: 10px; color: var(--color-text); background: var(--color-surface); }
+  .stage .lane { width: 260px; box-sizing: border-box; }
+  .wide { grid-column: 1 / -1; }
+  .state-name { margin: 4px 0 -4px; font-size: 12px; color: var(--color-text); }
+  .stage .message { position: static; width: auto; margin: 0 0 10px; }
+  .tooltip { width: max-content; max-width: 200px; box-sizing: border-box; margin: 2px 0 0 18px; padding: 5px 8px; border: 1px solid #b5b5b5; border-radius: 4px; background: #f2f2f2; color: #222; font: 12px/1.45 -apple-system, sans-serif; }
+  .words { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.45; }
+  .words :is(th, td) { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; }
+</style>
+</head>
+<body>
+<main></main>
+<script>
+const readyTooltip = (laneName) => `Finished in this lane. Ready to move to ${laneName}`
+
+const card = ({ number = 364, title = 'Resume a pending release', pr = 'merged', running = false, auto = false, ready = '' } = {}) => `
+  <article class="ticket" draggable="true" tabindex="0">
+    <input type="checkbox" class="ticket-select" aria-label="Select #${number} (run / move)">
+    <h3>
+      ${running ? '<span class="agent-status agent-status-running" role="img" aria-label="Agent running" title="Agent running"></span>' : ''}
+      <span class="ticket-number">#${number}</span> ${title}
+      ${auto ? '<span class="full-auto-badge">auto</span>' : ''}
+      ${ready ? `<span class="full-auto-badge ready-badge" title="${readyTooltip(ready)}">ready → ${ready}</span>` : ''}
+    </h3>
+    <p class="ticket-meta"><a href="#"><span class="pull-request-dot" data-state="${pr}"></span>#378 ↗</a></p>
+  </article>`
+
+const lane = (cards, name = 'Merge Request Review', count = 1) => `
+  <section class="lane"><header class="lane-heading"><h2>${name}</h2><span class="lane-count">${count}</span></header>
+  <div class="lane-body">${cards}</div></section>`
+
+const notice = (text) => `<div class="message notice" role="status"><span class="message-text">${text}</span><button class="icon-button message-dismiss" title="Dismiss">×</button></div>`
+
+const NO_LABEL_CASES = [
+  ['Dragged back after the merge', {}],
+  ['Merged in an earlier lane (docs PR)', { number: 341, title: 'Export the board as CSV' }],
+  ['PR closed, not merged', { number: 352, title: 'Find on page skips closed sections', pr: 'closed' }]
+]
+const noLabelLane = lane(NO_LABEL_CASES.map(([name, options]) => `<p class="state-name">${name}</p>${card(options)}`).join(''), 'In Development', NO_LABEL_CASES.length)
+
+const WORDS = [
+  ['Ready label tooltip', 'Move rules and checklist pass; ready to move to Release', readyTooltip('Release')],
+  ['Ticket modal, under When it\'s done (Full auto on)', 'Full auto is on: moves to <b>Release</b> when the checklist completes.', 'Full auto is on: moves to <b>Release</b> when the work in this lane is finished.'],
+  ['Lane settings, Full auto tooltip, last sentence', '… set where a ticket moves when its checklist is done.', '… set where a ticket moves when its work in the lane is finished.'],
+  ['Notice after a full auto move', 'Moved #364 to Release.', 'No change']
+]
+const wordsTable = `<table class="words"><thead><tr><th>Where</th><th>Today</th><th>New</th></tr></thead><tbody>
+  ${WORDS.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+
+const frame = (name, content, theme = 'light', className = '') =>
+  `<div class="${theme} ${className}"><p class="frame-name">${name}</p><div class="stage">${content}</div></div>`
+
+const readyCard = card({ ready: 'Release' })
+document.querySelector('main').innerHTML = [
+  frame('1 · Merged, no agent: label shows, ticket stays', lane(`${readyCard}<div class="tooltip">${readyTooltip('Release')}</div>`)),
+  frame('2 · Merged while an agent runs: no label until the run ends', lane(card({ running: true }))),
+  frame('3 · Full auto: moves once, with today\'s notice', notice('Moved #364 to Release.') + lane(card({ auto: true, running: true }), 'Release')),
+  frame('4 · No label in these cases', noLabelLane),
+  frame('5 · Long lane name wraps as today', lane(card({ ready: 'Product Requirements Document' }), 'Idea')),
+  frame('6 · Solarized Dark', lane(readyCard), 'dark'),
+  frame('7 · Dark High Contrast', lane(readyCard), 'contrast'),
+  frame('8 · Words that change', wordsTable, 'light', 'wide')
+].join('')
+</script>
+</body>
+</html>

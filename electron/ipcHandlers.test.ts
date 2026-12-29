@@ -1,15 +1,21 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createSeedState, type MachineSettings, type Phase999State, type SwimLane } from '../src/shared/projectTypes.js'
-import { createIpcHandlers, type CallContext } from './ipcHandlers.js'
+import { createSeedState, UNASSIGNED_LANE_ID, type MachineSettings, type Phase999State, type SwimLane } from '../src/shared/projectTypes.js'
+import { assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { run as runCommand } from './launchers.js'
+import { readMachineSettings } from './machines.js'
 import { runningAgentsByProject } from './metrics.js'
 import { prepareRemoteRun } from './sshHosts.js'
+import { ApiClient } from './storage/apiClient.js'
 import { StateRepository } from './storage/stateRepository.js'
+import type { StateStorage } from './storage/storage.js'
+import { openStorage, usesApi } from './storage/testing/backends.js'
 
 vi.mock('./metrics.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./metrics.js')>()
@@ -38,7 +44,7 @@ afterEach(() => {
 
 const reviewLane: SwimLane = { id: 'review', name: 'In Review', agentPrompt: 'Review it.', agentFilePath: '', autoRunModel: 'opus' }
 
-const setUp = (sourceLanes: SwimLane[] = [reviewLane]) => {
+const setUp = async (sourceLanes: SwimLane[] = [reviewLane]) => {
   const root = mkdtempSync(path.join(tmpdir(), 'ipc-handlers-test-'))
   createdRoots.push(root)
   const scanDirectory = path.join(root, 'Projects')
@@ -48,8 +54,9 @@ const setUp = (sourceLanes: SwimLane[] = [reviewLane]) => {
   mkdirSync(targetPath, { recursive: true })
   const seed = createSeedState()
   const project = seed.snapshot.projects[0]
-  const repository = new StateRepository(path.join(root, 'userData'))
-  repository.saveState({
+  const userDataPath = path.join(root, 'userData')
+  const repository = openStorage(userDataPath)
+  await repository.saveState({
     ...seed,
     scanDirectories: [scanDirectory],
     snapshot: {
@@ -77,9 +84,22 @@ const setUp = (sourceLanes: SwimLane[] = [reviewLane]) => {
     listSshConfigHosts: () => ['box'],
     commandRunners: { iterm2: openedTerminalTabs }
   })
-  const context = { repository } as unknown as CallContext
-  const call = (channel: keyof typeof handlers, payload?: unknown) => handlers[channel](payload, context)
-  return { call, repository, sourcePath, targetPath, scanDirectory }
+  const callFrom = (storage: StateStorage, channel: keyof typeof handlers, payload?: unknown): Promise<any> =>
+    Promise.resolve(handlers[channel](payload, { repository: storage } as unknown as CallContext))
+  const call = (channel: keyof typeof handlers, payload?: unknown) => callFrom(repository, channel, payload)
+  return { call, callFrom, repository, sourcePath, targetPath, scanDirectory, userDataPath }
+}
+
+const failNextSaveAfterPrompts = (fail: () => never) => {
+  if (!usesApi) {
+    const savingStep = StateRepository.prototype as unknown as { markWorkflowSynced: () => void }
+    return vi.spyOn(savingStep, 'markWorkflowSynced').mockImplementation(fail)
+  }
+  const send = ApiClient.prototype.send
+  return vi.spyOn(ApiClient.prototype, 'send').mockImplementation(function (this: ApiClient, method, apiPath, request) {
+    const savesPrompts = 'revision' in ((request?.body ?? {}) as object)
+    return savesPrompts ? fail() : send.call(this, method, apiPath, request)
+  } as typeof send)
 }
 
 const laneFile = (projectPath: string, fileName: string) =>
@@ -89,25 +109,25 @@ const reviewFlowCopy = (projectPath: string, fileName: string) =>
   path.join(projectPath, 'SwimlaneAgentPrompt', 'In-Review-Review-Flow', fileName)
 
 describe('workflow-store:* handlers (#204)', () => {
-  type State = ReturnType<StateRepository['getState']>
+  type State = Phase999State
 
-  const publishedReviewFlow = (call: ReturnType<typeof setUp>['call'], sourcePath: string) => {
+  const publishedReviewFlow = async (call: Awaited<ReturnType<typeof setUp>>['call'], sourcePath: string) => {
     mkdirSync(path.dirname(laneFile(sourcePath, 'AgentPrompt.md')), { recursive: true })
     writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent', 'utf8')
     writeFileSync(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'), '# Review orchestrator', 'utf8')
-    const cloned = call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' }) as State
+    const cloned = await call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' }) as State
     const workflowId = reviewFlowOf(cloned, sourcePath)?.id ?? ''
-    call('workflow-store:publish', { projectPath: sourcePath, workflowId })
-    const [entry] = call('workflow-store:list') as { id: string; laneCount: number }[]
+    await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
+    const [entry] = await call('workflow-store:list') as { id: string; laneCount: number }[]
     return { entry, workflowId }
   }
 
   const reviewFlowOf = (state: State, projectPath: string) =>
     state.boards?.[projectPath].workflows?.find((workflow) => workflow.name === 'Review Flow')
 
-  const addedReviewLane = (repository: StateRepository, projectPath: string) =>
-    repository
-      .inactiveWorkflowLanes(projectPath)
+  const addedReviewLane = async (repository: StateStorage, projectPath: string) =>
+    (await repository
+      .inactiveWorkflowLanes(projectPath))
       .find((workflow) => workflow.name === 'Review Flow')
       ?.lanes.find((lane) => lane.id === 'review')
 
@@ -116,16 +136,16 @@ describe('workflow-store:* handlers (#204)', () => {
     writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), content, 'utf8')
   }
 
-  const republish = async (call: ReturnType<typeof setUp>['call'], sourcePath: string, workflowId: string) => {
+  const republish = async (call: Awaited<ReturnType<typeof setUp>>['call'], sourcePath: string, workflowId: string) => {
     await new Promise((resolve) => setTimeout(resolve, 2))
-    call('workflow-store:publish', { projectPath: sourcePath, workflowId })
+    await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
   }
 
   it('rejects malformed payloads and projects outside the scan directories', async () => {
-    const { call } = setUp()
-    expect(() => call('workflow:ensure', { projectPath: 1 })).toThrow('Invalid workflow ensure payload.')
-    expect(() => call('workflow-store:publish', { projectPath: 1 })).toThrow('Invalid workflow publish payload.')
-    expect(() => call('workflow-store:delete', {})).toThrow('Invalid workflow store delete payload.')
+    const { call } = await setUp()
+    await expect(call('workflow:ensure', { projectPath: 1 })).rejects.toThrow('Invalid workflow ensure payload.')
+    await expect(call('workflow-store:publish', { projectPath: 1 })).rejects.toThrow('Invalid workflow publish payload.')
+    await expect(call('workflow-store:delete', {})).rejects.toThrow('Invalid workflow store delete payload.')
     await expect(call('workflow-store:add', { projectPath: '/x' })).rejects.toThrow('Invalid workflow store add payload.')
     await expect(call('workflow-store:get-update', null)).rejects.toThrow('Invalid workflow update payload.')
     await expect(call('workflow-store:add', { projectPath: '/etc', entryId: 'e' })).rejects.toThrow(
@@ -133,26 +153,26 @@ describe('workflow-store:* handlers (#204)', () => {
     )
   })
 
-  it('forwards the publish mode and rejects an unknown one', () => {
-    const { call, sourcePath } = setUp()
-    const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
+  it('forwards the publish mode and rejects an unknown one', async () => {
+    const { call, sourcePath } = await setUp()
+    const { entry, workflowId } = await publishedReviewFlow(call, sourcePath)
 
-    call('workflow-store:publish', { projectPath: sourcePath, workflowId, mode: 'overwrite' })
-    expect((call('workflow-store:list') as { id: string }[]).map(({ id }) => id)).toEqual([entry.id])
+    await call('workflow-store:publish', { projectPath: sourcePath, workflowId, mode: 'overwrite' })
+    expect((await call('workflow-store:list') as { id: string }[]).map(({ id }) => id)).toEqual([entry.id])
 
-    const publishedAsNew = call('workflow-store:publish', { projectPath: sourcePath, workflowId, mode: 'new' }) as State
-    const entryIds = (call('workflow-store:list') as { id: string }[]).map(({ id }) => id)
+    const publishedAsNew = await call('workflow-store:publish', { projectPath: sourcePath, workflowId, mode: 'new' }) as State
+    const entryIds = (await call('workflow-store:list') as { id: string }[]).map(({ id }) => id)
     expect(entryIds).toHaveLength(2)
     expect(reviewFlowOf(publishedAsNew, sourcePath)?.storeEntryId).not.toBe(entry.id)
 
-    expect(() => call('workflow-store:publish', { projectPath: sourcePath, workflowId, mode: 'fork' })).toThrow(
+    await expect(call('workflow-store:publish', { projectPath: sourcePath, workflowId, mode: 'fork' })).rejects.toThrow(
       'Invalid workflow publish payload.'
     )
   })
 
   it('publishes a workflow with its prompts and adds it to another board, writing the prompt files', async () => {
-    const { call, sourcePath, targetPath } = setUp()
-    const { entry } = publishedReviewFlow(call, sourcePath)
+    const { call, sourcePath, targetPath } = await setUp()
+    const { entry } = await publishedReviewFlow(call, sourcePath)
     expect(entry.laneCount).toBe(1)
 
     const state = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
@@ -164,8 +184,8 @@ describe('workflow-store:* handlers (#204)', () => {
   })
 
   it('gives an added lane its own folder when only one of its prompts clashes (#351)', async () => {
-    const { call, repository, sourcePath, targetPath } = setUp()
-    const { entry } = publishedReviewFlow(call, sourcePath)
+    const { call, repository, sourcePath, targetPath } = await setUp()
+    const { entry } = await publishedReviewFlow(call, sourcePath)
     mkdirSync(path.dirname(laneFile(targetPath, 'AgentPrompt.md')), { recursive: true })
     writeFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'Old copy {{ticket_numbers}}', 'utf8')
 
@@ -173,7 +193,7 @@ describe('workflow-store:* handlers (#204)', () => {
 
     expect(existsSync(laneFile(targetPath, 'AgentPrompt.md'))).toBe(false)
     expect(readFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('Old copy {{ticket_numbers}}')
-    expect(addedReviewLane(repository, targetPath)).toMatchObject({
+    expect(await addedReviewLane(repository, targetPath)).toMatchObject({
       agentFilePath: reviewFlowCopy(targetPath, 'AgentPrompt.md'),
       orchestratorFilePath: reviewFlowCopy(targetPath, 'AgentOrchestratorPrompt.md')
     })
@@ -183,50 +203,50 @@ describe('workflow-store:* handlers (#204)', () => {
   })
 
   it('leaves the clashing lane of the active workflow on its own file (#351)', async () => {
-    const { call, repository, sourcePath, targetPath } = setUp()
-    const { entry } = publishedReviewFlow(call, sourcePath)
+    const { call, repository, sourcePath, targetPath } = await setUp()
+    const { entry } = await publishedReviewFlow(call, sourcePath)
     const lane = { id: 'own-review', name: 'In Review', agentPrompt: '', agentFilePath: '' }
-    call('lane:create', { projectPath: targetPath, lane })
+    await call('lane:create', { projectPath: targetPath, lane })
     writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'hand-written', 'utf8')
 
     const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
 
-    expect(repository.lane(targetPath, 'own-review')?.agentFilePath).toBe(laneFile(targetPath, 'AgentPrompt.md'))
+    expect((await repository.lane(targetPath, 'own-review'))?.agentFilePath).toBe(laneFile(targetPath, 'AgentPrompt.md'))
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
     expect(readFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('')
 
-    call('workflow:activate', { projectPath: targetPath, workflowId: reviewFlowOf(added, targetPath)?.id })
-    expect(repository.lane(targetPath, 'review')?.agentFilePath).toBe(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
+    await call('workflow:activate', { projectPath: targetPath, workflowId: reviewFlowOf(added, targetPath)?.id })
+    expect((await repository.lane(targetPath, 'review'))?.agentFilePath).toBe(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
   })
 
   it("skips a separate folder name that is another lane's default folder (#351)", async () => {
-    const { call, repository, sourcePath, targetPath } = setUp()
-    const { entry } = publishedReviewFlow(call, sourcePath)
+    const { call, repository, sourcePath, targetPath } = await setUp()
+    const { entry } = await publishedReviewFlow(call, sourcePath)
     writeTargetPrompt(targetPath, 'hand-written')
     const laneWithoutFiles = { id: 'no-files', name: 'In Review Review Flow', agentPrompt: '', agentFilePath: '' }
-    call('lane:create', { projectPath: targetPath, lane: laneWithoutFiles })
+    await call('lane:create', { projectPath: targetPath, lane: laneWithoutFiles })
     rmSync(path.dirname(reviewFlowCopy(targetPath, 'AgentPrompt.md')), { recursive: true, force: true })
-    call('lane:update', { projectPath: targetPath, laneId: 'no-files', patch: { agentFilePath: '', orchestratorFilePath: '' } })
+    await call('lane:update', { projectPath: targetPath, laneId: 'no-files', patch: { agentFilePath: '', orchestratorFilePath: '' } })
 
     await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
 
     expect(existsSync(reviewFlowCopy(targetPath, 'AgentPrompt.md'))).toBe(false)
-    expect(addedReviewLane(repository, targetPath)?.agentFilePath).toContain('In-Review-Review-Flow-2')
+    expect((await addedReviewLane(repository, targetPath))?.agentFilePath).toContain('In-Review-Review-Flow-2')
   })
 
   it.each(['active', 'inactive'])('republishes into the separate folder of an %s workflow, also after a rename (#351)', async (kind) => {
-    const { call, repository, sourcePath, targetPath } = setUp()
-    const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
+    const { call, repository, sourcePath, targetPath } = await setUp()
+    const { entry, workflowId } = await publishedReviewFlow(call, sourcePath)
     writeTargetPrompt(targetPath, 'hand-written')
     const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
     const targetWorkflowId = reviewFlowOf(added, targetPath)?.id
-    if (kind === 'active') call('workflow:activate', { projectPath: targetPath, workflowId: targetWorkflowId })
+    if (kind === 'active') await call('workflow:activate', { projectPath: targetPath, workflowId: targetWorkflowId })
 
-    call('workflow:activate', { projectPath: sourcePath, workflowId })
-    call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'Checked' } })
+    await call('workflow:activate', { projectPath: sourcePath, workflowId })
+    await call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'Checked' } })
     const sameNameLane = { id: 'second', name: 'In Review', agentPrompt: '', agentFilePath: 'second.md' }
     writeFileSync(path.join(sourcePath, 'second.md'), '# Second agent', 'utf8')
-    call('lane:create', { projectPath: sourcePath, lane: sameNameLane })
+    await call('lane:create', { projectPath: sourcePath, lane: sameNameLane })
     writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
     await republish(call, sourcePath, workflowId)
     const loaded = (await call('project-state:get')) as State
@@ -236,39 +256,39 @@ describe('workflow-store:* handlers (#204)', () => {
     expect(targetFlow?.lanes.map((lane) => lane.name)).toEqual(['Checked', 'In Review'])
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
     expect(readFileSync(reviewFlowCopy(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent v2')
-    if (kind === 'inactive') call('workflow:activate', { projectPath: targetPath, workflowId: targetWorkflowId })
-    const secondLane = repository.lane(targetPath, 'second')
+    if (kind === 'inactive') await call('workflow:activate', { projectPath: targetPath, workflowId: targetWorkflowId })
+    const secondLane = await repository.lane(targetPath, 'second')
     expect(secondLane?.agentFilePath).toContain('In-Review-Review-Flow-2')
     expect(readFileSync(secondLane?.agentFilePath ?? '', 'utf8')).toBe('# Second agent')
   })
 
   it('never writes a new lane over the default file a renamed lane still points to (#351)', async () => {
-    const { call, repository, sourcePath, targetPath } = setUp()
-    const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
+    const { call, repository, sourcePath, targetPath } = await setUp()
+    const { entry, workflowId } = await publishedReviewFlow(call, sourcePath)
     const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
-    call('workflow:activate', { projectPath: targetPath, workflowId: reviewFlowOf(added, targetPath)?.id })
-    call('lane:ensure-markdown-files', { projectPath: targetPath, laneId: 'review' })
+    await call('workflow:activate', { projectPath: targetPath, workflowId: reviewFlowOf(added, targetPath)?.id })
+    await call('lane:ensure-markdown-files', { projectPath: targetPath, laneId: 'review' })
 
-    call('workflow:activate', { projectPath: sourcePath, workflowId })
-    call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'Checked' } })
+    await call('workflow:activate', { projectPath: sourcePath, workflowId })
+    await call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'Checked' } })
     writeFileSync(path.join(sourcePath, 'second.md'), '# Review agent', 'utf8')
     const secondLane = { id: 'second', name: 'In Review', agentPrompt: '', agentFilePath: 'second.md' }
-    call('lane:create', { projectPath: sourcePath, lane: secondLane })
-    call('lane:reorder', { projectPath: sourcePath, laneIds: ['second', 'review'] })
+    await call('lane:create', { projectPath: sourcePath, lane: secondLane })
+    await call('lane:reorder', { projectPath: sourcePath, laneIds: ['second', 'review'] })
     writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '', 'utf8')
     await republish(call, sourcePath, workflowId)
     await call('project-state:get')
 
-    const renamedPath = repository.lane(targetPath, 'review')?.agentFilePath ?? ''
-    const secondPath = repository.lane(targetPath, 'second')?.agentFilePath ?? ''
+    const renamedPath = (await repository.lane(targetPath, 'review'))?.agentFilePath ?? ''
+    const secondPath = (await repository.lane(targetPath, 'second'))?.agentFilePath ?? ''
     expect(renamedPath).toBe(laneFile(targetPath, 'AgentPrompt.md'))
     expect(readFileSync(renamedPath, 'utf8')).toBe('')
     expect(readFileSync(secondPath, 'utf8')).toBe('# Review agent')
   })
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('treats an unreadable prompt file as a clash (#351)', async () => {
-    const { call, repository, sourcePath, targetPath } = setUp()
-    const { entry } = publishedReviewFlow(call, sourcePath)
+    const { call, repository, sourcePath, targetPath } = await setUp()
+    const { entry } = await publishedReviewFlow(call, sourcePath)
     writeTargetPrompt(targetPath, 'hand-written')
     chmodSync(laneFile(targetPath, 'AgentPrompt.md'), 0o200)
 
@@ -276,31 +296,30 @@ describe('workflow-store:* handlers (#204)', () => {
 
     chmodSync(laneFile(targetPath, 'AgentPrompt.md'), 0o600)
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
-    expect(addedReviewLane(repository, targetPath)?.agentFilePath).toBe(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
+    expect((await addedReviewLane(repository, targetPath))?.agentFilePath).toBe(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
   })
 
   it('removes the separate folder and the workflow when an add fails after writing (#351)', async () => {
-    const { call, repository, sourcePath, targetPath } = setUp()
-    const { entry } = publishedReviewFlow(call, sourcePath)
+    const { call, repository, sourcePath, targetPath } = await setUp()
+    const { entry } = await publishedReviewFlow(call, sourcePath)
     writeTargetPrompt(targetPath, 'hand-written')
     const separateFolder = path.dirname(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
-    const failingStep = repository as unknown as { markWorkflowSynced: () => void }
-    const markSynced = vi.spyOn(failingStep, 'markWorkflowSynced').mockImplementation(() => {
+    const failure = failNextSaveAfterPrompts(() => {
       expect(existsSync(separateFolder)).toBe(true)
       throw new Error('disk full')
     })
 
     await expect(call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })).rejects.toThrow('disk full')
 
-    markSynced.mockRestore()
+    failure.mockRestore()
     expect(existsSync(separateFolder)).toBe(false)
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
-    expect(repository.workflowSummaries(targetPath)).toEqual([])
+    expect(await repository.workflowSummaries(targetPath)).toEqual([])
   })
 
   it('allows adding over an identical prompt', async () => {
-    const { call, sourcePath, targetPath } = setUp()
-    const { entry } = publishedReviewFlow(call, sourcePath)
+    const { call, sourcePath, targetPath } = await setUp()
+    const { entry } = await publishedReviewFlow(call, sourcePath)
     mkdirSync(path.dirname(laneFile(targetPath, 'AgentPrompt.md')), { recursive: true })
     writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), '# Review agent', 'utf8')
 
@@ -309,13 +328,13 @@ describe('workflow-store:* handlers (#204)', () => {
   })
 
   it('pulls a republish into the other board on load, and Get update overwrites local edits', async () => {
-    const { call, sourcePath, targetPath } = setUp()
-    const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
+    const { call, sourcePath, targetPath } = await setUp()
+    const { entry, workflowId } = await publishedReviewFlow(call, sourcePath)
     await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
 
     writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
     await new Promise((resolve) => setTimeout(resolve, 2))
-    call('workflow-store:publish', { projectPath: sourcePath, workflowId })
+    await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
     const loaded = (await call('project-state:get')) as State
 
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent v2')
@@ -324,7 +343,7 @@ describe('workflow-store:* handlers (#204)', () => {
     writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), '# Target edit', 'utf8')
     writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '# Review agent v3', 'utf8')
     await new Promise((resolve) => setTimeout(resolve, 2))
-    call('workflow-store:publish', { projectPath: sourcePath, workflowId })
+    await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
     const kept = (await call('project-state:get')) as State
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Target edit')
     const targetFlow = reviewFlowOf(kept, targetPath)
@@ -336,19 +355,19 @@ describe('workflow-store:* handlers (#204)', () => {
   })
 
   it('lists history, restores an old version and copies one to a board (#205)', async () => {
-    const { call, repository, sourcePath, targetPath } = setUp()
-    const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
+    const { call, repository, sourcePath, targetPath } = await setUp()
+    const { entry, workflowId } = await publishedReviewFlow(call, sourcePath)
     writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
     await new Promise((resolve) => setTimeout(resolve, 2))
-    call('workflow-store:publish', { projectPath: sourcePath, workflowId })
-    const history = call('workflow-store:history', { entryId: entry.id }) as { id: string; versionNumber: number }[]
+    await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
+    const history = await call('workflow-store:history', { entryId: entry.id }) as { id: string; versionNumber: number }[]
     const firstVersion = history[1]
     expect(history.map((version) => version.versionNumber)).toEqual([2, 1])
 
     await new Promise((resolve) => setTimeout(resolve, 2))
     await call('workflow-store:restore', { projectPath: sourcePath, workflowId, versionId: firstVersion.id })
     expect(readFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
-    expect(call('workflow-store:history', { entryId: entry.id })).toHaveLength(3)
+    expect(await call('workflow-store:history', { entryId: entry.id })).toHaveLength(3)
 
     const copied = (await call('workflow-store:add', {
       projectPath: targetPath,
@@ -360,7 +379,7 @@ describe('workflow-store:* handlers (#204)', () => {
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
 
     await call('workflow-store:add', { projectPath: sourcePath, entryId: entry.id, versionId: history[0].id })
-    const secondCopy = repository.inactiveWorkflowLanes(sourcePath).find((workflow) => workflow.name === 'Review Flow (v2)')
+    const secondCopy = (await repository.inactiveWorkflowLanes(sourcePath)).find((workflow) => workflow.name === 'Review Flow (v2)')
     const copiedPromptPath = secondCopy?.lanes[0].agentFilePath ?? ''
     expect(copiedPromptPath).not.toBe('')
     expect(readFileSync(copiedPromptPath, 'utf8')).toBe('# Review agent v2')
@@ -368,8 +387,8 @@ describe('workflow-store:* handlers (#204)', () => {
   })
 
   it('rejects malformed history, restore and versioned add payloads, and restore while agents run (#205)', async () => {
-    const { call, sourcePath } = setUp()
-    expect(() => call('workflow-store:history', {})).toThrow('Invalid workflow history payload.')
+    const { call, sourcePath } = await setUp()
+    await expect(call('workflow-store:history', {})).rejects.toThrow('Invalid workflow history payload.')
     await expect(call('workflow-store:restore', { projectPath: sourcePath, workflowId: 'w' })).rejects.toThrow(
       'Invalid workflow restore payload.'
     )
@@ -383,8 +402,8 @@ describe('workflow-store:* handlers (#204)', () => {
   })
 
   it('adds over a prompt file that is only the lane\'s app-written copy', async () => {
-    const { call, sourcePath, targetPath } = setUp()
-    const { entry } = publishedReviewFlow(call, sourcePath)
+    const { call, sourcePath, targetPath } = await setUp()
+    const { entry } = await publishedReviewFlow(call, sourcePath)
     mkdirSync(path.dirname(laneFile(targetPath, 'AgentPrompt.md')), { recursive: true })
     writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'Review it.', 'utf8')
 
@@ -394,36 +413,36 @@ describe('workflow-store:* handlers (#204)', () => {
   })
 
   it('applies a rename onto a taken prompt folder by giving the lane its own (#351)', async () => {
-    const { call, repository, sourcePath, targetPath } = setUp()
-    const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
+    const { call, repository, sourcePath, targetPath } = await setUp()
+    const { entry, workflowId } = await publishedReviewFlow(call, sourcePath)
     await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
     const ideaPrompt = path.join(targetPath, 'SwimlaneAgentPrompt', 'Idea', 'AgentPrompt.md')
     mkdirSync(path.dirname(ideaPrompt), { recursive: true })
     writeFileSync(ideaPrompt, '# Target idea agent', 'utf8')
 
-    call('workflow:activate', { projectPath: sourcePath, workflowId })
-    call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'Idea' } })
+    await call('workflow:activate', { projectPath: sourcePath, workflowId })
+    await call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'Idea' } })
     await republish(call, sourcePath, workflowId)
     const loaded = (await call('project-state:get')) as State
 
     expect(readFileSync(ideaPrompt, 'utf8')).toBe('# Target idea agent')
     expect(reviewFlowOf(loaded, targetPath)).toMatchObject({ updatePending: false, lanes: [{ name: 'Idea' }] })
-    const renamedLane = addedReviewLane(repository, targetPath)
+    const renamedLane = await addedReviewLane(repository, targetPath)
     expect(renamedLane?.agentFilePath).toContain('Idea-Review-Flow')
     expect(readFileSync(renamedLane?.agentFilePath ?? '', 'utf8')).toBe('# Review agent')
   })
 
-  it('deletes an entry and unlinks the boards', () => {
-    const { call, sourcePath } = setUp()
-    const { entry } = publishedReviewFlow(call, sourcePath)
-    const state = call('workflow-store:delete', { entryId: entry.id }) as State
-    expect(call('workflow-store:list')).toEqual([])
+  it('deletes an entry and unlinks the boards', async () => {
+    const { call, sourcePath } = await setUp()
+    const { entry } = await publishedReviewFlow(call, sourcePath)
+    const state = await call('workflow-store:delete', { entryId: entry.id }) as State
+    expect(await call('workflow-store:list')).toEqual([])
     expect(reviewFlowOf(state, sourcePath)?.storeEntryId).toBeUndefined()
   })
 })
 
 describe('publishing real prompt files (#242)', () => {
-  type State = ReturnType<StateRepository['getState']>
+  type State = Phase999State
 
   const prdLane: SwimLane = {
     id: 'prd',
@@ -448,15 +467,15 @@ describe('publishing real prompt files (#242)', () => {
     return filePath
   }
 
-  const setUpPrdBoard = () => {
-    const board = setUp([prdLane, devLane])
+  const setUpPrdBoard = async () => {
+    const board = await setUp([prdLane, devLane])
     writePromptFile(board.sourcePath, prdLane.agentFilePath, prdLane.agentPrompt)
     writePromptFile(board.sourcePath, prdLane.orchestratorFilePath ?? '', orchestratorPrompt)
     return board
   }
 
-  const cloneWorkflow = (call: ReturnType<typeof setUp>['call'], sourcePath: string) => {
-    const cloned = call('workflow:clone', { projectPath: sourcePath, name: 'PRD Flow' }) as State
+  const cloneWorkflow = async (call: Awaited<ReturnType<typeof setUp>>['call'], sourcePath: string) => {
+    const cloned = await call('workflow:clone', { projectPath: sourcePath, name: 'PRD Flow' }) as State
     return cloned.boards?.[sourcePath].workflows?.find((workflow) => workflow.name === 'PRD Flow')?.id ?? ''
   }
 
@@ -464,10 +483,10 @@ describe('publishing real prompt files (#242)', () => {
     readFileSync(path.join(targetPath, 'SwimlaneAgentPrompt', 'Product-Requirements-Document', fileName), 'utf8')
 
   it('round-trips both prompt files and the lane config through publish, add and activate', async () => {
-    const { call, sourcePath, targetPath } = setUpPrdBoard()
-    const workflowId = cloneWorkflow(call, sourcePath)
-    call('workflow-store:publish', { projectPath: sourcePath, workflowId })
-    const [entry] = call('workflow-store:list') as { id: string }[]
+    const { call, sourcePath, targetPath } = await setUpPrdBoard()
+    const workflowId = await cloneWorkflow(call, sourcePath)
+    await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
+    const [entry] = await call('workflow-store:list') as { id: string }[]
 
     const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
     const addedWorkflow = added.boards?.[targetPath].workflows?.find((workflow) => workflow.name === 'PRD Flow')
@@ -490,9 +509,9 @@ describe('publishing real prompt files (#242)', () => {
   })
 
   it('round-trips both prompt files through the lane store', async () => {
-    const { call, sourcePath, targetPath } = setUpPrdBoard()
-    call('lane-store:publish', { projectPath: sourcePath, laneId: 'prd' })
-    const [entry] = call('lane-store:list') as { id: string }[]
+    const { call, sourcePath, targetPath } = await setUpPrdBoard()
+    await call('lane-store:publish', { projectPath: sourcePath, laneId: 'prd' })
+    const [entry] = await call('lane-store:list') as { id: string }[]
 
     await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
 
@@ -500,63 +519,63 @@ describe('publishing real prompt files (#242)', () => {
     expect(targetPrompt(targetPath, 'AgentOrchestratorPrompt.md')).toBe(orchestratorPrompt)
   })
 
-  it('refuses to publish a prompt file outside the scan directories', () => {
+  it('refuses to publish a prompt file outside the scan directories', async () => {
     const outsideFile = path.join(tmpdir(), 'outside-scan-AgentPrompt.md')
-    const { call, repository, sourcePath } = setUp([{ ...devLane, agentFilePath: outsideFile }])
+    const { call, repository, sourcePath } = await setUp([{ ...devLane, agentFilePath: outsideFile }])
     const workflowId = 'default'
 
-    expect(() => call('workflow-store:publish', { projectPath: sourcePath, workflowId })).toThrow(
+    await expect(call('workflow-store:publish', { projectPath: sourcePath, workflowId })).rejects.toThrow(
       `Can't publish "Development": its Agent markdown file is outside the scan directories (${outsideFile}).`
     )
-    expect(() => call('lane-store:publish', { projectPath: sourcePath, laneId: 'dev' })).toThrow('outside the scan directories')
-    expect(call('workflow-store:list')).toEqual([])
-    expect(call('lane-store:list')).toEqual([])
+    await expect(call('lane-store:publish', { projectPath: sourcePath, laneId: 'dev' })).rejects.toThrow('outside the scan directories')
+    expect(await call('workflow-store:list')).toEqual([])
+    expect(await call('lane-store:list')).toEqual([])
   })
 
-  it.skipIf(process.platform === 'win32')('refuses to publish a prompt file that links outside the scan directories', () => {
+  it.skipIf(process.platform === 'win32')('refuses to publish a prompt file that links outside the scan directories', async () => {
     const outsideFile = path.join(mkdtempSync(path.join(tmpdir(), 'outside-scan-')), 'secret.md')
     createdRoots.push(path.dirname(outsideFile))
     writeFileSync(outsideFile, 'secret', 'utf8')
-    const { call, sourcePath } = setUp([devLane])
+    const { call, sourcePath } = await setUp([devLane])
     const linkPath = path.join(sourcePath, 'SwimlaneAgentPrompt', 'Development', 'AgentPrompt.md')
     mkdirSync(path.dirname(linkPath), { recursive: true })
     symlinkSync(outsideFile, linkPath)
 
-    expect(() => call('lane-store:publish', { projectPath: sourcePath, laneId: 'dev' })).toThrow('links outside the scan directories')
-    expect(call('lane-store:list')).toEqual([])
+    await expect(call('lane-store:publish', { projectPath: sourcePath, laneId: 'dev' })).rejects.toThrow('links outside the scan directories')
+    expect(await call('lane-store:list')).toEqual([])
   })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('refuses to publish an unreadable prompt file', () => {
-    const { call, sourcePath } = setUpPrdBoard()
-    const workflowId = cloneWorkflow(call, sourcePath)
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('refuses to publish an unreadable prompt file', async () => {
+    const { call, sourcePath } = await setUpPrdBoard()
+    const workflowId = await cloneWorkflow(call, sourcePath)
     const orchestratorFile = path.join(sourcePath, 'SwimlaneAgentPrompt', 'Product-Requirements-Document-PRD-Flow', 'AgentOrchestratorPrompt.md')
     chmodSync(orchestratorFile, 0)
 
-    expect(() => call('workflow-store:publish', { projectPath: sourcePath, workflowId })).toThrow(
+    await expect(call('workflow-store:publish', { projectPath: sourcePath, workflowId })).rejects.toThrow(
       `Can't publish "${prdLane.name}": couldn't read ${orchestratorFile} (EACCES).`
     )
-    expect(call('workflow-store:list')).toEqual([])
+    expect(await call('workflow-store:list')).toEqual([])
   })
 })
 
 describe('lane-store:* handlers (#146, #206)', () => {
-  type State = ReturnType<StateRepository['getState']>
+  type State = Phase999State
   const writeLanePrompt = (projectPath: string, fileName: string, content: string) => {
     mkdirSync(path.dirname(laneFile(projectPath, fileName)), { recursive: true })
     writeFileSync(laneFile(projectPath, fileName), content, 'utf8')
   }
-  const publishReview = (call: ReturnType<typeof setUp>['call'], projectPath: string) => {
-    const state = call('lane-store:publish', { projectPath, laneId: 'review' }) as State
-    const [entry] = call('lane-store:list') as { id: string; name: string }[]
+  const publishReview = async (call: Awaited<ReturnType<typeof setUp>>['call'], projectPath: string) => {
+    const state = await call('lane-store:publish', { projectPath, laneId: 'review' }) as State
+    const [entry] = await call('lane-store:list') as { id: string; name: string }[]
     return { state, entry }
   }
 
   it('rejects malformed payloads', async () => {
-    const { call } = setUp()
-    expect(() => call('lane-store:publish', { projectPath: 1, laneId: 'review' })).toThrow('Invalid lane publish payload.')
-    expect(() => call('lane-store:publish', null)).toThrow('Invalid lane publish payload.')
-    expect(() => call('lane-store:delete', { entryId: 7 })).toThrow('Invalid lane store delete payload.')
-    expect(() => call('lane-store:history', {})).toThrow('Invalid lane store history payload.')
+    const { call } = await setUp()
+    await expect(call('lane-store:publish', { projectPath: 1, laneId: 'review' })).rejects.toThrow('Invalid lane publish payload.')
+    await expect(call('lane-store:publish', null)).rejects.toThrow('Invalid lane publish payload.')
+    await expect(call('lane-store:delete', { entryId: 7 })).rejects.toThrow('Invalid lane store delete payload.')
+    await expect(call('lane-store:history', {})).rejects.toThrow('Invalid lane store history payload.')
     await expect(call('lane-store:add', { projectPath: '/x' })).rejects.toThrow('Invalid lane store add payload.')
     await expect(call('lane-store:add', { projectPath: '/x', entryId: 'e', versionId: 3 })).rejects.toThrow(
       'Invalid lane store add payload.'
@@ -566,8 +585,8 @@ describe('lane-store:* handlers (#146, #206)', () => {
   })
 
   it('refuses a project outside the scan directories', async () => {
-    const { call } = setUp()
-    expect(() => call('lane-store:publish', { projectPath: '/etc', laneId: 'review' })).toThrow('outside configured scan directories')
+    const { call } = await setUp()
+    await expect(call('lane-store:publish', { projectPath: '/etc', laneId: 'review' })).rejects.toThrow('outside configured scan directories')
     await expect(call('lane-store:add', { projectPath: '/etc', entryId: 'e' })).rejects.toThrow('outside configured scan directories')
     await expect(call('lane-store:restore', { projectPath: '/etc', entryId: 'e', versionId: 'v' })).rejects.toThrow(
       'outside configured scan directories'
@@ -575,14 +594,14 @@ describe('lane-store:* handlers (#146, #206)', () => {
   })
 
   it.each(['linked lane', 'version copy'])('adds a %s last while agents run, leaving the board as it was (#309)', async (kind) => {
-    const { call, repository, sourcePath, targetPath } = setUp()
-    const { entry } = publishReview(call, sourcePath)
-    const [version] = call('lane-store:history', { entryId: entry.id }) as { id: string }[]
+    const { call, repository, sourcePath, targetPath } = await setUp()
+    const { entry } = await publishReview(call, sourcePath)
+    const [version] = await call('lane-store:history', { entryId: entry.id }) as { id: string }[]
     const versionId = kind === 'version copy' ? version.id : undefined
     const ticket = { id: 't1', number: 1, laneId: 'idea', title: 'T', description: '', createdAt: '2026-01-01T00:00:00.000Z' }
-    const state = repository.getState()
+    const state = await repository.getState()
     const targetBoard = state.boards![targetPath]
-    repository.saveState({ ...state, boards: { ...state.boards, [targetPath]: { ...targetBoard, tickets: [ticket] } } })
+    await repository.saveState({ ...state, boards: { ...state.boards, [targetPath]: { ...targetBoard, tickets: [ticket] } } })
     vi.mocked(runningAgentsByProject).mockResolvedValue({ [targetPath]: 1 })
 
     const added = (await call('lane-store:add', { projectPath: targetPath, entryId: entry.id, versionId })) as State
@@ -594,8 +613,8 @@ describe('lane-store:* handlers (#146, #206)', () => {
   })
 
   it('still refuses Restore and Get update while agents run', async () => {
-    const { call, sourcePath } = setUp()
-    const { entry } = publishReview(call, sourcePath)
+    const { call, sourcePath } = await setUp()
+    const { entry } = await publishReview(call, sourcePath)
     vi.mocked(runningAgentsByProject).mockResolvedValue({ [sourcePath]: 1 })
 
     await expect(call('lane-store:restore', { projectPath: sourcePath, entryId: entry.id, versionId: 'v' })).rejects.toThrow(
@@ -607,11 +626,11 @@ describe('lane-store:* handlers (#146, #206)', () => {
   })
 
   it('publishes the prompt files and adds them to another board as a linked lane', async () => {
-    const { call, sourcePath, targetPath } = setUp()
+    const { call, sourcePath, targetPath } = await setUp()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent')
     writeLanePrompt(sourcePath, 'AgentOrchestratorPrompt.md', '# Review orchestrator')
 
-    const { state: published, entry } = publishReview(call, sourcePath)
+    const { state: published, entry } = await publishReview(call, sourcePath)
     expect(entry.name).toBe('In Review')
     expect(published.boards?.[sourcePath].laneStoreLinks?.review?.storeEntryId).toBe(entry.id)
 
@@ -624,17 +643,17 @@ describe('lane-store:* handlers (#146, #206)', () => {
   })
 
   it.each(['linked lane', 'version copy'])('adds a %s into its own folder over a different prompt, and keeps it on switching (#351)', async (kind) => {
-    const { call, repository, sourcePath, targetPath } = setUp()
+    const { call, repository, sourcePath, targetPath } = await setUp()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent')
-    const { entry } = publishReview(call, sourcePath)
+    const { entry } = await publishReview(call, sourcePath)
 
-    const [version] = call('lane-store:history', { entryId: entry.id }) as { id: string }[]
+    const [version] = await call('lane-store:history', { entryId: entry.id }) as { id: string }[]
     const versionId = kind === 'version copy' ? version.id : undefined
     writeLanePrompt(targetPath, 'AgentPrompt.md', 'hand-written')
 
     const state = (await call('lane-store:add', { projectPath: targetPath, entryId: entry.id, versionId })) as State
 
-    const separatePath = repository.lane(targetPath, 'review')?.agentFilePath ?? ''
+    const separatePath = (await repository.lane(targetPath, 'review'))?.agentFilePath ?? ''
     expect(separatePath).toContain('In-Review-Development-Workflow')
     expect(readFileSync(separatePath, 'utf8')).toBe('# Review agent')
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
@@ -642,42 +661,42 @@ describe('lane-store:* handlers (#146, #206)', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 2))
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent v2')
-    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
+    await call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
     await call('project-state:get')
     expect(readFileSync(separatePath, 'utf8')).toBe(kind === 'linked lane' ? '# Review agent v2' : '# Review agent')
 
-    const cloned = call('workflow:clone', { projectPath: targetPath, name: 'Other' }) as State
+    const cloned = await call('workflow:clone', { projectPath: targetPath, name: 'Other' }) as State
     const otherId = cloned.boards?.[targetPath].workflows?.find((workflow) => workflow.name === 'Other')?.id
-    call('workflow:activate', { projectPath: targetPath, workflowId: otherId })
-    call('workflow:activate', { projectPath: targetPath, workflowId: 'default' })
-    expect(repository.lane(targetPath, 'review')?.agentFilePath).toBe(separatePath)
+    await call('workflow:activate', { projectPath: targetPath, workflowId: otherId })
+    await call('workflow:activate', { projectPath: targetPath, workflowId: 'default' })
+    expect((await repository.lane(targetPath, 'review'))?.agentFilePath).toBe(separatePath)
   })
 
   it('adds a lane over an identical prompt in the default folder', async () => {
-    const { call, repository, sourcePath, targetPath } = setUp()
+    const { call, repository, sourcePath, targetPath } = await setUp()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent')
-    const { entry } = publishReview(call, sourcePath)
+    const { entry } = await publishReview(call, sourcePath)
     writeLanePrompt(targetPath, 'AgentPrompt.md', '# Review agent')
     await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
-    expect(repository.lane(targetPath, 'review')?.agentFilePath).toBe('')
+    expect((await repository.lane(targetPath, 'review'))?.agentFilePath).toBe('')
   })
 
   it('pulls a republish into linked boards on load, and leaves locally edited prompts for Get update', async () => {
-    const { call, sourcePath, targetPath } = setUp()
+    const { call, sourcePath, targetPath } = await setUp()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent')
-    const { entry } = publishReview(call, sourcePath)
+    const { entry } = await publishReview(call, sourcePath)
     await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
 
     await new Promise((resolve) => setTimeout(resolve, 2))
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent v2')
-    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
+    await call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
     await call('project-state:get')
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent v2')
 
     writeLanePrompt(targetPath, 'AgentPrompt.md', '# Target edit')
     await new Promise((resolve) => setTimeout(resolve, 2))
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent v3')
-    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
+    await call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
     const kept = (await call('project-state:get')) as State
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Target edit')
     expect(kept.boards?.[targetPath].laneStoreLinks?.review?.updatePending).toBe(true)
@@ -688,14 +707,14 @@ describe('lane-store:* handlers (#146, #206)', () => {
   })
 
   it('keeps an orchestrator file that a pre-#242 publish stored as empty when taking an update', async () => {
-    const { call, sourcePath, targetPath } = setUp()
-    const { entry } = publishReview(call, sourcePath)
+    const { call, sourcePath, targetPath } = await setUp()
+    const { entry } = await publishReview(call, sourcePath)
     await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
     writeLanePrompt(targetPath, 'AgentOrchestratorPrompt.md', 'Orch {{ticket_numbers}}')
 
     await new Promise((resolve) => setTimeout(resolve, 2))
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent v2')
-    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
+    await call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
     await call('lane-store:get-update', { projectPath: targetPath, laneId: 'review' })
 
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent v2')
@@ -703,66 +722,66 @@ describe('lane-store:* handlers (#146, #206)', () => {
   })
 
   it('lists history and restores an old version onto the restoring board', async () => {
-    const { call, sourcePath } = setUp()
+    const { call, sourcePath } = await setUp()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent')
-    const { entry } = publishReview(call, sourcePath)
+    const { entry } = await publishReview(call, sourcePath)
     await new Promise((resolve) => setTimeout(resolve, 2))
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent v2')
-    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
+    await call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
 
-    const history = call('lane-store:history', { entryId: entry.id }) as { id: string; isCurrent: boolean }[]
+    const history = await call('lane-store:history', { entryId: entry.id }) as { id: string; isCurrent: boolean }[]
     expect(history.map((version) => version.isCurrent)).toEqual([true, false])
     await new Promise((resolve) => setTimeout(resolve, 2))
     await call('lane-store:restore', { projectPath: sourcePath, entryId: entry.id, versionId: history[1].id })
 
     expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
-    expect(call('lane-store:history', { entryId: entry.id })).toHaveLength(3)
+    expect(await call('lane-store:history', { entryId: entry.id })).toHaveLength(3)
   })
 
-  it('refuses to publish a lane whose prompt file is outside the scan directories or not markdown', () => {
-    const { call, repository, sourcePath } = setUp()
-    repository.updateSwimLane(sourcePath, 'review', { agentFilePath: '/etc/Prompt.md' })
-    expect(() => publishReview(call, sourcePath)).toThrow('outside the scan directories (/etc/Prompt.md)')
-    repository.updateSwimLane(sourcePath, 'review', { agentFilePath: 'notes/review.rtf' })
-    expect(() => publishReview(call, sourcePath)).toThrow('Agent markdown file must end in .md or .txt.')
-    expect(call('lane-store:list')).toEqual([])
+  it('refuses to publish a lane whose prompt file is outside the scan directories or not markdown', async () => {
+    const { call, repository, sourcePath } = await setUp()
+    await repository.updateSwimLane(sourcePath, 'review', { agentFilePath: '/etc/Prompt.md' })
+    await expect(publishReview(call, sourcePath)).rejects.toThrow('outside the scan directories (/etc/Prompt.md)')
+    await repository.updateSwimLane(sourcePath, 'review', { agentFilePath: 'notes/review.rtf' })
+    await expect(publishReview(call, sourcePath)).rejects.toThrow('Agent markdown file must end in .md or .txt.')
+    expect(await call('lane-store:list')).toEqual([])
   })
 
   it('carries an agent prompt file even when it matches the lane prompt box', async () => {
-    const { call, sourcePath, targetPath } = setUp()
+    const { call, sourcePath, targetPath } = await setUp()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', 'Review it.\n')
-    const { entry } = publishReview(call, sourcePath)
+    const { entry } = await publishReview(call, sourcePath)
     await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('Review it.\n')
   })
 
-  it('deletes an entry and unlinks the boards', () => {
-    const { call, sourcePath } = setUp()
-    const { entry } = publishReview(call, sourcePath)
-    const state = call('lane-store:delete', { entryId: entry.id }) as State
-    expect(call('lane-store:list')).toEqual([])
+  it('deletes an entry and unlinks the boards', async () => {
+    const { call, sourcePath } = await setUp()
+    const { entry } = await publishReview(call, sourcePath)
+    const state = await call('lane-store:delete', { entryId: entry.id }) as State
+    expect(await call('lane-store:list')).toEqual([])
     expect(state.boards?.[sourcePath].laneStoreLinks).toBeUndefined()
   })
 })
 
 describe('lane markdown files (#175)', () => {
-  it('gives a created lane empty default files and stores their paths', () => {
-    const { call, sourcePath } = setUp()
+  it('gives a created lane empty default files and stores their paths', async () => {
+    const { call, sourcePath } = await setUp()
     const lane = { id: 'qa', name: 'In Review', agentPrompt: '', agentFilePath: '' }
-    const created = call('lane:create', { projectPath: sourcePath, lane }) as { agentFilePath: string; orchestratorFilePath: string }
+    const created = await call('lane:create', { projectPath: sourcePath, lane }) as { agentFilePath: string; orchestratorFilePath: string }
     expect(created.agentFilePath).toBe(laneFile(sourcePath, 'AgentPrompt.md'))
     expect(created.orchestratorFilePath).toBe(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'))
     expect(readFileSync(created.agentFilePath, 'utf8')).toBe('')
     expect(readFileSync(created.orchestratorFilePath, 'utf8')).toBe('')
   })
 
-  it('fills only empty fields of an existing lane and never overwrites a file', () => {
-    const { call, repository, sourcePath } = setUp()
+  it('fills only empty fields of an existing lane and never overwrites a file', async () => {
+    const { call, repository, sourcePath } = await setUp()
     mkdirSync(path.dirname(laneFile(sourcePath, 'AgentPrompt.md')), { recursive: true })
     writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'Hand-written guide.', 'utf8')
-    repository.updateSwimLane(sourcePath, 'review', { orchestratorFilePath: 'docs/orchestrator.txt' })
+    await repository.updateSwimLane(sourcePath, 'review', { orchestratorFilePath: 'docs/orchestrator.txt' })
 
-    const lane = call('lane:ensure-markdown-files', { projectPath: sourcePath, laneId: 'review' }) as {
+    const lane = await call('lane:ensure-markdown-files', { projectPath: sourcePath, laneId: 'review' }) as {
       agentFilePath: string
       orchestratorFilePath: string
     }
@@ -773,30 +792,30 @@ describe('lane markdown files (#175)', () => {
     expect(existsSync(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'))).toBe(false)
   })
 
-  it('leaves a lane of a locked workflow unchanged and writes no files', () => {
-    const { call, repository, sourcePath } = setUp()
-    call('workflow:setLocked', { projectPath: sourcePath, workflowId: 'default', locked: true })
-    const laneBefore = repository.lane(sourcePath, 'review')
+  it('leaves a lane of a locked workflow unchanged and writes no files', async () => {
+    const { call, repository, sourcePath } = await setUp()
+    await call('workflow:setLocked', { projectPath: sourcePath, workflowId: 'default', locked: true })
+    const laneBefore = await repository.lane(sourcePath, 'review')
 
-    expect(call('lane:ensure-markdown-files', { projectPath: sourcePath, laneId: 'review' })).toEqual(laneBefore)
+    expect(await call('lane:ensure-markdown-files', { projectPath: sourcePath, laneId: 'review' })).toEqual(laneBefore)
     expect(existsSync(path.join(sourcePath, 'SwimlaneAgentPrompt'))).toBe(false)
-    expect(() => call('workflow:setLocked', { projectPath: sourcePath, workflowId: 'default' })).toThrow('Invalid workflow lock payload.')
+    await expect(call('workflow:setLocked', { projectPath: sourcePath, workflowId: 'default' })).rejects.toThrow('Invalid workflow lock payload.')
   })
 
-  it('refuses a project outside the scan directories and skips an unknown lane', () => {
-    const { call, sourcePath } = setUp()
-    expect(() => call('lane:ensure-markdown-files', { projectPath: '/etc', laneId: 'review' })).toThrow('outside configured scan directories')
-    expect(call('lane:ensure-markdown-files', { projectPath: sourcePath, laneId: 'missing' })).toBeNull()
+  it('refuses a project outside the scan directories and skips an unknown lane', async () => {
+    const { call, sourcePath } = await setUp()
+    await expect(call('lane:ensure-markdown-files', { projectPath: '/etc', laneId: 'review' })).rejects.toThrow('outside configured scan directories')
+    expect(await call('lane:ensure-markdown-files', { projectPath: sourcePath, laneId: 'missing' })).toBeNull()
   })
 
-  it("reads the lane's agent file as context, .txt included", () => {
-    const { call, sourcePath } = setUp()
+  it("reads the lane's agent file as context, .txt included", async () => {
+    const { call, sourcePath } = await setUp()
     writeFileSync(path.join(sourcePath, 'guide.txt'), 'Run the linter.', 'utf8')
     const read = (filePath: string) =>
       call('lane:read-markdown-context', { kind: 'agent', projectPath: sourcePath, laneName: 'In Review', filePath })
-    expect(read('guide.txt')).toEqual({ filePath: path.join(sourcePath, 'guide.txt'), content: 'Run the linter.' })
-    expect(read('missing.md')).toBeNull()
-    expect(() => call('lane:read-markdown-context', { kind: 'other', projectPath: sourcePath, laneName: 'x', filePath: '' })).toThrow(
+    expect(await read('guide.txt')).toEqual({ filePath: path.join(sourcePath, 'guide.txt'), content: 'Run the linter.' })
+    expect(await read('missing.md')).toBeNull()
+    await expect(call('lane:read-markdown-context', { kind: 'other', projectPath: sourcePath, laneName: 'x', filePath: '' })).rejects.toThrow(
       'Invalid read request.'
     )
   })
@@ -821,13 +840,13 @@ describe('machines (#162)', () => {
     ['box', '/srv/repo\n; id', 'Invalid remote repo path.'],
     ['box', undefined, 'Set the remote repo path for box.']
   ])('rejects machine %j with path %j before opening anything', async (machine, remotePath, message) => {
-    const { call, sourcePath } = setUp()
+    const { call, sourcePath } = await setUp()
     await expect(call('lane:auto-run', autoRunPayload(sourcePath, machine, remotePath))).rejects.toThrow(message)
   })
 
   it('opens no tab and makes no local worktree when one machine in a mixed run is unreachable', async () => {
-    const { call, sourcePath } = setUp()
-    const saved = call('machines:save', { name: 'Closed port', host: '127.0.0.1', port: 1 }) as MachineSettings
+    const { call, sourcePath } = await setUp()
+    const saved = await call('machines:save', { name: 'Closed port', host: '127.0.0.1', port: 1 }) as MachineSettings
     const machineRef = `saved:${saved.machines[0].id}`
     const payload = {
       projectPath: sourcePath,
@@ -840,18 +859,18 @@ describe('machines (#162)', () => {
     expect(existsSync(path.join(sourcePath, '.worktrees'))).toBe(false)
   })
 
-  it('saves, edits and removes a machine, keeping only the key file path', () => {
-    const { call } = setUp()
-    const added = call('machines:save', { name: 'Hetzner', host: 'box.example.com', user: 'deploy', port: '2222', keyPath: '~/.ssh/id' }) as MachineSettings
+  it('saves, edits and removes a machine, keeping only the key file path', async () => {
+    const { call } = await setUp()
+    const added = await call('machines:save', { name: 'Hetzner', host: 'box.example.com', user: 'deploy', port: '2222', keyPath: '~/.ssh/id' }) as MachineSettings
     const [machine] = added.machines
     expect(machine).toEqual({ id: machine.id, name: 'Hetzner', host: 'box.example.com', user: 'deploy', port: 2222, keyPath: '~/.ssh/id' })
     expect(added.configHosts).toEqual(['box'])
 
-    const edited = call('machines:save', { ...machine, name: 'Hetzner 2', port: undefined }) as MachineSettings
+    const edited = await call('machines:save', { ...machine, name: 'Hetzner 2', port: undefined }) as MachineSettings
     expect(edited.machines).toEqual([{ id: machine.id, name: 'Hetzner 2', host: 'box.example.com', user: 'deploy', keyPath: '~/.ssh/id' }])
-    expect((call('machines:list') as MachineSettings).machines).toHaveLength(1)
+    expect((await call('machines:list') as MachineSettings).machines).toHaveLength(1)
 
-    expect((call('machines:remove', machine.id) as MachineSettings).machines).toEqual([])
+    expect((await call('machines:remove', machine.id) as MachineSettings).machines).toEqual([])
   })
 
   it.each([
@@ -865,40 +884,40 @@ describe('machines (#162)', () => {
     [{ name: 'A', host: 'box', port: '22x' }, 'Invalid machine port'],
     [{ name: 'A', host: 'box', keyPath: '-oProxyCommand=x' }, 'Invalid key file path'],
     [{ name: 'A', host: 'box', keyPath: 'relative/key' }, 'Invalid key file path']
-  ])('rejects machine %j', (machine, message) => {
-    const { call } = setUp()
-    expect(() => call('machines:save', machine)).toThrow(message)
+  ])('rejects machine %j', async (machine, message) => {
+    const { call } = await setUp()
+    await expect(call('machines:save', machine)).rejects.toThrow(message)
   })
 
-  it('refuses a second machine with the same name, ignoring case', () => {
-    const { call } = setUp()
-    call('machines:save', { name: 'Hetzner', host: 'a' })
-    expect(() => call('machines:save', { name: 'hetzner', host: 'b' })).toThrow('A machine named hetzner already exists.')
+  it('refuses a second machine with the same name, ignoring case', async () => {
+    const { call } = await setUp()
+    await call('machines:save', { name: 'Hetzner', host: 'a' })
+    await expect(call('machines:save', { name: 'hetzner', host: 'b' })).rejects.toThrow('A machine named hetzner already exists.')
   })
 
-  it('sets and clears the ssh config path, refusing a relative or option-like one', () => {
-    const { call } = setUp()
-    expect((call('machines:set-config', '~/work/ssh_config') as MachineSettings).sshConfigPath).toBe('~/work/ssh_config')
-    expect(() => call('machines:set-config', '-F/etc/passwd')).toThrow('Invalid ssh config path')
-    expect(() => call('machines:set-config', 'config')).toThrow('Invalid ssh config path')
-    expect((call('machines:set-config', '') as MachineSettings).sshConfigPath).toBe('')
+  it('sets and clears the ssh config path, refusing a relative or option-like one', async () => {
+    const { call } = await setUp()
+    expect((await call('machines:set-config', '~/work/ssh_config') as MachineSettings).sshConfigPath).toBe('~/work/ssh_config')
+    await expect(call('machines:set-config', '-F/etc/passwd')).rejects.toThrow('Invalid ssh config path')
+    await expect(call('machines:set-config', 'config')).rejects.toThrow('Invalid ssh config path')
+    expect((await call('machines:set-config', '') as MachineSettings).sshConfigPath).toBe('')
   })
 
-  it('remembers the remote repo path per project and machine', () => {
-    const { call, sourcePath, targetPath } = setUp()
-    call('machines:set-remote-path', { projectPath: sourcePath, machineRef: 'box', remotePath: '~/code/source' })
-    const settings = call('machines:set-remote-path', { projectPath: targetPath, machineRef: 'box', remotePath: '/srv/target' }) as MachineSettings
+  it('remembers the remote repo path per project and machine', async () => {
+    const { call, sourcePath, targetPath } = await setUp()
+    await call('machines:set-remote-path', { projectPath: sourcePath, machineRef: 'box', remotePath: '~/code/source' })
+    const settings = await call('machines:set-remote-path', { projectPath: targetPath, machineRef: 'box', remotePath: '/srv/target' }) as MachineSettings
     expect(settings.remoteRepoPaths).toEqual({ [sourcePath]: { box: '~/code/source' }, [targetPath]: { box: '/srv/target' } })
-    expect(() => call('machines:set-remote-path', { projectPath: sourcePath, machineRef: 'box', remotePath: 'relative' })).toThrow(
+    await expect(call('machines:set-remote-path', { projectPath: sourcePath, machineRef: 'box', remotePath: 'relative' })).rejects.toThrow(
       'Invalid remote repo path.'
     )
-    expect(() => call('machines:set-remote-path', { projectPath: sourcePath, machineRef: '', remotePath: '/srv' })).toThrow(
+    await expect(call('machines:set-remote-path', { projectPath: sourcePath, machineRef: '', remotePath: '/srv' })).rejects.toThrow(
       'Invalid remote repo path request.'
     )
   })
 
   it('refuses to test, open or run on an unknown machine', async () => {
-    const { call, sourcePath } = setUp()
+    const { call, sourcePath } = await setUp()
     await expect(call('machines:test', 'elsewhere')).rejects.toThrow('Unknown machine: elsewhere')
     const openPayload = { projectPath: sourcePath, targetId: 'iterm2', command: 'claude', machine: 'elsewhere' }
     await expect(call('project:open-in', openPayload)).rejects.toThrow('Unknown machine: elsewhere')
@@ -907,7 +926,7 @@ describe('machines (#162)', () => {
   })
 
   it('refuses a remote run in an editor, which has no shell to run it in', async () => {
-    const { call, sourcePath } = setUp()
+    const { call, sourcePath } = await setUp()
     const payload = { projectPath: sourcePath, targetId: 'zed', command: 'claude', machine: 'box', remotePath: '~/repo' }
     await expect(call('project:open-in', payload)).rejects.toThrow('A remote run needs a command and a terminal.')
   })
@@ -932,12 +951,12 @@ describe('orchestrator machine payload (#165)', () => {
     ['box', { box: 'relative/repo' }, 'Invalid remote repo path.'],
     [42, {}, 'Invalid Auto Run orchestrator.']
   ])('rejects orchestratorMachine %j before opening anything', async (orchestratorMachine, remotePaths, message) => {
-    const { call, sourcePath } = setUp()
+    const { call, sourcePath } = await setUp()
     await expect(call('lane:auto-run', autoRunPayload(sourcePath, { orchestratorMachine, remotePaths }))).rejects.toThrow(message)
   })
 
   it('refuses a remote orchestrator without an orchestrator tab', async () => {
-    const { call, sourcePath } = setUp()
+    const { call, sourcePath } = await setUp()
     const payload = autoRunPayload(sourcePath, { orchestrator: undefined, orchestratorMachine: 'box', remotePaths: { box: '/srv/repo' } })
     await expect(call('lane:auto-run', payload)).rejects.toThrow('Invalid Auto Run orchestrator.')
   })
@@ -946,8 +965,8 @@ describe('orchestrator machine payload (#165)', () => {
 describe('Auto Run with no tickets (#301)', () => {
   const laneTab = { command: 'claude watch', title: 'AUTORUN-ORCHESTRATOR-IDEA' }
   const leadTab = { command: 'claude lead', title: 'AUTORUN-LEAD-ORCHESTRATOR' }
-  const setUpEmptyRun = () => {
-    const { repository, sourcePath } = setUp()
+  const setUpEmptyRun = async () => {
+    const { repository, sourcePath } = await setUp()
     const openTabs = vi.fn(async () => undefined)
     const handlers = createIpcHandlers({
       homeDirectory: tmpdir(),
@@ -972,13 +991,13 @@ describe('Auto Run with no tickets (#301)', () => {
     ['the lane orchestrator', { orchestrator: laneTab }, laneTab],
     ['the Lead', { leadOrchestrator: leadTab }, leadTab]
   ])('opens only %s', async (_case, launches, openedTab) => {
-    const { run, openTabs, sourcePath } = setUpEmptyRun()
+    const { run, openTabs, sourcePath } = await setUpEmptyRun()
     expect(await run(launches)).toEqual({ runDirectories: [] })
-    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [openedTab])
+    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [{ window: 'orchestrator', tabs: [openedTab] }], false)
   })
 
   it('prepares the repo on a remote orchestrator machine, so a missing one is cloned', async () => {
-    const { run, openTabs } = setUpEmptyRun()
+    const { run, openTabs } = await setUpEmptyRun()
     vi.mocked(prepareRemoteRun).mockResolvedValueOnce({ remoteRoot: '/srv/repo', worktreePaths: [] })
 
     await run({ orchestrator: laneTab, orchestratorMachine: 'box', remotePaths: { box: '/srv/repo' } })
@@ -989,25 +1008,47 @@ describe('Auto Run with no tickets (#301)', () => {
   })
 
   it('opens a Lead alone on a remote machine', async () => {
-    const { run, openTabs, sourcePath } = setUpEmptyRun()
+    const { run, openTabs, sourcePath } = await setUpEmptyRun()
     vi.mocked(prepareRemoteRun).mockResolvedValueOnce({ remoteRoot: '/srv/repo', worktreePaths: [] })
 
     await run({ leadOrchestrator: leadTab, orchestratorMachine: 'box', remotePaths: { box: '/srv/repo' } })
 
     const sshLeadTab = { title: leadTab.title, command: expect.stringContaining('ssh') }
-    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [sshLeadTab])
+    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [{ window: 'orchestrator', tabs: [sshLeadTab] }], false)
+  })
+
+  it('opens a separate Lead in its own window', async () => {
+    const { run, openTabs, sourcePath } = await setUpEmptyRun()
+    await run({ orchestrator: laneTab, leadOrchestrator: leadTab, sessionWindows: { leadSeparate: true } })
+    const windowGroups = [
+      { window: 'lead', tabs: [leadTab] },
+      { window: 'orchestrator', tabs: [laneTab] }
+    ]
+    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, windowGroups, false)
+  })
+
+  it('tells the terminal when a handoff opens the tabs', async () => {
+    const { run, openTabs, sourcePath } = await setUpEmptyRun()
+    await run({ orchestrator: laneTab, isHandoff: true })
+    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [{ window: 'orchestrator', tabs: [laneTab] }], true)
+  })
+
+  it.each([null, 'separate', [], { ticketsSeparate: 'yes' }, { leadSeparate: 1 }])('refuses the window choice %j', async (sessionWindows) => {
+    const { run, openTabs } = await setUpEmptyRun()
+    await expect(run({ orchestrator: laneTab, sessionWindows })).rejects.toThrow('Invalid Auto Run windows.')
+    expect(openTabs).not.toHaveBeenCalled()
   })
 
   it.each([{}, { tickets: undefined, orchestrator: laneTab }])('refuses a run with nothing to open: %j', async (payload) => {
-    const { run, openTabs } = setUpEmptyRun()
+    const { run, openTabs } = await setUpEmptyRun()
     await expect(run(payload)).rejects.toThrow('No tickets to run.')
     expect(openTabs).not.toHaveBeenCalled()
   })
 })
 
 describe('Auto Run keeps the window in front of Ghostty (#290)', () => {
-  const setUpLaunch = () => {
-    const { repository, sourcePath } = setUp()
+  const setUpLaunch = async () => {
+    const { repository, sourcePath } = await setUp()
     const launchOrder: string[] = []
     const recordLaunch = (runnerId: string) => async () => {
       launchOrder.push(`${runnerId} launched`)
@@ -1041,14 +1082,14 @@ describe('Auto Run keeps the window in front of Ghostty (#290)', () => {
   }
 
   it('pins the calling window for the whole Ghostty launch', async () => {
-    const { autoRunIn, launchOrder, keepCallerWindowInFront, caller } = setUpLaunch()
+    const { autoRunIn, launchOrder, keepCallerWindowInFront, caller } = await setUpLaunch()
     await autoRunIn('ghostty')
     expect(launchOrder).toEqual(['window pinned', 'ghostty launched', 'window unpinned'])
     expect(keepCallerWindowInFront).toHaveBeenCalledWith(caller, expect.any(Function))
   })
 
   it('leaves the window alone for a terminal that is meant to come forward', async () => {
-    const { autoRunIn, launchOrder, keepCallerWindowInFront } = setUpLaunch()
+    const { autoRunIn, launchOrder, keepCallerWindowInFront } = await setUpLaunch()
     await autoRunIn('iterm2')
     expect(launchOrder).toEqual(['iterm2 launched'])
     expect(keepCallerWindowInFront).not.toHaveBeenCalled()
@@ -1057,7 +1098,7 @@ describe('Auto Run keeps the window in front of Ghostty (#290)', () => {
 
 describe('project:update-lead-orchestrator-settings', () => {
   it('saves a valid patch on its own board only', async () => {
-    const { call, sourcePath, targetPath } = setUp()
+    const { call, sourcePath, targetPath } = await setUp()
     const patch = { orchestratorPollMinutes: 7, orchestratorAgentId: 'codex' }
 
     const state = (await call('project:update-lead-orchestrator-settings', { projectPath: sourcePath, patch })) as Phase999State
@@ -1074,18 +1115,18 @@ describe('project:update-lead-orchestrator-settings', () => {
     [{ orchestratorFilePath: null }],
     [{ constructor: 'x' }],
     [null]
-  ])('refuses %j', (patch) => {
-    const { call, sourcePath } = setUp()
+  ])('refuses %j', async (patch) => {
+    const { call, sourcePath } = await setUp()
 
-    expect(() => call('project:update-lead-orchestrator-settings', { projectPath: sourcePath, patch })).toThrow(
+    await expect(call('project:update-lead-orchestrator-settings', { projectPath: sourcePath, patch })).rejects.toThrow(
       'Invalid Lead orchestrator settings payload.'
     )
   })
 })
 
 describe('metrics:report', () => {
-  const setUpReport = (savePath: string | null) => {
-    const { repository, sourcePath } = setUp()
+  const setUpReport = async (savePath: string | null) => {
+    const { repository, sourcePath } = await setUp()
     const pickSavePath = vi.fn(async () => savePath)
     const renderPdf = vi.fn(async (html: string) => new TextEncoder().encode(html))
     const handlers = createIpcHandlers({
@@ -1111,7 +1152,7 @@ describe('metrics:report', () => {
   }
 
   it('rejects bad formats, bad dates and a start after the end', async () => {
-    const { report, sourcePath, pickSavePath } = setUpReport(null)
+    const { report, sourcePath, pickSavePath } = await setUpReport(null)
     await expect(report({ projectPath: sourcePath, format: 'xlsx' })).rejects.toThrow('Invalid report format.')
     await expect(report({ projectPath: sourcePath, format: 'csv', start: '2026-13-01' })).rejects.toThrow('Invalid report date.')
     await expect(report({ projectPath: sourcePath, format: 'csv', start: '2026-07-02', end: '2026-07-01' })).rejects.toThrow(
@@ -1122,14 +1163,14 @@ describe('metrics:report', () => {
   })
 
   it('writes nothing when the save dialog is cancelled', async () => {
-    const { report, sourcePath, renderPdf } = setUpReport(null)
+    const { report, sourcePath, renderPdf } = await setUpReport(null)
     await expect(report({ projectPath: sourcePath, format: 'pdf' })).resolves.toEqual({ cancelled: true })
     expect(renderPdf).not.toHaveBeenCalled()
   })
 
   it('offers a default name and writes the CSV to the chosen path', async () => {
     const savePath = reportFile('csv')
-    const { report, sourcePath, pickSavePath } = setUpReport(savePath)
+    const { report, sourcePath, pickSavePath } = await setUpReport(savePath)
     await expect(report({ projectPath: sourcePath, format: 'csv', start: '2026-06-09' })).resolves.toEqual({ path: savePath })
     expect(pickSavePath).toHaveBeenCalledWith('Source-report-2026-06-09_all.csv', 'csv', expect.anything())
     expect(readFileSync(savePath, 'utf8')).toBe('Day,Items,Summary\n')
@@ -1137,7 +1178,7 @@ describe('metrics:report', () => {
 
   it('renders the PDF from the report HTML', async () => {
     const savePath = reportFile('pdf')
-    const { report, sourcePath, renderPdf } = setUpReport(savePath)
+    const { report, sourcePath, renderPdf } = await setUpReport(savePath)
     await report({ projectPath: sourcePath, format: 'pdf' })
     expect(renderPdf).toHaveBeenCalledWith(expect.stringContaining('Source — Completed work report'))
     expect(readFileSync(savePath, 'utf8')).toContain('<!DOCTYPE html>')
@@ -1146,8 +1187,8 @@ describe('metrics:report', () => {
 
 describe('projects:scan per caller (#276)', () => {
   it('runs one scan per window, and a cancel from one window leaves the other scan running', async () => {
-    const { repository: repositoryA, scanDirectory } = setUp()
-    const { repository: repositoryB } = setUp()
+    const { repository: repositoryA, scanDirectory } = await setUp()
+    const { repository: repositoryB } = await setUp()
     const handlers = createIpcHandlers({
       homeDirectory: tmpdir(),
       attachmentsRoot: tmpdir(),
@@ -1159,7 +1200,7 @@ describe('projects:scan per caller (#276)', () => {
       openPath: async () => '',
       trashItem: async () => undefined
     })
-    const windowContext = (repository: StateRepository) =>
+    const windowContext = (repository: StateStorage) =>
       ({ repository, onScanProgress: () => undefined, onPageGone: () => () => undefined }) as unknown as CallContext
     const windowA = windowContext(repositoryA)
     const windowB = windowContext(repositoryB)
@@ -1176,25 +1217,25 @@ describe('projects:scan per caller (#276)', () => {
 })
 
 describe('workflow:clone prompt copies (#295)', () => {
-  type State = ReturnType<StateRepository['getState']>
+  type State = Phase999State
 
-  const setUpReviewPrompts = () => {
-    const board = setUp()
+  const setUpReviewPrompts = async () => {
+    const board = await setUp()
     mkdirSync(path.dirname(laneFile(board.sourcePath, 'AgentPrompt.md')), { recursive: true })
     writeFileSync(laneFile(board.sourcePath, 'AgentPrompt.md'), '# Review agent', 'utf8')
     writeFileSync(laneFile(board.sourcePath, 'AgentOrchestratorPrompt.md'), '# Review orchestrator', 'utf8')
     return board
   }
 
-  const cloneLane = async (call: ReturnType<typeof setUp>['call'], sourcePath: string, name: string) => {
-    const cloned = call('workflow:clone', { projectPath: sourcePath, name }) as State
+  const cloneLane = async (call: Awaited<ReturnType<typeof setUp>>['call'], sourcePath: string, name: string) => {
+    const cloned = await call('workflow:clone', { projectPath: sourcePath, name }) as State
     const workflowId = cloned.boards?.[sourcePath].workflows?.find((workflow) => workflow.name === name)?.id
     const activated = (await call('workflow:activate', { projectPath: sourcePath, workflowId })) as State
     return activated.boards?.[sourcePath].lanes.find((lane) => lane.id === reviewLane.id)
   }
 
   it('gives the clone its own copy of each prompt file, with the same text', async () => {
-    const { call, sourcePath } = setUpReviewPrompts()
+    const { call, sourcePath } = await setUpReviewPrompts()
 
     const clonedLane = await cloneLane(call, sourcePath, 'Review Flow')
 
@@ -1203,8 +1244,8 @@ describe('workflow:clone prompt copies (#295)', () => {
     expect(clonedLane).toMatchObject({ agentFilePath: agentCopy, orchestratorFilePath: orchestratorCopy })
     const readContext = (kind: string, filePath: string) =>
       call('lane:read-markdown-context', { kind, projectPath: sourcePath, laneName: reviewLane.name, filePath })
-    expect(readContext('agent', agentCopy)).toMatchObject({ content: '# Review agent' })
-    expect(readContext('orchestrator', orchestratorCopy)).toMatchObject({ content: '# Review orchestrator' })
+    expect(await readContext('agent', agentCopy)).toMatchObject({ content: '# Review agent' })
+    expect(await readContext('orchestrator', orchestratorCopy)).toMatchObject({ content: '# Review orchestrator' })
 
     writeFileSync(agentCopy, '# Edited in the clone', 'utf8')
     expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
@@ -1213,7 +1254,7 @@ describe('workflow:clone prompt copies (#295)', () => {
   })
 
   it('suffixes the copy folder when the name is taken and copies only the files that exist', async () => {
-    const { call, sourcePath } = setUp()
+    const { call, sourcePath } = await setUp()
     mkdirSync(path.dirname(laneFile(sourcePath, 'AgentPrompt.md')), { recursive: true })
     writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent', 'utf8')
     mkdirSync(path.join(sourcePath, 'SwimlaneAgentPrompt', 'In-Review-Review-Flow'))
@@ -1227,7 +1268,7 @@ describe('workflow:clone prompt copies (#295)', () => {
   })
 
   it('creates no folder for a lane without prompt files', async () => {
-    const { call, sourcePath } = setUp()
+    const { call, sourcePath } = await setUp()
 
     const clonedLane = await cloneLane(call, sourcePath, 'Review Flow')
 
@@ -1236,59 +1277,59 @@ describe('workflow:clone prompt copies (#295)', () => {
   })
 
   it('keeps the source prompt folder when the cloned lane is deleted', async () => {
-    const { call, sourcePath } = setUpReviewPrompts()
+    const { call, sourcePath } = await setUpReviewPrompts()
     await cloneLane(call, sourcePath, 'Review Flow')
 
-    const status = call('lane:prompt-folder-status', { projectPath: sourcePath, laneId: reviewLane.id })
+    const status = await call('lane:prompt-folder-status', { projectPath: sourcePath, laneId: reviewLane.id })
 
     expect(status).toMatchObject({ folder: 'SwimlaneAgentPrompt/In-Review/', sharedWith: { kind: 'workflow' } })
   })
 
-  it('leaves no workflow and no copied folder when the clone fails', () => {
-    const { call, repository, sourcePath } = setUpReviewPrompts()
-    const workflowNames = () => repository.getState().boards?.[sourcePath].workflows?.map((workflow) => workflow.name)
-    const namesBefore = workflowNames()
-    vi.spyOn(repository, 'cloneWorkflow').mockImplementationOnce((projectPath, name, copyPrompts) => {
-      copyPrompts?.(repository.getState().boards?.[projectPath].lanes ?? [], name)
+  it('leaves no workflow and no copied folder when the clone fails', async () => {
+    const { call, repository, sourcePath } = await setUpReviewPrompts()
+    const workflowNames = async () => (await repository.getState()).boards?.[sourcePath].workflows?.map((workflow) => workflow.name)
+    const namesBefore = await workflowNames()
+    vi.spyOn(repository, 'cloneWorkflow').mockImplementationOnce(async (projectPath, name, copyPrompts) => {
+      copyPrompts?.((await repository.getState()).boards?.[projectPath].lanes ?? [], name)
       throw new Error('insert failed')
     })
 
-    expect(() => call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' })).toThrow('insert failed')
+    await expect(call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' })).rejects.toThrow('insert failed')
 
     expect(existsSync(path.join(sourcePath, 'SwimlaneAgentPrompt', 'In-Review-Review-Flow'))).toBe(false)
-    expect(workflowNames()).toEqual(namesBefore)
+    expect(await workflowNames()).toEqual(namesBefore)
     expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
   })
 
-  it('refuses the clone when a prompt file is outside the scan directories', () => {
+  it('refuses the clone when a prompt file is outside the scan directories', async () => {
     const outsideLane = { ...reviewLane, agentFilePath: '/outside-scan/AgentPrompt.md' }
-    const { call, repository, sourcePath } = setUp([outsideLane])
-    const workflowNames = () => repository.getState().boards?.[sourcePath].workflows?.map((workflow) => workflow.name)
-    const namesBefore = workflowNames()
+    const { call, repository, sourcePath } = await setUp([outsideLane])
+    const workflowNames = async () => (await repository.getState()).boards?.[sourcePath].workflows?.map((workflow) => workflow.name)
+    const namesBefore = await workflowNames()
 
-    expect(() => call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' })).toThrow(`Can't clone "${reviewLane.name}"`)
+    await expect(call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' })).rejects.toThrow(`Can't clone "${reviewLane.name}"`)
 
-    expect(workflowNames()).toEqual(namesBefore)
+    expect(await workflowNames()).toEqual(namesBefore)
   })
 
-  it('copies nothing when the name is already taken', () => {
-    const { call, sourcePath } = setUpReviewPrompts()
-    call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' })
+  it('copies nothing when the name is already taken', async () => {
+    const { call, sourcePath } = await setUpReviewPrompts()
+    await call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' })
 
-    expect(() => call('workflow:clone', { projectPath: sourcePath, name: 'review flow' })).toThrow('already exists')
+    await expect(call('workflow:clone', { projectPath: sourcePath, name: 'review flow' })).rejects.toThrow('already exists')
 
     expect(existsSync(path.join(sourcePath, 'SwimlaneAgentPrompt', 'In-Review-Review-Flow-2'))).toBe(false)
   })
 })
 
 describe('lane text across a workflow switch (#308)', () => {
-  type State = ReturnType<StateRepository['getState']>
+  type State = Phase999State
   const promptOf = (state: State, projectPath: string) =>
     state.boards?.[projectPath].lanes.find((lane) => lane.id === 'review')?.agentPrompt
   const setUpCopy = async () => {
-    const context = setUp()
+    const context = await setUp()
     const { call, sourcePath } = context
-    const cloned = call('workflow:clone', { projectPath: sourcePath, name: 'Copy' }) as State
+    const cloned = await call('workflow:clone', { projectPath: sourcePath, name: 'Copy' }) as State
     const copyId = cloned.boards?.[sourcePath].workflows?.find((workflow) => workflow.name === 'Copy')?.id
     const activate = async (workflowId?: string) =>
       (await call('workflow:activate', { projectPath: sourcePath, workflowId })) as State
@@ -1300,20 +1341,20 @@ describe('lane text across a workflow switch (#308)', () => {
     await activate(copyId)
     const update = (agentPrompt: string, workflowId?: unknown) =>
       call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { agentPrompt }, workflowId })
-    update('typed in A', 'default')
-    update('typed in B')
+    await update('typed in A', 'default')
+    await update('typed in B')
     expect(promptOf(await activate('default'), sourcePath)).toBe('typed in A')
     expect(promptOf(await activate(copyId), sourcePath)).toBe('typed in B')
-    expect(() => update('x', 7)).toThrow('Invalid lane update payload.')
-    expect(() => update('x', null)).toThrow('Invalid lane update payload.')
+    await expect(update('x', 7)).rejects.toThrow('Invalid lane update payload.')
+    await expect(update('x', null)).rejects.toThrow('Invalid lane update payload.')
   })
 
   it('workflow:activate keeps prompt edits on a linked workflow with an update waiting', async () => {
-    const { call, sourcePath, targetPath } = setUp()
-    call('workflow:rename', { projectPath: sourcePath, workflowId: 'default', name: 'Shared Flow' })
-    const published = call('workflow-store:publish', { projectPath: sourcePath, workflowId: 'default' }) as State
+    const { call, sourcePath, targetPath } = await setUp()
+    await call('workflow:rename', { projectPath: sourcePath, workflowId: 'default', name: 'Shared Flow' })
+    const published = await call('workflow-store:publish', { projectPath: sourcePath, workflowId: 'default' }) as State
     expect(published.boards?.[sourcePath].workflows?.[0].storeEntryId).toBeTruthy()
-    const [entry] = call('workflow-store:list') as { id: string }[]
+    const [entry] = await call('workflow-store:list') as { id: string }[]
     const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
     const linkedId = added.boards?.[targetPath].workflows?.find((workflow) => workflow.storeEntryId === entry.id)?.id
     const activate = async (workflowId?: string) =>
@@ -1321,10 +1362,10 @@ describe('lane text across a workflow switch (#308)', () => {
     const updateReview = (projectPath: string, agentPrompt: string, workflowId: string | undefined) =>
       call('lane:update', { projectPath, laneId: 'review', patch: { agentPrompt }, workflowId })
 
-    updateReview(targetPath, 'local edit', linkedId)
-    updateReview(sourcePath, 'store edit', 'default')
+    await updateReview(targetPath, 'local edit', linkedId)
+    await updateReview(sourcePath, 'store edit', 'default')
     await new Promise((resolve) => setTimeout(resolve, 2))
-    call('workflow-store:publish', { projectPath: sourcePath, workflowId: 'default' })
+    await call('workflow-store:publish', { projectPath: sourcePath, workflowId: 'default' })
 
     expect(promptOf(await activate(linkedId), targetPath)).toBe('local edit')
     await activate('default')
@@ -1332,22 +1373,42 @@ describe('lane text across a workflow switch (#308)', () => {
   })
 
   it('workflow:activate keeps prompt edits on a linked lane with an update waiting', async () => {
-    const { call, sourcePath, targetPath } = setUp()
-    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
-    const [entry] = call('lane-store:list') as { id: string }[]
+    const { call, sourcePath, targetPath } = await setUp()
+    await call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
+    const [entry] = await call('lane-store:list') as { id: string }[]
     await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
-    const cloned = call('workflow:clone', { projectPath: targetPath, name: 'Copy' }) as State
+    const cloned = await call('workflow:clone', { projectPath: targetPath, name: 'Copy' }) as State
     const copyId = cloned.boards?.[targetPath].workflows?.find((workflow) => workflow.name === 'Copy')?.id
     const activate = async (workflowId?: string) =>
       (await call('workflow:activate', { projectPath: targetPath, workflowId })) as State
 
     await activate(copyId)
-    call('lane:update', { projectPath: targetPath, laneId: 'review', patch: { agentPrompt: 'local edit' }, workflowId: 'default' })
-    call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { agentPrompt: 'store edit' } })
+    await call('lane:update', { projectPath: targetPath, laneId: 'review', patch: { agentPrompt: 'local edit' }, workflowId: 'default' })
+    await call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { agentPrompt: 'store edit' } })
     await new Promise((resolve) => setTimeout(resolve, 2))
-    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
+    await call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
 
     expect(promptOf(await activate('default'), targetPath)).toBe('local edit')
+  })
+})
+
+describe('agent:sessions-alive (#378)', () => {
+  const sessionId = '3b241101-e2bb-4255-8caf-4136c566a962'
+
+  it.runIf(process.platform === 'darwin')('finds a live process by its session flag and reports a missing one', async () => {
+    const idleScript = 'setInterval(() => undefined, 1000)'
+    const agentProcess = spawn(process.execPath, ['-e', idleScript, '--', '--session-id', sessionId])
+    try {
+      await once(agentProcess, 'spawn')
+      const otherSessionId = '9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
+      expect(await (await setUp()).call('agent:sessions-alive', { sessionIds: [sessionId, otherSessionId] })).toEqual(['alive', 'gone'])
+    } finally {
+      agentProcess.kill('SIGKILL')
+    }
+  })
+
+  it.each([undefined, 'x', [sessionId, '; rm -rf ~']])('refuses %j as session ids', async (sessionIds) => {
+    await expect((await setUp()).call('agent:sessions-alive', { sessionIds })).rejects.toThrow('Invalid agent session ids.')
   })
 })
 
@@ -1362,8 +1423,8 @@ describe('terminal:tabs-alive when the terminal does not list its tabs', () => {
 
   const listingFailsWhile = (isRunning: 'true' | 'false') =>
     vi.mocked(runCommand).mockRejectedValueOnce(new Error('not authorized')).mockResolvedValueOnce(isRunning)
-  const checkTabs = (extra = {}) =>
-    setUp().call('terminal:tabs-alive', { targetId: 'ghostty', titles: ['7-Dev'], ...extra })
+  const checkTabs = async (extra = {}) =>
+    (await setUp()).call('terminal:tabs-alive', { targetId: 'ghostty', titles: ['7-Dev'], ...extra })
 
   it('fails a check that requires the listing', async () => {
     listingFailsWhile('true')
@@ -1378,5 +1439,131 @@ describe('terminal:tabs-alive when the terminal does not list its tabs', () => {
   it('answers unknown to every other check', async () => {
     listingFailsWhile('true')
     expect(await checkTabs()).toEqual(['unknown'])
+  })
+})
+
+describe('internal reads leave outside edits visible to the window (#361)', () => {
+  const setUpOutsideEdit = async () => {
+    const context = await setUp()
+    const { repository, sourcePath, userDataPath } = context
+    const ticket = { id: 'agent-ticket', laneId: 'review', title: 'Before', description: '', createdAt: '2026-01-01T00:00:00.000Z' }
+    await repository.createTicket(sourcePath, ticket)
+    const windowState = await repository.getState()
+    const outsideWriter = openStorage(userDataPath)
+    await outsideWriter.updateTicket(ticket.id, { title: 'Outside edit', laneId: UNASSIGNED_LANE_ID })
+    outsideWriter.close()
+    return { ...context, windowState }
+  }
+
+  const internalReads: [string, (context: ReturnType<typeof setUpOutsideEdit>) => unknown][] = [
+    ['a path check', ({ repository, sourcePath }) => assertScannedProjectPath(repository, sourcePath)],
+    ['a prompt folder check', ({ call, sourcePath }) => call('lane:prompt-folder-status', { projectPath: sourcePath, laneId: 'review' })],
+    ['a machine settings read', ({ repository }) => readMachineSettings(repository, () => [])],
+    [
+      'creating a project',
+      ({ call, scanDirectory }) => call('project:create', { parentDirectory: scanDirectory, name: 'created', gitInit: false })
+    ]
+  ]
+
+  it.each(internalReads)('keeps an outside edit through %s and a whole-state save', async (_name, internalRead) => {
+    const context = await setUpOutsideEdit()
+    const { call, repository, sourcePath, windowState } = context
+    await internalRead(context)
+    await vi.waitFor(() => expect(repository.hasExternalChanges()).toBe(true))
+
+    const saved = await call('project-state:save', { ...windowState, boardPreferences: {} }) as Phase999State
+    expect(saved.boards?.[sourcePath].tickets[0]).toMatchObject({ title: 'Outside edit', laneId: UNASSIGNED_LANE_ID })
+  })
+
+  it('gives a new repository no baseline on a path check', async () => {
+    const { sourcePath, userDataPath } = await setUp()
+    const newRepository = openStorage(userDataPath)
+    expect(await assertScannedProjectPath(newRepository, sourcePath)).toBe(sourcePath)
+    expect(newRepository.hasBaseline).toBe(false)
+    newRepository.close()
+  })
+
+  it('refuses a whole-state save from a page that has not loaded yet, also after a reload (#341)', async () => {
+    const { callFrom, repository, userDataPath } = await setUp()
+    const storedState = await repository.getState()
+    const newWindow = openStorage(userDataPath)
+    await expect(callFrom(newWindow, 'project-state:save', createSeedState())).rejects.toThrow('have not loaded yet')
+    await newWindow.getState()
+    newWindow.dropBaseline()
+    await expect(callFrom(newWindow, 'project-state:save', createSeedState())).rejects.toThrow('have not loaded yet')
+    newWindow.close()
+    expect((await repository.getState()).snapshot.projects).toEqual(storedState.snapshot.projects)
+  })
+
+  it('peeks at the same state the window gets', async () => {
+    const { repository } = await setUp()
+    expect(await repository.peekState()).toEqual(await repository.getState())
+  })
+})
+
+describe('handlers that wait for storage (#341)', () => {
+  const outsidePath = '/etc'
+  const sessionId = '3b241101-e2bb-4255-8caf-4136c566a962'
+  const anyRequest = {
+    projectPath: outsidePath,
+    laneId: 'review',
+    laneName: 'In Review',
+    entryId: 'entry',
+    versionId: 'version',
+    workflowId: 'default',
+    name: 'Copy',
+    targetId: 'iterm2',
+    tickets: [{ number: 1, title: '1-Dev', command: 'claude', branchName: 'b' }],
+    agentId: 'claude-code',
+    prompt: 'Build it.',
+    sessionName: 'Dev',
+    sessionId,
+    backgroundId: 'abc12345',
+    kind: 'agent',
+    filePath: ''
+  }
+
+  it.each([
+    'lane:ensure-markdown-files',
+    'lane:prompt-folder-status',
+    'lane:trash-prompt-folder',
+    'workflow:clone',
+    'lane-store:publish',
+    'lane-store:add',
+    'lane-store:restore',
+    'lane-store:get-update',
+    'workflow-store:publish',
+    'workflow-store:add',
+    'workflow-store:restore',
+    'workflow-store:get-update',
+    'project:open-in',
+    'lane:auto-run',
+    'lane:prepare-worktrees',
+    'ticket:run-agent',
+    'agent:start-background',
+    'agent:stop-background',
+    'agent:running-background',
+    'agent:kill-ticket-run',
+    'lane:read-markdown-context'
+  ] as const)('%s refuses a project outside the scan directories', async (channel) => {
+    const { call } = await setUp()
+    await expect(call(channel, anyRequest)).rejects.toThrow('outside configured scan directories')
+  })
+
+  it('refuses a README and an agent directory outside the scan directories', async () => {
+    const { call, sourcePath } = await setUp()
+    await expect(call('project:read-readme', outsidePath)).rejects.toThrow('outside configured scan directories')
+    const agentRun = { ...anyRequest, projectPath: sourcePath, cwd: outsidePath }
+    await expect(call('ticket:run-agent', agentRun)).rejects.toThrow('outside configured scan directories')
+  })
+
+  it('keeps both machines when two saves arrive together', async () => {
+    const { call } = await setUp()
+    await Promise.all([
+      call('machines:save', { name: 'First', host: 'first.example' }),
+      call('machines:save', { name: 'Second', host: 'second.example' })
+    ])
+    const { machines } = await call('machines:list')
+    expect(machines.map(({ name }: { name: string }) => name).sort()).toEqual(['First', 'Second'])
   })
 })
