@@ -7736,6 +7736,6 @@ PRAGMA integrity_check;
 ```
 ```
 pt ticket update 397 --description-file <scratchpad>/desc.md --branch t397-add-a-variables --worktree <repo>/.worktrees/t397
-pt ticket get 397 --fields lane_id,description,branch_name,worktree_path
+pt ticket get 397 --fields laneId,description,branchName,worktreePath
 pt ticket move 397 --to prd --from idea
 ```
