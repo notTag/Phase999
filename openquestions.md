@@ -1284,3 +1284,20 @@ None
 	- Answer (Idea agent): the lane the ticket is in. An off lane starts no agent on arrival and does not move the ticket on when it finishes
 - Does an off lane change the ticket's saved Full auto?
 	- Answer (Idea agent): no. It is overridden while the ticket is there and applies again in a lane that is on
+
+## Ticket #396, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does a handoff start if its lane is turned off while it is queued?
+	- Answer (PRD agent): no. Nothing is running yet, so the lane being off wins
+- What does the ticket's Full auto button change while the lane overrides it?
+	- Answer (PRD agent): the ticket's own saved value, as always
+- Does an orchestrator in an off lane still list handoff tabs?
+	- Answer (PRD agent): yes, for tickets that are on, but only lanes that are on. The ticket can still be moved into one
+- What about a ticket in No status?
+	- Answer (PRD agent): same rule. No status has no Full auto unless one was saved, so it counts as off

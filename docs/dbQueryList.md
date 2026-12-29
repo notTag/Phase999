@@ -7742,3 +7742,19 @@ pt ticket update 396 --description-file <scratchpad>/description.md --branch t39
 pt ticket get 396 --fields laneId,branchName,worktreePath,description
 pt ticket move 396 --to prd --from idea
 ```
+
+## 2026-12-29 — ticket #396 Product Requirements Document lane (session dfff4996)
+Same database, `<repo>` and `<ticket>` as the section above. No app queries changed. Ticket writes go through `bun run pt`.
+```sql
+SELECT number, lane_id, move_to_lane_id, full_auto, length(description), description FROM tickets WHERE id='<ticket>';
+SELECT id,name,full_auto FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT t.lane_id, COUNT(*), GROUP_CONCAT(t.number) FROM tickets t JOIN swim_lanes l ON l.project_path=t.project_path AND l.id=t.lane_id WHERE t.project_path='<repo>' AND t.full_auto=1 AND l.full_auto=0 AND l.closes_ticket=0 GROUP BY t.lane_id;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (346,347,389);
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket update 396 --append-description-file <scratchpad>/append.md --next-lane 85cbe823-60ff-4ab2-9268-6e025800da00
+pt ticket get 396 --fields laneId,moveToLaneId,branchName,worktreePath,description
+pt ticket move 396 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
+```
