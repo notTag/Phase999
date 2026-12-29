@@ -1734,6 +1734,164 @@ None
 - What does × do on a headless run without a session id?
 	- Answer (review agent): it says the app can't end it. #388 covers ending those
 
+## Ticket #391, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Why did the release bump before it noticed the missing token?
+	- Answer (Idea agent, from the code): `mise run release:minor` runs `npm version` first, and the token check is part of `bun run release`, which comes after it
+- Where can the check go so that nothing changes on a failure?
+	- Answer (Idea agent, tested with npm 10.9.8): a `preversion` script in `package.json`. When it fails, npm makes no version change, commit or tag
+- Why was there no token when `gh` is signed in?
+	- Answer (Idea agent, from the code): the terminal check reads only environment variables. The Release dialog also tries `gh auth token`
+- How does an unfinished release resume?
+	- Answer (Idea agent): through the Release dialog, which already does it (#353). The terminal command refuses to bump again and says so
+
+## Ticket #391, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How do we prove the token can write without creating anything?
+	- Answer (PRD agent, tested): request `info/refs?service=git-receive-pack` on the repo with the token. 200 on our repo, 403 on a repo without write access, 401 for an invalid token. Not tested with a fine-grained token
+- Should the Release dialog list unpushed commits on local `main` as a blocker?
+	- Answer (PRD agent): yes, for a new batch only. Otherwise the run stops at the build step. A resume is ahead of origin by design
+- Does `bun run release` check that `main` is level with origin?
+	- Answer (PRD agent): no, only the pre-bump check does, so a resume is not blocked
+
+## Ticket #391, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Should the unpushed commits blocker list the commits, or only count them?
+	- Answer (Design agent): list them, one per line. The user can see what they would push, and the detail slot already scrolls
+- Does `ReleaseDialog.vue` need a change to show the new text?
+	- Answer (Design agent, from the code): no
+- Does "Run again" work after the user fixes the token?
+	- Answer (Design agent, from `electron/github.ts`): not today. The app caches the token until it quits, so the dev agent must look it up again at each check
+
+## Ticket #391, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What does the pre-bump check do when GitHub answers 404 for the release but the repo may be hidden from the token?
+	- Answer (Development agent): it also asks for the repo. Only a visible repo makes the 404 mean unpublished. Otherwise the check stops on the token, or says the release was not checked
+- Can the dialog tell a pre-bump stop from the same check failing inside `bun run release`?
+	- Answer (Development agent): yes, by the tag. With the new version's tag present, the dialog keeps the usual "failed" message
+- Does the write check refuse a fine-grained token with read-only Contents?
+	- Not tested: only the user can create such a token. Checked against GitHub: a `gh` token passes on this repo and gets 403 on one it can't write to, and an invalid token gets 401
+
+## Ticket #391, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens when the tag is only on origin?
+	- Answer (Merge Request Review agent): the terminal said to resume in the dialog, but the dialog only looked for a local tag. Fixed: the dialog fetches the tag first
+- Can the dialog finish a tagged release when `main` has newer commits and no ticket is ready?
+	- Answer (Merge Request Review agent, from the code): no, #353 blocks it on purpose. Left as is, #415 covers it
+- Does the dialog show the new text correctly in the running app?
+	- Answer (Merge Request Review agent, tested): yes, for main ahead, main diverged and a run the check stopped. Used a throwaway repo, a fake origin and a fake token. The stopped run left the version, commits and tags unchanged
+
+## Ticket #390, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Is changing the app's ticket query enough?
+	- Answer (Idea agent): no. This board's Release lane has a saved prompt with its own copy of the query, so that prompt must change too
+- What happens to the tickets that were skipped?
+	- Answer (Idea agent, from the ticket's stamping rule and the git tags): #354, #363, #364, #365 and #366 get 0.17.0 and move to Done. #338 and #340 are in no tag yet, so they join the next release
+- Is the Release button's stamping gap fixed in this ticket?
+	- Left for the PRD agent. Suggested: yes
+
+## Ticket #390, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Is the Release button's stamping gap fixed in this ticket?
+	- Answer (PRD agent, as the ticket suggests): yes. Each ticket gets its own version there too, so the dialog's text needs Design
+- Did #354, #363, #364, #365 and #366 ship in 0.17.0?
+	- Answer (PRD agent, from git and GitHub): no. The v0.17.0 tag is only on this Mac and has no GitHub release. A tag counts as shipped only once its release is published
+
+## Ticket #390, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How does a ticket row show a version that differs from the run's?
+	- Answer (Design agent): "Shipped in v0.16.0" on the row's existing second line, in an "Already shipped" group. Under "Ships" it would contradict the summary's count
+- Does the move step list every version?
+	- Answer (Design agent): no. "4 tickets, each stamped with its own version" fits one line for any number of versions, and the rows show which
+- Is "No tickets moved" still true when the move step fails?
+	- Answer (Design agent, from the PRD's one write per version): not with mixed versions. It says "Some tickets may not have moved"
+- Can a resume run with only shipped tickets in the lane?
+	- Answer (Design agent): yes, as today. It finishes a release that was already started, so it isn't a new build
+
+## Ticket #390, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Is the saved Release prompt changed in this lane?
+	- Answer (Development agent, from the PRD): no. It is applied once the code is merged. The text is in `docs/prd/t390-release-lane-prompt.md`
+- What if a new version would hold only tickets that already shipped?
+	- Answer (Development agent): the check is blocked with "No ticket is ready". It can only happen when the version on main has no tag, because otherwise those tickets are stamped first
+- Does a shipped ticket need a feature map entry or a merge commit on main?
+	- Answer (Development agent): no. Both checks are for what gets built
+- Does "Run again" start by itself when a ticket's version changed since the stopped run?
+	- Answer (Development agent): no. It shows the confirm view, as it does for a changed batch
+- Was it checked against the real board?
+	- Answer (Development agent): yes, read-only. All seven tickets from the ticket count as unreleased, and the button would resume v0.17.0 with every ticket in the lane. The dialog was checked in an isolated copy of the app
+
+## Ticket #390, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Did the new Release prompt's version stamp reach the live database?
+	- Answer (review agent): yes when the app launches the orchestrator, because the old quoted path is swapped at launch. An agent reading the file itself would have used the old database, so the file now uses `{{database_path}}` and `{{project_path}}`. A test checks the launched text
+- May the new Release prompt be saved to the board?
+	- Not yet. The Lead Orchestrator is asking the user. Nobody runs the PR's prompt SQL until the user approves it
+- Do #391's release checks and this ticket's disagree?
+	- Answer (review agent): no. #391 fetches the current version's tag, and this ticket now fetches any other published version tag the checkout is missing. Unpushed commits block a new version only, so shipped tickets can still be moved
+- Which review findings were left as they are?
+	- Answer (review agent): a repo with more than 100 GitHub releases could miss an old version, and this repo has under 20. A failed local `git tag` call counts as "not shipped", the same as the existing git checks in that file
+
 ## Ticket #397, Idea lane, 2026-12-29
 
 ### Open

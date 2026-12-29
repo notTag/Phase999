@@ -28,6 +28,7 @@ import {
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { promptRules, rulesToPrompt } from './moveRules'
 import {
   knownLeadOrchestratorSettings,
@@ -390,6 +391,7 @@ describe('Auto Run orchestrator', () => {
     it('recognises the old per-lane template, database path token or literal', () => {
       const savedTemplate = legacyLaneTemplate('in-dev', projectPath, '')
       expect(savedTemplate).toContain('sqlite3 -readonly {{database_path}} ')
+      expect(savedTemplate).not.toContain('pull_request_state')
       expect(legacySavedDefaultIsTemplate(`${savedTemplate}\n`, 'in-dev', projectPath, '')).toBe(true)
       const withLiteralPath = savedTemplate.split('{{database_path}}').join(quotedTrackerDatabasePath())
       expect(legacySavedDefaultIsTemplate(withLiteralPath, 'in-dev', projectPath, '')).toBe(true)
@@ -629,9 +631,73 @@ describe('Auto Run orchestrator', () => {
 
     it('gives a read-only DB query scoped to the project, and forbids writes', () => {
       expect(prompt).toContain(`sqlite3 -readonly "${TRACKER_DATABASE_PATH}" '`)
-      const scopedSql = `WHERE project_path = '/Users/me/Code/it''s-mine' AND ((lane_id = '${inDev.id}' AND json_extract(agent_run_json, '$.laneId') = '${inDev.id}') OR number IN (<FOLLOWED>));`
+      const scopedSql = `WHERE project_path = '/Users/me/Code/it''s-mine' AND ((lane_id = '${inDev.id}' AND (json_extract(agent_run_json, '$.laneId') = '${inDev.id}' OR pull_request_state = 'merged')) OR number IN (<FOLLOWED>));`
       expect(prompt).toContain(shellQuote(scopedSql).slice(1))
       expect(prompt).toContain('Never write to the database')
+    })
+
+    describe('watched tickets in the ticket, Warp and headless queries (#390)', () => {
+      const projectPath = '/code/app'
+      const release = lane('in-dev', 'Release')
+      const review = lane('in-pr', 'Merge Request')
+      const shellQuotedSql = /'(SELECT (?:[^']|'\\'')*;)'/g
+
+      const queriesFor = (watchedLane: SwimLane) => {
+        const launches = [buildAutoRunLaunch(ticket(1, 'One'), watchedLane, DEFAULT_AGENT, {}, true)]
+        const warp = orchestratorPrompt(watchedLane, launches, { ...context('warp', 'Warp'), projectPath })
+        const headless = orchestratorPrompt(watchedLane, launches, { ...context(HEADLESS_AUTO_RUN_ID, 'Headless'), projectPath })
+        const quotedQueries = [...warp.matchAll(shellQuotedSql), ...headless.matchAll(shellQuotedSql)].map(([, sql]) => sql)
+        const queries = quotedQueries.map((sql) => sql.split("'\\''").join("'"))
+        return [...new Set(queries)]
+      }
+
+      const ticketsMatchedBy = (sql: string, laneId: string, followed: string) => {
+        const database = new DatabaseSync(':memory:')
+        database.exec(
+          'CREATE TABLE tickets (number, id, title, project_path, lane_id, branch_name, pull_request_url, pull_request_state, agent_run_json, description)'
+        )
+        const insert = database.prepare(
+          'INSERT INTO tickets (number, project_path, lane_id, pull_request_state, agent_run_json) VALUES (?, ?, ?, ?, ?)'
+        )
+        const runHere = JSON.stringify({ laneId })
+        const runElsewhere = JSON.stringify({ laneId: 'design' })
+        insert.run(1, projectPath, laneId, 'merged', runHere)
+        insert.run(2, projectPath, laneId, 'open', runHere)
+        insert.run(3, projectPath, laneId, 'merged', null)
+        insert.run(4, projectPath, laneId, 'merged', runElsewhere)
+        insert.run(5, projectPath, laneId, 'open', null)
+        insert.run(6, projectPath, laneId, null, runElsewhere)
+        insert.run(7, projectPath, 'done', 'merged', runHere)
+        insert.run(8, '/code/other', laneId, 'merged', runHere)
+        const rows = database.prepare(sql.replace('<FOLLOWED>', followed)).all()
+        database.close()
+        return rows.map((row) => Number(row.number)).sort()
+      }
+
+      it.each([
+        ['Release', release, [1, 2, 3, 4]],
+        ['another', review, [1, 2]]
+      ])('agree in the %s lane', (_name, watchedLane, expected) => {
+        const queries = queriesFor(watchedLane)
+        expect(queries).toHaveLength(3)
+        for (const sql of queries) {
+          expect(ticketsMatchedBy(sql, watchedLane.id, '0')).toEqual(expected)
+          expect(ticketsMatchedBy(sql, watchedLane.id, '7')).toEqual([...expected, 7])
+        }
+      })
+
+      it('says a merged ticket without a run here needs no tab, in the Release lane only', () => {
+        const note = 'merged tickets whose agent never ran here'
+        const promptFor = (watchedLane: SwimLane) => orchestratorPrompt(watchedLane, [], { ...context('ghostty', 'Ghostty'), projectPath })
+        expect(promptFor(release)).toContain(note)
+        expect(promptFor(review)).not.toContain(note)
+      })
+
+      it('leaves the SQL of other lanes as it was', () => {
+        const unchangedWhere =
+          "WHERE project_path = '/code/app' AND ((lane_id = 'in-pr' AND json_extract(agent_run_json, '$.laneId') = 'in-pr') OR number IN (<FOLLOWED>));"
+        for (const sql of queriesFor(review)) expect(sql.endsWith(unchangedWhere)).toBe(true)
+      })
     })
 
     it('watches the whole lane, so tickets handed in after launch are followed too', () => {
@@ -659,6 +725,22 @@ describe('Auto Run orchestrator', () => {
       expect(launched.split(shellQuote(databasePath)).length - 1).toBe(3)
       expect(launched).not.toContain(pathBeforeRename)
       expect(launched).not.toContain(TRACKER_DATABASE_PATH)
+    })
+
+    it('points every database command of the new Release prompt at the database and project the app opened (#390)', () => {
+      const databasePath = '/tmp/x y/phase999.sqlite'
+      const projectPath = '/code/app'
+      const releasePrompt = readFileSync(join(process.cwd(), 'docs/prd/t390-release-lane-prompt.md'), 'utf8')
+      const releaseLane = { ...inDev, currentAgentOrchestratorPrompt: releasePrompt }
+      const launched = orchestratorPrompt(releaseLane, entries, { ...context('ghostty', 'Ghostty'), databasePath, projectPath })
+      const databaseCommands = launched.split('\n').filter((line) => line.trimStart().startsWith('sqlite3 '))
+      const updates = databaseCommands.filter((line) => line.includes('UPDATE '))
+      expect(updates).toHaveLength(launched.split('UPDATE tickets').length - 1)
+      expect(updates).toHaveLength(1)
+      for (const command of databaseCommands) expect(command).toContain(shellQuote(databasePath))
+      for (const update of updates) expect(update).toContain(`project_path = '${projectPath}'`)
+      expect(launched).not.toContain('project-tracker.sqlite')
+      expect(launched).not.toMatch(/\{\{\w+\}\}/)
     })
 
     it('points saved lead and ticket prompts at the database the app opened', () => {
