@@ -79,7 +79,7 @@ import type {
   StateRepository,
   WorkflowPromptFiles
 } from './storage/stateRepository.js'
-import { endAndCloseTab, findTab } from './terminalTabClose.js'
+import { closeEndedTab, endAndCloseTab, findTab } from './terminalTabClose.js'
 import {
   WARP_LAUNCH_CONFIG_PREFIX,
   WARP_TAB_CONFIG_PREFIX,
@@ -1460,9 +1460,10 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
     'terminal:close-tab': async (payload): Promise<TabClose> => {
       const { targetId, title } = terminalTabOf(payload, 'Invalid tab close.')
-      const { reference } = payload as { reference?: unknown }
+      const { reference, isAgentEnded } = payload as { reference?: unknown; isAgentEnded?: unknown }
       if (typeof reference !== 'string' || !reference) throw new Error('Invalid tab close.')
-      return toPlainJson(await endAndCloseTab(targetId, title, reference, { runOsascript }))
+      const closeTab = isAgentEnded === true ? closeEndedTab : endAndCloseTab
+      return toPlainJson(await closeTab(targetId, title, reference, { runOsascript }))
     },
 
     // Computed live on every call: nothing is cached or stored, so an open of the

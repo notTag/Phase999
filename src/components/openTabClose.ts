@@ -2,12 +2,13 @@ import { nextTick, onBeforeUnmount, reactive } from 'vue'
 import { closeButtonLabel } from '@/components/openTabCloseText'
 import type { RowErrors } from '@/components/openTabFocus'
 import type { OpenSession } from '@/shared/openSessions'
-import { closeSession, runningTicketOf } from '@/stores/closeSession'
+import { canResumeOnceClosed, closeSession, runningTicketOf, wasRestarted } from '@/stores/closeSession'
 import type { ProjectsStore } from '@/stores/projects'
 
 interface PendingClose {
   session: OpenSession
   isRunOver: boolean
+  isResumable: boolean
   closeButton: HTMLElement
 }
 
@@ -27,18 +28,20 @@ const focusAfterRemoval = (closeButton: HTMLElement): (() => void) => {
   const dialog = row.closest('.open-tab-modal')
   const neighbour = row.nextElementSibling ?? row.previousElementSibling
   return () => {
-    const nextFocus =
-      neighbour?.querySelector<HTMLElement>('.open-tab-close') ??
-      section?.querySelector<HTMLElement>('button:not(:disabled)') ??
+    const focusChoices = [
+      closeButton,
+      neighbour?.querySelector<HTMLElement>('.open-tab-close'),
+      section?.querySelector<HTMLElement>('button:not(:disabled)'),
       dialog?.querySelector<HTMLElement>('.open-tab-header button')
-    nextFocus?.focus()
+    ]
+    focusChoices.find((button) => button?.isConnected)?.focus()
   }
 }
 
 export const useOpenTabClose = (
   store: ProjectsStore,
   rowErrors: RowErrors,
-  onClosed: (session: OpenSession) => void
+  onClosed: (session: OpenSession, leadStillRunning: OpenSession | undefined) => void
 ): OpenTabClose => {
   const closingKeys = reactive(new Set<string>())
   const endedTabReferences = reactive(new Map<string, string>())
@@ -61,7 +64,7 @@ export const useOpenTabClose = (
       return
     }
     const moveFocus = focusAfterRemoval(closeButton)
-    onClosed(session)
+    onClosed(session, result.leadStillRunning)
     closingKeys.delete(key)
     endedTabReferences.delete(key)
     await nextTick()
@@ -83,9 +86,10 @@ export const useOpenTabClose = (
     request: (session: OpenSession, event: MouseEvent) => {
       if (closingKeys.has(session.key)) return
       const closeButton = event.currentTarget as HTMLElement
-      if (endedTabReferences.has(session.key)) return void close(session, closeButton)
+      const needsNoQuestion = endedTabReferences.has(session.key) || wasRestarted(store, session)
+      if (needsNoQuestion) return void close(session, closeButton)
       const isRunOver = session.owner.kind === 'ticket' && !runningTicketOf(store, session)
-      tabClose.pending = { session, isRunOver, closeButton }
+      tabClose.pending = { session, isRunOver, isResumable: canResumeOnceClosed(store, session), closeButton }
     },
     confirm: () => {
       const pending = takePending()

@@ -32,13 +32,20 @@ const machines = useMachinesStore()
 const rowErrors: RowErrors = reactive(new Map())
 const closedKeys = reactive(new Set<string>())
 const tabFocus = useOpenTabFocus(rowErrors, () => emit('close'))
-const tabClose = useOpenTabClose(store, rowErrors, ({ key }) => closedKeys.add(key))
-
-defineExpose({ closeConfirmOnEscape: tabClose.cancel })
 
 const projectsAtOpen = [...props.projects]
 const projectSessions = ref<ProjectSessions[]>()
 const hasFailedTerminal = ref(false)
+
+const removeClosedSession = ({ key, owner }: OpenSession, leadStillRunning: OpenSession | undefined) => {
+  const project = projectSessions.value?.find(({ path }) => path === owner.projectPath)
+  if (project && leadStillRunning) project.lead = leadStillRunning
+  else closedKeys.add(key)
+}
+
+const tabClose = useOpenTabClose(store, rowErrors, removeClosedSession)
+
+defineExpose({ closeConfirmOnEscape: tabClose.cancel })
 
 const rowsOf = ({ path, lead, lanes, tickets }: ProjectSessions): OpenSession[] => {
   const leadRows = lead ? [{ ...lead, name: 'Lead orchestrator' }] : []

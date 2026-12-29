@@ -1445,6 +1445,12 @@ describe('closing a terminal tab', () => {
       reference: 'tab-1'
     })
   })
+
+  it('never ends anything in a tab whose agent already ended', async () => {
+    vi.mocked(runCommand).mockResolvedValueOnce('tab-1|missing value|1')
+    const payload = { targetId: 'ghostty', title: '7-Dev', reference: 'tab-1', isAgentEnded: true }
+    await expect(setUp().call('terminal:close-tab', payload)).rejects.toThrow("didn't say which processes it runs")
+  })
 })
 
 describe('internal reads leave outside edits visible to the window (#361)', () => {

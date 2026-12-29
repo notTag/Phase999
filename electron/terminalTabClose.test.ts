@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import type { KillSignal } from './agentSessionKill.js'
-import { closeTabOsascriptArgs, endAndCloseTab, findTab, findTabOsascriptArgs, pidsBesidesLoginShell } from './terminalTabClose.js'
+import { closeEndedTab, closeTabOsascriptArgs, endAndCloseTab, findTab, findTabOsascriptArgs, pidsBesidesLoginShell } from './terminalTabClose.js'
 
 const HOSTILE_TITLE = `385 "quoted" \\ it's 🚀 · end tell`
 const scriptOf = (args: string[] = []) => args.slice(0, args.indexOf('--')).filter((arg) => arg !== '-e')
@@ -148,5 +148,22 @@ describe('endAndCloseTab', () => {
     [new Error('timed out'), 'still-open']
   ])('reports a tab that stays open after %s', async (closeAnswer, outcome) => {
     expect(await closeWith(setUp([TAB], [LOGIN_SHELL], closeAnswer))).toEqual({ outcome })
+  })
+})
+
+describe('closeEndedTab', () => {
+  const retryWith = ({ dependencies }: ReturnType<typeof setUp>) => closeEndedTab('ghostty', 't', 'tab-1', dependencies)
+
+  it('closes a tab left at its login shell', async () => {
+    const context = setUp([TAB, ''], [LOGIN_SHELL])
+    expect(await retryWith(context)).toEqual({ outcome: 'closed' })
+    expect(context.closes).toEqual([['t', 'tab-1']])
+  })
+
+  it('leaves work started in the tab since then alone', async () => {
+    const context = setUp([TAB], [WITH_AGENT])
+    expect(await retryWith(context)).toEqual({ outcome: 'in-use' })
+    expect(context.signals).toEqual([])
+    expect(context.closes).toEqual([])
   })
 })

@@ -20,9 +20,21 @@ vi.mock('@/stores/closeSession', async (importOriginal) => ({
 
 const autoRunDefaults = ref<BoardAutoRunDefaults>({})
 const leadSettings = ref<LeadOrchestratorSettings>({})
-const boardTickets = ref([{ id: 't1', agentRun: { status: 'running', startedAt: 'then' } }])
+const RUNNING_TICKET = {
+  id: 't1',
+  laneId: 'dev',
+  agentRun: {
+    status: 'running',
+    startedAt: 'then',
+    laneId: 'dev',
+    agentId: 'claude-code',
+    sessionId: '3b241101-e2bb-4255-8caf-4136c566a962'
+  }
+}
+const boardTickets = ref([RUNNING_TICKET])
 const startLeadOrchestrator = vi.fn()
 const store = {
+  state: {},
   refresh: async () => undefined,
   board: () => ({ leadOrchestratorSettings: leadSettings.value, tickets: boardTickets.value }),
   headlessOrchestratorRun: () => ({ host: 'mac-mini', status: 'running' }),
@@ -233,7 +245,7 @@ describe('OpenTabModal', () => {
 
     beforeEach(() => {
       vi.mocked(closeSession).mockReset()
-      boardTickets.value = [{ id: 't1', agentRun: { status: 'running', startedAt: 'then' } }]
+      boardTickets.value = [RUNNING_TICKET]
       store.error = null
     })
 
@@ -250,6 +262,23 @@ describe('OpenTabModal', () => {
       expect(document.activeElement?.textContent).toBe('Cancel')
       expect(focusTerminalTab).not.toHaveBeenCalled()
       expect(closeSession).not.toHaveBeenCalled()
+    })
+
+    it('does not promise Resume for a run that has no session id', async () => {
+      boardTickets.value = [{ ...RUNNING_TICKET, agentRun: { ...RUNNING_TICKET.agentRun, sessionId: '' } }]
+      const modal = await mountModal({ tickets: listOf(ticketSession) })
+      await press(closeButtons(modal, 2)[0])
+      expect(dialog(modal).get('.field-hint').text()).toContain("it can't be resumed")
+    })
+
+    it('asks nothing for a ticket started again since it was listed, and shows why it stays', async () => {
+      boardTickets.value = [{ ...RUNNING_TICKET, agentRun: { ...RUNNING_TICKET.agentRun, startedAt: 'later' } }]
+      vi.mocked(closeSession).mockResolvedValue({ closed: false, message: 'Started again.' })
+      const modal = await mountModal({ tickets: listOf(ticketSession) })
+      await press(closeButtons(modal, 2)[0])
+      await flushPromises()
+      expect(modal.find('[role="alertdialog"]').exists()).toBe(false)
+      expect(section(modal, 2).get('[role="alert"]').text()).toBe('Started again.')
     })
 
     it.each([

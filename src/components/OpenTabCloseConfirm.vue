@@ -12,9 +12,9 @@ const machines = useMachinesStore()
 const question = computed(() => {
   const pending = props.tabClose.pending
   if (!pending) return null
-  const { session, isRunOver } = pending
+  const { session, isRunOver, isResumable } = pending
   const machineLabel = session.machineRef && machines.labelOf(session.machineRef)
-  return closeQuestion(session, isRunOver, props.projectName, machineLabel)
+  return closeQuestion(session, isRunOver, isResumable, props.projectName, machineLabel)
 })
 </script>
 

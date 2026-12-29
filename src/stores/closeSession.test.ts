@@ -2,8 +2,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { OpenSession } from '@/shared/openSessions'
-import type { TicketAgentRun } from '@/shared/projectTypes'
-import { closeSession } from '@/stores/closeSession'
+import { LEAD_ORCHESTRATOR_RUN_KEY, type TicketAgentRun } from '@/shared/projectTypes'
+import { canResumeOnceClosed, closeSession } from '@/stores/closeSession'
 import { useMachinesStore } from '@/stores/machines'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
@@ -75,7 +75,7 @@ describe('closeSession', () => {
     const laneId = ticket().laneId
     expect(await closeSession(store, session)).toEqual({ closed: true })
     expect(api.killTicketAgentRun).toHaveBeenCalledWith(PROJECT_PATH, SESSION_ID, { machine: 'mac-mini' })
-    expect(api.closeTerminalTab).toHaveBeenCalledWith('ghostty', '7-Dev', 'tab-1')
+    expect(api.closeTerminalTab).toHaveBeenCalledWith('ghostty', '7-Dev', 'tab-1', false)
     const order = [api.findTerminalTab, api.killTicketAgentRun, api.closeTerminalTab].map((call) => call.mock.invocationCallOrder[0])
     expect(order).toEqual([...order].sort((first, second) => first - second))
     expect(ticket()).toMatchObject({ laneId, agentRun: { status: 'interrupted', sessionId: SESSION_ID } })
@@ -88,16 +88,42 @@ describe('closeSession', () => {
     expect(ticket().agentRun?.status).toBe('interrupted')
   })
 
-  it.each([{ status: 'succeeded' as const, output: 'done' }, { startedAt: '2026-02-02T00:00:00.000Z' }])(
-    'only closes the tab when the listed run is over: %j',
-    async (run) => {
-      const { store, session, ticket } = setUp(run)
-      const runBefore = structuredClone(JSON.parse(JSON.stringify(ticket().agentRun)))
-      expect(await closeSession(store, session)).toEqual({ closed: true })
-      expect(api.killTicketAgentRun).not.toHaveBeenCalled()
-      expect(ticket().agentRun).toEqual(runBefore)
-    }
-  )
+  it('only closes the tab when the listed run is over', async () => {
+    const { store, session, ticket } = setUp({ status: 'succeeded', output: 'done' })
+    const runBefore = JSON.parse(JSON.stringify(ticket().agentRun))
+    expect(await closeSession(store, session)).toEqual({ closed: true })
+    expect(api.killTicketAgentRun).not.toHaveBeenCalled()
+    expect(ticket().agentRun).toEqual(runBefore)
+  })
+
+  it.each([TAB, undefined])('touches nothing when the ticket was started again since it was listed (tab %j)', async (tab) => {
+    const { store, session, ticket } = setUp({ startedAt: '2026-02-02T00:00:00.000Z' })
+    expect(await closeSession(store, { ...session, tab })).toMatchObject({
+      closed: false,
+      message: expect.stringContaining('started again')
+    })
+    expect(api.killTicketAgentRun).not.toHaveBeenCalled()
+    expect(api.closeTerminalTab).not.toHaveBeenCalled()
+    expect(ticket().agentRun?.status).toBe('running')
+  })
+
+  it('says a headless run without a session id cannot be ended, without offering a retry', async () => {
+    const { store, session, ticket } = setUp({ mode: 'headless', sessionId: undefined })
+    const result = await closeSession(store, { ...session, tab: undefined })
+    expect(result).toMatchObject({ closed: false, message: expect.stringContaining('without a session id') })
+    expect(result).toMatchObject({ message: expect.not.stringContaining('Press ×') })
+    expect(ticket().agentRun?.status).toBe('running')
+  })
+
+  it.each([
+    [{ agentId: 'claude-code' }, true],
+    [{ agentId: 'claude-code', sessionId: undefined }, false],
+    [{ agentId: 'claude-code', laneId: 'review' }, false],
+    [{ agentId: 'claude-code', status: 'succeeded' as const }, false]
+  ])('knows whether a run can be resumed once closed: %j', (run, isResumable) => {
+    const { store, session } = setUp(run)
+    expect(canResumeOnceClosed(store, session)).toBe(isResumable)
+  })
 
   it.each([
     ['ambiguous', 'More than one Ghostty tab has this name, so nothing was closed. Close the right one by hand.'],
@@ -145,6 +171,29 @@ describe('closeSession', () => {
     expect(await closeSession(store, itermSession)).toEqual({ closed: true })
   })
 
+  it('keeps the row of a Ghostty tab that is still listed by name but was not found by its title override', async () => {
+    api.findTerminalTab.mockResolvedValue({ outcome: 'not-found' })
+    const { store } = setUp()
+    api.terminalTabsAlive.mockResolvedValue(['alive'])
+    expect(await closeSession(store, laneSession)).toMatchObject({ closed: false })
+    api.terminalTabsAlive.mockResolvedValue(['unknown'])
+    expect(await closeSession(store, laneSession)).toEqual({ closed: true })
+  })
+
+  it.each([
+    ['alive', async () => ['abc'], true],
+    ['stopped', async () => [], false],
+    ['unknown because its machine is silent', async () => Promise.reject(new Error('timed out')), true]
+  ])('after closing the Lead tab, reports a headless Lead that is %s', async (_state, runningIds, isLeft) => {
+    api.runningBackgroundAgents.mockImplementation(runningIds)
+    const { store } = setUp()
+    await store.saveHeadlessOrchestratorRun(PROJECT_PATH, LEAD_ORCHESTRATOR_RUN_KEY, headlessRun)
+    const leadSession: OpenSession = { key: 'lead', name: 'Running', owner: { kind: 'lead', projectPath: PROJECT_PATH }, tab: TAB }
+    const result = await closeSession(store, leadSession)
+    expect(result).toMatchObject({ closed: true })
+    expect('leadStillRunning' in result && result.leadStillRunning !== undefined).toBe(isLeft)
+  })
+
   it('hands back the tab so a retry skips the search', async () => {
     api.closeTerminalTab.mockResolvedValue({ outcome: 'needs-accessibility' })
     const { store, session, ticket } = setUp()
@@ -153,6 +202,7 @@ describe('closeSession', () => {
     expect(ticket().agentRun?.status).toBe('interrupted')
     api.closeTerminalTab.mockResolvedValue({ outcome: 'closed' })
     expect(await closeSession(store, session, 'tab-1')).toEqual({ closed: true })
+    expect(api.closeTerminalTab).toHaveBeenLastCalledWith('ghostty', '7-Dev', 'tab-1', true)
     expect(api.findTerminalTab).toHaveBeenCalledOnce()
     expect(api.killTicketAgentRun).toHaveBeenCalledOnce()
   })

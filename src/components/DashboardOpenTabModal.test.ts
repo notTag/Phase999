@@ -196,8 +196,38 @@ describe('DashboardOpenTabModal', () => {
     expect(modal.get('#close-agent-question').text()).toBe('Close the In Development orchestrator in clients/web?')
     await modal.get('[role="alertdialog"] .danger').trigger('click')
     await flushPromises()
-    expect(api.closeTerminalTab).toHaveBeenCalledWith('ghostty', devTitleOf(WEB_PATH), 'tab-1')
+    expect(api.closeTerminalTab).toHaveBeenCalledWith('ghostty', devTitleOf(WEB_PATH), 'tab-1', false)
     expect(headings(modal)).toEqual(['app1'])
     expect(modal.emitted('close')).toBeUndefined()
+  })
+
+  const closeOnlyRow = async (modal: Modal) => {
+    const closeButton = group(modal, 'app').get<HTMLElement>('.open-tab-close')
+    closeButton.element.focus()
+    await closeButton.trigger('click')
+    await modal.get('[role="alertdialog"] .danger').trigger('click')
+    await flushPromises()
+  }
+
+  it('moves focus to the modal Close button when the last row of a project goes away', async () => {
+    api.findTerminalTab.mockResolvedValue({ outcome: 'found', reference: 'tab-1' })
+    api.closeTerminalTab.mockResolvedValue({ outcome: 'closed' })
+    openTabs([devTitleOf(PROJECT_PATH)])
+    const modal = await mountModal([APP])
+    await closeOnlyRow(modal)
+    expect(headings(modal)).toEqual([])
+    expect(document.activeElement).toBe(modal.get('.open-tab-header button').element)
+  })
+
+  it('shows the headless Lead that is still running once the Lead tab is closed', async () => {
+    api.findTerminalTab.mockResolvedValue({ outcome: 'found', reference: 'tab-1' })
+    api.closeTerminalTab.mockResolvedValue({ outcome: 'closed' })
+    api.runningBackgroundAgents.mockResolvedValue(['abc'])
+    openTabs([leadOrchestratorTabTitle(PROJECT_PATH)])
+    await useProjectsStore().saveHeadlessOrchestratorRun(PROJECT_PATH, LEAD_ORCHESTRATOR_RUN_KEY, headlessRun)
+    const modal = await mountModal([APP])
+    await closeOnlyRow(modal)
+    expect(group(modal, 'app').get('.open-tab-name').text()).toBe('Lead orchestrator')
+    expect(group(modal, 'app').get('.open-tab-pill').text()).toBe('headless')
   })
 })

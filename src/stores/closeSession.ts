@@ -2,12 +2,28 @@ import { phase999Api } from '@/services/phase999Api'
 import { ipcErrorMessage } from '@/shared/ipcError'
 import { findOpenInTarget } from '@/shared/openInTargets'
 import type { OpenSession, OpenTab } from '@/shared/openSessions'
-import { LEAD_ORCHESTRATOR_RUN_KEY, type TabClose, type TabFind, type Ticket } from '@/shared/projectTypes'
-import { endHeadlessOrchestrator, endTicketAgentRun, saveRunAsKilled, type AgentEnd } from '@/stores/agentRuns'
+import {
+  availableAgents,
+  canResume,
+  findAgent,
+  LEAD_ORCHESTRATOR_RUN_KEY,
+  type TabClose,
+  type TabFind,
+  type Ticket
+} from '@/shared/projectTypes'
+import {
+  endHeadlessOrchestrator,
+  endTicketAgentRun,
+  leadLeftAfterTabClosed,
+  saveRunAsKilled,
+  type AgentEnd
+} from '@/stores/agentRuns'
 import { useMachinesStore } from '@/stores/machines'
 import type { ProjectsStore } from '@/stores/projects'
 
-export type SessionClose = { closed: true } | { closed: false; message: string; endedTabReference?: string }
+export type SessionClose =
+  | { closed: true; leadStillRunning?: OpenSession }
+  | { closed: false; message: string; endedTabReference?: string }
 
 const CLOSED: SessionClose = { closed: true }
 const TAB_LEFT_OPEN = 'Its tab was left open. '
@@ -16,6 +32,12 @@ const TAB_STILL_OPEN =
   'The agent has ended, but its tab is still open. Press × to close the tab, or close it by hand.'
 const TAB_NEEDS_ACCESSIBILITY =
   'The agent has ended, but its tab is still open. Allow Phase999 in System Settings > Privacy & Security > Accessibility, then press × again.'
+const TAB_IN_USE =
+  'The agent has ended, but something else is running in its tab, so the tab was left open. Close it by hand.'
+const RUN_RESTARTED =
+  "This ticket's agent was started again after this window opened, so nothing was closed. Reopen this window to see it."
+const NO_SESSION_ID =
+  "Phase999 can't end this agent: it runs in the background without a session id. It ends by itself when its work is done."
 const TAB_HAS_SPLIT_PANES =
   "This tab has split panes that Phase999 didn't open, so nothing was closed. Close it by hand."
 
@@ -24,9 +46,21 @@ const notClosed = (message: string): SessionClose => ({ closed: false, message }
 export const runningTicketOf = (store: ProjectsStore, { owner }: OpenSession): Ticket | undefined => {
   if (owner.kind !== 'ticket') return undefined
   const ticket = store.board(owner.projectPath).tickets.find(({ id }) => id === owner.ticketId)
-  const run = ticket?.agentRun
-  const isListedRun = run?.startedAt === owner.runStartedAt
-  return isListedRun && run?.status === 'running' ? ticket : undefined
+  return ticket?.agentRun?.status === 'running' ? ticket : undefined
+}
+
+export const wasRestarted = (store: ProjectsStore, session: OpenSession): boolean => {
+  const { owner } = session
+  const runningTicket = runningTicketOf(store, session)
+  if (owner.kind !== 'ticket' || !runningTicket) return false
+  return runningTicket.agentRun?.startedAt !== owner.runStartedAt
+}
+
+export const canResumeOnceClosed = (store: ProjectsStore, session: OpenSession): boolean => {
+  const ticket = runningTicketOf(store, session)
+  if (!ticket?.agentRun) return false
+  const runAgent = findAgent(availableAgents(store.state), ticket.agentRun.agentId ?? ticket.agentId)
+  return canResume({ ...ticket, agentRun: { ...ticket.agentRun, status: 'interrupted' } }, runAgent)
 }
 
 const notEndedMessage = (
@@ -53,9 +87,10 @@ const endHeadlessSession = async (store: ProjectsStore, session: OpenSession): P
   return endHeadlessOrchestrator(store, owner.projectPath, runKey)
 }
 
-const tabHasExited = async ({ terminalId, title }: OpenTab): Promise<boolean> => {
+const isTabGone = async ({ terminalId, title }: OpenTab): Promise<boolean> => {
   const [liveness] = await phase999Api.terminalTabsAlive(terminalId, [title])
-  return liveness === 'gone'
+  const agentCanRenameTab = terminalId === 'iterm2'
+  return agentCanRenameTab ? liveness === 'gone' : liveness !== 'alive'
 }
 
 const untouchableTabMessage = (find: TabFind, tab: OpenTab): string | undefined => {
@@ -65,8 +100,10 @@ const untouchableTabMessage = (find: TabFind, tab: OpenTab): string | undefined 
   return `More than one ${terminalLabel} tab has this name, so nothing was closed. Close the right one by hand.`
 }
 
-const openTabMessage = (close: TabClose): string =>
-  close.outcome === 'needs-accessibility' ? TAB_NEEDS_ACCESSIBILITY : TAB_STILL_OPEN
+const openTabMessage = (close: TabClose): string => {
+  if (close.outcome === 'in-use') return TAB_IN_USE
+  return close.outcome === 'needs-accessibility' ? TAB_NEEDS_ACCESSIBILITY : TAB_STILL_OPEN
+}
 
 const closeTabSession = async (
   store: ProjectsStore,
@@ -84,15 +121,14 @@ const closeTabSession = async (
   const isTabFound = find.outcome === 'found'
   const runningTicket = runningTicketOf(store, session)
   const endsBySession = Boolean(runningTicket?.agentRun?.sessionId)
-  const mayBeRenamed = !isTabFound && !endsBySession && tab.terminalId === 'iterm2'
-  if (mayBeRenamed && !(await tabHasExited(tab))) return notClosed(TAB_MISSING)
+  if (!isTabFound && !endsBySession && !(await isTabGone(tab))) return notClosed(TAB_MISSING)
 
   if (runningTicket && endsBySession) {
     const end = await endTicketAgentRun(store, projectPath, runningTicket)
     if (!end.ended) return notClosed(notEndedMessage(end, session.machineRef, isTabFound))
   }
   const close: TabClose = isTabFound
-    ? await phase999Api.closeTerminalTab(tab.terminalId, tab.title, find.reference)
+    ? await phase999Api.closeTerminalTab(tab.terminalId, tab.title, find.reference, endedTabReference !== undefined)
     : { outcome: 'closed' }
   if (close.outcome === 'not-ended') {
     const cause = close.isStillRunning ? 'still-running' : 'other'
@@ -109,7 +145,14 @@ export const closeSession = async (
   endedTabReference?: string
 ): Promise<SessionClose> => {
   try {
-    if (session.tab) return await closeTabSession(store, session, session.tab, endedTabReference)
+    if (wasRestarted(store, session)) return notClosed(RUN_RESTARTED)
+    if (session.tab) {
+      const close = await closeTabSession(store, session, session.tab, endedTabReference)
+      if (!close.closed || session.owner.kind !== 'lead') return close
+      return { closed: true, leadStillRunning: await leadLeftAfterTabClosed(store, session.owner.projectPath) }
+    }
+    const runningTicket = runningTicketOf(store, session)
+    if (runningTicket && !runningTicket.agentRun?.sessionId) return notClosed(NO_SESSION_ID)
     const end = await endHeadlessSession(store, session)
     return end.ended ? CLOSED : notClosed(notEndedMessage(end, session.machineRef, false))
   } catch (error) {

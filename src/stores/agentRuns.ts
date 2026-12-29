@@ -680,6 +680,21 @@ const leadSessionIn = (projectPath: string, place: Pick<OpenSession, 'tab' | 'ma
   ...place
 })
 
+const headlessLeadSession = async (store: ProjectsStore, path: string): Promise<OpenSession | undefined> => {
+  const headlessRun = store.headlessOrchestratorRun(path, LEAD_ORCHESTRATOR_RUN_KEY)
+  const isHeadlessAlive = await isOrchestratorAlive(path, headlessRun)
+  return isHeadlessAlive ? leadSessionIn(path, { machineRef: headlessRun?.host }) : undefined
+}
+
+export async function leadLeftAfterTabClosed(store: ProjectsStore, path: string): Promise<OpenSession | undefined> {
+  try {
+    return await headlessLeadSession(store, path)
+  } catch {
+    const uncheckedRun = store.headlessOrchestratorRun(path, LEAD_ORCHESTRATOR_RUN_KEY)
+    return leadSessionIn(path, { machineRef: uncheckedRun?.host })
+  }
+}
+
 export async function runningLeadSession(
   store: ProjectsStore,
   path: string,
@@ -689,9 +704,8 @@ export async function runningLeadSession(
   const { openTabs, hasFailedCheck } = await tabCheck
   const tab = openTabs.find((openTab) => openTab.title === leadTitle)
   if (tab) return leadSessionIn(path, { tab })
-  const headlessRun = store.headlessOrchestratorRun(path, LEAD_ORCHESTRATOR_RUN_KEY)
-  const isHeadlessAlive = await isOrchestratorAlive(path, headlessRun)
-  if (isHeadlessAlive) return leadSessionIn(path, { machineRef: headlessRun?.host })
+  const headlessSession = await headlessLeadSession(store, path)
+  if (headlessSession) return headlessSession
   if (hasFailedCheck) throw new Error('a terminal did not list its tabs, so one may already be running.')
   return undefined
 }

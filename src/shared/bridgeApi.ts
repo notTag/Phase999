@@ -155,7 +155,7 @@ export interface Phase999Bridge {
   setNativeTheme?(type: 'light' | 'dark'): Promise<void>
   focusTerminalTab?(targetId: string, title: string): Promise<TabFocusResult>
   findTerminalTab?(targetId: string, title: string): Promise<TabFind>
-  closeTerminalTab?(targetId: string, title: string, reference: string): Promise<TabClose>
+  closeTerminalTab?(targetId: string, title: string, reference: string, isAgentEnded: boolean): Promise<TabClose>
   activeSpaceId?(): Promise<number | null>
   generateMetricsReport?(request: ReportRequest): Promise<ReportResult>
   detectedModels?(): Promise<ModelDetection>

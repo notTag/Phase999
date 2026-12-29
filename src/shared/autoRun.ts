@@ -198,7 +198,7 @@ export type TabFocusResult = 'focused' | 'not-found' | 'unsupported'
 export type TabFind = { outcome: 'found'; reference: string } | { outcome: 'not-found' | 'ambiguous' | 'split-panes' }
 
 export interface TabClose {
-  outcome: 'closed' | 'not-ended' | 'still-open' | 'needs-accessibility'
+  outcome: 'closed' | 'not-ended' | 'in-use' | 'still-open' | 'needs-accessibility'
   isStillRunning?: boolean
   error?: string
 }

@@ -207,39 +207,70 @@ export const findTab = async (targetId: string, title: string, dependencies: Tab
   return tab.paneCount > 1 ? { outcome: 'split-panes' } : { outcome: 'found', reference: tab.reference }
 }
 
+const openTabOf = async (
+  targetId: string,
+  title: string,
+  reference: string,
+  dependencies: TabCloseDependencies
+): Promise<FoundTab | undefined> => {
+  const tabs = await listTabs(targetId, title, reference, dependencies)
+  if (tabs.length > 1) throw new Error('more than one tab matches')
+  return tabs[0]
+}
+
+const agentPidsIn = async (
+  targetId: string,
+  title: string,
+  reference: string,
+  dependencies: TabCloseDependencies
+): Promise<number[]> => {
+  const tab = await openTabOf(targetId, title, reference, dependencies)
+  if (!tab || tab.tty === NO_PROCESSES) return []
+  const ttyName = TTY_PATH.exec(tab.tty)?.[1]
+  if (!ttyName) throw new Error("its terminal didn't say which processes it runs")
+  const listProcessesOn = dependencies.listTtyProcesses ?? listTtyProcesses
+  return pidsBesidesLoginShell(await listProcessesOn(ttyName))
+}
+
+const closeTab = async (
+  targetId: string,
+  title: string,
+  reference: string,
+  dependencies: TabCloseDependencies
+): Promise<TabClose> => {
+  const { runOsascript, sleep = sleepFor } = dependencies
+  const closeArgs = closeTabOsascriptArgs(targetId, title, reference) ?? []
+  const closeAnswer = await runOsascript(closeArgs).catch(() => 'unanswered')
+  if (closeAnswer === 'needs-accessibility') return { outcome: 'needs-accessibility' }
+  const pollCount = closeAnswer === 'unanswered' ? 1 : CLOSE_POLLS
+  for (let poll = 0; poll < pollCount; poll += 1) {
+    const tab = await openTabOf(targetId, title, reference, dependencies).catch(() => 'unlisted')
+    if (!tab) return { outcome: 'closed' }
+    await sleep(CLOSE_POLL_MS)
+  }
+  return { outcome: 'still-open' }
+}
+
 export const endAndCloseTab = async (
   targetId: string,
   title: string,
   reference: string,
   dependencies: TabCloseDependencies
 ): Promise<TabClose> => {
-  const { runOsascript, sleep = sleepFor, signal = localProcessHost.signal } = dependencies
-  const listProcessesOn = dependencies.listTtyProcesses ?? listTtyProcesses
-
-  const openTab = async (): Promise<FoundTab | undefined> => {
-    const tabs = await listTabs(targetId, title, reference, dependencies)
-    if (tabs.length > 1) throw new Error('more than one tab matches')
-    return tabs[0]
-  }
-  const agentPids = async (): Promise<number[]> => {
-    const tab = await openTab()
-    if (!tab || tab.tty === NO_PROCESSES) return []
-    const ttyName = TTY_PATH.exec(tab.tty)?.[1]
-    if (!ttyName) throw new Error("its terminal didn't say which processes it runs")
-    return pidsBesidesLoginShell(await listProcessesOn(ttyName))
-  }
-
+  const { sleep = sleepFor, signal = localProcessHost.signal } = dependencies
+  const agentPids = () => agentPidsIn(targetId, title, reference, dependencies)
   const end = await endProcesses(signal, agentPids, sleep)
   if (end.outcome === 'failed') return { outcome: 'not-ended', isStillRunning: end.isStillRunning, error: end.error }
+  return closeTab(targetId, title, reference, dependencies)
+}
 
-  const closeArgs = closeTabOsascriptArgs(targetId, title, reference) ?? []
-  const closeAnswer = await runOsascript(closeArgs).catch(() => 'unanswered')
-  if (closeAnswer === 'needs-accessibility') return { outcome: 'needs-accessibility' }
-  const pollCount = closeAnswer === 'unanswered' ? 1 : CLOSE_POLLS
-  for (let poll = 0; poll < pollCount; poll += 1) {
-    const tab = await openTab().catch(() => 'unlisted')
-    if (!tab) return { outcome: 'closed' }
-    await sleep(CLOSE_POLL_MS)
-  }
-  return { outcome: 'still-open' }
+export const closeEndedTab = async (
+  targetId: string,
+  title: string,
+  reference: string,
+  dependencies: TabCloseDependencies
+): Promise<TabClose> => {
+  const newPids = await agentPidsIn(targetId, title, reference, dependencies)
+  if (newPids.length > 0) return { outcome: 'in-use' }
+  return closeTab(targetId, title, reference, dependencies)
 }

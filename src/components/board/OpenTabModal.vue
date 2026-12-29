@@ -38,8 +38,8 @@ const removeFrom = (list: Ref<SessionList | undefined>, closedKey: string) => {
   list.value = { ...list.value, sessions: list.value.sessions.filter(({ key }) => key !== closedKey) }
 }
 
-const removeClosedSession = ({ key, owner }: OpenSession) => {
-  if (owner.kind === 'lead') return showLead(undefined)
+const removeClosedSession = ({ key, owner }: OpenSession, leadStillRunning: OpenSession | undefined) => {
+  if (owner.kind === 'lead') return showLead(leadStillRunning)
   removeFrom(owner.kind === 'lane' ? laneList : ticketList, key)
 }
 

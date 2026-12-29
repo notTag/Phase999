@@ -198,8 +198,8 @@ contextBridge.exposeInMainWorld('phase999', {
     invokePlain('terminal:tabs-alive', { targetId, titles, requiresListing }),
   focusTerminalTab: (targetId: string, title: string) => invokePlain('terminal:focus-tab', { targetId, title }),
   findTerminalTab: (targetId: string, title: string) => invokePlain('terminal:find-tab', { targetId, title }),
-  closeTerminalTab: (targetId: string, title: string, reference: string) =>
-    invokePlain('terminal:close-tab', { targetId, title, reference }),
+  closeTerminalTab: (targetId: string, title: string, reference: string, isAgentEnded: boolean) =>
+    invokePlain('terminal:close-tab', { targetId, title, reference, isAgentEnded }),
   readProjectReadme: (projectPath: string) => invokePlain('project:read-readme', projectPath),
   readLaneMarkdownContext: (kind: string, projectPath: string, laneName: string, filePath: string) =>
     invokePlain('lane:read-markdown-context', { kind, projectPath, laneName, filePath }),

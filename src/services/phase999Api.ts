@@ -384,8 +384,8 @@ export const phase999Api = {
   findTerminalTab(targetId: string, title: string) {
     return bridge().findTerminalTab!(targetId, title)
   },
-  closeTerminalTab(targetId: string, title: string, reference: string) {
-    return bridge().closeTerminalTab!(targetId, title, reference)
+  closeTerminalTab(targetId: string, title: string, reference: string, isAgentEnded: boolean) {
+    return bridge().closeTerminalTab!(targetId, title, reference, isAgentEnded)
   },
 
   readProjectReadme(path: string) {

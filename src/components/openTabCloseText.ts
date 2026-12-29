@@ -18,10 +18,11 @@ export const closeButtonLabel = (session: OpenSession, isClosing: boolean, isAge
   return `${session.tab ? closeVerb : endVerb} ${target}`
 }
 
-const closeDetail = ({ owner, tab }: OpenSession): string => {
+const closeDetail = ({ owner, tab }: OpenSession, isResumable: boolean): string => {
   const closesTab = tab ? ' and closes its tab' : ''
   if (owner.kind === 'ticket') {
-    return `Ends this ticket's agent session${closesTab}. The run is saved as interrupted; Resume stays available.`
+    const resumeNote = isResumable ? 'Resume stays available' : "it can't be resumed"
+    return `Ends this ticket's agent session${closesTab}. The run is saved as interrupted; ${resumeNote}.`
   }
   if (owner.kind === 'lead') return `Ends the Lead${closesTab}. Lane orchestrators and ticket agents keep running.`
   return `Ends the orchestrator${closesTab}. Its ticket agents keep running with nothing watching them.`
@@ -30,6 +31,7 @@ const closeDetail = ({ owner, tab }: OpenSession): string => {
 export const closeQuestion = (
   session: OpenSession,
   isRunOver: boolean,
+  isResumable: boolean,
   projectName: string | undefined,
   machineLabel: string | undefined
 ): CloseQuestion => {
@@ -45,6 +47,6 @@ export const closeQuestion = (
   return {
     action: `${verb} ${session.owner.kind === 'ticket' ? 'agent' : 'orchestrator'}`,
     question: `${verb} the ${agentName(session)}${place}?`,
-    detail: closeDetail(session)
+    detail: closeDetail(session, isResumable)
   }
 }
