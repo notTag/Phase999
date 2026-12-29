@@ -70,7 +70,7 @@ export const checkOpenSessions = (
   }
   const tickets = async (): Promise<SessionList> => {
     const { openTabs, hasFailedCheck } = await tabCheck
-    return { sessions: ticketSessions(board, openTabs, onlyLaneId), isIncomplete: hasFailedCheck }
+    return { sessions: ticketSessions(board, path, openTabs, onlyLaneId), isIncomplete: hasFailedCheck }
   }
   return { lead: runningLeadSession(store, path, tabCheck), lanes: lanes(), tickets: tickets() }
 }

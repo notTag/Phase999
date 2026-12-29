@@ -1643,3 +1643,93 @@ None
 	- Answer (Merge Request Review agent): no, although the PRD lists time limits as a cause that can pass. git may still be cloning on the machine, and the retry would accept the unfinished folder. #408 fixes the clone itself
 - What happens to a retry when #396's lane setting turns Full auto off, or the active workflow hides the lane?
 	- Answer (Merge Request Review agent): a lane with Full auto off drops the retry and shows no label. A hidden lane holds the retry until the lane is visible again
+
+## Ticket #385, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which agents get the x?
+	- Answer (Idea agent, from the ticket's "each agent"): every row in both Open Tab modals: Lead, lane orchestrators and ticket agents
+- Does the x ask for confirmation?
+	- Answer (Idea agent): yes, as Kill agent does. It sits next to a one-click row, and ending an agent interrupts its work
+- Can Kill agent's code end every session in the list?
+	- Answer (Idea agent, from the code): no. It needs a saved session id, which orchestrators in a tab don't have. Those have to be ended by closing the tab
+- Can the app close a terminal tab today?
+	- Answer (Idea agent, from the code): no. Only the orchestrator prompt has close commands, so this needs a new IPC call
+- Is Warp covered?
+	- Answer (Idea agent): no. Warp can't list its tabs, so its sessions never appear in these modals
+
+## Ticket #385, PRD lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does it need Design?
+	- Answer (PRD agent, Next Lane rule 1): yes. New button, confirmation, closing state and error message
+- How is an orchestrator in a tab ended without a saved session id?
+	- Answer (PRD agent): by the processes on its tab's tty. Its session name is on the process too, but a headless orchestrator of the same lane can share it
+- Does Terminal need the ⌘W keystroke?
+	- Answer (PRD agent): only when the tab is still open and shares its window. It needs the Accessibility permission Auto Run already needs there
+- Does closing a tab end an orchestrator on another machine?
+	- Answer (PRD agent): expected yes. Claude Code exited about 2 s after its terminal went away in a local test. Development must check it over ssh
+- Do terminals ask about a running process on close?
+	- Answer (PRD agent): the session is ended first, so there should be nothing to ask about. Development must check it in all three terminals
+- Does the confirmation warn that a closed orchestrator leaves its ticket agents unwatched?
+	- Answer (PRD agent): yes
+
+## Ticket #385, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does retrying a tab that wouldn't close ask for confirmation again?
+	- Answer (Design agent): no. The agent has already ended, so there is nothing left to lose
+- How does the Dashboard tell apart two projects with the same lane name or ticket number?
+	- Answer (Design agent): the confirmation names the project
+- Should the confirm button be red?
+	- Answer (Design agent): `ConfirmDeleteModal` means it to be, but `button.secondary` overrides `.danger`. Left alone because it also affects the delete and Kill agent dialogs
+
+## Ticket #385, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How is a Terminal tab recognised after its agent ends?
+	- Answer (Development agent): by window id and tty, not by title. The shell can rename the tab once the agent is gone. A finished tab also keeps its old tty name, which macOS gives to the next new tab, so a tab with no processes is never signalled
+- What happens when an iTerm2 tab can't be found by name?
+	- Answer (Development agent): its row stays with a message, because the agent may have renamed it. The PRD said the row goes away
+- Where does a failure show when the modal was closed before the close finished?
+	- Answer (Development agent): in the app's error banner, as a failed Lead start does. There is no row left to show it under
+- Does closing the local tab end an orchestrator on another machine?
+	- Answer (Development agent): not checked. No SSH host could be logged in to on 2026-12-28
+
+## Ticket #385, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Can closing an orchestrator on another machine ship without a test on a second machine? (asked through the Lead Orchestrator)
+	- Tested by the review agent over a real ssh connection to a temporary sshd on this Mac: ending the local `ssh -t` ended the remote Claude Code session in 6 to 8 seconds
+	- Not covered: a machine that stops answering. The app doesn't check the remote process, so the row goes away as closed while the agent may keep running there until that machine notices the lost connection
+	- User (2026-12-29): create a ticket for that test. Created #398
+	- Answer (user, 2026-12-29): yes, merge #401 and leave that test to #398
+- What does × do when the ticket was started again while the window was open?
+	- Answer (review agent): nothing is closed, and the row says to reopen the window
+- What does × do on a headless run without a session id?
+	- Answer (review agent): it says the app can't end it. #388 covers ending those

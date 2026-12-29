@@ -27,6 +27,8 @@ import type {
   ScanResult,
   SessionWindowChoice,
   SwimLane,
+  TabClose,
+  TabFind,
   TabFocusResult,
   TabLiveness,
   TerminalTab,
@@ -115,6 +117,8 @@ export const IPC_CHANNELS = [
   'app:database-path',
   'terminal:tabs-alive',
   'terminal:focus-tab',
+  'terminal:find-tab',
+  'terminal:close-tab',
   'metrics:get',
   'metrics:report',
   'project:fetch-github',
@@ -155,6 +159,8 @@ export interface Phase999Bridge {
   onFindResult?(callback: (result: PageFindResult) => void): () => void
   setNativeTheme?(type: 'light' | 'dark'): Promise<void>
   focusTerminalTab?(targetId: string, title: string): Promise<TabFocusResult>
+  findTerminalTab?(targetId: string, title: string): Promise<TabFind>
+  closeTerminalTab?(targetId: string, title: string, reference: string, isAgentEnded: boolean): Promise<TabClose>
   activeSpaceId?(): Promise<number | null>
   generateMetricsReport?(request: ReportRequest): Promise<ReportResult>
   detectedModels?(): Promise<ModelDetection>

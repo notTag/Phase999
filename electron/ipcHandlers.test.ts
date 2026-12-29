@@ -1445,6 +1445,35 @@ describe('terminal:tabs-alive when the terminal does not list its tabs', () => {
   })
 })
 
+describe('closing a terminal tab', () => {
+  it.each([
+    ['terminal:find-tab', { targetId: 'ghostty' }, 'Invalid tab search.'],
+    ['terminal:find-tab', { targetId: 'zed', title: 't' }, 'Invalid tab search.'],
+    ['terminal:close-tab', { targetId: 'constructor', title: 't', reference: 'r' }, 'Invalid tab close.'],
+    ['terminal:close-tab', { targetId: 'ghostty', title: 't' }, 'Invalid tab close.'],
+    ['terminal:close-tab', { targetId: 'ghostty', title: 't', reference: '' }, 'Invalid tab close.']
+  ] as const)('refuses %s with %j', async (channel, payload, message) => {
+    const { call } = await setUp()
+    await expect(call(channel, payload)).rejects.toThrow(message)
+  })
+
+  it('finds a tab through osascript', async () => {
+    vi.mocked(runCommand).mockResolvedValueOnce('tab-1|/dev/ttys001|1')
+    const { call } = await setUp()
+    expect(await call('terminal:find-tab', { targetId: 'ghostty', title: '7-Dev' })).toEqual({
+      outcome: 'found',
+      reference: 'tab-1'
+    })
+  })
+
+  it('never ends anything in a tab whose agent already ended', async () => {
+    vi.mocked(runCommand).mockResolvedValueOnce('tab-1|missing value|1')
+    const payload = { targetId: 'ghostty', title: '7-Dev', reference: 'tab-1', isAgentEnded: true }
+    const { call } = await setUp()
+    await expect(call('terminal:close-tab', payload)).rejects.toThrow("didn't say which processes it runs")
+  })
+})
+
 describe('internal reads leave outside edits visible to the window (#361)', () => {
   const setUpOutsideEdit = async () => {
     const context = await setUp()

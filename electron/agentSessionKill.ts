@@ -57,7 +57,7 @@ export const remoteProcessHost = (machine: SshMachine): ProcessHost => ({
   }
 })
 
-const sleepFor = (delayMs: number) => new Promise<void>((resolve) => setTimeout(resolve, delayMs))
+export const sleepFor = (delayMs: number) => new Promise<void>((resolve) => setTimeout(resolve, delayMs))
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -66,24 +66,33 @@ const stillRunningError = (pids: number[]) => {
   return `${noun} ${pids.join(', ')} still running`
 }
 
-export const killAgentSession = async (
-  host: ProcessHost,
-  sessionWordRuns: string[][],
+export const endProcesses = async (
+  sendSignal: ProcessHost['signal'],
+  runningPids: () => Promise<number[]>,
   sleep: (delayMs: number) => Promise<void> = sleepFor
 ): Promise<AgentSessionKill> => {
-  const runningPids = async () => sessionPids(await host.listProcesses(), sessionWordRuns)
   try {
     const matched = await runningPids()
     if (matched.length === 0) return { outcome: 'not-found' }
-    await host.signal(matched, 'TERM')
+    await sendSignal(matched, 'TERM')
     await sleep(TERM_GRACE_MS)
     const ignoredTerm = await runningPids()
     if (ignoredTerm.length === 0) return { outcome: 'killed' }
-    await host.signal(ignoredTerm, 'KILL')
+    await sendSignal(ignoredTerm, 'KILL')
     await sleep(KILL_SETTLE_MS)
     const survivors = await runningPids()
-    return survivors.length === 0 ? { outcome: 'killed' } : { outcome: 'failed', error: stillRunningError(survivors) }
+    if (survivors.length === 0) return { outcome: 'killed' }
+    return { outcome: 'failed', isStillRunning: true, error: stillRunningError(survivors) }
   } catch (error) {
     return { outcome: 'failed', error: errorText(error) }
   }
+}
+
+export const killAgentSession = (
+  host: ProcessHost,
+  sessionWordRuns: string[][],
+  sleep?: (delayMs: number) => Promise<void>
+): Promise<AgentSessionKill> => {
+  const runningPids = async () => sessionPids(await host.listProcesses(), sessionWordRuns)
+  return endProcesses(host.signal, runningPids, sleep)
 }

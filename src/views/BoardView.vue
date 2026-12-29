@@ -129,6 +129,7 @@ const releaseDialogOpen = ref(false)
 
 const titlebarComponent = ref<InstanceType<typeof BoardTitlebar> | null>(null)
 const openTabModalOpen = ref(false)
+const openTabModalComponent = ref<InstanceType<typeof OpenTabModal> | null>(null)
 const openTabLaneId = ref<string>()
 const showOpenTabs = (laneId?: string) => {
   openTabLaneId.value = laneId
@@ -466,6 +467,7 @@ const handleBoardKeydown = (event: KeyboardEvent) => {
   if (lanesComponent.value?.cancelDragOnEscape()) return claimEscape()
   if (ticketModalComponent.value?.closeMenuOnEscape()) return claimEscape()
   if (laneSettingsComponent.value?.closeMenuOnEscape()) return claimEscape()
+  if (openTabModalComponent.value?.closeConfirmOnEscape()) return claimEscape()
   // The delete confirm sits on top of the ticket modal; Escape backs out of it alone.
   if (ticketPendingDeletion.value) {
     ticketPendingDeletion.value = null
@@ -1023,7 +1025,7 @@ const launchTerminalAutoRun = async (
     @close="releaseDialogOpen = false"
   />
 
-  <OpenTabModal v-if="openTabModalOpen" :lane-id="openTabLaneId" @close="openTabModalOpen = false" />
+  <OpenTabModal v-if="openTabModalOpen" ref="openTabModalComponent" :lane-id="openTabLaneId" @close="openTabModalOpen = false" />
 
   <LaneSettingsModal
     v-if="openLane"

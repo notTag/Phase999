@@ -6,7 +6,7 @@
 - Renderer and main apply different rules to the same action (#263, #309). The UI offers something main then refuses. Mitigation: #312, use main's running-agents check for the workflow actions that stay blocked.
 - A lane id alone does not name a workflow, because clones share lane ids (#308, both causes and the review finding below). A window that has not refreshed can write to the wrong workflow. Mitigation: #313, send the workflow id with every lane write and refuse stale ones.
 - Workflows on one board share prompt files (by lane name) and machine choices (by lane id), so a change made through one shows up in another (#308 clones, #321 review: both get around the workflow lock; #351: a leftover folder refused a whole workflow). Mitigation: #323, decide whether each belongs to the workflow or the board.
-- UI state outlives the context it was set in (#319 Settings open flag kept across screens, #331 Settings size kept across window sizes, #332 review: page-load error kept after the page opened, #365 review: cancelled flag kept after stepping to another lane, #362 review: selection anchor kept on a ticket Auto Run had just launched). Mitigation: re-check kept state against the current screen and window before using it. The other kept widths were checked in #331 and are already bounded: ticket and lane modals by CSS `max-width`, the graph side panel re-clamped when the window shrinks. No ticket needed.
+- UI state outlives the context it was set in (#319 Settings open flag kept across screens, #331 Settings size kept across window sizes, #332 review: page-load error kept after the page opened, #365 review: cancelled flag kept after stepping to another lane, #362 review: selection anchor kept on a ticket Auto Run had just launched, #385 review: a listed row treated a restarted agent as finished). Mitigation: re-check kept state against the current screen and window before using it. The other kept widths were checked in #331 and are already bounded: ticket and lane modals by CSS `max-width`, the graph side panel re-clamped when the window shrinks. No ticket needed.
 - A lane move written outside `ticketLandedInLane` skips the landing rules (#335 audit: the release move keeps an old next lane, and 153 of 230 plain agent SQL moves did not clear `move_to_lane_id`). A leftover next lane can send the ticket on again later. Mitigation: #344 fixes the release move, #339 gives agents one move endpoint that always applies the rules.
 - A side effect runs before the save it depends on succeeds (#330 review: hiding a filter control cleared its filter even when the preference save failed, in both the new right-click menu and Display). `store.persist` returns `false` instead of throwing, so a caller that ignores the result carries on. Mitigation: #350, audit save callers and gate side effects on the result.
 - Theme-dependent visuals checked in one theme or one size only (#307 icon garbled at small sizes, #322 → #327 row hover invisible in Theme+ and Gruvbox). Mitigation: #349, a contrast test over every theme for state tokens against the surfaces they sit on.
@@ -21,6 +21,18 @@
 - Killing a local `ssh` leaves the git command running on the machine (#383: the first fetch can overlap its retry; #389 review: a retry could accept a half-cloned repository). Mitigation: treat a cut-off remote command as still running. #408 clones into a temporary folder and renames it when done.
 - One action's message wipes another's, because the store has a single `error` and a single `notice` slot that every save and scan resets (#386 review: three cases). Mitigation: #399, keep an error until it is dismissed or the same action succeeds.
 - A lane hidden by the active workflow is missing from the board, so a lookup falls back to No status or an old copy (#396 review, both findings). Mitigation: #400, handle a hidden lane as its own case in the remaining lookups.
+- The same terminal tab is identified by different properties in different places (#275, #299, #378, #385 review: Ghostty tabs are listed by name but closed by title override). One place then calls a live tab gone. Mitigation: #387, one matching rule per terminal.
+
+## #385 — Close from Open Tab review findings (2026-12-28, never released)
+
+- × on a ticket that was resumed while the modal was open said its run was over, then ended the new agent. Fix: it refuses and says to reopen the window.
+- Retrying a tab that stayed open ended whatever had been started in it since, without asking. Fix: the retry only closes the tab, and leaves it open if something is running.
+- A Ghostty tab listed by name but without the title override counted as closed while its agent ran. Fix: the row stays while the tab is still listed.
+- Closing the Lead's tab showed "Not running" while a headless Lead ran. Fix: the headless Lead takes its place in the list.
+- A headless run without a session id failed on every retry. Fix: × says it can't be ended. #388 adds a way to end it.
+- The confirmation promised Resume for runs that can't be resumed. Fix: it says which applies.
+- Closing a project's last row on the Dashboard dropped keyboard focus. Fix: focus goes to the modal's Close button.
+- Tests: `src/stores/closeSession.test.ts`, `electron/terminalTabClose.test.ts`, `src/components/board/OpenTabModal.test.ts`, `src/components/DashboardOpenTabModal.test.ts`
 
 ## #396 — Lane Full auto review findings (2026-12-29, never released)
 

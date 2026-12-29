@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, type Ref } from 'vue'
+import OpenTabCloseConfirm from '@/components/OpenTabCloseConfirm.vue'
 import OpenTabDialog, { CHECKING, CHECK_FAILED, NONE_ACTIVE } from '@/components/OpenTabDialog.vue'
 import OpenTabRows from '@/components/OpenTabRows.vue'
-import { useOpenTabFocus } from '@/components/openTabFocus'
+import { useOpenTabClose } from '@/components/openTabClose'
+import { useOpenTabFocus, type RowErrors } from '@/components/openTabFocus'
 import { ipcErrorMessage } from '@/shared/ipcError'
 import type { OpenSession } from '@/shared/openSessions'
 import { LEAD_ORCHESTRATOR_RUN_KEY, isRemoteMachine } from '@/shared/projectTypes'
@@ -29,7 +31,22 @@ const leadStartError = ref<string | null>(null)
 const laneList = ref<SessionList>()
 const ticketList = ref<SessionList>()
 
-const tabFocus = useOpenTabFocus(() => emit('close'))
+const rowErrors: RowErrors = reactive(new Map())
+const tabFocus = useOpenTabFocus(rowErrors, () => emit('close'))
+
+const removeFrom = (list: Ref<SessionList | undefined>, closedKey: string) => {
+  if (!list.value) return
+  list.value = { ...list.value, sessions: list.value.sessions.filter(({ key }) => key !== closedKey) }
+}
+
+const removeClosedSession = ({ key, owner }: OpenSession, leadStillRunning: OpenSession | undefined) => {
+  if (owner.kind === 'lead') return showLead(leadStillRunning)
+  removeFrom(owner.kind === 'lane' ? laneList : ticketList, key)
+}
+
+const tabClose = useOpenTabClose(store, rowErrors, removeClosedSession)
+
+defineExpose({ closeConfirmOnEscape: tabClose.cancel })
 
 const listMessage = (list: SessionList | undefined) => {
   if (!list) return CHECKING
@@ -109,7 +126,7 @@ const runLead = async () => {
         <span v-if="section.count">{{ section.count }}</span>
       </h3>
       <p v-if="section.message" class="open-tab-empty" role="status">{{ section.message }}</p>
-      <OpenTabRows v-else-if="section.sessions.length > 0" :sessions="section.sessions" :tab-focus="tabFocus" />
+      <OpenTabRows v-else-if="section.sessions.length > 0" :sessions="section.sessions" :tab-focus="tabFocus" :tab-close="tabClose" :row-errors="rowErrors" />
       <div v-else-if="showsLeadAction">
         <div class="open-tab-row" :class="{ 'has-action': leadStatus === 'stopped' }">
           <span class="open-tab-name">{{ leadStatus === 'stopped' ? 'Not running' : "Couldn't check" }}</span>
@@ -130,4 +147,5 @@ const runLead = async () => {
       <p v-if="section.isIncomplete" class="open-tab-note field-error" role="alert">{{ CHECK_FAILED }}</p>
     </section>
   </OpenTabDialog>
+  <OpenTabCloseConfirm :tab-close="tabClose" />
 </template>
