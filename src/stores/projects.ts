@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { toRaw } from 'vue'
+import { toRaw, watch } from 'vue'
 
 import { phase999Api } from '@/services/phase999Api'
 import { projectFolderName } from '@/components/board/boardFormat'
@@ -1106,13 +1106,19 @@ export const useProjectsStore = defineStore('projects', {
 
     async createProject(request: NewProjectRequest, chosen: ProjectChoices) {
       const { path } = await phase999Api.createProject(request)
+      await this.runningScanEnds()
       const rescanned = await this.scan()
+      const scanError = this.error
       const isListed = this.state.snapshot.projects.some((project) => project.path === path)
-      if (isListed && (await this.updateProject(path, chosen))) return
+      if (isListed && (await this.updateProject(path, chosen))) {
+        this.error = scanError
+        return
+      }
 
-      const scanCancelledNotice = rescanned ? null : this.notice
-      const reason = this.error ?? scanCancelledNotice
-      if (scanCancelledNotice) this.notice = null
+      const scanCancelled = !rescanned && !scanError
+      const cancelledNotice = scanCancelled ? this.notice : null
+      const reason = this.error ?? cancelledNotice
+      if (scanCancelled) this.notice = null
       this.error = unsavedChoicesMessage({ path, chosen, isListed, reason })
     },
 
@@ -1122,6 +1128,13 @@ export const useProjectsStore = defineStore('projects', {
 
     async removeScanDirectory(directory: string) {
       await this.save((currentState) => removeScanDirectory(currentState, directory))
+    },
+
+    async runningScanEnds() {
+      if (!this.scanning) return
+      await new Promise<void>((resolve) => {
+        watch(() => this.scanning, () => resolve(), { once: true })
+      })
     },
 
     async scan(extraDirectory?: string, options?: { requireProjects?: boolean }) {

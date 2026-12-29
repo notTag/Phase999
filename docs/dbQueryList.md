@@ -7794,3 +7794,32 @@ CREATE TRIGGER t386_i BEFORE INSERT ON projects WHEN NEW.path LIKE '%t386-scanfa
 DROP TRIGGER t386_i;
 SELECT path,status,priority FROM projects WHERE path LIKE '%t386-web';
 ```
+
+## 2026-12-29 — ticket #386 Merge Request Review lane (session 3731f7b3)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `d41faaf2-261d-4b38-9d72-bdbc39be3613`, `<backlog>` = `af61e99e-30c1-407c-a215-d9b479ab84f9`. No SQL in the app changed.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=386;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%notice%' OR title LIKE '%banner%' OR title LIKE '%error message%' OR title LIKE '%gate side effects%');
+SELECT max(number) FROM tickets WHERE project_path='<repo>';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (311,350,398,397,396) OR (project_path='<repo>' AND description LIKE '%store.error%' AND lane_id NOT IN ('in-production','in-dev'));
+.backup '<scratchpad>/db-backup.sqlite'
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) SELECT '9bb3d9fc-186d-4449-9687-314dea2a4d71', '<repo>', '<backlog>', COALESCE(MAX(number), 0) + 1, 'One action''s message wipes another''s error or notice', CAST(readfile('<scratchpad>/ticket.md') AS TEXT), strftime('%Y-%m-%dT%H:%M:%fZ','now') FROM tickets WHERE project_path='<repo>' RETURNING number, lane_id, typeof(description);
+PRAGMA integrity_check;
+-- just before the merge
+SELECT lane_id, agent_run_json, pull_request_url FROM tickets WHERE id='<ticket>';
+-- last step, after the merge
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Isolated copy only (`scripts/test-app.mjs --ticket 386`, deleted afterwards). The script's own queries: the live backup and ticket counts, the ticket's origin space, and pointing the scan at scratch. Mine:
+```sql
+UPDATE user_paths SET path='<scratch>/link' WHERE kind='scan';
+SELECT kind, path FROM user_paths WHERE kind='scan';
+SELECT path, status, priority FROM projects WHERE path LIKE '%t386%';
+SELECT path, status, priority FROM projects WHERE path LIKE '%t386-web';
+CREATE TRIGGER t386_u BEFORE UPDATE OF status ON projects WHEN NEW.status='paused' BEGIN SELECT RAISE(ABORT,'t386 save refused'); END;
+DROP TRIGGER t386_u;
+CREATE TRIGGER t386_i BEFORE INSERT ON projects WHEN NEW.path LIKE '%t386-scanfail' BEGIN SELECT RAISE(ABORT,'t386 insert refused'); END;
+DROP TRIGGER t386_i;
+```

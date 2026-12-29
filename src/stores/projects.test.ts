@@ -794,6 +794,43 @@ describe('createProject', () => {
     expect(store.notice).not.toBe('Scan cancelled.')
   })
 
+  it('keeps an unrelated notice when the rescan fails', async () => {
+    const store = useProjectsStore()
+    api.scanProjectDirectories.mockImplementation(async () => {
+      store.notice = 'Moved #1 to Done.'
+      throw new Error('disk gone')
+    })
+    await store.createProject(request, chosen)
+    expect(store.error).toBe(`${notListed}\n\nReason: disk gone`)
+    expect(store.notice).toBe('Moved #1 to Done.')
+  })
+
+  it('keeps the rescan error when the project was already listed and its values were saved', async () => {
+    const store = useProjectsStore()
+    await store.scan()
+    api.scanProjectDirectories.mockRejectedValue(new Error('disk gone'))
+    await store.createProject(request, chosen)
+    expect(store.state.snapshot.projects).toEqual([expect.objectContaining({ path, ...chosen })])
+    expect(store.error).toBe('disk gone')
+  })
+
+  it('waits for a scan that started during the create, then rescans', async () => {
+    const store = useProjectsStore()
+    let finishRunningScan = () => {}
+    const scanWithoutProject = { snapshot: { projects: [] }, failures: [] }
+    api.scanProjectDirectories.mockImplementationOnce(
+      () => new Promise((resolve) => { finishRunningScan = () => resolve(scanWithoutProject) })
+    )
+    const runningScan = store.scan()
+    const creation = store.createProject(request, chosen)
+    await vi.waitFor(() => expect(api.createProject).toHaveBeenCalled())
+    finishRunningScan()
+    await Promise.all([runningScan, creation])
+    expect(api.scanProjectDirectories).toHaveBeenCalledTimes(2)
+    expect(store.state.snapshot.projects).toEqual([expect.objectContaining({ path, ...chosen })])
+    expect(store.error).toBeNull()
+  })
+
   it('creates nothing and rethrows when the folder is refused', async () => {
     api.createProject.mockRejectedValue(new Error('already exists'))
     await expect(useProjectsStore().createProject(request, chosen)).rejects.toThrow('already exists')

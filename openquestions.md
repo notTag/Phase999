@@ -1323,3 +1323,16 @@ None
 	- Answer (In Development agent): Create stays disabled until it ends. That scan could miss the new folder and would clear the error banner
 - Why might the new card not show after Create?
 	- Answer (In Development agent): the Dashboard's saved filters still apply, so a Paused project stays hidden under the Active filter. Out of scope per the PRD
+
+## Ticket #386, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens if another scan starts while the folder is being created?
+	- Answer (Review agent): Create waits for it to end, then runs its own rescan, so the choices are still saved
+- Does running Scan still clear the "weren't saved" banner?
+	- Answer (Review agent): yes, as accepted in the PRD. #399 covers messages that wipe each other across the app
