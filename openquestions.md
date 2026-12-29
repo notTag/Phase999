@@ -1136,3 +1136,22 @@ None.
 	- Answer (user, in #277): no, keep failing
 - How many retries after a timeout?
 	- Answer (idea agent, default): one, since each try can take 60 seconds
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (PRD, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- Do SSH machines come through the same path?
+	- Answer (PRD agent, checked in the code): yes. They use the same `fetchOrigin` and the same 60-second limit, so the fix covers them
+- How do we recognise a timeout?
+	- Answer (PRD agent, tested): the error has `killed: true` and `signal: 'SIGTERM'`. An empty stderr isn't a safe test, because a warning printed before the hang is kept
+- Do timeout retries and ref-lock retries share one limit?
+	- Answer (PRD agent, default): no. One retry for timeouts, two for ref-lock races, counted separately
+- Is a wait of about 2 minutes before the error acceptable?
+	- Answer (PRD agent, default): yes. It keeps the 60-second limit and the single retry
+- Does it need Design?
+	- Answer (PRD agent, Next Lane rules): yes. The text of the error toast changes

@@ -7543,3 +7543,22 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/t383.md') AS TEXT), b
 UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-29 — ticket #383 Product Requirements Document lane (session 31de219d)
+
+App database (`phase999.sqlite`), read-only:
+
+```sql
+SELECT id, lane_id, move_to_lane_id, title, length(description), updated_at FROM tickets WHERE project_path='<repo>' AND number=383;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT description FROM tickets WHERE id='<ticket>';
+```
+
+At the end, after a `.backup`:
+
+```sql
+UPDATE tickets SET description=description || char(10) || char(10) || '---' || char(10) || char(10) || CAST(readfile('<repo>/.worktrees/t383/docs/prd/t383-fetch-timeout-retry.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, move_to_lane_id;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
