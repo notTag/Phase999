@@ -1267,3 +1267,18 @@ None
 	- Answer (Merge Request Review agent): no. The denials came from the user's own Claude Code setup, not from a bug in the app
 - Does the feature map need an entry?
 	- Answer (Merge Request Review agent): no. No app behavior changed
+
+## Ticket #389, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Why did the app miss moves like #367 and #383?
+	- Answer (Idea agent, throwaway store test): a save returns the whole ticket row, so a lane an agent just changed is taken in without a hand-off check. Moves made while the app is closed are missed too. Which one hit #367 and #383 is not proven
+- Should a Full auto ticket with no run be started or flagged?
+	- Answer (Idea agent): flagged, with a Start button. The database doesn't record who moved a ticket, so the app can't tell a missed hand-off from a ticket the user dragged or just wrote
+- Does #383 already cover the retry?
+	- Answer (Idea agent): no. It retries a timed-out fetch once inside a launch. #389 retries the whole launch later

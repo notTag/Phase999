@@ -7724,3 +7724,27 @@ pt ticket pr 371 --url <pr url> --state merged
 pt ticket move 371 --to in-dev --from in-pr
 pt ticket get 371 --fields lane_id,pull_request_url,pull_request_state
 ```
+
+## 2026-12-29 — ticket #389 Idea lane (session 150781be)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. Writes go through `bun run pt`.
+```sql
+.schema tickets
+.schema swim_lanes
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (346,347,367,380,381,383,386,389);
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, full_auto, worktree_path, branch_name, substr(agent_run_json,1,700), description FROM tickets WHERE project_path='<repo>' AND number IN (346,347,381,383,389);
+SELECT number, lane_id, full_auto, substr(agent_run_json,1,900) FROM tickets WHERE project_path='<repo>' AND number IN (367,380,386);
+SELECT t.number, v.lane_id, v.entered_at, v.left_at FROM ticket_lane_visits v JOIN tickets t ON t.id=v.ticket_id WHERE t.project_path='<repo>' AND t.number IN (367,380,383,386,389) ORDER BY t.number, v.entered_at;
+SELECT id, full_auto, length(trim(agent_prompt))>0, agent_file_path<>'' FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT t.number, t.lane_id, json_extract(t.agent_run_json,'$.laneId'), json_extract(t.agent_run_json,'$.status') FROM tickets t WHERE t.project_path='<repo>' AND t.full_auto=1 AND t.closed_at IS NULL;
+SELECT number, lane_id, pull_request_url, pull_request_state, description FROM tickets WHERE project_path='<repo>' AND number=382;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number<>389 AND (title LIKE '%retry%' OR title LIKE '%launch%' OR title LIKE '%hand-off%' OR title LIKE '%handoff%' OR title LIKE '%missed%');
+SELECT lane_id, branch_name, worktree_path, updated_at, length(description) FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket update 389 --description-file <scratchpad>/t389.md --branch t389-retry-a-failed --worktree <repo>/.worktrees/t389
+pt ticket get 389 --fields laneId,branchName,worktreePath,fullAuto
+pt ticket move 389 --to prd --from idea
+```
