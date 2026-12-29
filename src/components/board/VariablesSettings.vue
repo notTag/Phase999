@@ -6,8 +6,11 @@ import { useBoardContext } from './boardContext'
 interface VariableRow extends BoardVariable {
   id: number
   saved?: BoardVariable
+  stored?: BoardVariable
   problem?: VariableProblem
 }
+
+const SAVE_FAILED: VariableProblem = { message: 'Not saved: the board could not be updated. Press Enter to try again.' }
 
 const { projectPath, store } = useBoardContext()
 const editedBoardPath = projectPath.value
@@ -17,7 +20,7 @@ const section = ref<HTMLElement>()
 let nextRowId = 0
 
 const storedVariables = computed(() => store.board(editedBoardPath).variables ?? [])
-const rowFor = (variable: BoardVariable): VariableRow => ({ id: nextRowId++, ...variable, saved: variable })
+const rowFor = (variable: BoardVariable): VariableRow => ({ id: nextRowId++, ...variable, saved: variable, stored: variable })
 const rows = ref(storedVariables.value.map(rowFor))
 
 const isNew = (row: VariableRow) => !row.saved
@@ -31,13 +34,30 @@ const isShowingStored = () => JSON.stringify(storedVariables.value) === JSON.str
 const refreshedRow = (stored: BoardVariable): VariableRow => {
   const shownRow = rows.value.find((row) => row.saved && sameVariableKey(row.saved.key, stored.key))
   if (!shownRow) return rowFor(stored)
-  return isUnchanged(shownRow) ? { ...shownRow, ...stored, saved: stored } : { ...shownRow, saved: stored }
+  return isUnchanged(shownRow) ? { ...shownRow, ...stored, saved: stored, stored } : { ...shownRow, saved: stored, stored }
 }
 
 const showStoredVariables = () => {
   if (isShowingStored()) return
   const newRows = rows.value.filter(isNew)
   rows.value = [...storedVariables.value.map(refreshedRow), ...newRows]
+}
+
+const isStored = ({ saved }: VariableRow) =>
+  storedVariables.value.some((stored) => stored.key === saved?.key && stored.value === saved.value)
+
+const settleRow = (row: VariableRow) => {
+  if (isStored(row)) {
+    row.stored = row.saved
+  } else if (row.saved !== row.stored) {
+    row.saved = row.stored
+    row.problem = SAVE_FAILED
+  }
+}
+
+const settleSaves = () => {
+  rows.value.forEach(settleRow)
+  showStoredVariables()
 }
 
 let pendingSaves = 0
@@ -49,7 +69,7 @@ const save = async () => {
   pendingSaves += 1
   await store.setVariables(editedBoardPath, savedVariables())
   pendingSaves -= 1
-  if (pendingSaves === 0) showStoredVariables()
+  if (pendingSaves === 0) settleSaves()
 }
 
 const problemOf = (row: VariableRow) => {

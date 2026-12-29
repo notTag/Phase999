@@ -8,7 +8,7 @@ const VARIABLE_KEY = /^[A-Za-z0-9_]+$/
 const BUILT_IN_TOKENS: readonly string[] = Object.values(ORCHESTRATOR_PROMPT_TOKENS)
 
 export interface VariableProblem {
-  field: keyof BoardVariable
+  field?: keyof BoardVariable
   message: string
 }
 

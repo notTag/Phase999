@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -324,6 +325,27 @@ func TestEnsureSchemaAddsVariablesToAnOlderDatabase(t *testing.T) {
 	columns := postgresLines(t, board, "SELECT data_type || '|' || collation_name FROM information_schema.columns WHERE table_name = 'projects' AND column_name = 'variables_json'")
 	if !slices.Equal(columns, []string{"text|C"}) {
 		t.Fatalf("#397: got %q", columns)
+	}
+}
+
+func TestEnsureSchemaDoesNotWaitForReadersOnACurrentDatabase(t *testing.T) {
+	databaseURL := testsupport.NewPostgresURL(t)
+	gateway := openGateway(t, databaseURL)
+	if err := gateway.EnsureSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := testsupport.ConnectPostgres(t, databaseURL).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Rollback(ctx)
+	if _, err := reader.Exec(ctx, "LOCK TABLE projects IN ACCESS SHARE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	startupContext, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := gateway.EnsureSchema(startupContext); err != nil {
+		t.Fatalf("#397: got %v", err)
 	}
 }
 

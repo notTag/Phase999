@@ -47,7 +47,17 @@ func ensureSchema(ctx context.Context, tx pgx.Tx) error {
 }
 
 func addMissingColumns(ctx context.Context, tx pgx.Tx) error {
-	_, err := tx.Exec(ctx, `ALTER TABLE projects ADD COLUMN IF NOT EXISTS variables_json text COLLATE "C"`)
+	const findVariablesColumn = `SELECT EXISTS (
+		SELECT 1 FROM pg_attribute
+		WHERE attrelid = 'projects'::regclass AND attname = 'variables_json' AND NOT attisdropped)`
+	var hasVariables bool
+	if err := tx.QueryRow(ctx, findVariablesColumn).Scan(&hasVariables); err != nil {
+		return err
+	}
+	if hasVariables {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `ALTER TABLE projects ADD COLUMN variables_json text COLLATE "C"`)
 	return err
 }
 

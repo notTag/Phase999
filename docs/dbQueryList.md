@@ -8436,7 +8436,9 @@ SELECT path, global_agent_rules_json, global_orchestrator_rules_json, standing_a
 ```
 Go server (Postgres), at each startup after the version check. `PATCH /v1/projects` can now also set `variables_json` through its existing `UPDATE projects`:
 ```sql
-ALTER TABLE projects ADD COLUMN IF NOT EXISTS variables_json text COLLATE "C";
+SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'projects'::regclass AND attname = 'variables_json' AND NOT attisdropped);
+-- only when it is missing
+ALTER TABLE projects ADD COLUMN variables_json text COLLATE "C";
 ```
 Tests, on a throwaway Postgres container only:
 ```sql
@@ -8484,4 +8486,8 @@ SELECT path FROM projects WHERE path LIKE '%test-board%';
 SELECT path FROM projects WHERE path LIKE '%pt-test%';
 SELECT variables_json FROM projects WHERE path LIKE '%test-board%';
 SELECT id, name FROM swim_lanes WHERE project_path LIKE '%test-board%';
+```
+Tests, on a throwaway Postgres in CI only:
+```sql
+LOCK TABLE projects IN ACCESS SHARE MODE;
 ```

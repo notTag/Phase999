@@ -1803,3 +1803,16 @@ None
 	- Answer (Development agent, from the PRD): no. It checks shape, key format, duplicates and empty values. The app refuses built-in names before saving to the API
 - Was a real launch checked?
 	- Answer (Development agent): yes, one headless ticket run on a scratch board. The prompt had the values filled in and the title as typed. Orchestrator, Lead and remote prompts were checked in unit tests only
+
+## Ticket #397, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens to a variable whose save fails?
+	- Answer (review agent): it stays on screen as typed, with "Not saved: the board could not be updated. Press Enter to try again."
+- Does the Go server alter the `projects` table at every start?
+	- Answer (review agent): no. It looks for the column first and adds it only when it is missing, so a start doesn't need table ownership or wait for readers

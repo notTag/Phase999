@@ -157,6 +157,30 @@ describe('VariablesSettings (#397)', () => {
     expect(shownRows()).toEqual([['A', 'Apple'], ['B', 'Banana']])
   })
 
+  it('keeps what was typed when its save fails, so it can be tried again', async () => {
+    setVariables.mockImplementationOnce(async () => {})
+    await add('C', 'Cherry')
+
+    expect(shownRows()[2]).toEqual(['C', 'Cherry'])
+    expect(wrapper.get('[role="alert"]').text()).toContain('Not saved: the board could not be updated.')
+
+    await box('Value 3').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(savedVariables()).toEqual([A, B, { key: 'C', value: 'Cherry' }])
+  })
+
+  it('keeps a renamed key as an unsaved edit of the same row when its save fails', async () => {
+    setVariables.mockImplementationOnce(async () => {})
+    await box('Key 1').setValue('Fruit')
+    await leaveRow('Key 1')
+
+    expect(shownRows()).toEqual([['Fruit', 'Apple'], ['B', 'Banana']])
+    await box('Key 1').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(savedVariables()).toEqual([{ key: 'Fruit', value: 'Apple' }, B])
+  })
+
   it('takes changes from elsewhere without losing what is being typed', async () => {
     await box('Value 2').setValue('Blue')
     variablesByPath.value = { '/code/app': [{ key: 'A', value: 'Apricot' }, B, { key: 'C', value: 'Cherry' }] }
