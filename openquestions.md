@@ -1316,3 +1316,16 @@ None
 	- Answer (Merge Request Review agent): no. The denials came from the user's own Claude Code setup, not from a bug in the app
 - Does the feature map need an entry?
 	- Answer (Merge Request Review agent): no. No app behavior changed
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (In Development, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- Where does the IPC prefix go?
+	- Answer (dev agent): every error in `src/stores/agentRuns.ts` goes through `ipcErrorMessage`, so headless runs, orchestrator starts and the ticket's saved run output lose it too
+- Does #389 clash with this ticket?
+	- Answer (orchestrator): both change `fetchOrigin`. Whichever merges second merges `origin/main` in and resolves it
