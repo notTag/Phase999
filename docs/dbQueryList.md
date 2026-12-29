@@ -7774,3 +7774,26 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-29 — ticket #367 In Development lane (session fd8f36e9)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `463e1687-c64b-438c-ba3c-d7521e72b8b8`. No app queries changed.
+```sql
+.schema tickets
+.schema swim_lanes
+.schema projects
+SELECT agent_run_json FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, pull_request_url, pull_request_state FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Throwaway copy for the #367 running-app check (deleted afterwards): `bun run test-app` made the copy, and `window.phase999.createTicket` added tickets `t367-1` to `t367-5`.
+```sql
+SELECT id, project_path, lane_id, substr(agent_run_json,1,80) FROM tickets WHERE id LIKE 't367-%';
+SELECT 1 FROM tickets WHERE id='t367-5';
+INSERT OR IGNORE INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position) VALUES ('idea','<board>','Merge Request Review','','',0), ('prd','<board>','In Development','','',1), ('empty','<board>','Release','','',2);
+UPDATE tickets SET agent_run_json='<run>' WHERE id IN ('t367-1','t367-3','t367-4');
+UPDATE tickets SET agent_run_json='<run>' WHERE id='t367-2';
+UPDATE tickets SET agent_run_json='<run>' WHERE id='t367-5';
+```

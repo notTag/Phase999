@@ -80,9 +80,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 12px 12px 8px 24px;
 }
-.open-tab-header h2 { margin: 0; font-size: 1.125rem; }
+.open-tab-header h2 { min-width: 0; margin: 0; overflow: hidden; font-size: 1.125rem; text-overflow: ellipsis; white-space: nowrap; }
 .open-tab-lists {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

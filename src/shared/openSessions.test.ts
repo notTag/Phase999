@@ -5,6 +5,7 @@ import {
   sessionTabTitles,
   ticketSessions,
   ticketTabTitle,
+  UNASSIGNED_LANE_ID,
   type HeadlessOrchestratorRun,
   type ProjectBoard,
   type SwimLane,
@@ -74,6 +75,20 @@ describe('laneSessions', () => {
     const sessions = laneSessions(board, PATH, [tabOf('QA'), tabOf('Idea')], NO_RUNS)
     expect(sessions).toMatchObject([{ name: 'Idea' }, { name: 'QA', machineRef: 'box' }])
   })
+
+  it('limits the list to one lane, in a tab and headless', () => {
+    const runs = new Map([['idea', headlessRun()], ['dev', headlessRun('mini')]])
+    const sessions = laneSessions(boardWith({}), PATH, [tabOf('Idea'), tabOf('Dev')], runs, undefined, 'dev')
+    expect(sessions.map(({ key }) => key)).toEqual(['tab:dev', 'headless:dev'])
+  })
+
+  it('shows the shared tab for each of two lanes with the same name', () => {
+    const board = boardWith({ lanes: [lane('one', 'Same'), lane('two', 'Same')] })
+    const keysFor = (laneId: string) =>
+      laneSessions(board, PATH, [tabOf('Same')], NO_RUNS, undefined, laneId).map(({ key }) => key)
+    expect(keysFor('one')).toEqual(['tab:one'])
+    expect(keysFor('two')).toEqual(['tab:two'])
+  })
 })
 
 describe('ticketSessions', () => {
@@ -119,6 +134,23 @@ describe('ticketSessions', () => {
     expect(ticketSessions(boardWith({ tickets }), [openTab('a')])).toMatchObject([
       { ticketNumber: 1, name: 'Ticket 1', laneName: 'Dev', machineRef: 'box', tab: openTab('a') }
     ])
+  })
+
+  it('limits the list to one lane by id, without repeating the lane name', () => {
+    const lanes = [lane('one', 'Same'), lane('two', 'Same')]
+    const tickets = [
+      ticket(1, { laneId: 'one', agentRun: terminalRun('a') }),
+      ticket(2, { laneId: 'two', agentRun: terminalRun('b') }),
+      ticket(3, { laneId: 'two', agentRun: terminalRun('c') })
+    ]
+    const sessions = ticketSessions(boardWith({ lanes, tickets }), ['a', 'b', 'c'].map((title) => openTab(title)), 'two')
+    expect(sessions.map(({ ticketNumber, laneName }) => [ticketNumber, laneName])).toEqual([[3, undefined], [2, undefined]])
+  })
+
+  it('lists a ticket whose lane no longer exists under Unassigned', () => {
+    const tickets = [ticket(1, { laneId: 'deleted', agentRun: terminalRun('a') }), ticket(2, { agentRun: terminalRun('b') })]
+    const sessions = ticketSessions(boardWith({ tickets }), [openTab('a'), openTab('b')], UNASSIGNED_LANE_ID)
+    expect(sessions.map(({ ticketNumber }) => ticketNumber)).toEqual([1])
   })
 
   it('leaves out a closed tab and the same title in another terminal', () => {

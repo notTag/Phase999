@@ -1314,3 +1314,16 @@ None
 	- Answer (agent default): yes, with no count
 - How do three buttons, the count and the badge fit at 200px?
 	- Answer (agent default): all heading buttons shrink from 40px to 28px, with 4px gaps. No lane name gets less room than today
+
+## Ticket #367, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Where does focus go when the lane that opened the modal is no longer shown?
+	- Answer (agent default): to the header's Open Tab button
+- Why does the first Esc sometimes leave the modal open?
+	- Answer (from the code): after keyboard use, the × button's tooltip opens on focus and takes the first Esc (`TitleTooltip.vue`, #250). Every modal does this, so it was left alone
