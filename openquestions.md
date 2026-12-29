@@ -1282,3 +1282,24 @@ None
 	- Answer (Idea agent): flagged, with a Start button. The database doesn't record who moved a ticket, so the app can't tell a missed hand-off from a ticket the user dragged or just wrote
 - Does #383 already cover the retry?
 	- Answer (Idea agent): no. It retries a timed-out fetch once inside a launch. #389 retries the whole launch later
+
+## Ticket #389, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Is a PRD required?
+	- Answer (PRD agent): yes. It changes when agents start by themselves, and a wrong rule opens two agents on one ticket. PRD: `docs/prd/t389-retry-full-auto-launch.md`
+- How does the app know that no tab was opened?
+	- Answer (PRD agent): it can't today, because one error covers preparing and opening tabs. The main process has to report which step failed and whether the cause can pass
+- What happens with an error the app doesn't recognise?
+	- Answer (PRD agent): no automatic retry. It shows "Launch failed" with Retry
+- With two windows open, which one retries?
+	- Answer (PRD agent): the one whose launch failed. It refreshes from the database first, so a run another window saved cancels the retry. #381 is still in Backlog and has settled nothing
+- Should orchestrator prompts mention Retry and Start?
+	- Answer (PRD agent): no. No generated text or prompt file on this board tells the user to start agents
+- Which lanes count as agent lanes for "No agent started"?
+	- Answer (PRD agent): lanes whose prompt or prompt file has text. Four lanes on this board have an empty prompt file and must not be flagged

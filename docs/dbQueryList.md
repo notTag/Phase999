@@ -7748,3 +7748,26 @@ pt ticket update 389 --description-file <scratchpad>/t389.md --branch t389-retry
 pt ticket get 389 --fields laneId,branchName,worktreePath,fullAuto
 pt ticket move 389 --to prd --from idea
 ```
+
+## 2026-12-29 — ticket #389 Product Requirements Document lane (session 258ba7ed)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. Writes go through `bun run pt`.
+```sql
+SELECT number, lane_id, move_to_lane_id, updated_at, title, length(description) FROM tickets WHERE project_path='<repo>' AND number IN (346,347,381,383,389);
+.schema tickets
+SELECT number, branch_name, worktree_path, description FROM tickets WHERE project_path='<repo>' AND number IN (381,383);
+SELECT id, name, full_auto, closes_ticket, auto_run_worktrees, length(agent_prompt), agent_file_path FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT group_concat(name) FROM pragma_table_info('swim_lanes');
+SELECT group_concat(name) FROM pragma_table_info('projects');
+SELECT name FROM sqlite_master WHERE type='table';
+SELECT id, instr(orchestrator_prompt,'start')>0, orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND orchestrator_prompt LIKE '%from the app%';
+SELECT t.number, t.lane_id, v.entered_at, json_extract(t.agent_run_json,'$.laneId'), json_extract(t.agent_run_json,'$.startedAt'), json_extract(t.agent_run_json,'$.status') FROM tickets t LEFT JOIN ticket_lane_visits v ON v.ticket_id=t.id AND v.left_at IS NULL WHERE t.project_path='<repo>' AND t.full_auto=1 AND t.closed_at IS NULL;
+SELECT lead_orchestrator_prompt, global_orchestrator_rules_json, standing_answers_json FROM projects WHERE path='<repo>';
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket update 389 --append-description-file <scratchpad>/t389-prd.md --next-lane 85cbe823-60ff-4ab2-9268-6e025800da00
+pt ticket get 389 --fields laneId,moveToLaneId,branchName,worktreePath,description
+pt ticket move 389 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
+```
