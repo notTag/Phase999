@@ -17,12 +17,17 @@ const (
 	schemaAdvisoryLockID = 999338
 )
 
-const addedColumnsSQL = `
+const laneRunnerColumnsSQL = `
 ALTER TABLE swim_lanes
-  ADD COLUMN IF NOT EXISTS agent_runner text COLLATE "C" NOT NULL DEFAULT '',
-  ADD COLUMN IF NOT EXISTS orchestrator_runner text COLLATE "C" NOT NULL DEFAULT '',
-  ADD COLUMN IF NOT EXISTS agent_script_path text COLLATE "C" NOT NULL DEFAULT '',
-  ADD COLUMN IF NOT EXISTS orchestrator_script_path text COLLATE "C" NOT NULL DEFAULT ''`
+  ADD COLUMN agent_runner text COLLATE "C" NOT NULL DEFAULT '',
+  ADD COLUMN orchestrator_runner text COLLATE "C" NOT NULL DEFAULT '',
+  ADD COLUMN agent_script_path text COLLATE "C" NOT NULL DEFAULT '',
+  ADD COLUMN orchestrator_script_path text COLLATE "C" NOT NULL DEFAULT ''`
+
+var columnAdditions = []struct{ table, column, statement string }{
+	{"projects", "variables_json", `ALTER TABLE projects ADD COLUMN variables_json text COLLATE "C"`},
+	{"swim_lanes", "agent_runner", laneRunnerColumnsSQL},
+}
 
 //go:embed schema.sql
 var schemaSQL string
@@ -94,8 +99,20 @@ func createSchema(ctx context.Context, tx pgx.Tx) error {
 }
 
 func addMissingColumns(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, addedColumnsSQL); err != nil {
-		return fmt.Errorf("add the missing columns: %w", err)
+	const findColumn = `SELECT EXISTS (
+		SELECT 1 FROM pg_attribute
+		WHERE attrelid = $1::text::regclass AND attname = $2 AND NOT attisdropped)`
+	for _, addition := range columnAdditions {
+		var hasColumn bool
+		if err := tx.QueryRow(ctx, findColumn, addition.table, addition.column).Scan(&hasColumn); err != nil {
+			return err
+		}
+		if hasColumn {
+			continue
+		}
+		if _, err := tx.Exec(ctx, addition.statement); err != nil {
+			return fmt.Errorf("add %s.%s: %w", addition.table, addition.column, err)
+		}
 	}
 	return nil
 }

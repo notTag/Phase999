@@ -41,6 +41,7 @@ var (
 	errNeedsFlag        = errors.New("must be true or false")
 	errNeedsTextList    = errors.New("must be a list of text")
 	errNeedsLaneRunner  = errors.New("must be one of " + strings.Join(laneRunners, ", "))
+	errNeedsVariables   = errors.New("must be a list of variables like {\"key\": \"…\", \"value\": \"…\"}")
 	errNeedsState       = errors.New("must be one of " + strings.Join(PullRequestStates, ", "))
 )
 

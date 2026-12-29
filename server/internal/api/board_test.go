@@ -147,19 +147,24 @@ func TestProjectsAndSettings(t *testing.T) {
 
 	var project map[string]any
 	server.accepts("PATCH", "/v1/projects", `{"project":"/repo-a","notes":"N","priority":"high","status":"paused","globalAgentRules":["a"],
-		"globalOrchestratorRules":[],"standingAnswers":["  one \n  two  ","   "],"leadOrchestratorPrompt":"","defaultWorkflowId":"held",
+		"globalOrchestratorRules":[],"standingAnswers":["  one \n  two  ","   "],"variables":[{"key":" A ","value":"x \n <&>"}],"leadOrchestratorPrompt":"","defaultWorkflowId":"held",
 		"leadOrchestratorSettings":{"orchestratorPollMinutes":5,"orchestratorPollActive":false,"orchestratorModel":"opus"}}`, &project)
 	if project["notes"] != "N" || project["priority"] != "high" || project["status"] != "paused" {
 		t.Errorf("#340: got %v", project)
 	}
-	server.equal("the saved project", server.text(`SELECT concat_ws('|', global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json,
+	server.equal("the saved project", server.text(`SELECT concat_ws('|', global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json, variables_json,
 		lead_orchestrator_prompt, default_workflow_id, lead_orchestrator_poll_minutes, lead_orchestrator_poll_active, lead_orchestrator_model)
-		FROM projects WHERE path = '/repo-a'`), `["a"]|[]|["one two"]||held|5|0|opus`)
+		FROM projects WHERE path = '/repo-a'`), `["a"]|[]|["one two"]|[{"key":"A","value":"x <&>"}]||held|5|0|opus`)
 	refused := map[string]string{
-		`{"project":"/repo-a"}`:                     "Nothing to update.",
-		`{"project":"/repo-a","name":"x"}`:          "Unknown field name",
-		`{"project":"/repo-a","priority":"urgent"}`: "priority must be one of",
-		`{"project":"/repo-a","leadOrchestratorSettings":{"orchestratorPollMinutes":0}}`: "orchestratorPollMinutes must be a whole number",
+		`{"project":"/repo-a"}`:                                                               "Nothing to update.",
+		`{"project":"/repo-a","name":"x"}`:                                                    "Unknown field name",
+		`{"project":"/repo-a","priority":"urgent"}`:                                           "priority must be one of",
+		`{"project":"/repo-a","variables":[{"key":"A"}]}`:                                     "variables must be a list of variables",
+		`{"project":"/repo-a","variables":null}`:                                              "variables must be a list of variables",
+		`{"project":"/repo-a","variables":[{"key":"a-b","value":"x"}]}`:                       "variables must have keys of letters",
+		`{"project":"/repo-a","variables":[{"key":"A","value":"x"},{"key":"a","value":"y"}]}`: "variables must not repeat the key a",
+		`{"project":"/repo-a","variables":[{"key":"A","value":" "}]}`:                         "variables must have a value for A",
+		`{"project":"/repo-a","leadOrchestratorSettings":{"orchestratorPollMinutes":0}}`:      "orchestratorPollMinutes must be a whole number",
 	}
 	for body, message := range refused {
 		server.rejects("PATCH", "/v1/projects", body, 400, message)

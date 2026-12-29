@@ -14,6 +14,7 @@ import type {
   LaneMarkdownKind,
   LaneScriptLaunch,
   LaneSection,
+  BoardVariable,
   LeadOrchestratorSettings,
   MachineSettings,
   NewProjectRequest,
@@ -81,6 +82,7 @@ export const IPC_CHANNELS = [
   'workflow:setLocked',
   'project:set-global-rules',
   'project:set-standing-answers',
+  'project:set-variables',
   'project:set-lead-orchestrator-prompt',
   'project:update-lead-orchestrator-settings',
   'workflow:rename',
@@ -231,6 +233,7 @@ export interface Phase999Bridge {
   setWorkflowLocked(projectPath: string, workflowId: string, locked: boolean): Promise<Phase999State>
   setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<Phase999State>
   setStandingAnswers(projectPath: string, answers: string[]): Promise<Phase999State>
+  setVariables(projectPath: string, variables: BoardVariable[]): Promise<Phase999State>
   setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<Phase999State>
   updateLeadOrchestratorSettings(projectPath: string, patch: LeadOrchestratorSettings): Promise<Phase999State>
   renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<Phase999State>

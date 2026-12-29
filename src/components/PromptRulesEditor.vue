@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { makeRuleGlobal, makeRuleLaneOnly, moveRule, promptRules, rulesToPrompt, standingAnswerLine, type ScopedRules } from '@/shared/projectTypes'
+import { makeRuleGlobal, makeRuleLaneOnly, moveRule, onOneLine, promptRules, rulesToPrompt, type ScopedRules } from '@/shared/projectTypes'
 import { lockedControl, lockedText } from '@/components/lockedAttributes'
 import GlobeIcon from '@/components/icons/GlobeIcon.vue'
 
@@ -54,7 +54,7 @@ const vFocusWhen = {
   }
 }
 
-const cleanRule = (rule: string) => (props.singleLine ? standingAnswerLine(rule) : rule.trim())
+const cleanRule = (rule: string) => (props.singleLine ? onOneLine(rule) : rule.trim())
 const keptRules = (rules: string[]) => rules.map(cleanRule).filter(Boolean)
 const promptFromRules = (rules: string[]) => rulesToPrompt(keptRules(rules))
 

@@ -57,6 +57,7 @@ type Board struct {
 	GlobalAgentRules         json.RawMessage       `json:"globalAgentRules,omitempty"`
 	GlobalOrchestratorRules  json.RawMessage       `json:"globalOrchestratorRules,omitempty"`
 	StandingAnswers          json.RawMessage       `json:"standingAnswers,omitempty"`
+	Variables                json.RawMessage       `json:"variables,omitempty"`
 	LeadOrchestratorPrompt   *string               `json:"leadOrchestratorPrompt,omitempty"`
 	LeadOrchestratorSettings Object                `json:"leadOrchestratorSettings"`
 	LaneStoreLinks           map[string]*StoreLink `json:"laneStoreLinks,omitempty"`
@@ -219,11 +220,13 @@ func (board boardReader) boardState(ctx context.Context, project Row) (*Board, e
 	}
 	hasRules := project["global_agent_rules_json"] != nil ||
 		project["global_orchestrator_rules_json"] != nil ||
-		project["standing_answers_json"] != nil
+		project["standing_answers_json"] != nil ||
+		project["variables_json"] != nil
 	if hasRules {
 		state.GlobalAgentRules = jsonOr(project["global_agent_rules_json"], "[]")
 		state.GlobalOrchestratorRules = jsonOr(project["global_orchestrator_rules_json"], "[]")
 		state.StandingAnswers = jsonOr(project["standing_answers_json"], "[]")
+		state.Variables = jsonOr(project["variables_json"], "[]")
 	}
 	if leadPrompt, isSaved := project["lead_orchestrator_prompt"].(string); isSaved {
 		state.LeadOrchestratorPrompt = &leadPrompt

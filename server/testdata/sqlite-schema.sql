@@ -24,7 +24,7 @@ CREATE TABLE projects (
   last_modified_at TEXT,
   last_scanned_at TEXT NOT NULL,
   archived INTEGER NOT NULL DEFAULT 0
-, active_workflow_id TEXT, default_workflow_id TEXT, global_agent_rules_json TEXT, global_orchestrator_rules_json TEXT, standing_answers_json TEXT, lead_orchestrator_prompt TEXT, lead_orchestrator_file_path TEXT NOT NULL DEFAULT '', lead_orchestrator_poll_minutes INTEGER NOT NULL DEFAULT 2, lead_orchestrator_poll_active INTEGER NOT NULL DEFAULT 1, lead_orchestrator_agent_id TEXT, lead_orchestrator_model TEXT NOT NULL DEFAULT '');
+, active_workflow_id TEXT, default_workflow_id TEXT, global_agent_rules_json TEXT, global_orchestrator_rules_json TEXT, standing_answers_json TEXT, variables_json TEXT, lead_orchestrator_prompt TEXT, lead_orchestrator_file_path TEXT NOT NULL DEFAULT '', lead_orchestrator_poll_minutes INTEGER NOT NULL DEFAULT 2, lead_orchestrator_poll_active INTEGER NOT NULL DEFAULT 1, lead_orchestrator_agent_id TEXT, lead_orchestrator_model TEXT NOT NULL DEFAULT '');
 
 CREATE TABLE project_members (
   project_path TEXT NOT NULL REFERENCES projects(path) ON DELETE CASCADE,

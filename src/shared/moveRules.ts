@@ -42,9 +42,9 @@ export const withGlobalRules = (globalRules: string[] | undefined, prompt: strin
 
 const LINE_BREAKS = /\s*[\r\n\u2028\u2029]+\s*/g
 
-export const standingAnswerLine = (answer: string): string => answer.trim().replace(LINE_BREAKS, ' ')
+export const onOneLine = (text: string): string => text.trim().replace(LINE_BREAKS, ' ')
 
-export const keptStandingAnswers = (answers: string[]): string[] => answers.map(standingAnswerLine).filter(Boolean)
+export const keptStandingAnswers = (answers: string[]): string[] => answers.map(onOneLine).filter(Boolean)
 
 export const standingAnswersSection = (answers: string[] = []): string => {
   if (answers.length === 0) return ''

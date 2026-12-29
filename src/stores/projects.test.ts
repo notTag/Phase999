@@ -880,6 +880,18 @@ describe('load', () => {
     expect(store.promptContextFor(ticket, '/another/board').standingAnswers).toBeUndefined()
   })
 
+  it("hands a board's variables to its full auto handoff prompts (#397)", async () => {
+    const state = stateWithTicketIn('dev')
+    getBoard(state, PROJECT_PATH).variables = [{ key: 'A', value: 'Apple' }]
+    api.getProjectState.mockResolvedValue(state)
+    const store = useProjectsStore()
+
+    await store.load()
+
+    const [ticket] = getBoard(store.state, PROJECT_PATH).tickets
+    expect(store.promptContextFor(ticket, PROJECT_PATH).variables).toEqual([{ key: 'A', value: 'Apple' }])
+  })
+
   it('learns the database from a refresh that lands before load', async () => {
     api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
     const store = useProjectsStore()

@@ -8,7 +8,7 @@
 - Workflows on one board share prompt files (by lane name) and machine choices (by lane id), so a change made through one shows up in another (#308 clones, #321 review: both get around the workflow lock; #351: a leftover folder refused a whole workflow). Mitigation: #323, decide whether each belongs to the workflow or the board.
 - UI state outlives the context it was set in (#319 Settings open flag kept across screens, #331 Settings size kept across window sizes, #332 review: page-load error kept after the page opened, #365 review: cancelled flag kept after stepping to another lane, #362 review: selection anchor kept on a ticket Auto Run had just launched, #385 review: a listed row treated a restarted agent as finished). Mitigation: re-check kept state against the current screen and window before using it. The other kept widths were checked in #331 and are already bounded: ticket and lane modals by CSS `max-width`, the graph side panel re-clamped when the window shrinks. No ticket needed.
 - A lane move written outside `ticketLandedInLane` skips the landing rules (#335 audit: the release move keeps an old next lane, and 153 of 230 plain agent SQL moves did not clear `move_to_lane_id`). A leftover next lane can send the ticket on again later. Mitigation: #344 fixes the release move, #339 gives agents one move endpoint that always applies the rules.
-- A side effect runs before the save it depends on succeeds (#330 review: hiding a filter control cleared its filter even when the preference save failed, in both the new right-click menu and Display). `store.persist` returns `false` instead of throwing, so a caller that ignores the result carries on. Mitigation: #350, audit save callers and gate side effects on the result.
+- A side effect runs before the save it depends on succeeds (#397 review: a variable row counted as saved, and was dropped, when its save failed; #330 review: hiding a filter control cleared its filter even when the preference save failed, in both the new right-click menu and Display). `store.persist` returns `false` instead of throwing, so a caller that ignores the result carries on. Mitigation: #350, audit save callers and gate side effects on the result.
 - Theme-dependent visuals checked in one theme or one size only (#307 icon garbled at small sizes, #322 → #327 row hover invisible in Theme+ and Gruvbox). Mitigation: #349, a contrast test over every theme for state tokens against the surfaces they sit on.
 - A name copied as text goes stale when the thing it names is renamed (#355: "In Dev Env" in saved lane prompts and prompt files; #327: nobody could tell which lane that was). Mitigation: name lanes with the prompt tokens plus the id. #368 covers the two agent prompts that still name the next lane as text.
 - A settings editor with its own copy of a value treats its own earlier save as an outside change (#356 review, also in the Lead Orchestrator and global rule editors). Overlapping saves bring back older text, and a failed save looks stored. Mitigation: #369, ignore updates while saves are pending, then sync to what is stored.
@@ -32,6 +32,12 @@
 - Fix: `scripts/check-release-env.mjs` runs as `preversion`, before npm changes anything. The scripts share one token lookup that ends with `gh auth token`.
 - Found in review, never released: with the tag only on origin, the terminal said to resume in the dialog, and the dialog said there was no tag. Fix: the dialog fetches the tag first. #415 covers a tagged release with no ready ticket, which the dialog still blocks.
 - Tests: `scripts/check-release-env.test.mjs`, `scripts/release.test.mjs`, `electron/release.test.ts`
+
+## #397 — Variables review findings (2026-12-29, never released)
+
+- A variable whose save failed disappeared with the text just typed. Fix: the row stays as an unsaved edit with a message.
+- The Go server ran `ALTER TABLE projects` at every start, which needs table ownership and waits for open readers even when the column exists. Fix: it looks for the column first.
+- Tests: `src/components/board/VariablesSettings.test.ts`, `server/internal/postgres/schema_test.go`
 
 ## #385 — Close from Open Tab review findings (2026-12-28, never released)
 
