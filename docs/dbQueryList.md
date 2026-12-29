@@ -8673,3 +8673,21 @@ Tests, on a throwaway Postgres in CI only:
 ```sql
 LOCK TABLE projects IN ACCESS SHARE MODE;
 ```
+On a second isolated `bun run test-app` copy, to make a save fail:
+```sql
+CREATE TRIGGER t397_fail BEFORE UPDATE OF variables_json ON projects BEGIN SELECT RAISE(ABORT, 't397 forced failure'); END;
+SELECT 'stored:' || coalesce(variables_json, 'NULL') FROM projects WHERE path LIKE '%test-board%';
+DROP TRIGGER t397_fail;
+PRAGMA integrity_check;
+```
+On the live database, for the ownership check and through `bun run pt` around the merge:
+```sql
+SELECT agent_run_json FROM tickets WHERE project_path = '<main-checkout-path>' AND number = 397;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket get 397 --fields laneId,pullRequestUrl,pullRequestState,agentRun
+pt ticket pr 397 --url <pr url> --state merged
+pt ticket move 397 --to in-dev --from in-pr
+```
