@@ -4,7 +4,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { createSeedState, type MachineSettings, type Phase999State } from '../src/shared/projectTypes.js'
-import { readMachineSettings, remotePathsFromLanes, resolveMachine, resolveRemoteRun, type SettingsStore } from './machines.js'
+import { readMachineSettings, remotePathsFromLanes, resolveMachine, resolveRemoteRun, saveMachine, type SettingsStore } from './machines.js'
 import { SETTING_REMOTE_REPO_PATHS } from './storage/schema.js'
 
 const settingsWith = (overrides: Partial<MachineSettings>): MachineSettings => ({
@@ -74,21 +74,44 @@ describe('remote repo paths carried over from #167 lanes', () => {
     expect(remotePathsFromLanes(stateWithLanePaths())).toEqual({ '/code/app': { box: '~/later', other: '/srv/other' } })
   })
 
-  it('copies them on the first read only', () => {
+  it('copies them on the first read only', async () => {
     const settings = new Map<string, string>()
     let stateReads = 0
     const store: SettingsStore = {
-      readSetting: (key) => settings.get(key),
-      setSetting: (key, value) => settings.set(key, value),
-      peekState: () => {
+      readSetting: async (key) => settings.get(key),
+      setSetting: async (key, value) => void settings.set(key, value),
+      peekState: async () => {
         stateReads += 1
         return stateWithLanePaths()
       }
     }
     const listNoHosts = () => []
-    expect(readMachineSettings(store, listNoHosts).remoteRepoPaths).toEqual({ '/code/app': { box: '~/later', other: '/srv/other' } })
+    expect((await readMachineSettings(store, listNoHosts)).remoteRepoPaths).toEqual({ '/code/app': { box: '~/later', other: '/srv/other' } })
     settings.set(SETTING_REMOTE_REPO_PATHS, JSON.stringify({ '/code/app': { box: '~/moved' } }))
-    expect(readMachineSettings(store, listNoHosts).remoteRepoPaths).toEqual({ '/code/app': { box: '~/moved' } })
+    expect((await readMachineSettings(store, listNoHosts)).remoteRepoPaths).toEqual({ '/code/app': { box: '~/moved' } })
     expect(stateReads).toBe(1)
+  })
+
+  it('keeps both machines when two saves overlap (#341)', async () => {
+    const settings = new Map<string, string>([[SETTING_REMOTE_REPO_PATHS, '{}']])
+    const afterOtherWork = () => new Promise((resolve) => setTimeout(resolve, 2))
+    const store: SettingsStore = {
+      readSetting: async (key) => {
+        await afterOtherWork()
+        return settings.get(key)
+      },
+      setSetting: async (key, value) => {
+        await afterOtherWork()
+        settings.set(key, value)
+      },
+      peekState: async () => stateWithLanePaths()
+    }
+    const listNoHosts = () => []
+    await Promise.all([
+      saveMachine(store, { name: 'First', host: 'first.example' }, listNoHosts),
+      saveMachine(store, { name: 'Second', host: 'second.example' }, listNoHosts)
+    ])
+    const { machines } = await readMachineSettings(store, listNoHosts)
+    expect(machines.map((machine) => machine.name)).toEqual(['First', 'Second'])
   })
 })

@@ -11,9 +11,12 @@ const onOneLine = (text) => text.replace(/\s*\n\s*/g, ' ')
 
 silenceExperimentalWarnings()
 try {
-  const { runTicketCommand, USAGE } = await import('./lib/ticket-cli.mjs')
+  const { runTicketCommand, USAGE, userDataPathFrom } = await import('./lib/ticket-cli.mjs')
+  const { apiCliFor } = await import('./lib/api-cli.mjs')
   const commandArguments = process.argv.slice(2)
-  if (commandArguments.includes('--help')) console.log(USAGE)
+  const runApiCli = apiCliFor(userDataPathFrom(commandArguments))
+  if (runApiCli) process.exitCode = runApiCli(commandArguments).exitCode
+  else if (commandArguments.includes('--help')) console.log(USAGE)
   else console.log(JSON.stringify(runTicketCommand(commandArguments), null, 2))
 } catch (error) {
   console.error(onOneLine(error.message))
