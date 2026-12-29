@@ -8440,6 +8440,12 @@ SELECT number, lane_id, version, pull_request_state, json_extract(agent_run_json
 SELECT id, number, title, lane_id AS laneId, description, branch_name AS branchName, pull_request_url AS pullRequestUrl FROM tickets WHERE project_path='<project>' AND lane_id='in-dev';
 SELECT number, json_extract(agent_run_json,'$.tabTitle') AS tab_title FROM tickets WHERE project_path='<project>' AND ((lane_id='in-dev' AND (json_extract(agent_run_json,'$.laneId')='in-dev' OR pull_request_state='merged')) OR number IN (0));
 ```
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT id, lane_id FROM tickets WHERE project_path='<project>' AND number=390;
+SELECT id, name FROM swim_lanes WHERE project_path='<project>' ORDER BY position;
+PRAGMA integrity_check;
+```
 ```
 pt ticket pr 390 --url <pr url> --state open
 pt ticket move 390 --to in-pr --from in-development
