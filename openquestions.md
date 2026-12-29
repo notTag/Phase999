@@ -1267,3 +1267,18 @@ None
 	- Answer (Merge Request Review agent): no. The denials came from the user's own Claude Code setup, not from a bug in the app
 - Does the feature map need an entry?
 	- Answer (Merge Request Review agent): no. No app behavior changed
+
+## Ticket #392, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does the app hold the waiting ticket's move, or its agent's start?
+	- Answer (Idea agent, from the code): the start. Agents write lane moves straight to the database, so the app can't refuse one
+- When is an awaited ticket finished?
+	- Answer (Idea agent): its PR is merged, or it is in a lane that counts as closed. The second covers tickets with no PR
+- Does this bring back the merge gate that #127 removed?
+	- Answer (Idea agent): no. That was a lane setting about the ticket's own PR. This is set per ticket, about another ticket, and off by default

@@ -7724,3 +7724,24 @@ pt ticket pr 371 --url <pr url> --state merged
 pt ticket move 371 --to in-dev --from in-pr
 pt ticket get 371 --fields lane_id,pull_request_url,pull_request_state
 ```
+
+## 2026-12-29 — ticket #392 Idea lane (session 0ad8f2d9)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. Ticket writes go through `bun run pt`.
+```sql
+.schema tickets
+.schema swim_lanes
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,title,description FROM tickets WHERE project_path='<repo>' AND number IN (372,384);
+SELECT number,lane_id,title,pull_request_state,full_auto FROM tickets WHERE project_path='<repo>' AND (number BETWEEN 338 AND 342 OR title LIKE '%depend%' OR title LIKE '%wait%' OR title LIKE '%block%');
+SELECT description FROM tickets WHERE number=342 AND project_path='<repo>';
+SELECT description FROM tickets WHERE number IN (127,389) AND project_path='<repo>';
+SELECT id,next_lane_id,full_auto,closes_ticket,waits_for_pull_request_merge,length(auto_run_json) FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket update 392 --append-description-file <scratchpad>/notes.md --branch t392-ticket-dependencies-a --worktree <repo>/.worktrees/t392
+pt ticket get 392 --fields lane_id,branch_name,worktree_path,description
+pt ticket move 392 --to prd --from idea
+```
