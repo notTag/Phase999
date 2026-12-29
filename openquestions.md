@@ -713,6 +713,25 @@ None
 - Are the test-app and scale-test scripts moved to the API here?
 	- Answer (PRD agent): no. They keep copying the SQLite file, and the README says it is stale in API mode
 
+## Ticket #342, In Development lane, 2026-12-29
+
+### Open
+
+- Two behavioral eval cases fail the same way on SQLite and on the API, because the case no longer matches the lane prompt. Change the cases here, or in their own ticket?
+	- `in-dev/basic` expects `mise run release:*` and a move to `in-production`, but the lane prompt is now "Wait for a message from the agent orchestrator for instructions."
+	- `prd/clear` always demands a full PRD, but the lane prompt lets the agent skip one. It passed 1 of 3 runs on each backend
+
+### Answered
+
+- What should prompts name when the server isn't on the CLI's default port, or the app runs with another data folder?
+	- Answer (In Development agent): a launcher the app writes, `<userData>/ticket-cli`, that sets both. The plain CLI would talk to another server, possibly the real board
+- What happens when the configured `url` is one the CLI can't reach (`https` or `[::1]`)?
+	- Answer (In Development agent): no agent starts and the notice says why, because every tracker command would fail or reach another server
+- The API's `watchLane` filter misses merged tickets that never ran in the Release lane. Change the server?
+	- Answer (In Development agent): no, the server is out of scope. That lane's prompt gets a second command that lists the whole lane
+- `--numbers 0` is refused by the CLI, but orchestrator prompts say to use 0 when no ticket is followed
+	- Answer (In Development agent): the prompt says to leave out `--numbers` then
+
 ## Ticket #342, Design lane, 2026-12-28
 
 ### Open

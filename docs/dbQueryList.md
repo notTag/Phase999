@@ -8987,3 +8987,39 @@ UPDATE swim_lanes SET full_auto=?, auto_run_terminal_id=?, auto_run_worktrees=?,
 UPDATE tickets SET lane_id=?, hold_lane_id=?, waits_for_json=?, updated_at=? WHERE project_path='<board>' AND number=?;
 SELECT number, lane_id, waits_for_json, agent_run_json FROM tickets WHERE project_path='<board>';
 ```
+
+## 2026-12-29 — ticket #342 In Development lane (session b7e9204b)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `39f7037a-1f41-4bd6-9f06-406a23d7f20c`.
+
+App query changed: the lane orchestrator's ticket state query also selects `version`.
+```sql
+SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '$.tabTitle') AS tab_title, version, waits_for_json, hold_lane_id, description FROM tickets WHERE <watched>;
+```
+On the API the app's prompts carry no SQL. They run `ticket list` and `ticket update` of the ticket CLI.
+
+Eval queries. SQLite mode:
+```sql
+UPDATE tickets SET number=? WHERE id=?;
+SELECT * FROM tickets WHERE id=?;
+SELECT from_lane, to_lane FROM eval_moves WHERE ticket_id=? ORDER BY rowid;
+SELECT count(*) AS stray FROM tickets WHERE number=? OR project_path LIKE ?;
+SELECT id, name, agent_prompt, agent_file_path FROM swim_lanes WHERE project_path=?;
+```
+API mode, on each run's own Postgres database:
+```sql
+UPDATE tickets SET number=9046 WHERE id='<eval ticket>';
+SELECT * FROM tickets WHERE id='<eval ticket>';
+SELECT lane_id FROM ticket_lane_visits WHERE ticket_id='<eval ticket>' ORDER BY entered_at, id;
+```
+Run on the live database:
+```sql
+SELECT count(*) FROM tickets WHERE number=9046 OR project_path LIKE '%phase999-eval-%';
+SELECT id,lane_id,move_to_lane_id,updated_at,pull_request_url,branch_name,length(description),json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE project_path='<repo>' AND number=342;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), pull_request_url='<pr>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, typeof(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
