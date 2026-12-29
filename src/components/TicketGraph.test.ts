@@ -15,7 +15,7 @@ vi.mock('@/components/board/boardContext', () => ({
     activeWorkflowLockedReason: lockedReason,
     autoRunTerminal: () => ({ id: 'terminal', label: 'Terminal' }),
     orchestratorContextFor: (terminal: { id: string; label: string }) =>
-      orchestratorPromptContext(emptyBoard as ProjectBoard, '/project', terminal, appDefaultPrompt, '/project.sqlite')
+      orchestratorPromptContext(emptyBoard as ProjectBoard, '/project', terminal, appDefaultPrompt, { databasePath: '/project.sqlite' })
   })
 }))
 

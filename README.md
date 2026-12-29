@@ -158,7 +158,7 @@ go run . serve
 
 ### Running the app on the API
 
-For trying the API out, not for real boards with agents. Until #342, the prompts that agents get still name the SQLite file, so a ticket an agent moves there is lost to the app.
+In this mode agent prompts give the [Go ticket CLI](#go-ticket-cli)'s commands in place of `sqlite3`, and say that the SQLite file is not live.
 
 1. Build the server and start it (above), with the data folder the app uses.
 2. Save `backend.json` in that folder, next to `launch-settings.json`:
@@ -179,6 +179,10 @@ For trying the API out, not for real boards with agents. Until #342, the prompts
 - A broken config, an unreachable server, a rejected token or another schema version stops the launch with the reason. The app never falls back to SQLite, and never opens or creates the SQLite file in this mode.
 - If the server stops while the app runs, actions fail with a notice. The app reconnects by itself and reloads.
 - `bun run pt` and `bun run set-version` run the CLI at `cliPath`. It only reaches a server on this Mac.
+- Agent prompts name `cliPath` too. With another port or data folder than the defaults, the app writes a small launcher that sets both, `ticket-cli` in its data folder, and prompts name that one.
+- With a `url` the CLI can't reach (`https`, or `[::1]`), or no runnable file at `cliPath`, no agent or orchestrator starts, and a notice says why.
+- Prompts saved with a typed-in `sqlite3` query, and any `CLAUDE.md` that teaches one, are not rewritten. The "not live" lines tell agents to use the CLI instead.
+- `bun run test-app` and `bun run scale-test` still copy the SQLite file, which is out of date in this mode.
 - **Backups:** the app's snapshots are SQLite only, so both backup items in the File menu are disabled. Use `pg_dump`: `docker compose exec postgres pg_dump -U phase999 phase999 > backup.sql`, from `server/`.
 - **Going back to SQLite:** set `"backend": "sqlite"` or remove the file, then relaunch. The SQLite file is as you left it, so it lacks everything you changed on the API. Nothing copies those changes back.
 
@@ -194,7 +198,7 @@ TEST_DATABASE_URL=postgres://phase999:phase999@127.0.0.1:55432/phase999 go test 
 TEST_DATABASE_URL=postgres://phase999:phase999@127.0.0.1:55432/phase999 bun run test:go-cli
 ```
 
-With `TEST_DATABASE_URL` set, `bun run test` also runs the storage, handler and web server tests against the API. Each test file gets its own database, server and token folder. Without it those runs are skipped, except in CI, where they fail.
+With `TEST_DATABASE_URL` set, `bun run test` also runs the storage, handler, web server and eval harness tests against the API. Each test file gets its own database, server and token folder. Without it those runs are skipped, except in CI, where they fail.
 
 ### Go ticket CLI
 

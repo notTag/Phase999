@@ -35,6 +35,15 @@ export class StartupError extends Error {
   }
 }
 
+const CLI_HOSTS = new Set(['127.0.0.1', 'localhost'])
+
+export const cliPortOf = (apiUrl: string): string => {
+  const { protocol, hostname, port, pathname, origin } = new URL(apiUrl)
+  const isReachable = protocol === 'http:' && CLI_HOSTS.has(hostname) && pathname === '/'
+  if (!isReachable) throw new Error(`The CLI can only use a server on this Mac over http, not ${origin}.`)
+  return port || '80'
+}
+
 const isLoopback = (url: URL) => LOOPBACK_HOSTS.has(url.hostname)
 
 const apiUrlFrom = (text: string): string | undefined => {

@@ -17,6 +17,8 @@ import { useBoardContext } from './boardContext'
 
 const NO_LANE_OVERRIDES = {}
 
+export class TicketTrackerError extends Error {}
+
 export const useLeadLaunch = () => {
   const { store, projectPath, agents, autoRunDefaults, openInStore, orchestratorContextFor } = useBoardContext()
   const machines = useMachinesStore()
@@ -60,6 +62,8 @@ export const useLeadLaunch = () => {
     const { terminalId, orchestratorMachine: machine } = boardPicks.value
     const machineBlocker = machines.launchBlocker(boardPath, machine)
     if (machineBlocker) throw new Error(machineBlocker)
+    const trackerProblem = await store.ticketTrackerProblem('Lead orchestrator')
+    if (trackerProblem) throw new TicketTrackerError(trackerProblem)
     const terminal = TERMINAL_TARGETS.find((target) => target.id === terminalId)
     const generatedContext = orchestratorContextFor(terminal ?? { id: HEADLESS_AUTO_RUN_ID, label: 'Headless' })
     const lanesWithAgentFileText = await store.lanesWithAgentFileText(boardPath, generatedContext.lanes)

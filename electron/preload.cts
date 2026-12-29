@@ -210,7 +210,7 @@ contextBridge.exposeInMainWorld('phase999', {
     return () => ipcRenderer.removeListener('ticket:agent-retry', listener)
   },
   appStartedAt: () => invokePlain('app:started-at'),
-  getDatabasePath: () => invokePlain('app:database-path'),
+  getTicketTracker: () => invokePlain('app:ticket-tracker'),
   terminalTabsAlive: (targetId: string, titles: string[], requiresListing?: boolean) =>
     invokePlain('terminal:tabs-alive', { targetId, titles, requiresListing }),
   focusTerminalTab: (targetId: string, title: string) => invokePlain('terminal:focus-tab', { targetId, title }),

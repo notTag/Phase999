@@ -619,7 +619,7 @@ describe('Auto Run orchestrator', () => {
       expect(fullAutoPrompt).toContain(`tab "${ownTab}" — branch t14-third-thing — handoff tabs "14-Merge-Request-Third thing"`)
       expect(fullAutoPrompt).not.toContain('"14-In-Development-Third thing"')
       expect(fullAutoPrompt).toContain('that title followed by " · " and an 8-character session id')
-      expect(fullAutoPrompt).toContain("json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, waits_for_json, hold_lane_id, description")
+      expect(fullAutoPrompt).toContain("json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, version, waits_for_json, hold_lane_id, description")
     })
 
     it('lists the tabs a full auto ticket opens in later lanes, so they get closed too', () => {
@@ -654,7 +654,7 @@ describe('Auto Run orchestrator', () => {
       const ticketsMatchedBy = (sql: string, laneId: string, followed: string) => {
         const database = new DatabaseSync(':memory:')
         database.exec(
-          'CREATE TABLE tickets (number, id, title, project_path, lane_id, branch_name, pull_request_url, pull_request_state, agent_run_json, waits_for_json, hold_lane_id, description)'
+          'CREATE TABLE tickets (number, id, title, project_path, lane_id, branch_name, pull_request_url, pull_request_state, agent_run_json, version, waits_for_json, hold_lane_id, description)'
         )
         const insert = database.prepare(
           'INSERT INTO tickets (number, project_path, lane_id, pull_request_state, agent_run_json) VALUES (?, ?, ?, ?, ?)'

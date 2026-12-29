@@ -124,6 +124,7 @@ import {
   resolveAttachmentPath,
   saveTicketImageBytes
 } from './ticketImages.js'
+import type { TicketTracker } from '../src/shared/agents.js'
 import type { IpcChannel } from '../src/shared/bridgeApi.js'
 import {
   buildReportData,
@@ -205,7 +206,7 @@ export interface HandlerDependencies {
   attachmentsRoot: string
   // Runs recorded as running before this moment belong to a process that is gone.
   startedAt: string
-  databasePath: string
+  ticketTracker: () => TicketTracker
   scriptDatabasePath?: string
   tabExitMarkerDirectory: string
   // Absolute path of the chosen folder, or null when the user cancels.
@@ -1609,7 +1610,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'app:started-at': () => dependencies.startedAt,
-    'app:database-path': () => dependencies.databasePath,
+    'app:ticket-tracker': () => dependencies.ticketTracker(),
 
     'machines:list': async (_payload, { repository }) => toPlainJson(await machineSettingsOf(repository)),
     'machines:save': async (machine, { repository }) => toPlainJson(await saveMachine(repository, machine, listConfigHosts)),

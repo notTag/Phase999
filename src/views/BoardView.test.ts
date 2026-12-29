@@ -2,9 +2,11 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import AutoRunConfirmModal from '@/components/board/AutoRunConfirmModal.vue'
 import NewTicketModal from '@/components/board/NewTicketModal.vue'
 import OpenTabModal from '@/components/board/OpenTabModal.vue'
 import { phase999Api } from '@/services/phase999Api'
+import { HEADLESS_AUTO_RUN_ID } from '@/shared/autoRun'
 import { UNASSIGNED_LANE_ID } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
@@ -18,7 +20,7 @@ vi.mock('vue-router', () => ({
 const mountBoard = async () => {
   const board = mount(BoardView, {
     attachTo: document.body,
-    global: { stubs: { OpenTabModal: true, NewTicketModal: true, UiSettingsPanel: true, OpenInPicker: true, WorkflowPicker: true } }
+    global: { stubs: { AutoRunConfirmModal: true, OpenTabModal: true, NewTicketModal: true, UiSettingsPanel: true, OpenInPicker: true, WorkflowPicker: true } }
   })
   await flushPromises()
   return board
@@ -104,5 +106,38 @@ describe('Lane Open Tab button', () => {
     expect(mounted.findComponent(NewTicketModal).exists()).toBe(false)
     await mounted.get('[data-lane-id="dev"] .lane-heading').trigger('dblclick')
     expect(mounted.findComponent(NewTicketModal).exists()).toBe(true)
+  })
+})
+
+describe('Auto Run while the ticket tracker is unknown (#342)', () => {
+  const REASON = 'not started: could not check where this app stores its tickets: no handler'
+
+  const confirmAutoRun = async (laneId: string, terminalId: string) => {
+    const store = useProjectsStore()
+    vi.spyOn(phase999Api, 'getTicketTracker').mockRejectedValue(new Error('no handler'))
+    const terminalLaunch = vi.spyOn(store, 'autoRunLane').mockResolvedValue(true)
+    const headlessLaunch = vi.spyOn(store, 'autoRunLaneHeadless').mockResolvedValue(true)
+    mounted = await mountBoard()
+    await mounted.get(`[data-lane-id="${laneId}"] .auto-run-button`).trigger('click')
+    const picks = { agentId: 'claude-code', model: '', terminalId, machine: '', orchestratorMachine: '', changedSessionWindows: {} }
+    mounted.getComponent(AutoRunConfirmModal).vm.$emit('confirm', picks as never)
+    await flushPromises()
+    return { store, launches: [...terminalLaunch.mock.calls, ...headlessLaunch.mock.calls] }
+  }
+
+  it('starts no ticket agent and says why', async () => {
+    const { store, launches } = await confirmAutoRun('dev', 'ghostty')
+    expect(store.error).toBe(`Agent ${REASON}`)
+    expect(launches).toEqual([])
+  })
+
+  it.each([
+    ['ghostty', 'Orchestrator'],
+    [HEADLESS_AUTO_RUN_ID, 'Headless orchestrator']
+  ])('starts no lone orchestrator in %s', async (terminalId, label) => {
+    useProjectsStore().state.boards![PROJECT_PATH].tickets = []
+    const { store, launches } = await confirmAutoRun('dev', terminalId)
+    expect(store.error).toBe(`${label} ${REASON}`)
+    expect(launches).toEqual([])
   })
 })

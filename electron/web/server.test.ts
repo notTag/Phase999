@@ -7,7 +7,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSeedState, UNASSIGNED_LANE_ID, type Phase999State } from '../../src/shared/projectTypes.js'
-import { prepareUserData } from '../storage/testing/backends.js'
+import { prepareUserData, usesApi } from '../storage/testing/backends.js'
 import { startWebServer, type RunningWebServer } from './server.js'
 
 interface Reply {
@@ -76,8 +76,11 @@ describe('web server', () => {
     rmSync(staticDirectory, { recursive: true, force: true })
   })
 
-  it('reports the database it opened under its user data folder', async () => {
-    expect(await invoke('app:database-path')).toBe(path.join(userDataPath, 'phase999.sqlite'))
+  it('reports the ticket tracker it opened under its user data folder', async () => {
+    const expectedTracker = usesApi
+      ? { cliPath: path.join(userDataPath, 'ticket-cli') }
+      : { databasePath: path.join(userDataPath, 'phase999.sqlite') }
+    expect(await invoke('app:ticket-tracker')).toEqual(expectedTracker)
   })
 
   it('serves the built renderer with anti-framing headers', async () => {

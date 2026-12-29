@@ -49,7 +49,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   api.activeSpaceId.mockResolvedValue(null)
   api.listMachines.mockResolvedValue({ machines: [], sshConfigPath: '', configHosts: [], remoteRepoPaths: {} })
-  api.getDatabasePath.mockResolvedValue('/tmp/phase999.sqlite')
+  api.getTicketTracker.mockResolvedValue({ databasePath: '/tmp/phase999.sqlite' })
   api.refreshProjectState.mockResolvedValue(null)
   api.terminalTabsAlive.mockResolvedValue(['gone'])
   api.autoRunLane.mockImplementation(openedInProject)
@@ -112,6 +112,35 @@ describe('moves that arrive with a save (#389)', () => {
 
     expect(ticketsOf(store).map(({ laneId }) => laneId)).toEqual(['dev', 'prd'])
     expect(api.autoRunLane).not.toHaveBeenCalled()
+  })
+})
+
+describe('handoffs while the ticket tracker is unknown (#342)', () => {
+  const REASON = 'Agent not started: could not check where this app stores its tickets: no handler'
+
+  it('starts no agent, says why, and starts once the tracker is known', async () => {
+    api.getTicketTracker.mockRejectedValue(new Error('no handler'))
+    const store = await moveOutside()
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+    expect(store.error).toBe(`Full auto couldn't start #7 in In Development.\n${REASON}`)
+
+    api.getTicketTracker.mockResolvedValue({ cliPath: '/opt/cli' })
+    const [ticket] = ticketsOf(store)
+    const toLane = getBoard(store.state, PROJECT_PATH).lanes.find(({ id }) => id === 'dev')!
+    await store.startFullAutoHandoffs([{ projectPath: PROJECT_PATH, handoffs: [{ ticket, toLane }] }])
+    await settle()
+    const [, , [ticketTab], , orchestratorTab] = api.autoRunLane.mock.calls[0]
+    for (const { command } of [ticketTab, orchestratorTab]) expect(command).toContain('/opt/cli')
+  })
+})
+
+describe('a backend switched while the board is open (#342)', () => {
+  it('starts the next agent on the new tracker', async () => {
+    const store = useProjectsStore()
+    await store.ticketTrackerProblem('Agent')
+    api.getTicketTracker.mockResolvedValue({ cliPath: '/opt/cli' })
+    await moveOutside()
+    expect(api.autoRunLane.mock.calls[0][2][0].command).toContain('/opt/cli')
   })
 })
 

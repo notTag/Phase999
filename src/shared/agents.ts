@@ -175,12 +175,15 @@ export const findAgent = (agents: Agent[], agentId?: string): Agent =>
 // hand-off works before anyone touches the picker.
 export const agentForTicket = (ticket: Ticket, agents: Agent[]): Agent => findAgent(agents, ticket.agentId)
 
-export interface TicketPromptContext {
+export interface TicketTracker {
+  databasePath?: string
+  cliPath?: string
+}
+
+export interface TicketPromptContext extends TicketTracker {
   assigneeName?: string
   projectPath?: string
   projectName?: string
-  // The DB the version instruction points at. Evals swap in a throwaway one.
-  databasePath?: string
   // This launch's session and tab, so the agent can name itself to the orchestrator (#124).
   sessionId?: string
   tabTitle?: string
@@ -329,8 +332,30 @@ export const withDatabasePathReplaced = (savedPrompt: string, replacement: strin
     savedPrompt
   )
 
-export const withLiveDatabasePath = (savedPrompt: string, databasePath?: string): string =>
-  withDatabasePathReplaced(savedPrompt, quotedTrackerDatabasePath(databasePath))
+const DATABASE_NOT_LIVE = '<ticket DB not live: use the tracker CLI>'
+
+export const trackerDatabaseReference = ({ databasePath, cliPath }: TicketTracker): string =>
+  cliPath ? DATABASE_NOT_LIVE : quotedTrackerDatabasePath(databasePath)
+
+export const trackerCliCommand = (
+  cliPath: string,
+  command: string,
+  projectPath: string | undefined,
+  options: Record<string, string>
+): string => {
+  const projectOption = projectPath ? { project: projectPath } : {}
+  const optionWords = Object.entries({ ...projectOption, ...options }).map(([name, value]) => `--${name} ${shellQuote(value)}`)
+  return [shellQuote(cliPath), command, ...optionWords].join(' ')
+}
+
+export const trackerCliNotice = ({ cliPath }: TicketTracker): string => {
+  if (!cliPath) return ''
+  return [
+    `Ticket tracker: use its CLI at ${shellQuote(cliPath)} (--help lists the commands). The SQLite file is not live: reads from phase999.sqlite are out of date and writes to it are lost.`,
+    'Never run sqlite3 on it, even where this prompt, a linked file or a CLAUDE.md says to. Do the same step with the CLI.',
+    'Rules here about the ticket database, such as read-only, apply to the CLI too.'
+  ].join('\n')
+}
 
 const nextLaneRulesInstruction = (
   ticket: Ticket,
@@ -355,13 +380,22 @@ const nextLaneRulesInstruction = (
   ].join('\n')
 }
 
-const localNextLaneWriteLines = (ticket: Ticket, context: TicketPromptContext): string[] => {
-  const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)
+const nextLaneCliCommand = (ticket: Ticket, cliPath: string, projectPath: string | undefined): string =>
+  trackerCliCommand(cliPath, `ticket update ${ticket.number}`, projectPath, { from: ticket.laneId, 'next-lane': '<lane id>' })
+
+const nextLaneSqlCommand = (ticket: Ticket, databasePath: string | undefined): string => {
+  const quotedDatabasePath = quotedTrackerDatabasePath(databasePath)
   const promptLaneId = sqlStringLiteral(ticket.laneId)
   const routeSql =
     "UPDATE tickets SET move_to_lane_id = '<lane id>', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') " +
     `WHERE id = ${sqlStringLiteral(ticket.id)} AND lane_id = ${promptLaneId};`
-  const routeCommand = `sqlite3 ${quotedDatabasePath} ${shellQuote(routeSql)}`
+  return `sqlite3 ${quotedDatabasePath} ${shellQuote(routeSql)}`
+}
+
+const localNextLaneWriteLines = (ticket: Ticket, { cliPath, databasePath, projectPath }: TicketPromptContext): string[] => {
+  const routeCommand = cliPath
+    ? nextLaneCliCommand(ticket, cliPath, projectPath)
+    : nextLaneSqlCommand(ticket, databasePath)
   return [
     "When one matches, set it before you move or complete the ticket, with that rule's lane id:",
     routeCommand,
@@ -451,7 +485,7 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const nextLaneId = effectiveNextLaneId(ticket, lane)
   const nextLaneValues = nextLaneTokenValues(nextLaneId, context.lanes)
   const promptWithGlobalRules = withGlobalRules(context.globalAgentRules, lane.agentPrompt)
-  const promptWithLiveDatabase = withLiveDatabasePath(promptWithGlobalRules, context.databasePath)
+  const promptWithLiveDatabase = withDatabasePathReplaced(promptWithGlobalRules, trackerDatabaseReference(context))
   const lanePrompt = fillTokens(promptWithLiveDatabase, NEXT_LANE_TOKENS, nextLaneValues, variables)
   const agentFileContext = context.agentFileContext
   const isOldAgentCopy = agentFileContext !== undefined && isAppWrittenAgentCopy(agentFileContext.content, lane)
@@ -461,6 +495,7 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const isLocal = !remoteHost
   const metadataTicket = isLocal ? ticket : withoutLocalPaths(ticket)
   const ticketMetadata = ticketMetadataLines(metadataTicket, lane, context)
+  const trackerNotice = isLocal ? trackerCliNotice(context) : ''
   const ticketDescription = fillVariables(ticket.description.trim(), variables)
   const localFullAutoInstruction = context.headlessSessionName ? HEADLESS_FULL_AUTO_INSTRUCTION : FULL_AUTO_INSTRUCTION
   const fullAutoInstruction = isLocal ? localFullAutoInstruction : REMOTE_FULL_AUTO_INSTRUCTION
@@ -473,6 +508,7 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
     lanePrompt,
     laneFileContext,
     ticketMetadata,
+    trackerNotice,
     sessionIdentity,
     ticketDescription,
     nextLaneRules,

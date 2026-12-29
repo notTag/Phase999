@@ -11,7 +11,7 @@ import { LEAD_ORCHESTRATOR_RUN_KEY, isRemoteMachine } from '@/shared/projectType
 import { useMachinesStore } from '@/stores/machines'
 import { checkOpenSessions, type SessionList } from '@/stores/openSessions'
 import { useBoardContext } from './boardContext'
-import { useLeadLaunch } from './leadLaunch'
+import { TicketTrackerError, useLeadLaunch } from './leadLaunch'
 
 const props = defineProps<{ laneId?: string }>()
 const emit = defineEmits<{ close: [] }>()
@@ -109,7 +109,7 @@ const runLead = async () => {
   try {
     showLead(await startLead())
   } catch (error) {
-    const startError = `Couldn't start the Lead: ${ipcErrorMessage(error)}`
+    const startError = error instanceof TicketTrackerError ? error.message : `Couldn't start the Lead: ${ipcErrorMessage(error)}`
     leadStartError.value = startError
     if (isClosed) store.error = startError
   } finally {

@@ -44,7 +44,7 @@ import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import { RELEASE_LANE_ID } from '@/shared/release'
 import { useMachinesStore } from '@/stores/machines'
-import { scriptLaunchOf } from '@/stores/agentRuns'
+import { agentLaunchLabel, scriptLaunchOf } from '@/stores/agentRuns'
 import { laneScriptRefusal } from '@/stores/laneScripts'
 import { useReleaseStore } from '@/stores/release'
 import {
@@ -748,6 +748,12 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
   })
   if (scriptRefusal) {
     store.error = scriptRefusal
+    return
+  }
+  const launchLabel = agentLaunchLabel(plan, picks.terminalId === HEADLESS_AUTO_RUN_ID)
+  const trackerProblem = launchLabel && (await store.ticketTrackerProblem(launchLabel))
+  if (trackerProblem) {
+    store.error = trackerProblem
     return
   }
   const waitsEnded = await endWaitsOf(requestedTickets)

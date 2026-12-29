@@ -59,6 +59,7 @@ import {
   skippedRunsNotice,
   splitRunnable,
   ticketTabTitle,
+  trackerCliNotice,
   type AgentRetryEvent,
   type AutoRunLaunchEntry,
   type HeadlessAutoRunEntry,
@@ -239,6 +240,12 @@ export const scriptLaunchOf = (laneId: string, plan: LaneLaunchPlan, tickets: Ti
   return { laneId, runsTickets, runsOrchestrator, ticketIds: tickets.map(({ id }) => id) }
 }
 
+export const agentLaunchLabel = (plan: LaneLaunchPlan, isHeadless = false): string | undefined => {
+  if (plan.tickets === 'agent') return 'Agent'
+  if (plan.orchestrator !== 'agent') return undefined
+  return isHeadless ? 'Headless orchestrator' : 'Orchestrator'
+}
+
 const launchHandoffGroup = async (
   store: ProjectsStore,
   projectPath: string,
@@ -270,6 +277,12 @@ const launchHandoffGroup = async (
   const scriptRefusal = startableTickets.length > 0 ? await laneScriptRefusal(scriptCheck) : undefined
   if (scriptRefusal) {
     store.noteFailedHandoffs(projectPath, startableHandoffs, { reason: scriptRefusal, canPass: false })
+    return []
+  }
+  const launchLabel = startableTickets.length > 0 ? agentLaunchLabel(plan) : undefined
+  const trackerProblem = launchLabel && (await store.ticketTrackerProblem(launchLabel))
+  if (trackerProblem) {
+    store.noteFailedHandoffs(projectPath, startableHandoffs, { reason: trackerProblem, canPass: false })
     return []
   }
   const runsTicketScripts = plan.tickets === 'script'
@@ -338,7 +351,7 @@ const launchHandoffGroup = async (
   const ticketHost = ticketMachinesHost(remoteHostLabels)
   const needsPolling = Boolean(ticketHost) || runsTicketScripts
   const orchestratorLane = needsPolling ? { ...toLane, orchestratorPollActive: true } : toLane
-  const boardContext = orchestratorPromptContext(store.board(projectPath), projectPath, terminal, store.state.defaultAgentOrchestratorPrompt ?? '', store.databasePath)
+  const boardContext = orchestratorPromptContext(store.board(projectPath), projectPath, terminal, store.state.defaultAgentOrchestratorPrompt ?? '', store.ticketTracker)
   const generatedContext = { ...boardContext, projectName: store.projectName(projectPath), placement: { ticketHost }, ticketsRunScripts: runsTicketScripts }
   const readOrchestratorFiles = () => Promise.all([
     store.readLaneMarkdownContext(projectPath, toLane, 'orchestrator'),
@@ -1344,7 +1357,14 @@ export async function resumeTicketAgent(store: ProjectsStore, projectPath: strin
   if (!run || !canResume(ticket, agent) || store.agentRunning[ticket.id]) return
   store.agentRunning[ticket.id] = true
   try {
-    const command = agentResumeCommand(agent, run, RESUME_PROMPT)
+    const trackerProblem = await store.ticketTrackerProblem('Agent')
+    if (trackerProblem) {
+      store.error = trackerProblem
+      return
+    }
+    const trackerNotice = run.host ? '' : trackerCliNotice(store.ticketTracker ?? {})
+    const resumePrompt = [RESUME_PROMPT, trackerNotice].filter(Boolean).join('\n\n')
+    const command = agentResumeCommand(agent, run, resumePrompt)
     const terminal = resolveAutoRunTerminal(run.terminalId, useOpenInStore().selectedId)
     const ticketLane = currentLaneOf(getBoard(store.state, projectPath), ticket)
     const tabTitle = ticketTabTitle(ticket, ticketLane, run.sessionId)

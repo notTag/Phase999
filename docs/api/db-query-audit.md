@@ -77,7 +77,7 @@ The log does not name the kind of agent on each line. Nearly all of it is ticket
 | P6 | `SELECT number, title, lane_id, branch_name, pull_request_url[, tabTitle][, version], description FROM tickets WHERE project_path=? AND number IN ({{ticket_numbers}})` | `AgentOrchestratorPrompt.md` in `Idea`, `PRD`, `In-Development`, `Merge-Request`, `In-Dev-Env` | LO | read | tickets | Poll a fixed list of tickets | E1 with `numbers` |
 | P7 | `SELECT agent_run_json FROM tickets WHERE project_path=? AND number=?` | `Merge-Request/AgentPrompt.md` | TA | read | tickets | Note session and start time before merging | E2 |
 
-- The other files under `SwimlaneAgentPrompt/` contain no SQL.
+- Since #342 no file under `SwimlaneAgentPrompt/` contains SQL: P6 is `{{ticket_state}}` and P7 is written in words. On the API, P1–P5 are CLI commands.
 - 20 lanes across 4 boards also store a filled-in orchestrator prompt containing `sqlite3` in `swim_lanes.current_agent_orchestrator_prompt`. Editing the files or the builders does not change those copies.
 - **The app default orchestrator prompt** has no SQL of its own. It uses `{{ticket_state}}`, which P2 fills in.
 - **Checklist and version:** the ticket asks for their prompt commands, but no prompt builder emits one. Agents write their own (A17), or run `bun run set-version` (C1).

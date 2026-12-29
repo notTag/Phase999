@@ -668,6 +668,8 @@ None
 - Should a Shift-click still measure from a ticket Auto Run just launched (code review)?
 	- Answer (review agent): no. It would check the running ticket again and the next Auto Run would start a second agent, so launching the anchor ticket clears the anchor
 
+## Ticket #342, Idea lane, 2026-12-28
+
 ## Ticket #379, Idea lane, 2026-12-28
 
 ### Open
@@ -675,6 +677,17 @@ None
 None
 
 ### Answered
+
+- Should the "SQLite file is not live" line appear only when a prompt contains `sqlite3`?
+	- Answer (Idea agent): no, on every local prompt in API mode. A text check misses the bare `SELECT` in `Merge-Request/AgentPrompt.md`, linked files, and any `CLAUDE.md`
+- How can one `SwimlaneAgentPrompt/` file serve both backends?
+	- Answer (Idea agent): the orchestrator files use the existing `{{ticket_state}}` token, and the Merge Request agent file describes the read in words
+- What does `{{database_path}}` fill in on the API?
+	- Answer (Idea agent): a "not live, use the CLI" placeholder, as it does for a remote orchestrator
+- Do 20 lanes still store `sqlite3` in their orchestrator prompt?
+	- Answer (Idea agent, checked in the live database): yes, 5 each on electron-app, Space-Tag-App, P999-Web and syzr
+
+## Ticket #342, Product Requirements Document lane, 2026-12-28
 
 - Which headers get the Support button?
 	- Answer (Idea agent, from the title): the projects dashboard and the ticket board
@@ -692,6 +705,50 @@ None
 None
 
 ### Answered
+
+- What happens in API mode if the app can't tell which backend it is on?
+	- Answer (PRD agent): it doesn't start the agent. Today's fallback is the default SQLite path, which would be the stale file
+- Can development start now?
+	- Answer (Lead orchestrator): no, not until #341 is merged. Order: #338, #339, #340, #341, #342
+- Are the test-app and scale-test scripts moved to the API here?
+	- Answer (PRD agent): no. They keep copying the SQLite file, and the README says it is stale in API mode
+
+## Ticket #342, In Development lane, 2026-12-29
+
+### Open
+
+- Two behavioral eval cases fail the same way on SQLite and on the API, because the case no longer matches the lane prompt. Change the cases here, or in their own ticket?
+	- `in-dev/basic` expects `mise run release:*` and a move to `in-production`, but the lane prompt is now "Wait for a message from the agent orchestrator for instructions."
+	- `prd/clear` always demands a full PRD, but the lane prompt lets the agent skip one. It passed 1 of 3 runs on each backend
+
+### Answered
+
+- What should prompts name when the server isn't on the CLI's default port, or the app runs with another data folder?
+	- Answer (In Development agent): a launcher the app writes, `<userData>/ticket-cli`, that sets both. The plain CLI would talk to another server, possibly the real board
+- What happens when the configured `url` is one the CLI can't reach (`https` or `[::1]`)?
+	- Answer (In Development agent): no agent starts and the notice says why, because every tracker command would fail or reach another server
+- The API's `watchLane` filter misses merged tickets that never ran in the Release lane. Change the server?
+	- Answer (In Development agent): no, the server is out of scope. That lane's prompt gets a second command that lists the whole lane
+- `--numbers 0` is refused by the CLI, but orchestrator prompts say to use 0 when no ticket is followed
+	- Answer (In Development agent): the prompt says to leave out `--numbers` then
+
+## Ticket #342, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Who moves #342 to In Development once #341 is merged? The design is done, and the ticket is held in Design until then
+	- Answer (2026-12-29): #341 was merged as PR #400 and the ticket was then moved to In Development
+
+- Where do the "not live" lines go in a prompt?
+	- Answer (Design agent): right after the project lines for orchestrators and right after the ticket details for ticket agents
+- Could an orchestrator read "use the CLI" as permission to write?
+	- Answer (Design agent): the last "not live" line says rules about the ticket database, such as read-only, apply to the CLI too
+- Is the `{{database_path}}` placeholder safe inside an old `sqlite3` command?
+	- Answer (Design agent, run in bash and zsh): yes, the shell reads `<ticket` as a missing file and the command fails without creating anything
 
 - Link element or button?
 	- Answer (PRD agent): a button that calls `window.open`. All header styles target `button`, and the main process already sends web URLs to the browser
@@ -2162,3 +2219,16 @@ None
 	- Answer (review agent): nothing. The local file is not the board there, so a script's write would have been lost
 - Can Get update turn a lane to Script while an older path is still saved on it?
 	- Answer (review agent, from the PRD): yes, R11 keeps the local path. The publisher can't choose or change the file
+
+## Ticket #342, Merge Request Review lane, 2026-12-29
+
+### Open
+
+- `in-dev/basic` and `prd/clear` don't match their lane prompts on either backend. Update the cases in this PR, or in their own ticket? The lane's orchestrator is asking the user
+
+### Answered
+
+- Do the edits to `SwimlaneAgentPrompt/` stay within what the ticket names?
+	- Answer (review agent, from the diff): yes. Only the P6 query lines and the P7 line changed. The `<db>` placeholder went with the P6 query, which the ticket says to replace with `{{ticket_state}}`
+- Does a session resumed after a switch to the API learn that the SQLite file is out of date?
+	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac

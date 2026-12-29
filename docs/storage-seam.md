@@ -2,7 +2,7 @@
 
 The app reaches its data through `StateStorage` (`electron/storage/storage.ts`), an async interface with two implementations:
 
-- **SQLite, the default:** `sqliteStorage` wraps `StateRepository` (`electron/storage/stateRepository.ts`), which stays synchronous inside. `pt` and the evals use the class directly.
+- **SQLite, the default:** `sqliteStorage` wraps `StateRepository` (`electron/storage/stateRepository.ts`), which stays synchronous inside. `pt` and SQLite-mode evals use the class directly.
 - **API:** `ApiStorage` (`electron/storage/apiStorage.ts`) calls the Go server. `backend.json` picks it; see README → Running the app on the API.
 
 `prepareStorage` (`electron/storage/backend.ts`) picks one at launch. The same tests run against both. `scripts/set-ticket-version.mjs` writes `tickets.version` directly in SQLite mode. This page lists what callers depend on. For the tables themselves, see README → Data storage.
@@ -45,6 +45,15 @@ The web server is a second caller of `StateRepository`. It opens one instance pe
 - WAL mode plus `busy_timeout = 5000`, so readers don't block the writer and a competing writer waits instead of failing. Writes use `BEGIN IMMEDIATE`.
 - `hasExternalChanges()` compares `PRAGMA data_version` with its value at the last read. The value only moves when another connection commits.
 - Conflict model: last writer wins per field. Nothing merges or detects conflicts, except the optional `fromLaneId` guard on `moveTicket`.
+
+## What prompts name
+
+Agents reach the tracker from their own shell, so each prompt names it. `ticketTrackerOf` (`electron/ticketTracker.ts`) answers `app:ticket-tracker` with exactly one of:
+
+- `databasePath`, on SQLite: prompts carry `sqlite3` commands on it.
+- `cliPath`, on the API: prompts carry CLI commands, and no path of the SQLite file. It is `cliPath` from `backend.json`, or the launcher `<userData>/ticket-cli` when the port or data folder is not the CLI's default.
+
+The renderer asks before it starts any agent or orchestrator. If the answer fails, nothing starts and a notice says why, because a guessed default would be the stale file.
 
 ## How the API implementation differs
 

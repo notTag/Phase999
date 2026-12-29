@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { toRaw, watch } from 'vue'
 
 import { phase999Api } from '@/services/phase999Api'
+import type { TicketTracker } from '@/shared/agents'
 import { projectFolderName } from '@/components/board/boardFormat'
 import * as laneScripts from '@/stores/laneScripts'
 import * as agentRuns from '@/stores/agentRuns'
@@ -104,7 +105,7 @@ interface ProjectsStoreState {
   agentFileLaneIds: Record<string, string[]>
   laneStoreEntries: LaneStoreEntry[]
   workflowStoreEntries: WorkflowStoreEntry[]
-  databasePath?: string
+  ticketTracker?: TicketTracker
   boardsOpenedThisSession: string[]
 }
 
@@ -918,15 +919,24 @@ export const useProjectsStore = defineStore('projects', {
       }))
     },
 
-    async ensureDatabasePath() {
-      this.databasePath ??= await phase999Api.getDatabasePath().catch(() => undefined)
+    async ensureTicketTracker() {
+      this.ticketTracker ??= await phase999Api.getTicketTracker()
+    },
+
+    async ticketTrackerProblem(notStarted: string): Promise<string | undefined> {
+      try {
+        this.ticketTracker = await phase999Api.getTicketTracker()
+        return undefined
+      } catch (error) {
+        return `${notStarted} not started: could not check where this app stores its tickets: ${ipcErrorMessage(error)}`
+      }
     },
 
     async load() {
       this.loading = true
       this.error = null
       try {
-        const [state] = await Promise.all([phase999Api.getProjectState(), this.ensureDatabasePath()])
+        const [state] = await Promise.all([phase999Api.getProjectState(), this.ensureTicketTracker().catch(() => undefined)])
         this.state = state
         this.loaded = true
       } catch (error) {
@@ -954,7 +964,7 @@ export const useProjectsStore = defineStore('projects', {
         .then(async () => {
           const freshState = await phase999Api.refreshProjectState()
           if (!freshState) return
-          await this.ensureDatabasePath()
+          await this.ensureTicketTracker().catch(() => undefined)
           handoffs = await this.adoptFreshState(freshState)
         })
       try {
@@ -1031,7 +1041,7 @@ export const useProjectsStore = defineStore('projects', {
       const lanes = boardLanesWithUnassigned(board)
       const { globalAgentRules, standingAnswers, variables } = board
       const projectName = this.projectName(projectPath)
-      return { assigneeName: assignee?.name, projectPath, projectName, lanes, globalAgentRules, standingAnswers, variables, databasePath: this.databasePath }
+      return { assigneeName: assignee?.name, projectPath, projectName, lanes, globalAgentRules, standingAnswers, variables, ...this.ticketTracker }
     },
 
     projectName(projectPath: string): string {

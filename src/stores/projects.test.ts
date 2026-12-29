@@ -898,18 +898,18 @@ describe('load', () => {
 
     await store.refresh()
 
-    expect(store.databasePath).toBe('/tmp/x y/phase999.sqlite')
+    expect(store.ticketTracker).toEqual({ databasePath: '/tmp/x y/phase999.sqlite' })
   })
 
   it('still loads the boards when the database path is unavailable', async () => {
     api.getProjectState.mockResolvedValue(stateWithTicketIn('dev'))
-    api.getDatabasePath.mockRejectedValueOnce(new Error('no handler'))
+    api.getTicketTracker.mockRejectedValueOnce(new Error('no handler'))
     const store = useProjectsStore()
 
     await store.load()
 
     expect(store.loaded).toBe(true)
-    expect(store.databasePath).toBeUndefined()
+    expect(store.ticketTracker).toBeUndefined()
   })
 })
 
@@ -1011,6 +1011,37 @@ describe('Auto Run on a remote machine', () => {
     const remote = { machine: MACHINE }
     expect(api.openProjectIn).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', resumeCommand, expect.any(String), remote)
     expect(storedRun(store)).toMatchObject({ status: 'running', host: MACHINE })
+  })
+
+  it.each([
+    { host: undefined, isTold: true },
+    { host: MACHINE, isTold: false }
+  ])('tells a session resumed on $host about the ticket CLI: $isTold (#342)', async ({ host, isTold }) => {
+    const { store } = storeWithDevTicket()
+    const ticket = getBoard(store.state, PROJECT_PATH).tickets[0]
+    const at = '2026-01-01T00:00:00.000Z'
+    ticket.agentRun = { at, laneId: 'dev', output: '', status: 'interrupted', mode: 'terminal', sessionId: SESSION_ID, agentId: 'claude-code', host }
+    api.openProjectIn.mockResolvedValue(undefined)
+    api.getTicketTracker.mockResolvedValueOnce({ cliPath: '/opt/cli' })
+
+    await store.resumeTicketAgent(PROJECT_PATH, ticket)
+
+    const [, , command] = api.openProjectIn.mock.calls[0]
+    expect(command.includes('/opt/cli')).toBe(isTold)
+  })
+
+  it('resumes nothing while the ticket tracker is unknown (#342)', async () => {
+    const { store } = storeWithDevTicket()
+    const ticket = getBoard(store.state, PROJECT_PATH).tickets[0]
+    const at = '2026-01-01T00:00:00.000Z'
+    ticket.agentRun = { at, laneId: 'dev', output: '', status: 'interrupted', mode: 'terminal', sessionId: SESSION_ID, agentId: 'claude-code' }
+    api.getTicketTracker.mockRejectedValueOnce(new Error('no handler'))
+
+    await store.resumeTicketAgent(PROJECT_PATH, ticket)
+
+    expect(api.openProjectIn).not.toHaveBeenCalled()
+    expect(store.error).toBe('Agent not started: could not check where this app stores its tickets: no handler')
+    expect(store.agentRunning[ticket.id]).toBe(false)
   })
 
   it('records a remote headless run against its machine and remote repo', async () => {
