@@ -369,9 +369,11 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     await fetchMissingVersionTags(projectPath, publishedTags)
     return Promise.all(
       entries.map(async (entry): Promise<TicketWithPullRequest> => {
-        const mergeCommit = entry.pullRequest?.merge_commit_sha
-        if (entry.reason || !mergeCommit) return entry
-        return { ...entry, shippedVersion: await shippedVersionOf(projectPath, mergeCommit, publishedTags) }
+        const { pullRequest } = entry
+        const mergeCommit = pullRequest?.merge_commit_sha
+        if (!mergeCommit || notReadyReason(pullRequest)) return entry
+        const shippedVersion = await shippedVersionOf(projectPath, mergeCommit, publishedTags)
+        return shippedVersion ? { ...entry, reason: undefined, shippedVersion } : entry
       })
     )
   }

@@ -667,6 +667,19 @@ describe('release service', { timeout: 30_000 }, () => {
       expect(versionByTicket()).toEqual({ 1: '1.9.0' })
     })
 
+    it('stamps a ticket that shipped from a release branch that never reached main', async () => {
+      git('switch', '-c', 'release/1.0.x')
+      mergeTicket(1)
+      mergedInto[1] = 'release/1.0.x'
+      publishVersion('1.0.1')
+      git('switch', 'main')
+      mergeTicket(2)
+      publishVersion('1.1.0')
+      const { run } = await releaseNow()
+      expect(run.status).toBe('released')
+      expect(versionByTicket()).toEqual({ 1: '1.0.1', 2: '1.1.0' })
+    })
+
     it('treats a ticket that is only in an unpublished tag as unreleased', async () => {
       mergeTicket(1)
       setVersion('1.1.0')
