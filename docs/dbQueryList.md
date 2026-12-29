@@ -7758,3 +7758,17 @@ pt ticket update 396 --append-description-file <scratchpad>/append.md --next-lan
 pt ticket get 396 --fields laneId,moveToLaneId,branchName,worktreePath,description
 pt ticket move 396 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
 ```
+
+## 2026-12-29 — ticket #396 Design lane (session a08973a3)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. Ticket writes go through `bun run pt`.
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket get 396 --fields laneId,moveToLaneId,nextLaneRules,images
+pt lanes list
+pt ticket update 396 --append-description-file <scratchpad>/append.md --images-file <scratchpad>/images.json
+pt ticket get 396 --fields laneId,images,description
+pt ticket move 396 --to in-development --from 85cbe823-60ff-4ab2-9268-6e025800da00
+```

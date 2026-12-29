@@ -1301,3 +1301,18 @@ None
 	- Answer (PRD agent): yes, for tickets that are on, but only lanes that are on. The ticket can still be moved into one
 - What about a ticket in No status?
 	- Answer (PRD agent): same rule. No status has no Full auto unless one was saved, so it counts as off
+
+## Ticket #396, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How does the button show that the ticket is on but not applied?
+	- Answer (Design agent): "Full auto: On · lane off", dashed and not filled. The label keeps the ticket's own value, because that is what a click changes. The lane's name is in the tooltip and the hint, since long names don't fit the header
+- Does the hint show when the ticket has no Next Lane?
+	- Answer (Design agent): yes, while the lane overrides it. It is the only visible text in the ticket window that names the lane
+- Does the "ready" badge replace the overridden badge once the work is done?
+	- Answer (Design agent): no, both show. One says why the ticket stopped, the other where it goes next
