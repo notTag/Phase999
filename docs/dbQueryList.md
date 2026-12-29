@@ -6808,7 +6808,7 @@ SELECT pull_request_url, move_to_lane_id FROM tickets WHERE id='<ticket>';
 SELECT id,next_lane_id FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';
 -- after the merge
 .backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET pull_request_state='merged', pull_request_merged_at='<merged-at>', lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
 Throwaway test app copy (`scripts/test-app.mjs`), deleted afterwards. `<board>` = its `projects/test-board`:
