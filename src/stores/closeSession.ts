@@ -49,11 +49,12 @@ export const runningTicketOf = (store: ProjectsStore, { owner }: OpenSession): T
   return ticket?.agentRun?.status === 'running' ? ticket : undefined
 }
 
-export const wasRestarted = (store: ProjectsStore, session: OpenSession): boolean => {
-  const { owner } = session
-  const runningTicket = runningTicketOf(store, session)
-  if (owner.kind !== 'ticket' || !runningTicket) return false
-  return runningTicket.agentRun?.startedAt !== owner.runStartedAt
+export const closeRefusal = (store: ProjectsStore, session: OpenSession): string | undefined => {
+  const { owner, tab } = session
+  const run = runningTicketOf(store, session)?.agentRun
+  if (owner.kind !== 'ticket' || !run) return undefined
+  if (run.startedAt !== owner.runStartedAt) return RUN_RESTARTED
+  return tab || run.sessionId ? undefined : NO_SESSION_ID
 }
 
 export const canResumeOnceClosed = (store: ProjectsStore, session: OpenSession): boolean => {
@@ -145,14 +146,13 @@ export const closeSession = async (
   endedTabReference?: string
 ): Promise<SessionClose> => {
   try {
-    if (wasRestarted(store, session)) return notClosed(RUN_RESTARTED)
+    const refusal = closeRefusal(store, session)
+    if (refusal) return notClosed(refusal)
     if (session.tab) {
       const close = await closeTabSession(store, session, session.tab, endedTabReference)
       if (!close.closed || session.owner.kind !== 'lead') return close
       return { closed: true, leadStillRunning: await leadLeftAfterTabClosed(store, session.owner.projectPath) }
     }
-    const runningTicket = runningTicketOf(store, session)
-    if (runningTicket && !runningTicket.agentRun?.sessionId) return notClosed(NO_SESSION_ID)
     const end = await endHeadlessSession(store, session)
     return end.ended ? CLOSED : notClosed(notEndedMessage(end, session.machineRef, false))
   } catch (error) {

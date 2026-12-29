@@ -7613,3 +7613,40 @@ At the end, after a `.backup`:
 UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr>', updated_at='<now>' WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #385 Merge Request Review lane (session 4843f1d0)
+
+Scratch copy of the app database, made by `bun run test-app` and deleted afterwards:
+
+```sql
+PRAGMA table_info(tickets);
+SELECT path, status, archived FROM projects WHERE path LIKE '%test-board%' OR archived=0;
+SELECT id, name, position FROM swim_lanes WHERE project_path LIKE '%test-board%';
+SELECT count(*) FROM tickets WHERE project_path LIKE '%test-board%';
+UPDATE projects SET status='active' WHERE path='<test-board>';
+INSERT INTO tickets(id, project_path, lane_id, number, title, description, created_at, updated_at, agent_run_json, full_auto, model, move_on_complete, machine) VALUES (...);
+UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.status','running','$.startedAt','<later>') WHERE id='t385-903';
+SELECT number, json_extract(agent_run_json,'$.status'), lane_id FROM tickets WHERE project_path='<test-board>' ORDER BY number;
+```
+
+App database (`phase999.sqlite`):
+
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=385;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND closed_at IS NULL AND (title LIKE '%tab%' OR title LIKE '%headless%' OR title LIKE '%kill%' OR title LIKE '%codex%') ORDER BY number DESC LIMIT 40;
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+```
+
+After a `.backup`, `pt ticket create` added #387 and #388 to the backlog, then:
+
+```sql
+PRAGMA integrity_check;
+```
+
+At the merge, after a `.backup`:
+
+```sql
+SELECT agent_run_json FROM tickets WHERE project_path='<repo>' AND number=385;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', pull_request_merged_at='<merged-at>', updated_at='<now>' WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

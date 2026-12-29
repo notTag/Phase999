@@ -1191,3 +1191,18 @@ None
 	- Answer (Development agent): in the app's error banner, as a failed Lead start does. There is no row left to show it under
 - Does closing the local tab end an orchestrator on another machine?
 	- Answer (Development agent): not checked. No SSH host could be logged in to on 2026-12-28
+
+## Ticket #385, Merge Request Review lane, 2026-12-28
+
+### Open
+
+- Can closing an orchestrator on another machine ship without a test on a second machine? (asked through the Lead Orchestrator)
+	- Tested by the review agent over a real ssh connection to a temporary sshd on this Mac: ending the local `ssh -t` ended the remote Claude Code session in 6 to 8 seconds
+	- Not covered: a machine that stops answering. The app doesn't check the remote process, so the row goes away as closed while the agent may keep running there until that machine notices the lost connection
+
+### Answered
+
+- What does × do when the ticket was started again while the window was open?
+	- Answer (review agent): nothing is closed, and the row says to reopen the window
+- What does × do on a headless run without a session id?
+	- Answer (review agent): it says the app can't end it. #388 covers ending those

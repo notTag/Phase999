@@ -2,7 +2,7 @@ import { nextTick, onBeforeUnmount, reactive } from 'vue'
 import { closeButtonLabel } from '@/components/openTabCloseText'
 import type { RowErrors } from '@/components/openTabFocus'
 import type { OpenSession } from '@/shared/openSessions'
-import { canResumeOnceClosed, closeSession, runningTicketOf, wasRestarted } from '@/stores/closeSession'
+import { canResumeOnceClosed, closeRefusal, closeSession, runningTicketOf } from '@/stores/closeSession'
 import type { ProjectsStore } from '@/stores/projects'
 
 interface PendingClose {
@@ -86,7 +86,7 @@ export const useOpenTabClose = (
     request: (session: OpenSession, event: MouseEvent) => {
       if (closingKeys.has(session.key)) return
       const closeButton = event.currentTarget as HTMLElement
-      const needsNoQuestion = endedTabReferences.has(session.key) || wasRestarted(store, session)
+      const needsNoQuestion = endedTabReferences.has(session.key) || closeRefusal(store, session) !== undefined
       if (needsNoQuestion) return void close(session, closeButton)
       const isRunOver = session.owner.kind === 'ticket' && !runningTicketOf(store, session)
       tabClose.pending = { session, isRunOver, isResumable: canResumeOnceClosed(store, session), closeButton }
