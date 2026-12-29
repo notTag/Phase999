@@ -29,6 +29,7 @@ CREATE TABLE projects (
   global_agent_rules_json text COLLATE "C",
   global_orchestrator_rules_json text COLLATE "C",
   standing_answers_json text COLLATE "C",
+  variables_json text COLLATE "C",
   lead_orchestrator_prompt text COLLATE "C",
   lead_orchestrator_file_path text COLLATE "C" NOT NULL DEFAULT '',
   lead_orchestrator_poll_minutes bigint NOT NULL DEFAULT 2,

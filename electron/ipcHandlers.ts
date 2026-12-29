@@ -952,6 +952,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return toPlainJson(await repository.setStandingAnswers(normalizePath(projectPath), answers))
     },
 
+    'project:set-variables': async (payload, { repository }) => {
+      const { projectPath, variables } = (payload ?? {}) as { projectPath?: unknown; variables?: unknown }
+      const isVariable = (entry: { key?: unknown; value?: unknown } | null) => typeof entry?.key === 'string' && typeof entry.value === 'string'
+      const isVariableList = Array.isArray(variables) && variables.every(isVariable)
+      if (typeof projectPath !== 'string' || !isVariableList) throw new Error('Invalid variables payload.')
+      return toPlainJson(await repository.setVariables(normalizePath(projectPath), variables))
+    },
+
     'project:set-lead-orchestrator-prompt': async (payload, { repository }) => {
       const { projectPath, prompt } = (payload ?? {}) as { projectPath?: unknown; prompt?: unknown }
       if (typeof projectPath !== 'string' || typeof prompt !== 'string') throw new Error('Invalid Lead orchestrator prompt payload.')

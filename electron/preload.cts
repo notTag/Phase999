@@ -7,6 +7,7 @@ import type {
   TicketWorktreeRequest,
   LaneMarkdownKind,
   LaneWritePatch,
+  BoardVariable,
   LeadOrchestratorSettings,
   Phase999State,
   ProjectWritePatch,
@@ -108,6 +109,8 @@ contextBridge.exposeInMainWorld('phase999', {
     invokePlain('project:set-global-rules', { projectPath, kind, rules }),
   setStandingAnswers: (projectPath: string, answers: string[]) =>
     invokePlain('project:set-standing-answers', { projectPath, answers }),
+  setVariables: (projectPath: string, variables: BoardVariable[]) =>
+    invokePlain('project:set-variables', { projectPath, variables }),
   setLeadOrchestratorPrompt: (projectPath: string, prompt: string) =>
     invokePlain('project:set-lead-orchestrator-prompt', { projectPath, prompt }),
   updateLeadOrchestratorSettings: (projectPath: string, patch: LeadOrchestratorSettings) =>

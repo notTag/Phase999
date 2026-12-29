@@ -1,7 +1,7 @@
 import type { SwimLane } from './tickets.js'
-import { type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } from './board.js'
-import { isFullAuto, laneHasAgentWork, promptRules, rulesToPrompt, standingAnswersSection, withGlobalRules } from './moveRules.js'
-import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext, withDatabasePathReplaced, withLiveDatabasePath } from './agents.js'
+import { type BoardVariable, type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } from './board.js'
+import { isFullAuto, laneHasAgentWork, promptRules, rulesToPrompt, withGlobalRules } from './moveRules.js'
+import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, filledStandingAnswersSection, fillTokens, fillVariables, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext, withDatabasePathReplaced, withLiveDatabasePath } from './agents.js'
 import { plural } from './github.js'
 import { RELEASE_LANE_ID } from './release.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
@@ -178,6 +178,7 @@ export interface OrchestratorPromptContext {
   appDefaultPrompt: string
   globalRules?: string[]
   standingAnswers?: string[]
+  variables?: BoardVariable[]
 }
 
 const THIS_MAC = 'this Mac'
@@ -231,7 +232,8 @@ export const orchestratorPromptContext = (
   databasePath,
   appDefaultPrompt,
   globalRules: board.globalOrchestratorRules,
-  standingAnswers: board.standingAnswers
+  standingAnswers: board.standingAnswers,
+  variables: board.variables
 })
 
 // Warp tabs exit with their agent (`; exit`, warpTabConfigToml), so ending the
@@ -560,7 +562,7 @@ const filledSavedPrompt = (
   context: OrchestratorPromptContext
 ): string => {
   const tokenizedPrompt = withDatabasePathToken(savedPrompt)
-  const filledPrompt = withoutEmptyTokenGaps(fillTokens(tokenizedPrompt, ORCHESTRATOR_PROMPT_TOKENS, parts))
+  const filledPrompt = withoutEmptyTokenGaps(fillTokens(tokenizedPrompt, ORCHESTRATOR_PROMPT_TOKENS, parts, context.variables))
   const placesItsOwnFacts = savedPrompt.toLowerCase().includes(ORCHESTRATOR_PROMPT_TOKENS.machine)
   if (placesItsOwnFacts || isLocalPlacement(context.placement)) return filledPrompt
   return [filledPrompt, parts.machine].join('\n\n')
@@ -578,9 +580,9 @@ export const orchestratorPrompt = (
   const savedPrompt = withGlobalRules(context.globalRules, laneOrchestratorPrompt(lane, context.appDefaultPrompt))
   const filledPrompt = filledSavedPrompt(savedPrompt, parts, context)
   const prompt = [projectIdentityLines(parts), filledPrompt].join('\n\n')
-  const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts)
+  const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts, context.variables)
   const promptWithFile = withAdditionalContext(prompt, filledOrchestratorFileContext)
-  return [promptWithFile, standingAnswersSection(context.standingAnswers)].filter(Boolean).join('\n\n')
+  return [promptWithFile, filledStandingAnswersSection(context.standingAnswers, context.variables)].filter(Boolean).join('\n\n')
 }
 
 export const buildOrchestratorLaunch = (
@@ -703,15 +705,18 @@ export const knownLeadOrchestratorSettings = (
 export type LeadOrchestratorBoard = Pick<ProjectBoard, 'leadOrchestratorPrompt' | 'leadOrchestratorSettings'>
 
 export const leadOrchestratorPrompt = (context: OrchestratorPromptContext, board: LeadOrchestratorBoard): string => {
+  const { variables } = context
   const projectName = context.projectName || context.projectPath
   const identity = [`Project: ${projectName}`, `Project id: ${context.projectPath}`].join('\n')
   const savedPrompt = withLiveDatabasePath(leadOrchestratorSavedPrompt(board), context.databasePath).trim()
-  const promptWithFile = withAdditionalContext([identity, savedPrompt].join('\n\n'), context.additionalContext)
+  const filledPrompt = fillVariables(savedPrompt, variables)
+  const filledFileContext = filledMarkdownContext(context.additionalContext, {}, {}, variables)
+  const promptWithFile = withAdditionalContext([identity, filledPrompt].join('\n\n'), filledFileContext)
   const savedPoll = board.leadOrchestratorSettings ?? {}
   const runsOnAnotherMachine = Boolean(context.placement?.orchestratorHost)
   const poll = runsOnAnotherMachine ? { ...savedPoll, orchestratorPollActive: true } : savedPoll
   const pollStep = leadPollStep(poll)
-  const standingAnswers = standingAnswersSection(context.standingAnswers)
+  const standingAnswers = filledStandingAnswersSection(context.standingAnswers, variables)
   const sections = [promptWithFile, leadBoardContext(context), pollStep, standingAnswers, LEAD_SAFETY_RULES]
   return sections.filter(Boolean).join('\n\n')
 }

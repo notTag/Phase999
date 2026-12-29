@@ -714,6 +714,7 @@ code {
   font-size: 0.75rem;
   font-weight: normal;
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .title-tooltip {
