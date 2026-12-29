@@ -2,7 +2,12 @@ import type { SwimLane, Ticket } from './tickets.js'
 import type { LaneMarkdownKind } from './agents.js'
 import { type ProjectBoard, boardLaneById, effectiveNextLaneId, unconditionalNextLaneId, UNASSIGNED_LANE_ID } from './board.js'
 
-export const isFullAuto = (ticket: Ticket): boolean => Boolean(ticket.fullAuto)
+type FullAutoSetting = Pick<SwimLane, 'fullAuto'>
+
+export const isFullAuto = (ticket: Ticket, lane: FullAutoSetting): boolean => Boolean(ticket.fullAuto && lane.fullAuto)
+
+export const laneOverridesFullAuto = (ticket: Ticket, lane: FullAutoSetting): boolean =>
+  Boolean(ticket.fullAuto) && !lane.fullAuto
 
 // Only unindented markers start a rule: indented sub-bullets and sub-steps stay
 // inside their parent rule, indentation intact.
@@ -93,10 +98,15 @@ export const laneHasAgentWork = (lane: SwimLane, agentFileHasText = false): bool
 export const laneMayHaveAgentWork = (lane: SwimLane): boolean =>
   Boolean(lane.agentPrompt.trim() || lane.agentFilePath.trim())
 
-export interface FullAutoHandoff {
+export interface LaneHandoff {
   ticket: Ticket
-  fromLane: SwimLane
   toLane: SwimLane
+  fromLane?: SwimLane
+  retriesUsed?: number
+}
+
+export interface FullAutoHandoff extends LaneHandoff {
+  fromLane: SwimLane
 }
 
 // Tickets new in nextBoard have no previous lane, so they never hand off.
@@ -110,7 +120,7 @@ export const fullAutoHandoffs = (previousBoard: ProjectBoard, nextBoard: Project
     const fromLane = boardLaneById(previousBoard, previousLaneId)
     const toLane = boardLaneById(nextBoard, ticket.laneId)
     if (!fromLane || !toLane) continue
-    if (!isFullAuto(ticket) || !laneMayHaveAgentWork(toLane)) continue
+    if (!isFullAuto(ticket, toLane) || !laneMayHaveAgentWork(toLane)) continue
     handoffs.push({ ticket, fromLane, toLane })
   }
   return handoffs
@@ -147,7 +157,7 @@ export const resumeOffViewMoves = (
     const fromLane = boardLaneById(board, move.fromLaneId)
     const toLane = boardLaneById(board, move.toLaneId)
     if (!fromLane || !toLane) stillParked.push(move)
-    else if (isFullAuto(ticket) && laneMayHaveAgentWork(toLane)) handoffs.push({ ticket, fromLane, toLane })
+    else if (isFullAuto(ticket, toLane) && laneMayHaveAgentWork(toLane)) handoffs.push({ ticket, fromLane, toLane })
   }
   return { handoffs, stillParked }
 }
@@ -243,7 +253,7 @@ export const completionMoves = (
     const currentLane = boardLaneById(nextBoard, ticket.laneId)
     const hiddenByWorkflow = currentLane === undefined
     if (hiddenByWorkflow || !isJustCompleted(ticket)) return ticket
-    if (!isFullAuto(ticket)) {
+    if (!isFullAuto(ticket, currentLane)) {
       if (ticket.readyLaneId === ticket.laneId) return ticket
       return { ...ticket, readyLaneId: ticket.laneId, updatedAt: at }
     }

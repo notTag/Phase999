@@ -99,6 +99,7 @@ export type AgentSessionKillOutcome = 'killed' | 'not-found' | 'failed'
 
 export interface AgentSessionKill {
   outcome: AgentSessionKillOutcome
+  isStillRunning?: boolean
   error?: string
 }
 

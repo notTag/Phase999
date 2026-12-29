@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import OpenTabCloseConfirm from '@/components/OpenTabCloseConfirm.vue'
 import OpenTabDialog, { CHECKING, CHECK_FAILED, NONE_ACTIVE } from '@/components/OpenTabDialog.vue'
 import OpenTabRows from '@/components/OpenTabRows.vue'
-import { useOpenTabFocus } from '@/components/openTabFocus'
+import { useOpenTabClose } from '@/components/openTabClose'
+import { useOpenTabFocus, type RowErrors } from '@/components/openTabFocus'
 import type { OpenSession } from '@/shared/openSessions'
 import type { TabCheck } from '@/stores/agentRuns'
 import { useMachinesStore } from '@/stores/machines'
@@ -27,17 +29,35 @@ const emit = defineEmits<{ close: [] }>()
 
 const store = useProjectsStore()
 const machines = useMachinesStore()
-const tabFocus = useOpenTabFocus(() => emit('close'))
+const rowErrors: RowErrors = reactive(new Map())
+const closedKeys = reactive(new Set<string>())
+const tabFocus = useOpenTabFocus(rowErrors, () => emit('close'))
 
 const projectsAtOpen = [...props.projects]
 const projectSessions = ref<ProjectSessions[]>()
 const hasFailedTerminal = ref(false)
 
+const removeClosedSession = ({ key, owner }: OpenSession, leadStillRunning: OpenSession | undefined) => {
+  const project = projectSessions.value?.find(({ path }) => path === owner.projectPath)
+  if (project && leadStillRunning) project.lead = leadStillRunning
+  else closedKeys.add(key)
+}
+
+const tabClose = useOpenTabClose(store, rowErrors, removeClosedSession)
+
+defineExpose({ closeConfirmOnEscape: tabClose.cancel })
+
 const rowsOf = ({ path, lead, lanes, tickets }: ProjectSessions): OpenSession[] => {
   const leadRows = lead ? [{ ...lead, name: 'Lead orchestrator' }] : []
   const laneRows = lanes.map((lane) => ({ ...lane, laneName: 'Lane orchestrator' }))
-  return [...leadRows, ...laneRows, ...tickets].map((row) => ({ ...row, key: `${path}:${row.key}` }))
+  const rows = [...leadRows, ...laneRows, ...tickets].map((row) => ({ ...row, key: `${path}:${row.key}` }))
+  return rows.filter(({ key }) => !closedKeys.has(key))
 }
+
+const pendingProjectName = computed(() => {
+  const pendingPath = tabClose.pending?.session.owner.projectPath
+  return projectsAtOpen.find(({ path }) => path === pendingPath)?.name
+})
 
 const groups = computed(() =>
   (projectSessions.value ?? [])
@@ -107,7 +127,8 @@ onMounted(checkSessions)
       </h3>
       <p v-if="group.isChecking" class="open-tab-empty" role="status">{{ CHECKING }}</p>
       <p v-else-if="group.showsFailure" class="open-tab-empty field-error" role="alert">{{ CHECK_FAILED }}</p>
-      <OpenTabRows v-if="group.rows.length > 0" :sessions="group.rows" :tab-focus="tabFocus" />
+      <OpenTabRows v-if="group.rows.length > 0" :sessions="group.rows" :tab-focus="tabFocus" :tab-close="tabClose" :row-errors="rowErrors" />
     </section>
   </OpenTabDialog>
+  <OpenTabCloseConfirm :tab-close="tabClose" :project-name="pendingProjectName" />
 </template>
