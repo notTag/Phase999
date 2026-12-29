@@ -7590,9 +7590,17 @@ SELECT group_concat(id) FROM swim_lanes WHERE project_path='<repo>';
 UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/notes.md') AS TEXT), pull_request_url='<pr url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id, typeof(description), pull_request_url;
 PRAGMA integrity_check;
 ```
-After the user's answer:
+After the user's answers:
 ```sql
+SELECT 'agent', r.key, substr(r.value,1,70) FROM projects p, json_each(p.global_agent_rules_json) r WHERE p.path='<repo>' UNION ALL SELECT 'orchestrator', r.key, substr(r.value,1,70) FROM projects p, json_each(p.global_orchestrator_rules_json) r WHERE p.path='<repo>';
+SELECT lane_id, updated_at FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET description=substr(description,1,instr(description,'## Development notes (2026-12-28)')-1) || CAST(readfile('<scratchpad>/notes.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' AND instr(description,'## Development notes (2026-12-28)')>0 RETURNING number, lane_id, typeof(description), length(description);
+BEGIN IMMEDIATE;
+UPDATE projects SET global_agent_rules_json=json_remove(global_agent_rules_json,'$[5]') WHERE path='<repo>' AND json_extract(global_agent_rules_json,'$[5]') LIKE 'Never use grep or rg in a shell command%';
+UPDATE projects SET global_orchestrator_rules_json=json_remove(global_orchestrator_rules_json,'$[5]') WHERE path='<repo>' AND json_extract(global_orchestrator_rules_json,'$[5]') LIKE 'Never use grep or rg in a shell command%';
+UPDATE tickets SET description=substr(description,1,instr(description,'## Development notes (2026-12-28)')-1) || CAST(readfile('<scratchpad>/notes.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' AND instr(description,'## Development notes (2026-12-28)')>0;
+COMMIT;
+SELECT json_array_length(global_agent_rules_json), json_array_length(global_orchestrator_rules_json) FROM projects WHERE path='<repo>';
 PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 ```

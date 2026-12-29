@@ -1154,12 +1154,13 @@ None
 
 ### Open
 
-- Which rule ships to every user, and where?
-	- Recommended rule: "Run each required step (ticket update, file read, commit) as a command of its own, so one refused command can't take the others with it."
-	- Recommended place: the built-in Full Auto text in `src/shared/agents.ts`. The default workflow's lanes ship with empty agent prompts, so there is no default lane prompt to add it to
-	- The grep ban stays out: it comes from one user's RTK hook and deny rule
+None
 
 ### Answered
 
 - May `CLAUDE.md` be committed to this repo?
-	- Answer (user): no. App functionality must not depend on `CLAUDE.md` rules, because a new user has a different setup. If a rule is needed, decide what it is and whether it belongs in a default workflow lane prompt. Both `CLAUDE.md` edits were undone
+	- Answer (user): no. App functionality must not depend on `CLAUDE.md` rules, because a new user has a different setup. Both project `CLAUDE.md` edits were undone
+- Should the search rule ship to every user, and where does it go?
+	- Answer (user): it does not ship. It goes in the user's global `CLAUDE.md`, so it was also taken off this board's rules lists
+- Should the rule say what to use before what not to use, and does it need a reason?
+	- Answer (In Development agent): what to use first, then the ban with a short reason. The reason covers cases the rule doesn't name
