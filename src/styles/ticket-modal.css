@@ -662,6 +662,11 @@
   width: 100%;
 }
 
+.ticket-waits > select {
+  width: 100%;
+  font-size: 0.85rem;
+}
+
 .ticket-links li a {
   flex: 1;
   min-width: 0;

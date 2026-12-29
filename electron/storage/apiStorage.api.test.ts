@@ -80,6 +80,23 @@ describe('the app on the API (#341)', () => {
     expect(window.hasExternalChanges()).toBe(false)
   })
 
+  it('#392 gives a finished wait to one of two windows', async () => {
+    const { window, projectPath } = await seededWindow()
+    const created = await window.createTicket(projectPath, {
+      id: 'ticket-waiting',
+      laneId: 'unassigned',
+      title: 'Waits',
+      description: '',
+      createdAt: '2026-01-01T00:00:00.000Z'
+    })
+    const { number: awaitedNumber } = await ticketIn(window, projectPath, 'ticket-a')
+    await window.updateTicket(created.id, { waitsFor: [awaitedNumber], holdLaneId: 'unassigned' })
+    const claims = await Promise.all([window, openApiStorage()].map((client) => client.settleTicketWait(created.id, [awaitedNumber], [])))
+    expect(claims.filter((claim) => claim !== null)).toHaveLength(1)
+    const cleared = await ticketIn(window, projectPath, created.id)
+    expect([cleared.waitsFor, cleared.holdLaneId]).toEqual([undefined, undefined])
+  })
+
   it('keeps the change marked until it is read, so the poll can retry while the user types', async () => {
     const { window, projectPath } = await seededWindow()
     await openApiStorage().updateTicket('ticket-a', { title: 'Theirs' })

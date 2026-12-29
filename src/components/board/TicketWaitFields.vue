@@ -102,6 +102,7 @@ const changeHoldLane = (laneId: string) => {
 <template>
   <p class="field-group-caption">When it starts</p>
   <section class="ticket-checklist ticket-waits">
+    <label for="ticket-waits-for">Waits for</label>
     <ul v-if="awaitedTickets.length" aria-label="Waits for">
       <li v-for="awaited in awaitedTickets" :key="awaited.number">
         <span>{{ awaited.label }}</span>
@@ -116,27 +117,25 @@ const changeHoldLane = (laneId: string) => {
         </button>
       </li>
     </ul>
-    <label>
-      Waits for
-      <select
-        data-field="waits-for"
-        :disabled="!holdLaneId"
-        :aria-describedby="holdLaneId ? undefined : 'ticket-waits-needs-lane'"
-        @change="addAwaitedTicket($event.target as HTMLSelectElement)"
-      >
-        <option value="">Add a ticket…</option>
-        <optgroup v-for="lane in pickableTicketsByLane" :key="lane.id" :label="lane.name">
-          <option
-            v-for="candidate in lane.tickets"
-            :key="candidate.id"
-            :value="candidate.number"
-            :disabled="waitsForThisTicket(candidate)"
-          >
-            #{{ candidate.number }} {{ candidate.title }}{{ waitsForThisTicket(candidate) ? ` (already waits for #${ticket.number})` : '' }}
-          </option>
-        </optgroup>
-      </select>
-    </label>
+    <select
+      id="ticket-waits-for"
+      data-field="waits-for"
+      :disabled="!holdLaneId"
+      :aria-describedby="holdLaneId ? undefined : 'ticket-waits-needs-lane'"
+      @change="addAwaitedTicket($event.target as HTMLSelectElement)"
+    >
+      <option value="">Add a ticket…</option>
+      <optgroup v-for="lane in pickableTicketsByLane" :key="lane.id" :label="lane.name">
+        <option
+          v-for="candidate in lane.tickets"
+          :key="candidate.id"
+          :value="candidate.number"
+          :disabled="waitsForThisTicket(candidate)"
+        >
+          #{{ candidate.number }} {{ candidate.title }}{{ waitsForThisTicket(candidate) ? ` (already waits for #${ticket.number})` : '' }}
+        </option>
+      </optgroup>
+    </select>
     <span v-if="!holdLaneId" id="ticket-waits-needs-lane" class="field-hint">
       Pick a hold lane first. This board has no default one.
     </span>
