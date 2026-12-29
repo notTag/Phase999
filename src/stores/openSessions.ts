@@ -15,11 +15,13 @@ export interface OpenSessionsCheck {
   tickets: Promise<SessionList>
 }
 
-const aliveHeadlessLaneRuns = async (store: ProjectsStore, path: string) => {
+const aliveHeadlessLaneRuns = async (store: ProjectsStore, path: string, onlyLaneId?: string) => {
   const runsByLaneId = store.boardPreferences(path).headlessOrchestrators ?? {}
   const aliveRunByLaneId = new Map<string, HeadlessOrchestratorRun>()
   let hasFailedCheck = false
-  const laneRuns = Object.entries(runsByLaneId).filter(([laneId]) => laneId !== LEAD_ORCHESTRATOR_RUN_KEY)
+  const laneRuns = Object.entries(runsByLaneId).filter(
+    ([laneId]) => laneId !== LEAD_ORCHESTRATOR_RUN_KEY && (!onlyLaneId || laneId === onlyLaneId)
+  )
   const checks = laneRuns.map(async ([laneId, run]) => {
     try {
       const isAlive = await isOrchestratorAlive(path, run)
@@ -54,20 +56,21 @@ export const laneTabSessionsOf = (store: ProjectsStore, path: string, openTabs: 
 export const checkOpenSessions = (
   store: ProjectsStore,
   path: string,
-  tabCheck: Promise<TabCheck> = checkTabsOfProjects(store, [path])
+  tabCheck: Promise<TabCheck> = checkTabsOfProjects(store, [path]),
+  onlyLaneId?: string
 ): OpenSessionsCheck => {
   const board = store.board(path)
   const lanes = async (): Promise<SessionList> => {
-    const [tabs, headless] = await Promise.all([tabCheck, aliveHeadlessLaneRuns(store, path)])
+    const [tabs, headless] = await Promise.all([tabCheck, aliveHeadlessLaneRuns(store, path, onlyLaneId)])
     const defaultMachineRef = defaultOrchestratorMachine(store, path)
     return {
-      sessions: laneSessions(board, path, tabs.openTabs, headless.aliveRunByLaneId, defaultMachineRef),
+      sessions: laneSessions(board, path, tabs.openTabs, headless.aliveRunByLaneId, defaultMachineRef, onlyLaneId),
       isIncomplete: tabs.hasFailedCheck || headless.hasFailedCheck
     }
   }
   const tickets = async (): Promise<SessionList> => {
     const { openTabs, hasFailedCheck } = await tabCheck
-    return { sessions: ticketSessions(board, openTabs), isIncomplete: hasFailedCheck }
+    return { sessions: ticketSessions(board, path, openTabs, onlyLaneId), isIncomplete: hasFailedCheck }
   }
   return { lead: runningLeadSession(store, path, tabCheck), lanes: lanes(), tickets: tickets() }
 }

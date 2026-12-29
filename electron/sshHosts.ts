@@ -186,7 +186,7 @@ export const assertReachable = async (machine: SshMachine) => {
     const sshArgs = [...SSH_CONNECT_OPTIONS, ...machine.sshArgs, 'true']
     await execFileAsync('ssh', sshArgs, { timeout: CONNECTION_TEST_TIMEOUT_MS })
   } catch (error) {
-    throw new Error(`Cannot reach ${machine.label} over SSH: ${stderrOf(error)}`)
+    throw new Error(`Cannot reach ${machine.label} over SSH: ${stderrOf(error)}`, { cause: error })
   }
 }
 
@@ -204,7 +204,7 @@ export type RemoteRunRequest = { machine: SshMachine; path: string }
 const repositoryRootOn = async (remote: RemoteRunRequest, runner: MachineRunner) => {
   const repositoryPath = homeRelativeRemotePath(remote.path)
   const topLevelOutput = await runner.run(['-C', repositoryPath, 'rev-parse', '--show-toplevel']).catch((error: unknown) => {
-    throw new Error(`${remote.machine.label}:${remote.path} is not a git repository: ${stderrOf(error)}`)
+    throw new Error(`${remote.machine.label}:${remote.path} is not a git repository: ${stderrOf(error)}`, { cause: error })
   })
   return topLevelOutput.trim()
 }

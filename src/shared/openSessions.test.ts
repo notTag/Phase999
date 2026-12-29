@@ -5,6 +5,7 @@ import {
   sessionTabTitles,
   ticketSessions,
   ticketTabTitle,
+  UNASSIGNED_LANE_ID,
   type HeadlessOrchestratorRun,
   type ProjectBoard,
   type SwimLane,
@@ -74,6 +75,20 @@ describe('laneSessions', () => {
     const sessions = laneSessions(board, PATH, [tabOf('QA'), tabOf('Idea')], NO_RUNS)
     expect(sessions).toMatchObject([{ name: 'Idea' }, { name: 'QA', machineRef: 'box' }])
   })
+
+  it('limits the list to one lane, in a tab and headless', () => {
+    const runs = new Map([['idea', headlessRun()], ['dev', headlessRun('mini')]])
+    const sessions = laneSessions(boardWith({}), PATH, [tabOf('Idea'), tabOf('Dev')], runs, undefined, 'dev')
+    expect(sessions.map(({ key }) => key)).toEqual(['tab:dev', 'headless:dev'])
+  })
+
+  it('shows the shared tab for each of two lanes with the same name', () => {
+    const board = boardWith({ lanes: [lane('one', 'Same'), lane('two', 'Same')] })
+    const keysFor = (laneId: string) =>
+      laneSessions(board, PATH, [tabOf('Same')], NO_RUNS, undefined, laneId).map(({ key }) => key)
+    expect(keysFor('one')).toEqual(['tab:one'])
+    expect(keysFor('two')).toEqual(['tab:two'])
+  })
 })
 
 describe('ticketSessions', () => {
@@ -110,26 +125,44 @@ describe('ticketSessions', () => {
       ticket(4, { agentRun: terminalRun('d'), updatedAt: '2026-02-05T00:00:00.000Z' }),
       ticket(5, { agentRun: terminalRun('e') })
     ]
-    const sessions = ticketSessions(boardWith({ tickets }), ['a', 'b', 'c', 'd', 'e'].map((title) => openTab(title)))
+    const sessions = ticketSessions(boardWith({ tickets }), PATH, ['a', 'b', 'c', 'd', 'e'].map((title) => openTab(title)))
     expect(sessions.map(({ ticketNumber }) => ticketNumber)).toEqual([3, 2, 4, 1, 5])
   })
 
   it('lists a finished run whose tab is open, with its current lane and machine', () => {
     const tickets = [ticket(1, { agentRun: terminalRun('a', { status: 'succeeded', host: 'box' }) })]
-    expect(ticketSessions(boardWith({ tickets }), [openTab('a')])).toMatchObject([
+    expect(ticketSessions(boardWith({ tickets }), PATH, [openTab('a')])).toMatchObject([
       { ticketNumber: 1, name: 'Ticket 1', laneName: 'Dev', machineRef: 'box', tab: openTab('a') }
     ])
   })
 
+  it('limits the list to one lane by id, without repeating the lane name', () => {
+    const lanes = [lane('one', 'Same'), lane('two', 'Same')]
+    const tickets = [
+      ticket(1, { laneId: 'one', agentRun: terminalRun('a') }),
+      ticket(2, { laneId: 'two', agentRun: terminalRun('b') }),
+      ticket(3, { laneId: 'two', agentRun: terminalRun('c') })
+    ]
+    const sessions = ticketSessions(boardWith({ lanes, tickets }), PATH, ['a', 'b', 'c'].map((title) => openTab(title)), 'two')
+    expect(sessions.map(({ ticketNumber, laneName }) => [ticketNumber, laneName])).toEqual([[3, undefined], [2, undefined]])
+    expect(sessions[0].owner).toMatchObject({ kind: 'ticket', projectPath: PATH, ticketId: 't3' })
+  })
+
+  it('lists a ticket whose lane no longer exists under Unassigned', () => {
+    const tickets = [ticket(1, { laneId: 'deleted', agentRun: terminalRun('a') }), ticket(2, { agentRun: terminalRun('b') })]
+    const sessions = ticketSessions(boardWith({ tickets }), PATH, [openTab('a'), openTab('b')], UNASSIGNED_LANE_ID)
+    expect(sessions.map(({ ticketNumber }) => ticketNumber)).toEqual([1])
+  })
+
   it('leaves out a closed tab and the same title in another terminal', () => {
     const tickets = [ticket(1, { agentRun: terminalRun('a') }), ticket(2, { agentRun: terminalRun('b') })]
-    expect(ticketSessions(boardWith({ tickets }), [openTab('b', 'iterm2')])).toEqual([])
+    expect(ticketSessions(boardWith({ tickets }), PATH, [openTab('b', 'iterm2')])).toEqual([])
   })
 
   it('lists headless runs only while they run', () => {
     const headless = (status: TicketAgentRun['status']) => terminalRun(undefined, { mode: 'headless', status })
     const tickets = [ticket(1, { agentRun: headless('running') }), ticket(2, { agentRun: headless('succeeded') })]
-    const sessions = ticketSessions(boardWith({ tickets }), [])
+    const sessions = ticketSessions(boardWith({ tickets }), PATH, [])
     expect(sessions).toMatchObject([{ ticketNumber: 1, tab: undefined }])
   })
 
@@ -138,6 +171,6 @@ describe('ticketSessions', () => {
     const board = boardWith({ tickets: [oldTicket] })
     const title = ticketTabTitle(oldTicket, { id: 'idea', name: 'Idea' })
     expect(sessionTabTitles(board, PATH)).toContain(title)
-    expect(ticketSessions(board, [openTab(title)])).toHaveLength(1)
+    expect(ticketSessions(board, PATH, [openTab(title)])).toHaveLength(1)
   })
 })

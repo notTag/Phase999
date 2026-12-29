@@ -10,6 +10,9 @@ export const formatDateTime = (value: string) => {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
+export const formatClockTime = (at: number) =>
+  new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+
 export const projectFolderName = (projectPath: string) => projectPath.split(/[\\/]/).filter(Boolean).pop() ?? ''
 
 const isAttachableFile = (file: File) => {

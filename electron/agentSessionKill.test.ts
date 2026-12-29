@@ -83,7 +83,11 @@ describe('killAgentSession', () => {
 
   it('reports failed while the agent is still running', async () => {
     const { host } = fakeHost([agentLine(13)])
-    expect(await killAgentSession(host, CLAUDE_RUNS, noWait)).toEqual({ outcome: 'failed', error: 'process 13 still running' })
+    expect(await killAgentSession(host, CLAUDE_RUNS, noWait)).toEqual({
+      outcome: 'failed',
+      isStillRunning: true,
+      error: 'process 13 still running'
+    })
   })
 
   it('reports failed when the host cannot be reached', async () => {
