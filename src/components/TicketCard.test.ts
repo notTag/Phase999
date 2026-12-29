@@ -5,6 +5,7 @@ import { nextTick } from 'vue'
 import { describe, expect, it } from 'vitest'
 import type { Ticket } from '@/shared/projectTypes'
 import TicketCard from './TicketCard.vue'
+import type { TicketLaunchProblem } from './board/useLaunchProblems'
 
 const ticket = {
   id: 't1',
@@ -78,5 +79,60 @@ describe('TicketCard clicks (#362)', () => {
   it('marks a checked card', () => {
     expect(mountCard(true).classes()).toContain('ticket-selected')
     expect(mountCard(false).classes()).not.toContain('ticket-selected')
+  })
+})
+
+describe('TicketCard launch problems (#389)', () => {
+  const agentRun = { at: 'x', startedAt: 'x', laneId: 'todo', output: 'No network', mode: 'terminal', status: 'failed', succeeded: false } as const
+  const mountProblem = (launchProblem?: TicketLaunchProblem, launching = false) =>
+    mount(TicketCard, {
+      attachTo: document.body,
+      props: {
+        ticket: { ...ticket, agentRun },
+        cardFields: [],
+        selected: false,
+        carried: false,
+        agentRunning: false,
+        fullAuto: true,
+        assigneeName: '',
+        launching,
+        launchProblem
+      },
+      global: { plugins: [createPinia()] }
+    })
+  const retry = { retryNumber: 2, retryAt: Date.parse('2026-12-29T15:42:00'), failedRunStartedAt: 'x' }
+
+  it('shows the reason and next try, with one ✕, whatever fields are hidden', () => {
+    const card = mountProblem({ problem: 'launch-failed', reason: 'No network', retry })
+    expect(card.text()).toContain('Launch failed')
+    expect(card.get('.launch-problem-reason').attributes('title')).toBe('No network')
+    expect(card.get('.launch-problem-next').text()).toMatch(/^Next try at 3:42\sPM$/)
+    expect(card.findAll('.agent-status-failed')).toHaveLength(1)
+    card.unmount()
+  })
+
+  it('keeps "Agent failed" with no launch problem, and hides it while launching', () => {
+    expect(mountProblem().get('.agent-status').attributes('aria-label')).toBe('Agent failed')
+    expect(mountProblem(undefined, true).find('.agent-status').exists()).toBe(false)
+  })
+
+  it('starts the agent without opening, selecting or dragging the card', async () => {
+    const card = mountProblem({ problem: 'no-agent-started' })
+    const button = card.get('button')
+    expect(button.attributes('aria-label')).toBe('Start #1')
+    await button.trigger('click', { metaKey: true })
+    await button.trigger('dragstart')
+    expect(card.emitted('start-agent')).toEqual([['t1']])
+    expect(sentEvents(card)).toEqual([])
+    expect(card.emitted('drag-start')).toBeUndefined()
+    card.unmount()
+  })
+
+  it('moves keyboard focus to the card when the button goes away', async () => {
+    const card = mountProblem({ problem: 'launch-failed', reason: 'No network' })
+    card.get('button').element.focus()
+    await card.setProps({ launchProblem: undefined, launching: true })
+    expect(document.activeElement).toBe(card.element)
+    card.unmount()
   })
 })

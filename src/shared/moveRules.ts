@@ -93,10 +93,14 @@ export const laneHasAgentWork = (lane: SwimLane, agentFileHasText = false): bool
 export const laneMayHaveAgentWork = (lane: SwimLane): boolean =>
   Boolean(lane.agentPrompt.trim() || lane.agentFilePath.trim())
 
-export interface FullAutoHandoff {
+export interface LaneHandoff {
   ticket: Ticket
-  fromLane: SwimLane
   toLane: SwimLane
+  retriesUsed?: number
+}
+
+export interface FullAutoHandoff extends LaneHandoff {
+  fromLane: SwimLane
 }
 
 // Tickets new in nextBoard have no previous lane, so they never hand off.

@@ -6,6 +6,8 @@ import { projectFolderName } from '@/components/board/boardFormat'
 import * as agentRuns from '@/stores/agentRuns'
 import { ipcErrorMessage } from '@/shared/ipcError'
 import * as githubSync from '@/stores/githubSync'
+import * as launchRetries from '@/stores/launchRetries'
+import type { PendingLaunchRetry } from '@/shared/launchProblem'
 import {
   activeWorkflow,
   activeWorkflowId,
@@ -48,7 +50,7 @@ import {
   type LeadOrchestratorSettings,
   type TerminalTab,
   type CompletionMove,
-  type FullAutoHandoff,
+  type LaneHandoff,
   type BoardPreferences,
   type SessionWindowChoice,
   type LanePlacement,
@@ -91,6 +93,9 @@ interface ProjectsStoreState {
   agentKilling: Record<string, boolean>
   // Keyed by lane id: a lane mid-launch can't be launched again by a second click.
   autoRunning: Record<string, boolean>
+  launching: Record<string, boolean>
+  launchRetries: Record<string, PendingLaunchRetry>
+  agentFileLaneIds: Record<string, string[]>
   laneStoreEntries: LaneStoreEntry[]
   workflowStoreEntries: WorkflowStoreEntry[]
   databasePath?: string
@@ -102,7 +107,7 @@ let saveQueue = Promise.resolve()
 
 export interface ProjectHandoffs {
   projectPath: string
-  handoffs: FullAutoHandoff[]
+  handoffs: LaneHandoff[]
 }
 
 const parkedOffViewMoves = new Map<string, OffViewMove[]>()
@@ -152,6 +157,38 @@ const handoffsBetween = (before: Phase999State, after: Phase999State): ProjectHa
     return { projectPath, handoffs: handoffs.filter(({ ticket }) => movedTicketIds.has(ticket.id)) }
   })
   return perProject.filter((entry) => entry.handoffs.length > 0)
+}
+
+interface PersistOptions {
+  keepsShownError?: boolean
+}
+
+interface OwnLaneIds {
+  held: Map<string, string>
+  wrote: Map<string, string>
+}
+
+const laneIdByTicketId = (state: Phase999State): Map<string, string> => {
+  const tickets = Object.values(state.boards ?? {}).flatMap((board) => board.tickets)
+  return new Map(tickets.map((ticket) => [ticket.id, ticket.laneId]))
+}
+
+const outsideMoveHandoffs = (state: Phase999State, { held, wrote }: OwnLaneIds): ProjectHandoffs[] => {
+  const isOutsideMove = ({ id, laneId }: Ticket) => {
+    const heldLaneId = held.get(id)
+    return heldLaneId !== undefined && laneId !== heldLaneId && laneId !== wrote.get(id)
+  }
+  const withKnownLanes = (board: ProjectBoard): ProjectBoard => {
+    if (!board.tickets.some(isOutsideMove)) return board
+    const tickets = board.tickets.map((ticket) =>
+      isOutsideMove(ticket) ? { ...ticket, laneId: wrote.get(ticket.id) ?? ticket.laneId } : ticket
+    )
+    return { ...board, tickets }
+  }
+  const boardEntries = Object.entries(state.boards ?? {})
+  const knownBoards = boardEntries.map(([projectPath, board]) => [projectPath, withKnownLanes(board)] as const)
+  const hasOutsideMove = knownBoards.some(([, knownBoard], index) => knownBoard !== boardEntries[index][1])
+  return hasOutsideMove ? handoffsBetween({ ...state, boards: Object.fromEntries(knownBoards) }, state) : []
 }
 
 interface ProjectCompletionMoves {
@@ -324,6 +361,9 @@ export const useProjectsStore = defineStore('projects', {
     agentRunning: {},
     agentKilling: {},
     autoRunning: {},
+    launching: {},
+    launchRetries: {},
+    agentFileLaneIds: {},
     laneStoreEntries: [],
     workflowStoreEntries: [],
     boardsOpenedThisSession: []
@@ -347,9 +387,15 @@ export const useProjectsStore = defineStore('projects', {
     async updateBoard(
       projectPath: string,
       mutate: (board: ProjectBoard) => ProjectBoard,
-      alsoCompletedIds: string[] = []
+      alsoCompletedIds: string[] = [],
+      persistOptions?: PersistOptions
     ) {
-      return this.persist(() => this.writeBoard(projectPath, boardUpdate(projectPath, mutate), undefined, alsoCompletedIds))
+      const write = () => this.writeBoard(projectPath, boardUpdate(projectPath, mutate), undefined, alsoCompletedIds)
+      return this.persist(write, persistOptions)
+    },
+
+    async updateBoardForHandoff(projectPath: string, mutate: (board: ProjectBoard) => ProjectBoard) {
+      return this.updateBoard(projectPath, mutate, [], { keepsShownError: true })
     },
 
     boardPreferences(projectPath: string): BoardPreferences {
@@ -466,6 +512,12 @@ export const useProjectsStore = defineStore('projects', {
     async lanesWithAgentFileText(projectPath: string, lanes: SwimLane[]) {
       const contexts = await Promise.all(lanes.map((lane) => this.readLaneMarkdownContext(projectPath, lane, 'agent')))
       return lanes.filter((_lane, index) => contexts[index] !== undefined).map((lane) => lane.id)
+    },
+
+    async refreshAgentFileLanes(projectPath: string) {
+      const boardLanes = boardLanesWithUnassigned(this.board(projectPath))
+      const lanesWithoutPrompt = boardLanes.filter((lane) => !lane.agentPrompt.trim())
+      this.agentFileLaneIds[projectPath] = await this.lanesWithAgentFileText(projectPath, lanesWithoutPrompt)
     },
 
     async ensureLaneMarkdownFiles(projectPath: string, laneId: string) {
@@ -889,6 +941,7 @@ export const useProjectsStore = defineStore('projects', {
       this.loaded = true
       if (settledState === freshState) return outsideHandoffs
       this.state = settledState
+      const ownLaneIds = { held: laneIdByTicketId(freshState), wrote: laneIdByTicketId(settledState) }
       try {
         for (const projectPath of Object.keys(settledState.boards ?? {})) {
           const freshBoard = storedBoard(freshState, projectPath)
@@ -897,7 +950,7 @@ export const useProjectsStore = defineStore('projects', {
           await this.dispatchBoardWrites(projectPath, boardWrites(freshBoard, settledBoard))
         }
       } catch (error) {
-        await this.reloadAfterFailedWrite()
+        await this.reloadAfterFailedWrite(undefined, ownLaneIds)
         this.error = ipcErrorMessage(error)
         return outsideHandoffs
       }
@@ -946,11 +999,16 @@ export const useProjectsStore = defineStore('projects', {
 
     // Renderer state and main's baseline both reset to the DB, so neither can
     // drift after a write that half landed.
-    async reloadAfterFailedWrite(undo?: StateUpdate) {
+    async reloadAfterFailedWrite(undo?: StateUpdate, ownLaneIds?: OwnLaneIds) {
+      const shownLaneIds = laneIdByTicketId(this.state)
+      const knownLaneIds = ownLaneIds ?? { held: shownLaneIds, wrote: shownLaneIds }
       if (undo) this.state = undo(this.state)
       try {
         const freshState = await phase999Api.getProjectState()
-        if (freshState) this.state = freshState
+        if (!freshState) return
+        const handoffs = outsideMoveHandoffs(freshState, knownLaneIds)
+        this.state = freshState
+        if (handoffs.length > 0) void this.startFullAutoHandoffs(handoffs)
       } catch {
         // The failed write's error is the one worth showing.
       }
@@ -977,15 +1035,16 @@ export const useProjectsStore = defineStore('projects', {
           const nextState = withoutStaleLanePositions(ownMoves.state, projectPath)
           const writes = boardWrites(storedBoard(persistedState, projectPath), storedBoard(nextState, projectPath))
           const handoffsBeforePatch = handoffsBetween(candidate, nextState)
+          const ownLaneIds = { held: laneIdByTicketId(persistedState), wrote: laneIdByTicketId(nextState) }
           const appliedInPlace = !undo && applyTicketWritesInPlace(this.state, nextState, projectPath, writes)
           if (!appliedInPlace) this.state = nextState
           try {
             await this.dispatchBoardWrites(projectPath, writes)
           } catch (error) {
-            await this.reloadAfterFailedWrite(undo)
+            await this.reloadAfterFailedWrite(undo, ownLaneIds)
             throw error
           }
-          handoffs = handoffsBeforePatch
+          handoffs = [...handoffsBeforePatch, ...outsideMoveHandoffs(toRaw(this.state), ownLaneIds)]
           this.notice = completionMovesNotice(ownMoves.moved) ?? this.notice
         })
       await saveQueue
@@ -1059,9 +1118,9 @@ export const useProjectsStore = defineStore('projects', {
 
     // Shared by every write path: the saving flag, the error banner and the
     // full-auto launches, and a boolean callers check with `if (!saved)`.
-    async persist(write: () => Promise<ProjectHandoffs[]>) {
+    async persist(write: () => Promise<ProjectHandoffs[]>, { keepsShownError = false }: PersistOptions = {}) {
       this.saving = true
-      this.error = null
+      if (!keepsShownError) this.error = null
       let handoffs: ProjectHandoffs[] = []
       try {
         handoffs = await write()
@@ -1251,7 +1310,8 @@ export const useProjectsStore = defineStore('projects', {
       remotePaths?: Record<string, string>,
       leadOrchestrator?: TerminalTab,
       sessionWindows?: SessionWindowChoice,
-      isHandoff?: boolean
+      isHandoff?: boolean,
+      onFailure?: (failure: agentRuns.LaunchFailure) => void
     ): Promise<boolean> {
       return agentRuns.autoRunLane(
         this,
@@ -1266,8 +1326,17 @@ export const useProjectsStore = defineStore('projects', {
         remotePaths,
         leadOrchestrator,
         sessionWindows,
-        isHandoff
+        isHandoff,
+        onFailure
       )
+    },
+
+    noteFailedHandoffs(projectPath: string, handoffs: LaneHandoff[], failure: agentRuns.LaunchFailure): void {
+      launchRetries.noteFailedHandoffs(this, projectPath, handoffs, failure)
+    },
+
+    startLaneAgent(projectPath: string, ticketId: string): Promise<void> {
+      return launchRetries.startLaneAgent(this, projectPath, ticketId)
     },
 
     autoRunLaneHeadless(

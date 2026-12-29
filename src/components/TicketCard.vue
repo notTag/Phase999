@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import {
   agentRunBadge,
   checklistProgress,
@@ -11,10 +11,13 @@ import {
   type Ticket,
   type TicketCardField
 } from '@/shared/projectTypes'
+import { isFailedLaunch } from '@/shared/launchProblem'
 import { currentLaneElapsed, formatDuration } from '@/shared/laneTime'
 import { useMachinesStore } from '@/stores/machines'
 import { isContextMenuKey, keyboardMenuPoint } from './board/contextMenuTrigger'
 import { useLaneClock } from './board/laneClock'
+import LaunchProblemBlock from './board/LaunchProblemBlock.vue'
+import type { TicketLaunchProblem } from './board/useLaunchProblems'
 
 const props = defineProps<{
   ticket: Ticket
@@ -25,6 +28,8 @@ const props = defineProps<{
   fullAuto: boolean
   readyLaneName?: string
   assigneeName: string
+  launching?: boolean
+  launchProblem?: TicketLaunchProblem
 }>()
 
 const machines = useMachinesStore()
@@ -41,6 +46,7 @@ const emit = defineEmits<{
   'drag-start': [event: DragEvent, ticketId: string]
   'drag-end': []
   move: [direction: 'up' | 'down']
+  'start-agent': [ticketId: string]
   'context-menu': [point: { x: number; y: number }, ticketId: string]
 }>()
 
@@ -100,7 +106,11 @@ const AGENT_BADGES: Record<AgentRunBadge, { className: string; label: string; gl
   interrupted: { className: 'agent-status-interrupted', label: 'Interrupted', glyph: '⏸' }
 }
 
+const cardElement = ref<HTMLElement | null>(null)
+
 const agentBadge = computed(() => {
+  const showsAsLaunchProblem = Boolean(props.launchProblem) || props.launching
+  if (showsAsLaunchProblem && isFailedLaunch(props.ticket.agentRun)) return null
   const badge = agentRunBadge(props.ticket, props.agentRunning)
   return badge ? AGENT_BADGES[badge] : null
 })
@@ -119,6 +129,7 @@ const showsLaneTime = computed(() => showsField('laneTime') && timeInLane.value 
 
 <template>
   <article
+    ref="cardElement"
     class="ticket"
     :data-ticket-id="ticket.id"
     :class="{ 'ticket-carried': carried, 'ticket-selected': selected }"
@@ -160,6 +171,13 @@ const showsLaneTime = computed(() => showsField('laneTime') && timeInLane.value 
         :title="`Finished in this lane. Ready to move to ${readyLaneName}`"
       >ready → {{ readyLaneName }}</span>
     </h3>
+    <LaunchProblemBlock
+      v-if="launchProblem"
+      :ticket-number="ticket.number"
+      :launch-problem="launchProblem"
+      @start="emit('start-agent', ticket.id)"
+      @focus-lost="cardElement?.focus()"
+    />
     <p v-if="showsField('description') && ticket.description" class="ticket-preview">
       {{ ticket.description }}
     </p>

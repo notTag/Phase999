@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { toPlainJson } from '@/shared/plainJson'
 import {
@@ -27,6 +27,8 @@ import {
 vi.mock('@/services/phase999Api', async () => ({
   phase999Api: (await import('@/stores/projectsApiMock')).api
 }))
+
+afterEach(flushLaunches)
 
 describe('markAgentRunSeen', () => {
   beforeEach(() => {
@@ -950,8 +952,16 @@ describe('Auto Run on a remote machine', () => {
     const store = await handOffToRemoteLane('saved:removed')
 
     expect(api.autoRunLane).not.toHaveBeenCalled()
-    expect(store.error).toBe('Full auto did not start #7: Unknown machine: saved:removed')
-    expect(getBoard(store.state, PROJECT_PATH).tickets[0].agentRun).toBeUndefined()
+    expect(store.error).toBe(
+      "Full auto couldn't start #7 in In Development. Press Retry on the ticket to try again.\nUnknown machine: saved:removed"
+    )
+    expect(getBoard(store.state, PROJECT_PATH).tickets[0].agentRun).toMatchObject({
+      laneId: 'dev',
+      status: 'failed',
+      mode: 'terminal',
+      output: 'Unknown machine: saved:removed'
+    })
+    expect(store.launchRetries).toEqual({})
   })
 })
 

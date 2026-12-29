@@ -23,6 +23,7 @@ import type { MenuPoint } from './useFloatingMenu'
 import LaneReleaseButton from './LaneReleaseButton.vue'
 import { useLaneDrag } from './useLaneDrag'
 import { useLaneResize } from './useLaneResize'
+import { useLaunchProblems } from './useLaunchProblems'
 import { useTicketDrag } from './useTicketDrag'
 
 const props = defineProps<{
@@ -60,6 +61,8 @@ const {
   autoRunAgent,
   autoRunDefaults
 } = useBoardContext()
+
+const { launchProblemOf, startLaneAgent } = useLaunchProblems()
 
 const boardColumns = computed(() => laneColumns(board.value.lanes))
 
@@ -320,6 +323,9 @@ defineExpose({
             :full-auto="isFullAuto(ticket)"
             :ready-lane-name="readyLaneNameByTicketId.get(ticket.id)"
             :assignee-name="assigneeName(ticket.assigneeId)"
+            :launching="store.launching[ticket.id]"
+            :launch-problem="launchProblemOf(ticket)"
+            @start-agent="startLaneAgent"
             @open="emit('openTicket', $event)"
             @toggle-select="emit('toggleSelected', $event)"
             @select-range="emit('selectRange', lane.id, $event)"

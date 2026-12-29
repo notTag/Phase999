@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import type { Ticket } from '@/shared/projectTypes'
 import TicketModal from './TicketModal.vue'
@@ -414,5 +414,50 @@ describe('TicketModal sections', () => {
     it('is absent without a Next Lane', () => {
       expect(hintOf(ticketWith(true)).exists()).toBe(false)
     })
+  })
+})
+
+describe('TicketModal launch problems (#389)', () => {
+  const failedRun = { at: 'x', startedAt: '2026-12-29T10:00:00.000Z', laneId: 'build', output: 'No network', mode: 'terminal', status: 'failed', succeeded: false }
+  const mountProblem = (ticket: Partial<Ticket>) =>
+    shallowMount(TicketModal, {
+      attachTo: document.body,
+      props: { ticket: { ...ticketWith(true), ...ticket }, boardView: 'graph', neighbours: NO_NEIGHBOURS },
+      global: { stubs: { LaunchProblemBlock: false } }
+    })
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    preferences.value = { hiddenModalFields: [] }
+    buildLane.agentPrompt = 'Build it.'
+    storeStub.launching = {}
+    storeStub.launchRetries = {}
+  })
+  afterEach(() => {
+    buildLane.agentPrompt = ''
+  })
+
+  it('shows the whole reason and the retry number, and drops the repeated last run', () => {
+    storeStub.launchRetries = { t1: { retryNumber: 2, retryAt: Date.parse('2026-12-29T15:42:00'), failedRunStartedAt: failedRun.startedAt } }
+    const modal = mountProblem({ agentRun: failedRun as Ticket['agentRun'] })
+    expect(modal.get('.launch-problem-reason').text()).toBe('No network')
+    expect(modal.get('.launch-problem-next').text()).toMatch(/^Next try at 3:42\sPM \(retry 2 of 3\)$/)
+    expect(modal.find('.ticket-agent-run').exists()).toBe(false)
+    modal.unmount()
+  })
+
+  it('explains a missed start', () => {
+    const modal = mountProblem({ laneVisits: [{ laneId: 'build', enteredAt: '2026-01-01T00:00:00.000Z' }] })
+    expect(modal.get('.launch-problem').text()).toContain('This ticket is in Build with Full auto on, but no agent has started.')
+    expect(modal.get('.launch-problem button').text()).toBe('Start')
+    modal.unmount()
+  })
+
+  it('moves keyboard focus to Done when the block goes away', async () => {
+    const modal = mountProblem({ agentRun: failedRun as Ticket['agentRun'] })
+    modal.get<HTMLButtonElement>('.launch-problem button').element.focus()
+    await modal.setProps({ ticket: { ...ticketWith(true) } })
+    expect(document.activeElement).toBe(modal.get('.ticket-done').element)
+    modal.unmount()
   })
 })
