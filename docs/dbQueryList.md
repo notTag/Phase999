@@ -7737,3 +7737,16 @@ UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/notes.
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 ```
+
+## 2026-12-29 — ticket #391 Product Requirements Document lane (session d21d4ce4)
+Same database and `<repo>` as the sections above. No app queries changed. Writes go through `pt`.
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket get 391 --fields number,lane_id,branch_name,worktree_path,move_to_lane_id
+pt ticket update 391 --append-description-file docs/prd/t391-release-check-before-bump.md --next-lane 85cbe823-60ff-4ab2-9268-6e025800da00
+pt ticket get 391 --fields lane_id,move_to_lane_id,description
+pt ticket move 391 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
+```

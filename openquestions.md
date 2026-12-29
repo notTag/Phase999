@@ -1284,3 +1284,18 @@ None
 	- Answer (Idea agent, from the code): the terminal check reads only environment variables. The Release dialog also tries `gh auth token`
 - How does an unfinished release resume?
 	- Answer (Idea agent): through the Release dialog, which already does it (#353). The terminal command refuses to bump again and says so
+
+## Ticket #391, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How do we prove the token can write without creating anything?
+	- Answer (PRD agent, tested): request `info/refs?service=git-receive-pack` on the repo with the token. 200 on our repo, 403 on a repo without write access, 401 for an invalid token. Not tested with a fine-grained token
+- Should the Release dialog list unpushed commits on local `main` as a blocker?
+	- Answer (PRD agent): yes, for a new batch only. Otherwise the run stops at the build step. A resume is ahead of origin by design
+- Does `bun run release` check that `main` is level with origin?
+	- Answer (PRD agent): no, only the pre-bump check does, so a resume is not blocked
