@@ -1295,3 +1295,20 @@ None
 	- Answer (PRD agent, as the ticket suggests): yes. Each ticket gets its own version there too, so the dialog's text needs Design
 - Did #354, #363, #364, #365 and #366 ship in 0.17.0?
 	- Answer (PRD agent, from git and GitHub): no. The v0.17.0 tag is only on this Mac and has no GitHub release. A tag counts as shipped only once its release is published
+
+## Ticket #390, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How does a ticket row show a version that differs from the run's?
+	- Answer (Design agent): "Shipped in v0.16.0" on the row's existing second line, in an "Already shipped" group. Under "Ships" it would contradict the summary's count
+- Does the move step list every version?
+	- Answer (Design agent): no. "4 tickets, each stamped with its own version" fits one line for any number of versions, and the rows show which
+- Is "No tickets moved" still true when the move step fails?
+	- Answer (Design agent, from the PRD's one write per version): not with mixed versions. It says "Some tickets may not have moved"
+- Can a resume run with only shipped tickets in the lane?
+	- Answer (Design agent): yes, as today. It finishes a release that was already started, so it isn't a new build

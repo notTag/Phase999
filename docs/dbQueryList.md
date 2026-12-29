@@ -7762,3 +7762,16 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), m
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 ```
+
+## 2026-12-29 — ticket #390 Design lane (session 2b306df8)
+Same database, `<repo>` and `<ticket>` as the sections above; `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. Design 1 is a screenshot of `Design/t390-release-mixed-versions.html`. No app queries changed.
+```sql
+SELECT lane_id,move_to_lane_id,full_auto,images_json,typeof(description),length(description) FROM tickets WHERE id='<ticket>';
+SELECT position,id,name,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,images_json FROM tickets WHERE project_path='<repo>' AND number IN (353,372);
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), images_json=json_insert(COALESCE(NULLIF(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id, images_json, typeof(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
+```

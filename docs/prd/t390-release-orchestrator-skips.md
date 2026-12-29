@@ -80,12 +80,27 @@ Today, tickets that are in the latest published tag are stamped with that latest
 - Resuming v0.17.0 itself
 
 ## Design
-Needed: the Release dialog's text changes. It says "N tickets, stamped X" and "vX is published, but its tickets have not moved", which is wrong when the tickets shipped in different versions.
+Mock: `Design/t390-release-mixed-versions.html` (Design 1). New wording and one more ticket group in the existing list. No new steps, controls or CSS.
 
-For Design to settle, in `ReleaseDialog.vue` and the text helpers in `src/shared/release.ts`:
-- How a ticket row shows a shipped version that differs from the run's
-- The move step's detail and the check summary with mixed versions
-- No new steps, controls or layout. With one version, the text stays as it is today
+**Mixed** = at least one shipping ticket has a `shippedVersion` that differs from the run's version. Everything below applies only then. Otherwise the text stays as it is today.
+
+| Where | Text when mixed |
+|---|---|
+| Move step's detail | 4 tickets, each stamped with its own version |
+| Summary, published (A) | v0.17.0 is published, but 4 shipped tickets have not moved. Continues at step 5. Tickets are stamped with the version they shipped in. |
+| Summary, tag moves (B) | …builds from there. 2 of 4 tickets ship. 2 already shipped in earlier versions and only move to Done. |
+| Summary, built or tagged | v0.17.0 is built but not published. Continues at step 4 with the 2 tickets already in it. 2 already shipped in earlier versions and only move to Done. Anything merged later waits for the next version. |
+| Summary, move step failed (C) | v0.17.0 is published. Some tickets may not have moved. |
+| Confirm step's problem | Title: These tickets are not in Done with their own version: Detail: #350 (0.16.0), #338 (0.15.0) |
+
+- **Singular:** "1 shipped ticket has not moved" and "1 already shipped in an earlier version and only moves to Done"
+- **Counts:** "N tickets ship" and "the N tickets already in it" leave out tickets with a `shippedVersion`. If none are left, "Continues at step 4." ends there. The open questions note stays where it is
+- **Ticket groups:** tickets with a `shippedVersion` go in their own group, "Already shipped", below "Ships", "Shipping" or "Waiting to ship". Once moved, all tickets are in "Moved to Done", as today
+- **Ticket row:** a ticket with a `shippedVersion` shows "Shipped in v0.16.0" on the row's existing `.reason` line, in every group. In A that includes the ones from v0.17.0. An open questions warning still shows, on its own line below
+- **All from one older version:** still mixed, because it differs from the run's version, but the move step says "2 tickets, stamped 0.16.0"
+- **C:** each version is its own write, so "No tickets moved" could be false after a failure. "Run again" checks first and shows the tickets left, as it already does when the batch changed
+- **Titles and buttons:** unchanged ("Resume v0.17.0", "v0.17.0 is released")
+- **Resume with only shipped tickets:** still allowed. It finishes a release that was already started and never starts a new one
 
 ## Acceptance criteria
 - [ ] Every row of the behavior table holds
@@ -100,6 +115,7 @@ For Design to settle, in `ReleaseDialog.vue` and the text helpers in `src/shared
 - `orchestrator.test.ts`: all three queries for `in-dev` and for one other lane. Run the SQL against a small in-memory table covering run/no run and merged/not merged
 - The existing scoped-query test uses the `in-dev` lane, so it needs the new clause
 - `release.test.ts`: tickets from two published versions, a ticket only in a draft's tag, and a mixed batch that builds nothing for shipped tickets
+- `release.test.ts` and `ReleaseDialog.test.ts`: each text in the Design table, the "Already shipped" group, and unchanged text with one version
 - Include #390 in test names and any test window's title, and close the window afterwards
 
 ## Branch
