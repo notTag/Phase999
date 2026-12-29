@@ -23,12 +23,15 @@ Shipped check (before every release; a version has shipped only when its GitHub 
 1. cd {{project_path}} && git fetch --tags origin
 2. For each ready ticket, list the version tags that hold its merge commit, oldest version first:
    git tag --list 'v*' --contains <merge commit> --sort=v:refname
-3. Its shipped version is the first of those tags for which this prints false (true is a draft, an error means no release):
+3. Its shipped version is the first of those tags for which this prints false (true is a draft, "release not found" means no release):
    gh release view <tag> --json isDraft --jq .isDraft
+   Any other error: stop the check and try again on the next pass. Never guess a version.
 4. Shipped version found: run the UPDATE of Release step 5 for that ticket's number only, with VERSION set to the tag without its "v". Then close its tab as in Release step 6. It is not part of the batch.
-   Not found: it stays in the batch.
-5. If the batch is not empty, check the version on local main before running Release:
-   git show main:package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version"
+   Not found: it stays in the batch only when its code is on main, so this succeeds:
+   git merge-base --is-ancestor <merge commit> origin/main
+   Otherwise its PR was merged into another branch: report it as needs you and leave it out of the batch.
+5. If the batch is not empty, check the version on local main and on origin/main before running Release (<ref> is main, then origin/main):
+   git show <ref>:package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version"
    If git tag --list "v<that version>" prints a tag and the command of step 3 does not print false for it, that release is unfinished. Do not run Release: mise run release:minor would bump past it. Report it as needs you: resume v<that version> with the Release button.
 Release (once per batch — one minor version shared by every ticket):
 1. cd {{project_path}} && git switch main && git pull --ff-only

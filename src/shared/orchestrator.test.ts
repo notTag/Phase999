@@ -391,6 +391,7 @@ describe('Auto Run orchestrator', () => {
     it('recognises the old per-lane template, database path token or literal', () => {
       const savedTemplate = legacyLaneTemplate('in-dev', projectPath, '')
       expect(savedTemplate).toContain('sqlite3 -readonly {{database_path}} ')
+      expect(savedTemplate).not.toContain('pull_request_state')
       expect(legacySavedDefaultIsTemplate(`${savedTemplate}\n`, 'in-dev', projectPath, '')).toBe(true)
       const withLiteralPath = savedTemplate.split('{{database_path}}').join(quotedTrackerDatabasePath())
       expect(legacySavedDefaultIsTemplate(withLiteralPath, 'in-dev', projectPath, '')).toBe(true)
@@ -683,6 +684,13 @@ describe('Auto Run orchestrator', () => {
           expect(ticketsMatchedBy(sql, watchedLane.id, '0')).toEqual(expected)
           expect(ticketsMatchedBy(sql, watchedLane.id, '7')).toEqual([...expected, 7])
         }
+      })
+
+      it('says a merged ticket without a run here needs no tab, in the Release lane only', () => {
+        const note = 'merged tickets whose agent never ran here'
+        const promptFor = (watchedLane: SwimLane) => orchestratorPrompt(watchedLane, [], { ...context('ghostty', 'Ghostty'), projectPath })
+        expect(promptFor(release)).toContain(note)
+        expect(promptFor(review)).not.toContain(note)
       })
 
       it('leaves the SQL of other lanes as it was', () => {

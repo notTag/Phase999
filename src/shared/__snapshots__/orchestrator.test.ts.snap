@@ -18,6 +18,7 @@ Project id: /Users/me/Code/it's-mine
   - unassigned — No status — agent work: no
 - Ticket state (read-only):
   sqlite3 -readonly "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, description FROM tickets WHERE project_path = '\\''/Users/me/Code/it'\\'''\\''s-mine'\\'' AND ((lane_id = '\\''in-dev'\\'' AND (json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'' OR pull_request_state = '\\''merged'\\'')) OR number IN (<FOLLOWED>));'
+  This lane also lists merged tickets whose agent never ran here. They have no tab or running agent, and that alone is never a reason to report them as needing the user.
 - PR state per ticket (use the branch_name from the database when it differs from the one above):
   gh pr list --head <branch> --state all --json number,url,state
 - Open tab titles in Ghostty:
@@ -80,6 +81,7 @@ Project id: /code/app
   - unassigned — No status — agent work: no
 - Ticket state (read-only):
   sqlite3 -readonly "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, description FROM tickets WHERE project_path = '\\''/code/app'\\'' AND ((lane_id = '\\''in-dev'\\'' AND (json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'' OR pull_request_state = '\\''merged'\\'')) OR number IN (<FOLLOWED>));'
+  This lane also lists merged tickets whose agent never ran here. They have no tab or running agent, and that alone is never a reason to report them as needing the user.
 - PR state per ticket (use the branch_name from the database when it differs from the one above):
   gh pr list --head <branch> --state all --json number,url,state
 - Headless run: there are no tabs. Each ticket agent runs in the background under the session name listed above, and SendMessage reaches it only while it runs.

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<!-- #391 Design 1: Release dialog wording for unpushed commits on local main, and for a run the pre-bump check stopped, on the app's real CSS (Solarized Light).
+     Wording only, no new CSS. Open from the repo so ../src/styles resolves. The script only repeats the ticket and step rows across frames. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#391 Check before a release bumps and tags</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Page layout for this mock only */
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --color-destructive: #DC322F; --color-hover: #D3CBB880; --color-link: #268BD2;
+    --agent-status-green: #22C55E; --agent-status-amber: #F59E0B;
+  }
+  body { width: 1640px; margin: 0; padding: 24px; box-sizing: border-box; background: var(--color-surface); }
+  .frames { display: grid; grid-template-columns: 760px 760px; gap: 32px 48px; align-items: start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const TICKETS = [
+    [388, 'Lane settings open at the saved size', 396],
+    [386, 'Show the workflow number in the header', 394],
+    [383, 'Pull issues keeps the board scroll position', 392]
+  ]
+  const STEPS = [
+    ['Check the repo and credentials', 'Clean, current main. GitHub and Apple keys'],
+    ['Check the feature map', 'Every ticket has its entry on main'],
+    ['Build and tag v0.18.0', 'mise run release:minor'],
+    ['Publish on GitHub', 'Becomes the latest release'],
+    ['Move tickets to Done', '3 tickets, stamped 0.18.0'],
+    ['Confirm the result', 'Version, lanes and pull requests']
+  ]
+  const MARKS = { done: '✓', failed: '✕' }
+
+  const ticketRow = ([number, title, pullRequest]) => `<li><span class="number">#${number}</span><span class="title">${title}</span><span class="pull-request-pill" data-state="merged">#${pullRequest} merged</span></li>`
+  const stepRow = ([name, detail], index, states, times) => {
+    const state = states[index] ?? 'todo'
+    return `<li class="is-${state}"><span class="mark">${MARKS[state] ?? index + 1}</span><span class="name">${name}</span><span class="time">${times[index] ?? ''}</span><span class="detail">${detail}</span></li>`
+  }
+  const columns = (ticketLabel, states = [], times = []) => `<div class="auto-run-columns">
+    <section class="auto-run-column"><p class="eyebrow">Tickets</p><p class="release-group">${ticketLabel} (${TICKETS.length})</p><ul class="release-tickets">${TICKETS.map(ticketRow).join('')}</ul></section>
+    <section class="auto-run-column"><p class="eyebrow">Steps</p><ol class="release-steps">${STEPS.map((step, index) => stepRow(step, index, states, times)).join('')}</ol></section></div>`
+  const note = (html) => `<div class="release-note" role="alert">${html}</div>`
+  const dialog = (name, title, summary, body, actions) => `
+    <div><p class="frame-name">${name}</p><section class="modal auto-run-modal release-dialog is-two-column">
+      <p class="eyebrow">Release · Release</p><p class="auto-run-title">${title}</p><p class="release-summary">${summary}</p>
+      ${body}<div class="modal-actions">${actions}</div></section></div>`
+
+  const PUBLISH_HINT = '<p class="field-hint">Publishes to everyone on GitHub. This can\'t be cleanly undone.</p>'
+  const BLOCKED_ACTIONS = '<button class="secondary">Check again</button><button class="secondary">Cancel</button><button disabled>Release v0.18.0</button>'
+  const COMMITS = '<code>4be1d07 Update the README\n90c2f3a Fix a typo in feature-map.md</code>'
+  const blocked = (problemTitle, fix) =>
+    note(`<p><strong>Fix 1 thing to release</strong></p><p><span>${problemTitle}</span></p>${COMMITS}<p>${fix}</p>`) + columns('Ships') + PUBLISH_HINT
+  const REASON = "GH_TOKEN can't write to notTag/Phase999. It needs the repo scope, or Contents: read and write if it is fine-grained. For a gh login, run gh auth refresh -s repo."
+
+  document.querySelector('.frames').innerHTML = [
+    dialog('A · New blocker: local main is ahead', 'Release v0.18.0', '3 of 3 tickets ship.',
+      blocked('Local main has 2 commits that are not on origin:', 'Run git push origin main, then check again.'), BLOCKED_ACTIONS),
+    dialog('B · New blocker: local main has diverged', 'Release v0.18.0', '3 of 3 tickets ship.',
+      blocked('Local main has 2 commits that are not on origin, and is 94 behind:', 'Run git pull --no-rebase and git push origin main, then check again.'), BLOCKED_ACTIONS),
+    dialog('C · The pre-bump check stopped the run', 'v0.18.0 stopped at Build and tag v0.18.0', 'Nothing was built or published. No tickets moved.',
+      note(`<p><strong>The check before the version bump did not pass:</strong></p><code>${REASON}</code><p>The version was not bumped, committed or tagged.</p><p>Run again to start from step 1.</p>`) +
+      columns('Waiting to ship', ['done', 'done', 'failed'], ['0:04', '0:01', '0:03']) +
+      `<pre class="machine-test-console release-output">$ mise run release:minor\n&gt; preversion\nRelease aborted before building:\n${REASON}\nnpm error code 1\nnpm error command failed</pre>`,
+      '<button class="secondary">Close</button><button>Run again</button>')
+  ].join('')
+</script>
+</body>
+</html>

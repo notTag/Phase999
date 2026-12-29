@@ -245,13 +245,21 @@ const WARP_NO_SESSION_NOTE = ' — no session id: report its agent as unknown an
 
 const FOLLOWED_TICKETS_PLACEHOLDER = '<FOLLOWED>'
 
-const watchedTicketsWhere = (projectPath: string, laneId: string): string => {
-  const laneLiteral = sqlStringLiteral(laneId)
-  const startedInLane = `json_extract(agent_run_json, '$.laneId') = ${laneLiteral}`
-  const belongsToLane = laneId === RELEASE_LANE_ID ? `(${startedInLane} OR pull_request_state = 'merged')` : startedInLane
-  const watchedInLane = `(lane_id = ${laneLiteral} AND ${belongsToLane})`
+const startedInLane = (laneId: string): string => `json_extract(agent_run_json, '$.laneId') = ${sqlStringLiteral(laneId)}`
+
+const laneTicketsWhere = (projectPath: string, laneId: string, belongsToLane: string): string => {
+  const watchedInLane = `(lane_id = ${sqlStringLiteral(laneId)} AND ${belongsToLane})`
   return `WHERE project_path = ${sqlStringLiteral(projectPath)} AND (${watchedInLane} OR number IN (${FOLLOWED_TICKETS_PLACEHOLDER}));`
 }
+
+const watchedTicketsWhere = (projectPath: string, laneId: string): string => {
+  const startedOrMerged = `(${startedInLane(laneId)} OR pull_request_state = 'merged')`
+  const belongsToLane = laneId === RELEASE_LANE_ID ? startedOrMerged : startedInLane(laneId)
+  return laneTicketsWhere(projectPath, laneId, belongsToLane)
+}
+
+const MERGED_WITHOUT_RUN_NOTE =
+  'This lane also lists merged tickets whose agent never ran here. They have no tab or running agent, and that alone is never a reason to report them as needing the user.'
 
 const warpTabSection = (context: OrchestratorPromptContext, laneId: string): string => {
   const handoffSql = [
@@ -396,6 +404,15 @@ export const orchestratorPromptTokenHelp = (): string => {
   return ['Variables:', ...tokenLines].join('\n')
 }
 
+const ticketStateQuery = (where: string, quotedDatabasePath: string): string => {
+  const ticketSql = [
+    "SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '$.tabTitle') AS tab_title, description FROM tickets",
+    where
+  ].join(' ')
+  const ticketQuery = `sqlite3 -readonly ${quotedDatabasePath} ${shellQuote(ticketSql)}`
+  return ['Ticket state (read-only):', ticketQuery].join('\n')
+}
+
 export const ticketStateSection = (
   laneId: string,
   projectPath: string,
@@ -403,12 +420,8 @@ export const ticketStateSection = (
   placement?: MachinePlacement
 ): string => {
   if (orchestratorIsRemote(placement)) return `Ticket state: ${reachableFromOrchestrator(placement)}`
-  const ticketSql = [
-    "SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '$.tabTitle') AS tab_title, description FROM tickets",
-    watchedTicketsWhere(projectPath, laneId)
-  ].join(' ')
-  const ticketQuery = `sqlite3 -readonly ${quotedDatabasePath} ${shellQuote(ticketSql)}`
-  return ['Ticket state (read-only):', ticketQuery].join('\n')
+  const ticketState = ticketStateQuery(watchedTicketsWhere(projectPath, laneId), quotedDatabasePath)
+  return laneId === RELEASE_LANE_ID ? [ticketState, MERGED_WITHOUT_RUN_NOTE].join('\n') : ticketState
 }
 
 const orchestratorPollStep = (lane: SwimLane): string => {
@@ -525,7 +538,8 @@ export const orchestratorPromptPatch = (
 
 export const legacyLaneTemplate = (laneId: string, projectPath: string, laneInstructions: string): string => {
   const firstTemplate = ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS[0]
-  const localTicketState = ticketStateSection(laneId, projectPath, ORCHESTRATOR_PROMPT_TOKENS.databasePath)
+  const startedTicketsWhere = laneTicketsWhere(projectPath, laneId, startedInLane(laneId))
+  const localTicketState = ticketStateQuery(startedTicketsWhere, ORCHESTRATOR_PROMPT_TOKENS.databasePath)
   const withProjectPath = replacedToken(firstTemplate, ORCHESTRATOR_PROMPT_TOKENS.projectPath, projectPath)
   const withTicketState = replacedToken(withProjectPath, ORCHESTRATOR_PROMPT_TOKENS.ticketState, localTicketState)
   const withLaneInstructions = replacedToken(withTicketState, ORCHESTRATOR_PROMPT_TOKENS.laneInstructions, legacyLaneInstructionsSection(laneInstructions))
