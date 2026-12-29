@@ -2046,3 +2046,20 @@ None
 	- Answer (Development agent): the server adds the two columns when it starts, instead of refusing the database
 - What does Run do when the wait changed in another window meanwhile?
 	- Answer (Development agent): nothing starts, and a notice asks the user to check the ticket and run it again
+
+## Ticket #392, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does a version 12 database end at 13 with all three new columns, with and without #397's `variables_json`?
+	- Answer (review agent): yes. SQLite was checked on two copies of the live database, Postgres by `TestEnsureSchemaUpgradesVersion12` in CI
+- What happens to a wait whose lane or hold lane is hidden by the active workflow?
+	- Answer (review agent): nothing until that workflow is shown again. Ending it while hidden cleared the wait without starting the agent
+- Can a hold lane be cleared on a board with no default one while the ticket still waits?
+	- Answer (review agent): yes, or the lane couldn't be deleted. The ticket is then held in every lane, as the PRD says
+- What if the Go API's answer to the write that ends a wait is lost?
+	- Answer (review agent): the error names the ticket and says to start it with Run. The app can't tell its own write from another window's, so starting by itself could start two agents. #389 covers missed launches

@@ -8782,3 +8782,19 @@ UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, ready_lane_id=NULL, br
 PRAGMA integrity_check;
 ```
 Test data only: a throwaway SQLite database for the browser check, and Postgres test databases that the suites create and drop.
+
+## Ticket #392, Merge Request Review lane, 2026-12-29
+
+Live tracker, by this agent (`<repo>` = the main checkout path):
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=392; -- at start and before merging
+SELECT version FROM schema_meta;
+SELECT name FROM pragma_table_info('projects') WHERE name='variables_json';
+SELECT name FROM pragma_table_info('tickets') WHERE name IN ('waits_for_json','hold_lane_id');
+SELECT id, pull_request_url, pull_request_state FROM tickets WHERE project_path='<repo>' AND number=392;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, worktree_path=NULL, pull_request_state='merged', pull_request_merged_at='<merged at>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr'; -- after the merge
+PRAGMA integrity_check;
+```
+Copies only (deleted after): `.backup` of the live database, twice opened by this build for the 12 to 13 upgrade, one with `ALTER TABLE projects ADD COLUMN variables_json TEXT` first; then the `schema_meta`, `pragma_table_info` and `count(*)` reads above.
+Test data only: a throwaway SQLite database for the app run, written through the repository and `pt --user-data`.
