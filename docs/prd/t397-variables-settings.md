@@ -83,3 +83,36 @@ As listed on the ticket, plus multi-line values, reordering variables and findin
 - **The Lead's markdown file expands too** (PRD agent): it is part of the Lead prompt, and lane files expand.
 - **Deleting needs no confirmation** (PRD agent): same as Standing Answers.
 - **No Postgres version bump** (PRD agent): one nullable column can be added safely at startup.
+
+## Design
+Mock: `Design/t397-variables-settings.html`, on the app's real CSS, showing 8 frames. Attached to the ticket as "Design 1". Its "NEW CSS" block is the only new styling. Stitch timed out with no screen.
+
+- **Where:** `🔤 Variables` in Settings → Board Settings, right after Standing Answers. Like the other board sections, it shows only when a board is open
+- **Order on screen:** heading, hint, password warning, list, "+ Add variable", second hint
+- **Text:**
+	- Heading (eyebrow): "Variables"
+	- Hint: "Text you reuse on this board. Write `{{key}}` in a ticket description, prompt, rule or standing answer, and agents get the value in its place. Ticket titles stay as typed."
+	- Warning, first sentence bold: "Not for passwords or API keys. Values are stored as plain text and sent to agents."
+	- Hint under the list: "Changes reach agents started from now on. Agents already running keep the values they started with."
+	- Empty: "No variables yet. For example, with the key `A` and the value `Apple`, `{{A}}` in a prompt or ticket reaches the agent as `Apple`." The Key and Value headers are hidden
+	- Placeholders in a new row, never saved: "e.g. staging_url" and "e.g. https://staging.example.com"
+- **Rows:** Key, Value, ×. Reuse the Next Lane rules table's classes (`next-lane-rules`, `next-lane-rules-header`, `graph-rule next-lane-rule`, `graph-rule-delete`, `graph-rule-add`), with Key and Value at 2:3 in both header and rows. Both are one-line text areas that wrap and grow, so nothing is cut off at 480px. Keys are monospace. No drag handle
+- **Saving:** on Enter, or when focus leaves the row. Moving between Key and Value in the same row neither saves nor shows a message. A new row left fully blank disappears
+- **Adding:** "+ Add variable" puts focus in the new Key box. The button is hidden until that row is saved or removed
+- **Refused:** red border on the box at fault and one message under the row, key problems first. The row keeps what was typed until it is valid or deleted. × on a refused new row only discards it. When the section closes, a refused entry is dropped and a valid one is saved
+
+	| Problem | Message |
+	|---|---|
+	| Empty key | Not saved: enter a key. |
+	| Other characters | Not saved: use only letters (A-Z), digits and underscores in the key. |
+	| Duplicate | Not saved: this board already has the key `reviewer`. Case is ignored. |
+	| Built-in name | Not saved: the app already uses the name `next_lane`. Pick another key. |
+	| Empty value | Not saved: enter a value. |
+
+- **Deleting:** no confirmation. Focus moves to "+ Add variable"
+- **Accessibility:** boxes are named "Key N" and "Value N", × is "Delete variable `<key>`". The box at fault gets `aria-invalid` and `aria-describedby` pointing at its message, which has `role="alert"`
+- **ⓘ tips:** after today's text, a blank line, "This board's variables:", then one `{{key}}: value` per line. With no variables nothing is added. `.tooltip-bubble` needs `overflow-wrap: anywhere`, or a long URL can leave the bubble
+- **Vue:** a literal `{{key}}` in the template needs `v-pre`, or Vue evaluates it
+- **Motion:** none added
+
+Checked as a static mock in headless Chrome: Solarized Light and Dark, 688px and 480px wide. Not checked: the running app, high-contrast themes, keyboard use, tips on a board with many variables, error text contrast (it uses the app's existing error color).

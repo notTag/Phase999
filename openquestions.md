@@ -1305,3 +1305,18 @@ None
 	- Answer (PRD agent, from the ticket): no. Only the board's variables expand there
 - How do existing Postgres databases get the new column?
 	- Answer (PRD agent, from the code): the server adds it at startup if it is missing. There is no upgrade step today, and a version bump would make the app and server refuse each other
+
+## Ticket #397, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- When is a row saved?
+	- Answer (Design agent): on Enter, or when focus leaves the row. Saving after each box would refuse every new variable before its value is typed
+- What happens to a refused entry when Settings closes?
+	- Answer (Design agent): it is dropped. Only a valid unsaved edit is saved, as the PRD says
+- Why is Design 1 an HTML mock and not a Stitch screen?
+	- Answer (Design agent): Stitch timed out and saved no screen, as on earlier tickets

@@ -7755,3 +7755,18 @@ pt ticket update 397 --append-description-file <scratchpad>/append.md --next-lan
 pt ticket get 397 --fields laneId,description,branchName,worktreePath,moveToLaneId
 pt ticket move 397 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
 ```
+
+## 2026-12-29 — ticket #397 Design lane (session 204e90a8)
+Same database, `<repo>` and `<ticket>` as the sections above. `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. Stitch generation (project 11619235795664756494) timed out with no screen, so Design 1 is the HTML mock `Design/t397-variables-settings.html`. No app queries changed. The writes go through `bun run pt`.
+```sql
+SELECT next_lane_id, next_lane_rules_json, full_auto FROM swim_lanes WHERE id='<design>' AND project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt lanes list
+pt ticket get 397 --fields laneId,images,moveToLaneId,fullAuto,nextLaneRules,updatedAt,branchName
+pt ticket update 397 --append-description-file <scratchpad>/append.md --images-file <scratchpad>/images.json
+pt ticket get 397 --fields laneId,images,description
+pt ticket move 397 --to in-development --from <design>
+```

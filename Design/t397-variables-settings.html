@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<!-- #397 Design 1: Settings → Variables, on the app's real CSS. Open from the repo so ../src/styles resolves. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#397 Variables settings</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --color-destructive: #DC322F; --color-hover: #D3CBB880;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+  /* Mock layout only */
+  body { width: 1488px; margin: 0; padding: 24px; box-sizing: border-box; background: var(--color-surface); }
+  .frames { display: grid; grid-template-columns: 688px 688px; gap: 32px 48px; align-items: start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #657B83; }
+  .ui-demo-panel { position: relative; height: auto; min-height: 0; }
+  .shown-focus { outline: 2px solid var(--color-accent); outline-offset: -1px; }
+  .tips { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .tips .tooltip-bubble { position: static; display: block; margin-top: 4px; overflow-wrap: anywhere; }
+
+  /* NEW CSS: scoped in VariablesSettings.vue. The last rule belongs on .tooltip-bubble itself */
+  .variables { display: flex; flex-direction: column; gap: 8px; }
+  .variables p { margin: 0; }
+  .variables .field-hint { max-width: 65ch; }
+  .variables .variable-key { flex: 2; font: 0.875rem/1.45rem ui-monospace, SFMono-Regular, monospace; }
+  .variables .variable-value { flex: 3; }
+  .variables .next-lane-rule textarea { resize: none; }
+  .variables textarea[aria-invalid='true'] { border-color: var(--color-destructive); }
+  /* .tooltip-bubble { overflow-wrap: anywhere; } so a long value can't leave the bubble */
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const SAVED = [
+    { key: 'staging_url', value: 'https://staging.example.com' },
+    { key: 'test_command', value: 'bun run test' },
+    { key: 'reviewer', value: 'Sam' }
+  ]
+  const REFUSED = [
+    { key: '', value: 'Sam', badField: 'key', message: 'Not saved: enter a key.' },
+    { key: 'staging-url', value: 'https://staging.example.com', badField: 'key', message: 'Not saved: use only letters (A-Z), digits and underscores in the key.' },
+    { key: 'Reviewer', value: 'Alex', badField: 'key', message: 'Not saved: this board already has the key reviewer. Case is ignored.' },
+    { key: 'next_lane', value: 'Done', badField: 'key', message: 'Not saved: the app already uses the name next_lane. Pick another key.' },
+    { key: 'test_command', value: '', badField: 'value', message: 'Not saved: enter a value.' }
+  ]
+  const LONG = [
+    { key: 'staging_admin_dashboard_url', value: 'https://staging.example.com/admin/dashboard?team=platform&view=releases' },
+    SAVED[1]
+  ]
+
+  const SECTIONS = [['👁', 'Display'], ['📊', 'Metrics'], ['▶', 'Auto-Run'], ['🧭', 'Lead Orchestrator'], ['📌', 'Standing Answers'], ['🔤', 'Variables'], ['🔀', 'Workflows']]
+  const sidebar = SECTIONS.map(([icon, label]) =>
+    `<button class="settings-sidebar-item ${label === 'Variables' ? 'selected' : ''}"><span class="settings-sidebar-icon">${icon}</span>${label}</button>`).join('')
+
+  const variableRow = ({ key, value, badField, message }, index) => `<div class="graph-rule next-lane-rule">
+    <textarea class="variable-key" rows="1" spellcheck="false" aria-label="Key ${index + 1}" aria-invalid="${badField === 'key'}">${key}</textarea>
+    <textarea class="variable-value" rows="1" spellcheck="false" aria-label="Value ${index + 1}" aria-invalid="${badField === 'value'}">${value}</textarea>
+    <button class="secondary graph-rule-delete" aria-label="Delete variable ${key || index + 1}" title="Delete variable">×</button></div>
+    ${message ? `<span class="field-hint field-error" role="alert">${message}</span>` : ''}`
+  const newRow = `<div class="graph-rule next-lane-rule">
+    <textarea class="variable-key shown-focus" rows="1" aria-label="New key" placeholder="e.g. staging_url"></textarea>
+    <textarea class="variable-value" rows="1" aria-label="New value" placeholder="e.g. https://staging.example.com"></textarea>
+    <button class="secondary graph-rule-delete" aria-label="Delete new variable" title="Delete variable">×</button></div>`
+  const header = '<div class="next-lane-rules-header" aria-hidden="true"><span class="variable-header-key" style="flex:2">Key</span><span style="flex:3">Value</span></div>'
+  const addButton = '<button class="secondary graph-rule-add">+ Add variable</button>'
+  const table = (rows, after = addButton) => `<div class="next-lane-rules">${header}${rows.map(variableRow).join('')}${after}</div>`
+  const emptyState = `<p>No variables yet. For example, with the key <code>A</code> and the value <code>Apple</code>, <code>{{A}}</code> in a prompt or ticket reaches the agent as <code>Apple</code>.</p>
+    <div class="next-lane-rules">${addButton}</div>`
+
+  const settingsPanel = (width, list) => `<section class="ui-demo-panel" style="width:${width}px">
+      <header class="ui-demo-titlebar"><span class="label-with-tip"><strong>⚙ Settings</strong><span class="info-tip"><button class="info-tip-button" aria-label="More info">ⓘ</button></span></span><button class="secondary">✕</button></header>
+      <div class="settings-layout">
+        <nav class="settings-sidebar"><div class="settings-sidebar-group"><span class="eyebrow settings-sidebar-group-heading">Board Settings</span>${sidebar}</div></nav>
+        <div class="ui-demo-body"><div class="variables">
+          <p class="eyebrow">Variables</p>
+          <p class="field-hint">Text you reuse on this board. Write <code>{{key}}</code> in a ticket description, prompt, rule or standing answer, and agents get the value in its place. Ticket titles stay as typed.</p>
+          <p class="field-hint"><strong>Not for passwords or API keys.</strong> Values are stored as plain text and sent to agents.</p>
+          ${list}
+          <p class="field-hint">Changes reach agents started from now on. Agents already running keep the values they started with.</p>
+        </div></div>
+      </div>
+    </section>`
+
+  const boardLines = "\n\nThis board's variables:\n{{staging_url}}: https://staging.example.com\n{{test_command}}: bun run test\n{{reviewer}}: Sam"
+  const tip = (label, text) => `<div><span class="label-with-tip"><span class="eyebrow">${label}</span><span class="info-tip"><button class="info-tip-button" aria-label="More info">ⓘ</button></span></span><span class="tooltip-bubble">${text}</span></div>`
+  const tips = `<div class="tips">
+    ${tip('Agent prompt', `…\n\nVariables:\n{{next_lane}}: the ticket's Next Lane name (none if unset)\n{{next_lane_id}}: the ticket's Next Lane id (none if unset)\nTicket details are added automatically.${boardLines}`)}
+    ${tip('Orchestrator prompt', `…\n{{next_lane}}: this lane's Next Lane name (none if unset)\n{{next_lane_id}}: this lane's Next Lane id (none if unset)${boardLines}`)}</div>`
+
+  const FRAMES = [
+    { name: '1 · Variables saved (settings panel, 688px)', content: settingsPanel(688, table(SAVED)) },
+    { name: '2 · Dark', dark: true, content: settingsPanel(688, table(SAVED)) },
+    { name: '3 · Empty (every board starts here)', content: settingsPanel(688, emptyState) },
+    { name: '4 · Adding: examples are placeholder text, never saved', content: settingsPanel(688, table(SAVED.slice(0, 1), newRow)) },
+    { name: '5 · Every refusal: the entry stays, the saved list is unchanged', content: settingsPanel(688, table(REFUSED)) },
+    { name: '6 · Refusals in dark', dark: true, content: settingsPanel(688, table(REFUSED.slice(2))) },
+    { name: '7 · Narrowest panel (480px): long keys and values wrap', content: settingsPanel(480, table(LONG)) },
+    { name: '8 · ⓘ tips in lane settings: the board\'s variables come last', content: tips }
+  ]
+
+  document.querySelector('.frames').innerHTML = FRAMES.map(({ name, dark, content }) =>
+    `<div class="${dark ? 'dark' : ''}"><p class="frame-name">${name}</p>${content}</div>`).join('')
+</script>
+</body>
+</html>
