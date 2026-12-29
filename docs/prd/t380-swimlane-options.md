@@ -128,3 +128,8 @@ A bad path in either section refuses that lane's whole launch. A Full auto refus
 - Script arguments and time limits
 - Scripts on remote machines
 - The Lead orchestrator's settings
+
+## Assumptions
+Not confirmed by the user. Work can go ahead on both, since either can change later without undoing the rest.
+- "url path" in the request means a script file on this Mac, not a web address. The app's markdown file fields work the same way, and running downloaded code for every ticket is a security risk. Web addresses could be added later
+- The script moves its own ticket. The request doesn't say who does. Moving it on exit 0 could be added later
