@@ -289,17 +289,15 @@ func TestEnsureSchemaAddsTheLaneRunnerColumns(t *testing.T) {
 		t.Fatal(err)
 	}
 	testsupport.ExecPostgres(t, databaseURL, `ALTER TABLE swim_lanes
-		DROP COLUMN agent_runner, DROP COLUMN orchestrator_runner, DROP COLUMN agent_script_path, DROP COLUMN orchestrator_script_path;
-		INSERT INTO projects (path, name) VALUES ('/p', 'P');
-		INSERT INTO swim_lanes (project_path, id, name, agent_prompt, agent_file_path, position) VALUES ('/p', 'dev', 'Dev', '', '', 0)`)
+		DROP COLUMN agent_runner, DROP COLUMN orchestrator_runner, DROP COLUMN agent_script_path, DROP COLUMN orchestrator_script_path;`+boardRows)
 	for range 2 {
 		if err := openGateway(t, databaseURL).EnsureSchema(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
 	board := testsupport.ConnectPostgres(t, databaseURL)
-	added := postgresLines(t, board, "SELECT agent_runner || orchestrator_runner || agent_script_path || orchestrator_script_path || '|' || name FROM swim_lanes")
-	if !slices.Equal(added, []string{"|Dev"}) {
+	added := postgresLines(t, board, "SELECT agent_runner || orchestrator_runner || agent_script_path || orchestrator_script_path || '|' || name FROM swim_lanes WHERE id = 'doing'")
+	if !slices.Equal(added, []string{"|Doing"}) {
 		t.Fatalf("#380: got %q", added)
 	}
 }
