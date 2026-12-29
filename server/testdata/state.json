@@ -194,6 +194,10 @@
           "lanePosition": 3,
           "lanePositionLaneId": "dev",
           "machine": "mini",
+          "waitsFor": [
+            1
+          ],
+          "holdLaneId": "dev",
           "nextLaneRules": [
             {
               "rule": "r",

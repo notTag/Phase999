@@ -1974,3 +1974,92 @@ None
 	- Answer (review agent): it stays on screen as typed, with "Not saved: the board could not be updated. Press Enter to try again."
 - Does the Go server alter the `projects` table at every start?
 	- Answer (review agent): no. It looks for the column first and adds it only when it is missing, so a start doesn't need table ownership or wait for readers
+
+## Ticket #392, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does the app hold the waiting ticket's move, or its agent's start?
+	- Answer (Idea agent, from the code): the start. Agents write lane moves straight to the database, so the app can't refuse one
+- When is an awaited ticket finished?
+	- Answer (Idea agent): its PR is merged, or it is in a lane that counts as closed. The second covers tickets with no PR
+- Does this bring back the merge gate that #127 removed?
+	- Answer (Idea agent): no. That was a lane setting about the ticket's own PR. This is set per ticket, about another ticket, and off by default
+
+## Ticket #392, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Which lane holds the ticket when none is picked?
+	- Answer (PRD agent): the board's `in-development` lane, by id. A board without it needs a pick
+- How does an awaited ticket's docs PR not end the wait?
+	- Answer (PRD agent): the merge must be later than the awaited ticket's first entry into the hold lane or a later one
+- Is the wait worked out each time or stored?
+	- Answer (PRD agent): the list of tickets still awaited is stored and shrinks as they finish. The check runs on every write, refresh and app load
+- What does starting a held ticket by hand do?
+	- Answer (PRD agent): Run asks first and then clears the wait. Lane Auto Run skips held tickets, even checked ones
+- Does clearing a wait by hand start the agent?
+	- Answer (PRD agent): no. Only a finished or deleted awaited ticket starts it
+- What stops two open windows from both starting the agent?
+	- Answer (PRD agent): clearing the last wait is a conditional write, and only the window whose write succeeds starts it
+
+## Ticket #392, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How does a held card look different from one that waits in an earlier lane?
+	- Answer (Design agent): outlined `waits for #341` before the hold lane, filled `held · waits for #341` in it or later
+- How are awaited tickets picked?
+	- Answer (Design agent): a native select of open tickets grouped by lane. Loops are greyed out with the reason, so the app rarely has to refuse anything
+- What happens on a board with no default hold lane?
+	- Answer (Design agent): the ticket list is off until a hold lane is picked
+- Where does the Run warning go?
+	- Answer (Design agent): in the Auto Run dialog that Run already opens, with the button reading "Run anyway"
+- Does the New ticket modal get these fields?
+	- Answer (Design agent): no. They are set on the ticket once it exists, or through `pt ticket create`
+
+## Ticket #392, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does deleting a ticket rewrite the waits that name it in the same write, as the PRD says?
+	- Answer (Development agent): no. The deleted number stays until the check that runs right after the delete, which counts a missing ticket as finished. Rewriting it in the delete would erase what tells the app to start the held ticket
+- Where are waits checked for loops and unknown tickets?
+	- Answer (Development agent): in both backends, so the app and `pt` get the same refusals. A raw SQL write still skips them
+- What happens to a Postgres database on the old schema?
+	- Answer (Development agent): the server adds the two columns when it starts, instead of refusing the database
+- What does Run do when the wait changed in another window meanwhile?
+	- Answer (Development agent): nothing starts, and a notice asks the user to check the ticket and run it again
+
+## Ticket #392, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does a version 12 database end at 13 with all three new columns, with and without #397's `variables_json`?
+	- Answer (review agent): yes. SQLite was checked on two copies of the live database, Postgres by `TestEnsureSchemaUpgradesVersion12` in CI
+- What happens to a wait whose lane or hold lane is hidden by the active workflow?
+	- Answer (review agent): nothing until that workflow is shown again. Ending it while hidden cleared the wait without starting the agent
+- Can a hold lane be cleared on a board with no default one while the ticket still waits?
+	- Answer (review agent): yes, or the lane couldn't be deleted. The ticket is then held in every lane, as the PRD says
+- What if the Go API's answer to the write that ends a wait is lost?
+	- Answer (review agent): the error names the ticket and says to start it with Run. The app can't tell its own write from another window's, so starting by itself could start two agents. #389 covers missed launches

@@ -133,6 +133,7 @@ import {
   isRemoteMachine,
   isSessionWindowChoice,
   LOCAL_MACHINE,
+  isTicketNumberList,
   isUuid,
   needsOwnWindows,
   sessionWindowsFor,
@@ -749,6 +750,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const rejection = patchRejection(TICKET_PATCH_KEYS, patch)
       if (rejection !== undefined) throw invalidPatchError('ticket', rejection)
       return toPlainJson(await repository.updateTicket(id, patch as TicketWritePatch))
+    },
+
+    'ticket:settle-wait': async (payload, { repository }) => {
+      const { id, awaited, remaining } = (payload ?? {}) as { id?: unknown; awaited?: unknown; remaining?: unknown }
+      const areNumberLists = isTicketNumberList(awaited) && isTicketNumberList(remaining)
+      const onlyShortens = areNumberLists && remaining.every((number) => awaited.includes(number))
+      if (typeof id !== 'string' || !onlyShortens) throw new Error('Invalid ticket wait payload.')
+      return toPlainJson(await repository.settleTicketWait(id, awaited, remaining))
     },
 
     'ticket:delete': async (payload, { repository }) => {

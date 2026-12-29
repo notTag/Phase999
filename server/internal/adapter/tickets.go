@@ -176,6 +176,9 @@ func (adapter *Adapter) CreateTicket(ctx context.Context, body Object) (Object, 
 		if err != nil {
 			return err
 		}
+		if err := requireAllowedWait(ctx, tx, projectPath, Row{}, values); err != nil {
+			return err
+		}
 		if err := ensureAssignee(ctx, tx, values); err != nil {
 			return err
 		}
@@ -290,6 +293,9 @@ func (adapter *Adapter) changeTicket(ctx context.Context, id string, change tick
 		if err != nil {
 			return err
 		}
+		if err := requireAllowedWait(ctx, tx, current["project_path"].(string), current, changes); err != nil {
+			return err
+		}
 		if err := ensureAssignee(ctx, tx, changes); err != nil {
 			return err
 		}
@@ -312,6 +318,10 @@ func (adapter *Adapter) EditTicket(ctx context.Context, id string, body Object) 
 	}
 	editBody := maps.Clone(body)
 	delete(editBody, fromGuard)
+	expectedNumbers, guardsWait, err := takeWaitsForGuard(editBody)
+	if err != nil {
+		return nil, err
+	}
 	edit, err := ticketEditFrom(editBody)
 	if err != nil {
 		return nil, err
@@ -319,6 +329,11 @@ func (adapter *Adapter) EditTicket(ctx context.Context, id string, body Object) 
 	return adapter.changeTicket(ctx, id, func(tx Transaction, current Row) (Row, error) {
 		if err := requireLane(current, expectedLaneID); err != nil {
 			return nil, err
+		}
+		if guardsWait {
+			if err := requireAwaited(current, expectedNumbers); err != nil {
+				return nil, err
+			}
 		}
 		if edit.nextLane != nil && edit.nextLane.id != nil {
 			projectPath := current["project_path"].(string)

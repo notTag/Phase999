@@ -296,7 +296,7 @@ describe('ticketShellCommand', () => {
     expect(fieldIdsIn('links')).toEqual(['externalLinks', 'images'])
     expect(fieldIdsIn('checklist')).toEqual(['checklist'])
     expect(fieldIdsIn('time')).toEqual(['laneTimes'])
-    expect(fieldIdsIn('agent')).toEqual(['agent', 'model', 'machine', 'nextLane', 'lastAgentRun'])
+    expect(fieldIdsIn('agent')).toEqual(['agent', 'model', 'machine', 'waitsFor', 'nextLane', 'lastAgentRun'])
     expect(fieldIdsIn('header')).toEqual(['fullAuto'])
     const sectionedFieldCount = ['header', 'details', 'git', 'links', 'checklist', 'time', 'agent']
       .flatMap(fieldIdsIn).length

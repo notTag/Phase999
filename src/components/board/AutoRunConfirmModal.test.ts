@@ -32,7 +32,7 @@ vi.mock('./boardContext', () => ({
       { id: 'hermes', name: 'Hermes', command: 'hermes', autoApprovePromptArgs: ['chat', '--yolo', '-q'] }
     ]),
     autoRunDefaults: boardDefaults,
-    board: computed(() => ({ leadOrchestratorSettings: leadOrchestratorSettings.value })),
+    board: computed(() => ({ lanes: [{ id: 'idea' }], tickets: [], leadOrchestratorSettings: leadOrchestratorSettings.value })),
     openInStore: { selectedId: 'ghostty' },
     preferences: computed(() => ({ sessionWindows: savedSessionWindows.value })),
     projectPath: computed(() => PROJECT_PATH),
@@ -453,5 +453,24 @@ describe('AutoRunConfirmModal session windows (#363)', () => {
     await boxLabelled(TICKET_LABEL)!.setValue(true)
     const picks = await emittedPicks(wrapper)
     expect(picks.changedSessionWindows).toEqual({})
+  })
+})
+
+describe('#392 AutoRunConfirmModal and held tickets', () => {
+  const heldTicket = { id: 't3', number: 3, laneId: 'idea', title: 'Three', waitsFor: [1, 2] } as Ticket
+
+  it('warns that running a held ticket ends its wait, until the wait is over', async () => {
+    const wrapper = mount(AutoRunConfirmModal, { props: { lane, tickets: [heldTicket] } })
+    expect(wrapper.get('.held-explanation').text()).toBe('#3 is held: it waits for #1, #2. Running it now ends the wait.')
+    expect(wrapper.get('.modal-actions').text()).toContain('Run anyway')
+    await wrapper.setProps({ tickets: [{ ...heldTicket, waitsFor: undefined }] })
+    expect(wrapper.find('.held-explanation').exists()).toBe(false)
+    expect(wrapper.get('.modal-actions').text()).not.toContain('Run anyway')
+  })
+
+  it.each([false, true])('names the tickets a lane run leaves out, orchestrator only: %s', (startsOrchestratorOnly) => {
+    const tickets = startsOrchestratorOnly ? [] : [ticketWithoutMachine]
+    const wrapper = mount(AutoRunConfirmModal, { props: { lane, tickets, startsOrchestratorOnly, heldTickets: [heldTicket] } })
+    expect(wrapper.get('.held-explanation').text()).toBe('Not included: #3 (waits for #1, #2)')
   })
 })

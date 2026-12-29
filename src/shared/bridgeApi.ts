@@ -56,6 +56,7 @@ export const IPC_CHANNELS = [
   'project-state:save',
   'ticket:create',
   'ticket:update',
+  'ticket:settle-wait',
   'ticket:delete',
   'ticket-images:save-bytes',
   'ticket-images:remove',
@@ -184,6 +185,7 @@ export interface Phase999Bridge {
   refreshProjectState(): Promise<Phase999State | null>
   createTicket(projectPath: string, ticket: Omit<Ticket, 'number'>): Promise<Ticket>
   updateTicket(id: string, patch: TicketWritePatch): Promise<Ticket>
+  settleTicketWait(id: string, awaited: number[], remaining: number[]): Promise<Ticket | null>
   deleteTicket(id: string): Promise<void>
   // Each returns/accepts absolute paths of the copies under <userData>/attachments.
   pickTicketImages(ticketId: string): Promise<string[]>

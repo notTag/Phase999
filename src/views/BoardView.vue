@@ -60,7 +60,9 @@ import {
   carriedTickets,
   effectiveMachine,
   findAgent,
+  heldTicketsText,
   isAgentRunningOn,
+  isHeld,
   isRemoteMachine,
   isTicketOnActiveWorkflow,
   joinNotices,
@@ -618,7 +620,9 @@ const confirmDeleteLane = async () => {
 const autoRunSplit = (lane: SwimLane) => {
   const visibleLaneTickets = ticketsInLane(lane.id)
   const candidates = ticketsToRun(visibleLaneTickets, selectedTicketIds.value)
-  return splitRunnable(candidates, lane.id, selectedTicketIds.value)
+  const held = candidates.filter((ticket) => isHeld(ticket, board.value))
+  const unheld = candidates.filter((ticket) => !held.includes(ticket))
+  return { ...splitRunnable(unheld, lane.id, selectedTicketIds.value), held }
 }
 
 const runnableCountByLaneId = computed(
@@ -635,8 +639,19 @@ const autoRunConfirmSplit = (lane: SwimLane) => {
   const ticketIds = autoRunConfirmRequest.value?.ticketIds
   if (!ticketIds) return autoRunSplit(lane)
   const requestedTickets = board.value.tickets.filter((ticket) => ticketIds.includes(ticket.id))
-  return splitRunnable(requestedTickets, lane.id)
+  return { ...splitRunnable(requestedTickets, lane.id), held: [] }
 }
+
+const endWaitsOf = async (tickets: Ticket[]) => {
+  for (const ticket of tickets.filter((candidate) => isHeld(candidate, board.value))) {
+    const ended = await store.endWaitForRun(projectPath.value, ticket)
+    if (!ended) return false
+  }
+  return true
+}
+
+const currentTickets = (tickets: Ticket[]) =>
+  tickets.map((ticket) => board.value.tickets.find((candidate) => candidate.id === ticket.id) ?? ticket)
 
 const confirmAutoRunForLane = (lane: SwimLane) => {
   autoRunConfirmRequest.value = { laneId: lane.id, startsOrchestratorOnly: autoRunTicketCount(lane) === 0 }
@@ -684,9 +699,13 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
   const sessionWindows = rememberSessionWindows(picks.changedSessionWindows)
   const agent = findAgent(agents.value, picks.agentId)
   const useWorktrees = autoRunUsesWorktrees(lane)
-  const { skipped } = split
-  const runnable = startsOrchestratorOnly ? [] : split.runnable
-  const skippedNotice = skippedRunsNotice(skipped, lane.name)
+  const { skipped, held } = split
+  const requestedTickets = startsOrchestratorOnly ? [] : split.runnable
+  const waitsEnded = await endWaitsOf(requestedTickets)
+  if (!waitsEnded) return
+  const runnable = currentTickets(requestedTickets)
+  const heldNotice = held.length > 0 ? `Skipped ${heldTicketsText(held)}` : null
+  const skippedNotice = joinNotices(skippedRunsNotice(skipped, lane.name), heldNotice)
   if (runnable.length === 0 && !startsOrchestratorOnly) {
     if (skippedNotice) store.notice = skippedNotice
     return
@@ -1017,6 +1036,7 @@ const launchTerminalAutoRun = async (
     :lane="autoRunConfirmLane"
     :tickets="autoRunConfirmRequest?.startsOrchestratorOnly ? [] : autoRunConfirmSplit(autoRunConfirmLane).runnable"
     :starts-orchestrator-only="autoRunConfirmRequest?.startsOrchestratorOnly"
+    :held-tickets="autoRunConfirmSplit(autoRunConfirmLane).held"
     @close="autoRunConfirmRequest = null"
     @confirm="confirmAutoRunLane"
   />

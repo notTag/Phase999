@@ -17,6 +17,12 @@ export const mockEntityWrites = () => {
     ...allTickets().find((ticket) => ticket.id === id),
     ...patch
   }))
+  api.settleTicketWait.mockImplementation(async (id: string, awaited: number[], remaining: number[]) => {
+    const ticket = allTickets().find((candidate) => candidate.id === id)
+    if (JSON.stringify(ticket?.waitsFor) !== JSON.stringify(awaited)) return null
+    const clearedWait = { waitsFor: undefined, holdLaneId: undefined }
+    return { ...ticket, ...(remaining.length > 0 ? { waitsFor: remaining } : clearedWait) }
+  })
   api.createLane.mockImplementation(async (_path: string, lane: unknown) => lane)
   api.updateLane.mockImplementation(async (_path: string, laneId: string, patch: object) => ({
     ...allLanes().find((lane) => lane.id === laneId),

@@ -10,12 +10,15 @@ import {
   canRunInBackground,
   effectiveMachine,
   findAgent,
+  heldTicketsText,
+  isHeld,
   isRemoteMachine,
   knownLeadOrchestratorSettings,
   knownSessionWindows,
   leadOrchestratorTabTitle,
   openWindowHint,
   sessionWindowsFor,
+  ticketNumbersText,
   type SessionWindowChoice,
   type SessionWindows,
   type SwimLane,
@@ -25,7 +28,7 @@ import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunChoice } from '@/s
 import { useMachinesStore } from '@/stores/machines'
 import { useBoardContext } from './boardContext'
 
-const props = defineProps<{ lane: SwimLane; tickets: Ticket[]; startsOrchestratorOnly?: boolean }>()
+const props = defineProps<{ lane: SwimLane; tickets: Ticket[]; startsOrchestratorOnly?: boolean; heldTickets?: Ticket[] }>()
 const emit = defineEmits<{ close: []; confirm: [choice: AutoRunChoice] }>()
 
 const { agents, autoRunDefaults, board, openInStore, preferences, projectPath, store } = useBoardContext()
@@ -44,6 +47,14 @@ const terminalId = ref(startPicks.terminalId)
 const isHeadless = computed(() => terminalId.value === HEADLESS_AUTO_RUN_ID)
 const autoApprove = ref(false)
 const offersAutoApprove = computed(() => !isHeadless.value && canAutoApprove(findAgent(agents.value, agentId.value)))
+const heldTicketToRun = computed(() => props.tickets.find((ticket) => isHeld(ticket, board.value)))
+const heldExplanation = computed(() => {
+  if (heldTicketToRun.value) {
+    const { number, waitsFor = [] } = heldTicketToRun.value
+    return `#${number} is held: it waits for ${ticketNumbersText(waitsFor)}. Running it now ends the wait.`
+  }
+  return props.heldTickets?.length ? `Not included: ${heldTicketsText(props.heldTickets)}` : ''
+})
 const ticketCount = computed(() => props.tickets.length)
 const runTitle = computed(() => {
   if (props.startsOrchestratorOnly) return `Start ${props.lane.name} orchestrator`
@@ -192,9 +203,10 @@ const confirm = () =>
 
 <template>
   <div class="modal-backdrop" @click.self="emit('close')">
-    <section class="modal auto-run-modal" :class="{ 'is-two-column': !startsOrchestratorOnly }" role="alertdialog" aria-labelledby="auto-run-confirm-question">
+    <section class="modal auto-run-modal" :class="{ 'is-two-column': !startsOrchestratorOnly }" role="alertdialog" aria-labelledby="auto-run-confirm-question" :aria-describedby="heldExplanation ? 'auto-run-held' : undefined">
       <p class="eyebrow">Auto Run · {{ lane.name }}</p>
       <p id="auto-run-confirm-question" class="auto-run-title">{{ runTitle }}</p>
+      <p v-if="heldExplanation" id="auto-run-held" class="held-explanation">{{ heldExplanation }}</p>
       <div class="auto-run-columns">
         <section v-if="!startsOrchestratorOnly" class="auto-run-column">
           <p class="eyebrow">Ticket agents</p>
@@ -317,7 +329,7 @@ const confirm = () =>
           :aria-describedby="needsOrchestratorAgent ? 'auto-run-needs-orchestrator-agent' : undefined"
           @click="confirm"
         >
-          Run
+          {{ heldTicketToRun ? 'Run anyway' : 'Run' }}
         </button>
       </div>
     </section>
