@@ -43,14 +43,14 @@ export const lanesFurthestFirst = (board: ProjectBoard): WorkflowLane[] => {
 }
 
 const laneTabSessions = (
-  board: ProjectBoard,
+  lanes: WorkflowLane[],
   projectPath: string,
   openTabs: OpenTab[],
   defaultMachineRef: string | undefined
 ): Map<string, OpenSession> => {
   const listedTitles = new Set<string>()
   const sessionByLaneId = new Map<string, OpenSession>()
-  for (const lane of lanesFurthestFirst(board)) {
+  for (const lane of lanes) {
     const title = orchestratorTabTitle(lane, projectPath)
     const tab = openTabs.find((openTab) => openTab.title === title)
     if (!tab || listedTitles.has(title)) continue
@@ -66,10 +66,12 @@ export const laneSessions = (
   projectPath: string,
   openTabs: OpenTab[],
   aliveRunByLaneId: Map<string, HeadlessOrchestratorRun>,
-  defaultMachineRef?: string
+  defaultMachineRef?: string,
+  onlyLaneId?: string
 ): OpenSession[] => {
-  const tabSessionByLaneId = laneTabSessions(board, projectPath, openTabs, defaultMachineRef)
-  return lanesFurthestFirst(board).flatMap((lane) => {
+  const lanes = lanesFurthestFirst(board).filter((lane) => !onlyLaneId || lane.id === onlyLaneId)
+  const tabSessionByLaneId = laneTabSessions(lanes, projectPath, openTabs, defaultMachineRef)
+  return lanes.flatMap((lane) => {
     const tabSession = tabSessionByLaneId.get(lane.id)
     const aliveRun = aliveRunByLaneId.get(lane.id)
     const headlessSession = aliveRun && {
@@ -104,13 +106,16 @@ const lastMovedAt = (ticket: Ticket): number => {
 const byLastMovedFirst = (first: Ticket, second: Ticket): number =>
   lastMovedAt(second) - lastMovedAt(first) || second.number - first.number
 
-export const ticketSessions = (board: ProjectBoard, openTabs: OpenTab[]): OpenSession[] => {
-  const laneNameById = new Map(lanesFurthestFirst(board).map((lane) => [lane.id, lane.name]))
+export const ticketSessions = (board: ProjectBoard, openTabs: OpenTab[], onlyLaneId?: string): OpenSession[] => {
+  const laneById = new Map(lanesFurthestFirst(board).map((lane) => [lane.id, lane]))
+  const unassignedLane = getUnassignedLane(board)
+  const shownLaneOf = (ticket: Ticket): WorkflowLane => laneById.get(ticket.laneId) ?? unassignedLane
+  const tickets = board.tickets.filter((ticket) => !onlyLaneId || shownLaneOf(ticket).id === onlyLaneId)
   const openTabOf = (ticket: Ticket): OpenTab | undefined => {
     const title = runTabTitle(board, ticket)
     return openTabs.find((openTab) => openTab.terminalId === ticket.agentRun?.terminalId && openTab.title === title)
   }
-  return [...board.tickets].sort(byLastMovedFirst).flatMap((ticket) => {
+  return tickets.sort(byLastMovedFirst).flatMap((ticket) => {
     const run = ticket.agentRun
     if (!run) return []
     const tab = hasTerminalRun(ticket) ? openTabOf(ticket) : undefined
@@ -121,7 +126,7 @@ export const ticketSessions = (board: ProjectBoard, openTabs: OpenTab[]): OpenSe
         key: ticket.id,
         name: ticket.title,
         ticketNumber: ticket.number,
-        laneName: laneNameById.get(ticket.laneId) ?? getUnassignedLane(board).name,
+        laneName: onlyLaneId ? undefined : shownLaneOf(ticket).name,
         tab,
         machineRef: remoteMachineRef(run.host)
       }

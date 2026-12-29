@@ -1120,6 +1120,55 @@ None
 - Does a store save fail if another workflow on the board changes in between?
 	- Answer (dev agent): no. The revision covers the board's lanes, the target workflow, which one is active, and the store entry with its versions
 
+## Ticket #383 — Auto Run fails with "Could not fetch origin — Command failed" (Idea, 2026-12-28)
+
+### Open
+
+None.
+
+### Answered
+
+- Is the error specific to the Product Requirements Document lane?
+	- Answer (idea agent, checked in the code): no. Every local Auto Run that uses worktrees fetches origin first
+- Why does the message give no reason?
+	- Answer (idea agent, tested): git printed nothing. A fetch killed by a time limit gives the same form of message, so the 60-second limit is the likely cause. The original failure wasn't captured
+- Should Auto Run start from an old `origin/main` when the fetch fails?
+	- Answer (user, in #277): no, keep failing
+- How many retries after a timeout?
+	- Answer (idea agent, default): one, since each try can take 60 seconds
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (PRD, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- Do SSH machines come through the same path?
+	- Answer (PRD agent, checked in the code): yes. They use the same `fetchOrigin` and the same 60-second limit, so the fix covers them
+- How do we recognise a timeout?
+	- Answer (PRD agent, tested): the error has `killed: true` and `signal: 'SIGTERM'`. An empty stderr isn't a safe test, because a warning printed before the hang is kept
+- Do timeout retries and ref-lock retries share one limit?
+	- Answer (PRD agent, default): no. One retry for timeouts, two for ref-lock races, counted separately
+- Is a wait of about 2 minutes before the error acceptable?
+	- Answer (PRD agent, default): yes. It keeps the 60-second limit and the single retry
+- Does it need Design?
+	- Answer (PRD agent, Next Lane rules): yes. The text of the error toast changes
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (Design, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- What should the toast say after two timeouts?
+	- Answer (Design agent): the PRD's proposed wording, unchanged
+- Should the `Error invoking remote method 'lane:auto-run': Error:` prefix go?
+	- Answer (Design agent, default): yes, with the existing `ipcErrorMessage`. The PRD left this to Design
+
 ## Ticket #341, Idea lane, 2026-12-28
 
 ### Open
@@ -1267,6 +1316,103 @@ None
 	- Answer (Merge Request Review agent): no. The denials came from the user's own Claude Code setup, not from a bug in the app
 - Does the feature map need an entry?
 	- Answer (Merge Request Review agent): no. No app behavior changed
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (In Development, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- Where does the IPC prefix go?
+	- Answer (dev agent): every error in `src/stores/agentRuns.ts` goes through `ipcErrorMessage`, so headless runs, orchestrator starts and the ticket's saved run output lose it too
+- Does #389 clash with this ticket?
+	- Answer (orchestrator): both change `fetchOrigin`. Whichever merges second merges `origin/main` in and resolves it
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (Merge Request Review, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- Can the retry mark a Hermes run interrupted while it is still launching?
+	- Answer (Merge Request Review agent): yes, it could. Fixed: the 60-second Hermes limit now counts from `launchedAt`
+- On an SSH machine, can the first fetch still be running when the retry starts?
+	- Answer (Merge Request Review agent, from the code, not tested on a real host): yes, because only the local `ssh` is killed. Left as is: the run failed outright before, the next queued fetch could already overlap it, and the PRD keeps processes left over from a killed fetch out of scope
+
+## Ticket #367, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which ticket sessions belong to a lane: the ticket's current lane, or the lane its agent was started in?
+	- Answer (Idea agent): the current lane, matching the lane shown on each row
+- The Lead belongs to the project, not a lane. What does a lane's modal show?
+	- Answer (Idea agent): the project's one Lead, in every lane's modal
+- Does the Unassigned lane get the button?
+	- Answer (Idea agent): yes, it has an Auto Run button too
+
+## Ticket #367, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do the board's search and assignee filters limit a lane's modal?
+	- Answer (PRD agent): no, same as the header's modal
+- Does another lane's failed headless check show an error in this lane's modal?
+	- Answer (PRD agent): no, only this lane's own check counts
+- Where does a ticket with an unknown lane id appear?
+	- Answer (PRD agent): under Unassigned, matching the lane shown on its row
+
+## Ticket #367, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Where does the lane's name go in the modal?
+	- Answer (agent default): in the title, "Open Tab: <lane name>"
+- Do ticket rows keep the lane name on the right?
+	- Answer (agent default): no, the title already says it
+- Does "Lane orchestrators" become singular?
+	- Answer (agent default): yes, with no count
+- How do three buttons, the count and the badge fit at 200px?
+	- Answer (agent default): all heading buttons shrink from 40px to 28px, with 4px gaps. No lane name gets less room than today
+
+## Ticket #367, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Where does focus go when the lane that opened the modal is no longer shown?
+	- Answer (agent default): to the header's Open Tab button
+- Why does the first Esc sometimes leave the modal open?
+	- Answer (from the code): after keyboard use, the × button's tooltip opens on focus and takes the first Esc (`TitleTooltip.vue`, #250). Every modal does this, so it was left alone
+
+## Ticket #367, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Why did the Merge Request Review modal show no lane orchestrator while one was running?
+	- Answer (from the running app): it runs as a background session, and the app's stored record for that lane is an old failed run. The header's full list leaves it out too, so this isn't caused by #367
 
 ## Ticket #386, Idea lane, 2026-12-29
 
