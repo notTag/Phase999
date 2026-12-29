@@ -795,8 +795,6 @@ None
 
 ## Ticket #370, Idea lane, 2026-12-28
 
-## Ticket #380, Idea lane, 2026-12-28
-
 ### Open
 
 None
@@ -811,17 +809,6 @@ None
 	- Answer (Idea agent): yes, for any orchestrator that logs queries there, so the same rule covers it
 
 ## Ticket #370, Product Requirements Document lane, 2026-12-28
-
-- Does "url path" mean a web address or a file on this Mac?
-	- Answer (Idea agent, assumed): a local file path, like the markdown file fields. Running downloaded code for every ticket is a security risk; web addresses can be added later
-- Does the script only get saved, or does it run?
-	- Answer (Idea agent, from the ticket): it runs in place of the agent. The N/A note says "no agent or script will run"
-- Are the Agent and Orchestrator choices linked?
-	- Answer (Idea agent, from the ticket): no. Each section has its own control
-- Who moves the ticket after a script finishes?
-	- Answer (Idea agent, assumed): the script, as agents do today
-
-## Ticket #380, Product Requirements Document lane, 2026-12-29
 
 ### Open
 
@@ -839,21 +826,6 @@ None
 	- Answer (PRD agent): no, no app UI changes. Goes to In Development
 
 ## Ticket #370, In Development lane, 2026-12-28
-
-- How do the ticket's details reach the script?
-	- Answer (PRD agent): `PHASE999_*` environment variables, quoted because titles can come from GitHub issues
-- How does a terminal script report its exit code?
-	- Answer (PRD agent): the tab exit marker stores the code. Today it records only that the command ended
-- Do scripts run on remote machines?
-	- Answer (PRD agent): no, the launch is refused with a message
-- Which Auto Run settings hide for a script or nothing?
-	- Answer (PRD agent): agent, model and machine. A script keeps shell, worktree and next lane
-- Does a script that exits 0 move its ticket?
-	- Answer (PRD agent, following the Idea agent): no, in a tab or headless. A successful headless agent does complete its ticket (`runTicketAgent`), so scripts must skip that step
-- Can a published lane bring a script with it?
-	- Answer (PRD agent): no. The path is blanked like the markdown paths, so the lane won't launch until someone enters one
-
-## Ticket #380, Design lane, 2026-12-29
 
 ### Open
 
@@ -1761,6 +1733,53 @@ None
 	- Answer (review agent): nothing is closed, and the row says to reopen the window
 - What does × do on a headless run without a session id?
 	- Answer (review agent): it says the app can't end it. #388 covers ending those
+
+
+## Ticket #380, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does "url path" mean a web address or a file on this Mac?
+	- Answer (Idea agent, assumed): a local file path, like the markdown file fields. Running downloaded code for every ticket is a security risk; web addresses can be added later
+- Does the script only get saved, or does it run?
+	- Answer (Idea agent, from the ticket): it runs in place of the agent. The N/A note says "no agent or script will run"
+- Are the Agent and Orchestrator choices linked?
+	- Answer (Idea agent, from the ticket): no. Each section has its own control
+- Who moves the ticket after a script finishes?
+	- Answer (Idea agent, assumed): the script, as agents do today
+
+## Ticket #380, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How do the ticket's details reach the script?
+	- Answer (PRD agent): `PHASE999_*` environment variables, quoted because titles can come from GitHub issues
+- How does a terminal script report its exit code?
+	- Answer (PRD agent): the tab exit marker stores the code. Today it records only that the command ended
+- Do scripts run on remote machines?
+	- Answer (PRD agent): no, the launch is refused with a message
+- Which Auto Run settings hide for a script or nothing?
+	- Answer (PRD agent): agent, model and machine. A script keeps shell, worktree and next lane
+- Does a script that exits 0 move its ticket?
+	- Answer (PRD agent, following the Idea agent): no, in a tab or headless. A successful headless agent does complete its ticket (`runTicketAgent`), so scripts must skip that step
+- Can a published lane bring a script with it?
+	- Answer (PRD agent): no. The path is blanked like the markdown paths, so the lane won't launch until someone enters one
+
+## Ticket #380, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
 
 - How does the control avoid toggling the section it sits on?
 	- Answer (Design agent): it is placed beside the `<details>`, over the heading row, not inside the `<summary>`
