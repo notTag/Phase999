@@ -12,9 +12,9 @@ const NETWORK_FAILURE_PATTERNS = [
   /requested url returned error: 5\d\d|\bhttp(?:\/[\d.]+)? 5\d\d\b/i
 ]
 
-type CommandError = { killed?: boolean; signal?: string; stderr?: string; cause?: unknown }
+export type CommandError = { killed?: boolean; signal?: string; stderr?: string; cause?: unknown }
 
-const hitTimeLimit = ({ killed, signal }: CommandError) => killed === true && signal === 'SIGTERM'
+export const hitTimeLimit = ({ killed, signal }: CommandError) => killed === true && signal === 'SIGTERM'
 
 const isNetworkFailure = ({ stderr = '' }: CommandError) =>
   !LASTING_FAILURE_PATTERN.test(stderr) && NETWORK_FAILURE_PATTERNS.some((pattern) => pattern.test(stderr))

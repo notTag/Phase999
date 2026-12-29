@@ -13,7 +13,7 @@ import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import type { TicketWorktreeRequest } from '../src/shared/projectTypes.js'
-import { PassingFailure } from './passingFailure.js'
+import { hitTimeLimit, PassingFailure, type CommandError } from './passingFailure.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -91,6 +91,8 @@ const LOCAL_DEFAULT_BRANCH = 'main'
 
 const REF_LOCK_RACE_MARKERS = ['cannot lock ref', 'unable to update local ref', ".lock': File exists"]
 const FETCH_RETRY_DELAYS_MS = [250, 750]
+const FETCH_TIMEOUT_RETRIES = 1
+const FETCH_TIMEOUT_MESSAGE = `git got no answer within ${GIT_TIMEOUT_MS / 1000} seconds. Check your connection and try again.`
 const fetchQueues = new Map<string, Promise<void>>()
 
 const isRefLockRace = (message: string) => REF_LOCK_RACE_MARKERS.some((marker) => message.includes(marker))
@@ -110,17 +112,25 @@ const runInQueue = <T>(queueKey: string, task: () => Promise<T>): Promise<T> => 
 }
 
 const fetchOrigin = async (repositoryRoot: string, runner: MachineRunner) => {
-  for (let attempt = 0; ; attempt++) {
+  let timeoutRetries = 0
+  let refLockRetries = 0
+  for (;;) {
     try {
       await gitOn(runner)(repositoryRoot, ['fetch', '--quiet', '--prune', 'origin'])
       return
     } catch (error) {
+      if (hitTimeLimit(error as CommandError)) {
+        if (timeoutRetries === FETCH_TIMEOUT_RETRIES) throw new Error(`Could not fetch origin — ${FETCH_TIMEOUT_MESSAGE}`, { cause: error })
+        timeoutRetries++
+        continue
+      }
       const message = gitErrorMessage(error)
-      const retryDelayMs = FETCH_RETRY_DELAYS_MS[attempt]
+      const retryDelayMs = FETCH_RETRY_DELAYS_MS[refLockRetries]
       const lostRefLockRace = isRefLockRace(message)
       const canRetry = lostRefLockRace && retryDelayMs !== undefined
       const FetchFailure = lostRefLockRace ? PassingFailure : Error
       if (!canRetry) throw new FetchFailure(`Could not fetch origin — ${message}`, { cause: error })
+      refLockRetries++
       await sleep(retryDelayMs)
     }
   }
