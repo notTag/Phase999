@@ -1720,13 +1720,15 @@ None
 
 ### Open
 
+None
+
+### Answered
+
 - Can closing an orchestrator on another machine ship without a test on a second machine? (asked through the Lead Orchestrator)
 	- Tested by the review agent over a real ssh connection to a temporary sshd on this Mac: ending the local `ssh -t` ended the remote Claude Code session in 6 to 8 seconds
 	- Not covered: a machine that stops answering. The app doesn't check the remote process, so the row goes away as closed while the agent may keep running there until that machine notices the lost connection
 	- User (2026-12-29): create a ticket for that test. Created #398
-
-### Answered
-
+	- Answer (user, 2026-12-29): yes, merge #401 and leave that test to #398
 - What does × do when the ticket was started again while the window was open?
 	- Answer (review agent): nothing is closed, and the row says to reopen the window
 - What does × do on a headless run without a session id?
