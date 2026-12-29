@@ -8437,3 +8437,39 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='74b55c5e-bc6a-4f70-b5cb-5602366df165' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-29 — ticket #380 In Development lane (session ad187946)
+
+App queries changed: `swim_lanes` has four new columns, so every lane read, write, publish and clone carries them. Added when a database is opened, with no schema version change:
+
+```sql
+-- SQLite, each only when the column is missing
+ALTER TABLE swim_lanes ADD COLUMN agent_runner TEXT NOT NULL DEFAULT '';
+ALTER TABLE swim_lanes ADD COLUMN orchestrator_runner TEXT NOT NULL DEFAULT '';
+ALTER TABLE swim_lanes ADD COLUMN agent_script_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE swim_lanes ADD COLUMN orchestrator_script_path TEXT NOT NULL DEFAULT '';
+-- Postgres, server start
+ALTER TABLE swim_lanes ADD COLUMN IF NOT EXISTS agent_runner text COLLATE "C" NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS orchestrator_runner text COLLATE "C" NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS agent_script_path text COLLATE "C" NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS orchestrator_script_path text COLLATE "C" NOT NULL DEFAULT '';
+```
+
+Manual test on a throwaway copy (`bun run test-app --ticket '#380'`), deleted afterwards. Live database, read-only, by the script: `.backup`, `SELECT count(*) FROM tickets`. The rest ran on the copy (`<board>` = its `test-board` project):
+
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+PRAGMA table_info(swim_lanes);
+SELECT id,name,position,agent_runner,orchestrator_runner,agent_script_path FROM swim_lanes WHERE project_path='<board>' ORDER BY position;
+INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at) VALUES ('t380-pass','<board>','in-development',380,'<hostile title>','','2026-12-29T00:00:00.000Z');
+UPDATE swim_lanes SET agent_runner=<choice>, orchestrator_runner=<choice>, agent_script_path='<script>', orchestrator_script_path='<script>', auto_run_worktrees=0, auto_run_terminal_id='ghostty', full_auto=1 WHERE project_path='<board>' AND id='in-development';
+UPDATE swim_lanes SET agent_runner='none', agent_prompt='Do it', full_auto=1 WHERE project_path='<board>' AND id='in-pr';
+UPDATE tickets SET lane_id=<lane>, full_auto=1, agent_run_json=NULL WHERE id='t380-pass';
+SELECT agent_run_json, lane_id FROM tickets WHERE id='t380-pass';
+```
+
+At the end, on the live database after a `.backup`; `<repo>` and `<ticket>` as in the Idea lane entry:
+
+```sql
+SELECT id, lane_id, title, pull_request_url FROM tickets WHERE project_path='<repo>' AND number=380;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

@@ -1638,9 +1638,10 @@ describe('lane scripts (#380)', () => {
     const [, windowGroups] = openedTerminalTabs.mock.calls[0] as unknown as [string, { tabs: { command: string }[] }[]]
     openedTerminalTabs.mockClear()
     const commands = windowGroups.flatMap(({ tabs }) => tabs.map(({ command }) => command))
-    expect(commands).toHaveLength(2)
-    expect(commands.every((command) => command.includes('run it.sh'))).toBe(true)
-    expect(commands.join()).not.toContain('rm -rf')
+    const launchers = commands.map((command) => readFileSync(command.replace(/^\/bin\/sh '(.+)'$/, '$1'), 'utf8'))
+    expect(launchers).toHaveLength(2)
+    expect(launchers.every((launcher) => launcher.includes('run it.sh'))).toBe(true)
+    expect([...commands, ...launchers].join()).not.toContain('rm -rf')
   })
 
   it.each([

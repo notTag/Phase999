@@ -68,6 +68,7 @@ import {
   joinNotices,
   knownSessionWindows,
   launchOnMachine,
+  isScriptRun,
   laneLaunchPlan,
   laneRunner,
   LOCAL_MACHINE,
@@ -388,6 +389,23 @@ const confirmDeleteTicket = async () => {
 }
 
 const ticketPendingKill = ref<Ticket | null>(null)
+
+const stopRunText = computed(() => {
+  const ticketNumber = ticketPendingKill.value?.number
+  if (isScriptRun(ticketPendingKill.value?.agentRun)) {
+    return {
+      action: 'Stop script',
+      question: `Stop the script on #${ticketNumber}?`,
+      effect: "Ends this ticket's script and everything it started. The run is saved as interrupted; Run starts it again."
+    }
+  }
+  return {
+    action: 'Kill agent',
+    question: `Kill the agent on #${ticketNumber}?`,
+    effect:
+      "Stops this ticket's agent session only. Lane orchestrators and other tickets' agents keep running. The run is saved as interrupted; Resume stays available."
+  }
+})
 
 const confirmKillAgent = () => {
   const ticket = ticketPendingKill.value
@@ -1039,16 +1057,15 @@ const launchTerminalAutoRun = async (
 
   <ConfirmDeleteModal
     v-if="ticketPendingKill"
-    eyebrow="Kill agent"
+    :eyebrow="stopRunText.action"
     question-id="kill-agent-question"
-    confirm-label="Kill agent"
+    :confirm-label="stopRunText.action"
     @cancel="ticketPendingKill = null"
     @confirm="confirmKillAgent"
   >
-    <p id="kill-agent-question">Kill the agent on #{{ ticketPendingKill.number }}?</p>
+    <p id="kill-agent-question">{{ stopRunText.question }}</p>
     <p class="field-hint">
-      Stops this ticket's agent session only. Lane orchestrators and other tickets' agents keep running. The run is
-      saved as interrupted; Resume stays available.
+      {{ stopRunText.effect }}
     </p>
   </ConfirmDeleteModal>
 

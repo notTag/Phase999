@@ -1376,7 +1376,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
           : { branchName: scriptTickets[index].branchName }
         const environment = ticketScriptEnvironment(scriptBoard, scriptTickets[index], placement)
         const command = scriptShellCommand(scriptPaths.agent, environment, directory)
-        return { command: scriptMarkingExitCode(tabExitMarkerDirectory, title, command), title }
+        return { command: scriptMarkingExitCode(tabExitMarkerDirectory, title, command), title, staysOpen: true }
       }
       const orchestratorScriptTabs = (): TerminalTab[] => {
         if (!runsOrchestratorScript) return []
@@ -1384,7 +1384,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         const title = orchestratorTabTitle(scriptBoard.lane, normalized)
         const environment = orchestratorScriptEnvironment(scriptBoard, scripts.ticketIds)
         const command = scriptShellCommand(scriptPaths.orchestrator, environment, normalized)
-        return [{ command: scriptMarkingExitCode(tabExitMarkerDirectory, title, command), title }]
+        return [{ command: scriptMarkingExitCode(tabExitMarkerDirectory, title, command), title, staysOpen: true }]
       }
       const ticketTabs = tickets.map((ticket, index) => {
         if (runsTicketScripts) return ticketScriptTab(ticket, index)

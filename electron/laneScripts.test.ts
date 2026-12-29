@@ -96,6 +96,13 @@ describe('#380 the command a terminal tab runs', () => {
     expect(existsSync(path.join(root, 'pwned'))).toBe(false)
   })
 
+  it('types a line short enough for a terminal, however long the values are', () => {
+    const terminalLineLimit = 1024
+    const environment = ticketScriptEnvironment(board(), { ...ticket, title: 'x'.repeat(5000) }, {})
+    const command = scriptMarkingExitCode(path.join(root, 'marks'), 'tab', scriptShellCommand('/run.sh', environment, root))
+    expect(command.length).toBeLessThan(terminalLineLimit / 2)
+  })
+
   it.each([0, 3])('records exit code %d and counts the tab as finished', async (exitCode) => {
     const markers = path.join(root, 'marks')
     await runInTab(writeScript(`exit ${exitCode}`), 'tab')

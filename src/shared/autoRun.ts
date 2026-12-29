@@ -352,6 +352,7 @@ const ticketTabTitleWithoutSession = (
 export interface TerminalTab {
   title?: string
   command: string
+  staysOpen?: boolean
 }
 
 export const homeRelativeRemotePath = (remotePath: string) => (remotePath.startsWith('~/') ? remotePath.slice(2) || '.' : remotePath)

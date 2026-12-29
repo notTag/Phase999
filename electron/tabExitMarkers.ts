@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { shellQuote, type TabLiveness, type TerminalTab } from '../src/shared/projectTypes.js'
@@ -19,8 +19,16 @@ export const scriptMarkingExitCode = (markerDirectory: string, tabTitle: string,
   const markerPath = markerPathFor(markerDirectory, tabTitle)
   const quotedMarker = shellQuote(markerPath)
   const quotedDraft = shellQuote(`${markerPath}.tmp`)
-  const recordExitCode = `echo $? > ${quotedDraft} && mv ${quotedDraft} ${quotedMarker}`
-  return `/bin/sh -c ${shellQuote(`trap : INT; ${command}; ${recordExitCode}`)}`
+  const launcherPath = `${markerPath}.sh`
+  const launcherLines = [
+    'trap : INT',
+    command,
+    `echo $? > ${quotedDraft} && mv ${quotedDraft} ${quotedMarker}`,
+    'rm -f "$0"',
+    ''
+  ]
+  writeFileSync(launcherPath, launcherLines.join('\n'), { mode: 0o600 })
+  return `/bin/sh ${shellQuote(launcherPath)}`
 }
 
 export const markedExitCode = (markerDirectory: string, tabTitle: string): number | undefined => {

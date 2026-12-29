@@ -1789,3 +1789,28 @@ None
 	- Answer (Design agent): no. On Script or None the section always shows
 - What does ▶ Run say on a lane whose Agent section is None?
 	- Answer (Design agent): that nothing runs for its tickets. "Nothing runs in this lane" would be wrong when the orchestrator still runs
+
+## Ticket #380, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Do the new columns need a schema version?
+	- Answer (In Development agent): no. They have defaults and are added when missing, so version 12 stays. #392 takes 13
+- How long may a script's command be in a terminal tab?
+	- Answer (In Development agent, from the Ghostty test): macOS drops a typed line over 1024 characters, and the variables pass that. The command goes in a file beside the exit marker and the tab runs that file, which deletes itself
+- Does a script's tab close when the script ends, as agent tabs do?
+	- Answer (In Development agent, from the PRD): no. "Terminal output stays in the tab", so the tab stays open
+- Does cloning a workflow on the same board blank the script paths?
+	- Answer (In Development agent, assumed): no. The PRD's "a cloned script lane refuses to launch" sits under publishing, where the path may not exist on the other board. A same-board clone already copies its prompts
+- Which tickets does an orchestrator script get when the Agent section is None?
+	- Answer (In Development agent, assumed): the ones the launch would have run, in `PHASE999_TICKET_IDS`
+- What does Ctrl-C in a terminal script's tab count as?
+	- Answer (In Development agent): failed, exit code 130. Closing the tab counts as interrupted
+- Does a script follow the machine a ticket last ran on in Full auto?
+	- Answer (In Development agent): no. Only a machine set on the ticket, the lane or the board counts, since scripts never run remotely
+- How long does a headless script run?
+	- Answer (In Development agent): until it ends, is stopped, or the app quits. Time limits are out of scope
