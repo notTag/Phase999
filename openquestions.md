@@ -1329,3 +1329,16 @@ None.
 	- Answer (dev agent): every error in `src/stores/agentRuns.ts` goes through `ipcErrorMessage`, so headless runs, orchestrator starts and the ticket's saved run output lose it too
 - Does #389 clash with this ticket?
 	- Answer (orchestrator): both change `fetchOrigin`. Whichever merges second merges `origin/main` in and resolves it
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (Merge Request Review, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- Can the retry mark a Hermes run interrupted while it is still launching?
+	- Answer (Merge Request Review agent): yes, it could. Fixed: the 60-second Hermes limit now counts from `launchedAt`
+- On an SSH machine, can the first fetch still be running when the retry starts?
+	- Answer (Merge Request Review agent, from the code, not tested on a real host): yes, because only the local `ssh` is killed. Left as is: the run failed outright before, the next queued fetch could already overlap it, and the PRD keeps processes left over from a killed fetch out of scope
