@@ -20,6 +20,8 @@ import {
   SETTING_VERSION
 } from './schema.js'
 
+const AHEAD_OF_ORDERED_LANES = -1
+
 export type PositionedLane = { lane: SwimLane; position: number }
 
 export const keyBy = <T>(items: T[], keyOf: (item: T) => string) => new Map(items.map((item) => [keyOf(item), item]))
@@ -31,9 +33,8 @@ export const positionedLanes = (board: ProjectBoard): PositionedLane[] => {
     orchestratorFilePath: lane.orchestratorFilePath ?? '',
     currentAgentOrchestratorPrompt: lane.currentAgentOrchestratorPrompt ?? ''
   })
-  // Position -1 keeps the unassigned column ahead of the ordered lanes.
   const unassigned = board.unassignedLane
-    ? [{ lane: normalizeLane({ ...board.unassignedLane, id: UNASSIGNED_LANE_ID }), position: -1 }]
+    ? [{ lane: normalizeLane({ ...board.unassignedLane, id: UNASSIGNED_LANE_ID }), position: AHEAD_OF_ORDERED_LANES }]
     : []
   const ordered = board.lanes.map((lane, position) => ({ lane: normalizeLane(lane), position }))
   return [...unassigned, ...ordered]

@@ -30,7 +30,7 @@ Lanes, projects, workflows, the lane and workflow stores and settings have their
 
 ## What callers assume
 
-- **Async calls.** Every method returns a promise, except `close`, `hasBaseline` and `hasExternalChanges`, which only read what the instance already knows. `electron/floatingPromises.test.ts` fails on a promise nothing waits for, so a path check can't be skipped by a missing `await`.
+- **Async calls.** Every method returns a promise, except `close`, `hasBaseline` (a window without one can't save the whole state) and `hasExternalChanges`, which only read what the instance already knows. `electron/floatingPromises.test.ts` fails on a promise nothing waits for, so a path check can't be skipped by a missing `await`.
 - **Synchronous prompt files.** `read` and `write` in `WorkflowPromptFiles` stay synchronous, because SQLite runs them inside a transaction. `keepWritten` says the write was saved, so a later failure must not roll the files back.
 - **One local file (SQLite).** `<userData>/phase999.sqlite`, opened once at startup and held for the life of the process. No connection pool, no reconnect.
 - **Per-user scoping.** The constructor takes a `userId` (`'local'` today). Scan directories and settings belong to that user. Projects, lanes and tickets are shared rows, visible to members of the project.
@@ -49,10 +49,11 @@ The web server is a second caller of `StateRepository`. It opens one instance pe
 ## How the API implementation differs
 
 - **One client per window and per browser tab**, each with its own baseline and `X-Client-Id`. Releases use the startup client, so every window sees them as an outside change.
-- **Writes:** one at a time per client. `saveState` sends only the differences from the baseline (`stateChangesOf` in `electron/storage/stateChanges.ts`). Later reads wait for earlier writes.
-- **A write whose answer never came may have been saved.** The failure is reported, the baseline takes the sent state so nothing is sent twice, and the window reloads.
+- **Writes:** one at a time per client. `saveState` sends only the differences from the baseline (`stateChangesOf` in `electron/storage/stateChanges.ts`). Later reads wait for earlier writes. A save made while the window is still reading is compared with the state the window had, not with the one it is about to get.
+- **A write whose answer never came may have been saved.** The failure is reported and the window reloads. The baseline stays as it was, because the renderer drops the failed edit too, so nothing is sent twice.
 - **Outside changes** arrive on `GET /v1/events` (`electron/storage/apiEvents.ts`). An event from another client, a reconnect or a failed write marks the client changed and sends `project-state:external-change` at once. The 10-second poll stays as the retry. Reconnects back off up to 30 seconds, and `hasExternalChanges()` is false while disconnected.
-- **Store writes** take two calls: get the prompts, write the files, then save with what was read back. Anything that fails before the save puts the old files back.
+- **Store writes** take two calls: get the prompts, write the files, then save with what was read back. Anything that fails before the save puts the old files back. If the answer to the save was lost, the client asks the server whether it landed, and keeps the files if it did.
+- **Quitting** waits up to 10 seconds for writes that are still on their way (`settled`).
 - **Startup** checks the token, the schema version and the database within 5 seconds, and stops with the reason instead of falling back to SQLite.
 - **Path checks** read the scan directories with a request each, about 3 ms on a local server, so nothing is cached.
 - **Scan directories are paths on one Mac.** A server shared between Macs would need them kept per machine.

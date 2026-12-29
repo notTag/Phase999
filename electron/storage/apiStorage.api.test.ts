@@ -150,8 +150,35 @@ describe('the app on the API (#341)', () => {
     interception.intercept = forward
 
     await openApiStorage().updateTicket('ticket-a', { title: 'Theirs' })
-    await window.saveState({ ...renamed, themeId: 'nord' })
+    await window.saveState({ ...state, themeId: 'nord' })
     expect((await ticketIn(window, projectPath, 'ticket-a')).title).toBe('Theirs')
+  })
+
+  it("keeps another client's edit when a save is made while the window is reloading", async () => {
+    const { url, interception } = await openProxy()
+    const { window, state, projectPath } = await seededWindow(url)
+    await openApiStorage().updateTicket('ticket-a', { title: 'Theirs' })
+    let saveWhileReading: Promise<Phase999State> | undefined
+    interception.intercept = (request, _response, pass) => {
+      if (request.url === '/v1/state') saveWhileReading ??= window.saveState({ ...state, themeId: 'nord' })
+      pass()
+    }
+    await window.getState()
+    const saved = await saveWhileReading!
+    expect(saved.themeId).toBe('nord')
+    expect(saved.boards![projectPath].tickets.find(({ id }) => id === 'ticket-a')!.title).toBe('Theirs')
+  })
+
+  it('settles only after every write has been answered, even once closed', async () => {
+    const { url, interception } = await openProxy()
+    const { window, projectPath } = await seededWindow(url)
+    interception.intercept = (_request, _response, pass) => void setTimeout(pass, 100)
+    void window.updateTicket('ticket-a', { title: 'First' })
+    void window.updateTicket('ticket-a', { title: 'Last' })
+    const settled = window.settled()
+    window.close()
+    await settled
+    expect((await ticketIn(openApiStorage(), projectPath, 'ticket-a')).title).toBe('Last')
   })
 
   it("keeps another client's edit when two saves from one window overlap", async () => {
@@ -210,6 +237,61 @@ describe('the app on the API (#341)', () => {
     await expect(window.addLaneFromStore(projectPath, entry.id, files)).rejects.toThrow('HTTP 500')
     expect(files.keepWritten).toHaveBeenCalledOnce()
     expect(await window.lane(projectPath, 'prd')).toMatchObject({ id: 'prd' })
+  })
+
+  const loseAnswersTo = (interception: { intercept: Intercept }, isLost: (request: IncomingMessage) => boolean) => {
+    interception.intercept = (request, response, pass) => {
+      if (isLost(request)) {
+        response.write = () => true
+        response.end = (() => response) as typeof response.end
+      }
+      pass()
+    }
+  }
+
+  it('keeps the files of a store write that was saved but whose answer was lost', async () => {
+    const { url, interception } = await openProxy()
+    const { window, projectPath } = await seededWindow(url, 1_000)
+    await window.publishLane(projectPath, 'prd', promptFiles())
+    const [entry] = await window.listLaneStore()
+    await window.deleteSwimLane(projectPath, 'prd')
+    let addCalls = 0
+    loseAnswersTo(interception, (request) => Boolean(request.url?.endsWith('/add')) && ++addCalls === 2)
+    const files = promptFiles()
+    await expect(window.addLaneFromStore(projectPath, entry.id, files)).rejects.toThrow('did not answer')
+    expect(files.keepWritten).toHaveBeenCalledOnce()
+    expect(await window.lane(projectPath, 'prd')).toMatchObject({ id: 'prd' })
+  })
+
+  it('puts the files back when a store write never reached the server', async () => {
+    const { url, interception } = await openProxy()
+    const { window, projectPath } = await seededWindow(url, 1_000)
+    await window.publishLane(projectPath, 'prd', promptFiles())
+    const [entry] = await window.listLaneStore()
+    await window.deleteSwimLane(projectPath, 'prd')
+    let addCalls = 0
+    interception.intercept = (request, _response, pass) => {
+      const isSecondAdd = request.url?.endsWith('/add') && ++addCalls === 2
+      if (!isSecondAdd) pass()
+    }
+    const files = promptFiles()
+    await expect(window.addLaneFromStore(projectPath, entry.id, files)).rejects.toThrow('did not answer')
+    expect(files.keepWritten).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['keeps', true],
+    ['does not keep', false]
+  ])('%s the copied prompts of a clone whose answer was lost when it was saved: %s', async (_name, isSaved) => {
+    const { url, interception } = await openProxy()
+    const { window, projectPath } = await seededWindow(url, 1_000)
+    const isClone = (request: IncomingMessage) => request.method === 'POST' && request.url === '/v1/workflows'
+    if (isSaved) loseAnswersTo(interception, isClone)
+    else interception.intercept = (request, _response, pass) => void (isClone(request) || pass())
+    const copies = { prd: { agentFilePath: '/copy/agent.md', orchestratorFilePath: '/copy/orchestrator.md' } }
+    const whenSaved = vi.fn()
+    await expect(window.cloneWorkflow(projectPath, 'Copy', () => copies, whenSaved)).rejects.toThrow('did not answer')
+    expect(whenSaved).toHaveBeenCalledTimes(isSaved ? 1 : 0)
   })
 
   it('lets a window see a release made by the startup client', async () => {

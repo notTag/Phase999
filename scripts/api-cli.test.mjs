@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -59,6 +59,25 @@ describe('scripts on the API (#341)', () => {
     const failed = await run(SET_VERSION, ['1.2.3', '4', '--project', '/x'], { FAKE_EXIT_CODE: '2' })
     expect(failed).toMatchObject({ exitCode: 2, stdout: '' })
     expectNoDatabase()
+  })
+
+  it('pt finds the setting in the app folder when only a legacy database exists', async () => {
+    const applicationSupport = path.join(folder, 'Library/Application Support')
+    const appFolder = path.join(applicationSupport, 'Phase999')
+    const legacyFolder = path.join(applicationSupport, 'Project999')
+    mkdirSync(appFolder, { recursive: true })
+    mkdirSync(legacyFolder)
+    writeFileSync(path.join(legacyFolder, 'project999.sqlite'), '')
+    writeFileSync(path.join(appFolder, 'backend.json'), JSON.stringify({ backend: 'api', url: 'http://127.0.0.1:7555', cliPath }))
+    const { exitCode, stderr } = await run(PT, ['lanes', 'list'], { HOME: folder, PHASE999_USER_DATA: '', PROJECT999_USER_DATA: '' })
+    expect(exitCode).toBe(0)
+    expect(stderr).toBe(`7555 ${appFolder} lanes list\n`)
+  })
+
+  it('set-ticket-version looks for SQLite in the same folder as the setting', async () => {
+    const { exitCode, stderr } = await run(SET_VERSION, ['1.2.3', '4', '--project', '/x'])
+    expect(exitCode).toBe(1)
+    expect(stderr).toContain(`No tracker database at ${path.join(folder, 'phase999.sqlite')}`)
   })
 
   it.each([

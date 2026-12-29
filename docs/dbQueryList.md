@@ -7610,3 +7610,24 @@ SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 UPDATE tickets SET pull_request_url='<pr>', pull_request_state='open', lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #341 Merge Request Review lane (session d6cba7bf)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `8bd5fef6-2b0a-48d6-9669-681af6cf78db`. No app queries changed.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=341;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%link%' OR title LIKE '%url%' OR title LIKE '%scheme%' OR title LIKE '%Go backend%' OR title LIKE '%lane store%' OR title LIKE '%unreadable%');
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+-- copy for the app test, migrated into a throwaway Postgres
+.backup '<temp folder>/userdata/phase999.sqlite'
+SELECT count(*) FROM tickets;
+PRAGMA integrity_check;
+-- on the copy only
+DELETE FROM user_paths WHERE kind = 'scan';
+INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<temp folder>/projects' FROM users;
+-- before merging
+SELECT agent_run_json, lane_id, pull_request_url FROM tickets WHERE id='<ticket>';
+-- after merging
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_state='merged', pull_request_merged_at='<merged at>', lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

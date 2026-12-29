@@ -1182,7 +1182,8 @@ None
 - Do path checks need a cached copy of the scan directories?
 	- Answer (Development agent): no. The request takes about 3 ms on a local server
 - What does a window do after a save whose answer never came?
-	- Answer (Development agent): it reports the failure and treats what it sent as saved, so a later save can't send it again. Then it reloads and shows what the server has
+	- Answer (Development agent): it reports the failure, then reloads and shows what the server has
+	- Changed in review: the baseline no longer takes the sent state. The renderer goes back to its old state after a failed save, so the next save would have sent the old values over newer ones
 - Can `bun run pt` use a server on another machine?
 	- Answer (Development agent): no. The Go CLI only connects to `127.0.0.1`, so with another address in `url` both scripts stop and say so. The app itself can use an `https` address
 - Does the server check that image paths are inside the attachments folder (from #339's review)?
@@ -1191,3 +1192,18 @@ None
 	- Answer (Development agent): still no. The desktop app only opens `http` and `https` links. `TicketModal.vue` shows `externalUrl` as a link without checking it, which matters in the web app and is the same on SQLite. Needs its own ticket
 - Do the two backends differ anywhere?
 	- Answer (Development agent): in four small ways. The API refuses a new ticket in a lane the board doesn't have, refuses a blank ticket title, refuses a store update for a workflow whose saved lanes can't be read (SQLite treats them as empty), and keeps a retired default prompt that SQLite drops. The app never sends the first. Clearing a title in the ticket window saves on SQLite, but on the API it shows an error and the old title comes back
+
+## Ticket #341, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do the unchecked image paths and link schemes from #339's review belong in this PR?
+	- Answer (Merge Request Review agent): no. This PR changes neither, and both behave the same on SQLite. Image paths are contained by the app: it opens and serves only files inside its attachments folder. The unchecked `externalUrl` link in `TicketModal.vue` needs its own ticket, and this one may not change `src/`
+- Does SQLite delete live lanes when a workflow store entry's lanes can't be read (from #340's review)?
+	- Answer (Merge Request Review agent): from the code, yes. `applyWorkflowStoreEntry` reads them through `parseLaneRows`, which returns an empty list, and `replaceLiveLanes` then writes that list. It predates this PR and needs its own ticket
+- What if the server is still unreachable when the app asks whether a store write landed?
+	- Answer (Merge Request Review agent): the old files go back, as the ticket asks for any failure. The error is shown, and the update can be taken again with force

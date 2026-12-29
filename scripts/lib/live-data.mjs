@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 const APPLICATION_SUPPORT = join(homedir(), 'Library/Application Support')
 
@@ -18,3 +18,5 @@ export const LIVE_DB = existingDatabase(
 )
 
 export const appVariable = (env, name) => env[`PHASE999_${name}`] || env[`PROJECT999_${name}`]
+
+export const appDataFolder = () => resolve(appVariable(process.env, 'USER_DATA') || LIVE_USER_DATA)

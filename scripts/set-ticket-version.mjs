@@ -1,10 +1,17 @@
 import { existsSync, realpathSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { parseArgs as parseNodeArgs } from 'node:util'
 
-import { appVariable, LIVE_DB, LIVE_USER_DATA } from './lib/live-data.mjs'
+import {
+  appDataFolder,
+  appVariable,
+  DATABASE_FILE_NAME,
+  existingDatabase,
+  LEGACY_DATABASE_FILE_NAME,
+  LIVE_DB
+} from './lib/live-data.mjs'
 import { mainCheckoutPath } from './lib/project-path.mjs'
 
 const USAGE = 'Usage: bun run set-version <version> <ticket> [<ticket>...] [--project <path>] [--db <path>]'
@@ -83,8 +90,13 @@ const setThroughApi = (runApiCli, { version, ticketNumbers, projectPath }) => {
 }
 
 const userDataPathFor = (dbPath) => {
-  if (dbPath) return dirname(resolve(dbPath))
-  return resolve(appVariable(process.env, 'USER_DATA') ?? LIVE_USER_DATA)
+  return dbPath ? dirname(resolve(dbPath)) : appDataFolder()
+}
+
+const defaultDatabasePath = () => {
+  if (!appVariable(process.env, 'USER_DATA')) return LIVE_DB
+  const folder = appDataFolder()
+  return existingDatabase(join(folder, DATABASE_FILE_NAME), join(folder, LEGACY_DATABASE_FILE_NAME))
 }
 
 const main = async (argv) => {
@@ -100,7 +112,7 @@ const main = async (argv) => {
     for (const change of changes) console.log(formatChange(change))
     return
   }
-  const databasePath = dbPath ? resolve(dbPath) : LIVE_DB
+  const databasePath = dbPath ? resolve(dbPath) : defaultDatabasePath()
   // DatabaseSync creates missing files; an empty DB at the app's path would confuse its first launch.
   if (!existsSync(databasePath)) throw new Error(`No tracker database at ${databasePath}`)
   const db = new DatabaseSync(databasePath)

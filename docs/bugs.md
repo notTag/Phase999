@@ -16,7 +16,18 @@
 - Several writers share the main checkout (#352: the dev watcher restarted the app during a build; #353 review: a pull can change files during a build, and packages are not installed after a merge; #370: orchestrators' uncommitted notes blocked pulls and releases). Mitigation: #375, build in a temporary worktree at the tagged commit. #370 moved orchestrator notes outside the repo.
 - A save sends a whole object copied before an earlier save finished, so the later one undoes the earlier (#363 review: the window choice could erase a headless orchestrator record; same family as #356). Mitigation: #377, build board preference saves from the current state inside the save queue.
 - An in-progress flag lives in one window's memory while the run it guards is saved for every window (#378 review: a second window could end runs still launching; #241: a headless run stays running when its window misses the result). Mitigation: save the state on the run, as #378 does with `launchedAt`. #381 covers the remaining launch and kill flags, #384 the resume flag (#372 review).
+- Code that relied on SQLite answering at once breaks when storage takes time (#341 review: saves before the first load, during a reload, after a lost answer and at quit). Mitigation: a new storage call needs a test with a slow, failed or lost answer, using the proxy in `electron/storage/apiStorage.api.test.ts`. No ticket needed: the pattern only exists on the API, and #341 fixed the known cases.
 - A rule written again in Go drifts from the TypeScript one (#339 review: a blank append and a lane no longer on the board were refused; #338 review: rows SQLite accepts were refused; #340 review: `[] [...]` in stored lanes was read as an empty list). Mitigation: put each shared case in `scripts/ticket-cli-suite.mjs`, which runs against both CLIs. No ticket needed: CI runs it.
+
+## #341 — App on the API review findings (2026-12-28, never released)
+
+- A window that had not loaded yet could save its placeholder state and delete every project. Fix: `project-state:save` refuses until that window has read the state once, on both backends.
+- After a save whose answer was lost, the next save sent old values over newer ones. Fix: the baseline stays at the state the renderer goes back to.
+- A save made while the window was reloading undid another client's edit. Fix: it is compared with the state the window had when it sent the save.
+- Quitting dropped writes still on their way. Fix: quitting waits for them, up to 10 seconds.
+- A store write or clone that was saved, but whose answer was lost, had its prompt files put back or deleted. Fix: the app asks the server whether it landed.
+- `pt` missed `backend.json` when only the old `Project999` database existed, and `set-version` read the setting from one folder and the database from another. Fix: both use the app's data folder.
+- Tests: `electron/storage/apiStorage.api.test.ts`, `electron/ipcHandlers.test.ts`, `scripts/api-cli.test.mjs`. The wait on quit was checked in the running app only.
 
 ## #340 — Go lane and workflow API review findings (2026-12-28, never released)
 

@@ -84,9 +84,10 @@ const setUp = async (sourceLanes: SwimLane[] = [reviewLane]) => {
     listSshConfigHosts: () => ['box'],
     commandRunners: { iterm2: openedTerminalTabs }
   })
-  const context = { repository } as unknown as CallContext
-  const call = (channel: keyof typeof handlers, payload?: unknown): Promise<any> => Promise.resolve(handlers[channel](payload, context))
-  return { call, repository, sourcePath, targetPath, scanDirectory, userDataPath }
+  const callFrom = (storage: StateStorage, channel: keyof typeof handlers, payload?: unknown): Promise<any> =>
+    Promise.resolve(handlers[channel](payload, { repository: storage } as unknown as CallContext))
+  const call = (channel: keyof typeof handlers, payload?: unknown) => callFrom(repository, channel, payload)
+  return { call, callFrom, repository, sourcePath, targetPath, scanDirectory, userDataPath }
 }
 
 const failNextSaveAfterPrompts = (fail: () => never) => {
@@ -1480,6 +1481,15 @@ describe('internal reads leave outside edits visible to the window (#361)', () =
     expect(await assertScannedProjectPath(newRepository, sourcePath)).toBe(sourcePath)
     expect(newRepository.hasBaseline).toBe(false)
     newRepository.close()
+  })
+
+  it('refuses a whole-state save from a window that has not loaded yet (#341)', async () => {
+    const { callFrom, repository, userDataPath } = await setUp()
+    const storedState = await repository.getState()
+    const newWindow = openStorage(userDataPath)
+    await expect(callFrom(newWindow, 'project-state:save', createSeedState())).rejects.toThrow('have not loaded yet')
+    newWindow.close()
+    expect((await repository.getState()).snapshot.projects).toEqual(storedState.snapshot.projects)
   })
 
   it('peeks at the same state the window gets', async () => {

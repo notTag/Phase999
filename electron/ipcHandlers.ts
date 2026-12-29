@@ -712,6 +712,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
     'project-state:save': async (state, { repository }) => {
       if (!isPhase999State(state)) throw new Error('Invalid project state payload.')
+      if (!repository.hasBaseline) throw new Error('Your projects have not loaded yet, so nothing was saved. Try again once they have.')
       return toPlainJson(await repository.saveState({
         ...state,
         scanDirectories: state.scanDirectories.map(normalizePath),

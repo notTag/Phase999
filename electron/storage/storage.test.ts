@@ -658,7 +658,6 @@ describe('row-level writes', () => {
   it('swaps workflows A → B → A without changing lanes or any ticket lane', async () => {
     const userDataPath = freshUserDataPath()
     const { repository, projectPath } = await seededRepository(userDataPath)
-    // Flagged, with a ticket in it, so the insert trigger runs on every swap.
     await repository.updateSwimLane(projectPath, 'idea', { closesTicket: true })
     await repository.updateSwimLane(projectPath, 'prd', { stacksBelowPrevious: true })
     const laneRows = () => queryRows(userDataPath, 'SELECT * FROM swim_lanes WHERE project_path = ? ORDER BY id', [projectPath])
@@ -1419,8 +1418,6 @@ describe('row-level writes', () => {
 })
 
 const OTHER_PROJECT_PATH = '/Users/example/Projects/other'
-
-// Two projects with boards, so a write to one can be checked against the other.
 const twoProjectRepository = async (userDataPath: string) => {
   const repository = openStorage(userDataPath)
   const base = stateWithBoard()
@@ -1960,10 +1957,6 @@ describe('per-entity writes leave unrelated rows alone', () => {
 })
 
 describe('per-entity writes and the save baseline', () => {
-  // The renderer splices each written entity into its state, so a later
-  // whole-state save (a scan, board preferences) carries them unchanged. With
-  // the baseline patched they diff as nothing, and an agent's later edit to the
-  // same rows survives instead of being overwritten from the renderer's copy.
   it('a later whole-state save does not write them back over an outside edit', async () => {
     const userDataPath = freshUserDataPath()
     const { repository, projectPath } = await twoProjectRepository(userDataPath)
@@ -2016,7 +2009,6 @@ describe('concurrent writers', () => {
 
     const titles = (await reopenedBoard(userDataPath, projectPath)).tickets.map((ticket) => ticket.title)
     expect(titles).toEqual(['Edited in the app', 'Edited in the CLI', 'Inserted in the CLI'])
-    // The renderer adopts what saveState returns, so it sees the CLI edits too.
     expect(returned.boards![projectPath].tickets.map((ticket) => ticket.title)).toEqual(titles)
   })
 
@@ -2026,8 +2018,6 @@ describe('concurrent writers', () => {
     const rendererState = await repository.getState()
 
     await queryRows(userDataPath, "UPDATE tickets SET lane_id = 'prd' WHERE id = 'ticket-a'")
-
-    // The renderer still holds ticket-a in 'idea' and edits only its title.
     const board = rendererState.boards![projectPath]
     board.tickets[0] = { ...board.tickets[0], title: 'Renamed in the app' }
     await repository.saveState(rendererState)
@@ -2036,8 +2026,6 @@ describe('concurrent writers', () => {
     expect(ticket.laneId).toBe('prd')
     expect(ticket.title).toBe('Renamed in the app')
   })
-
-  // sqlite3's readfile() returns a BLOB, which SQLite keeps as-is in a TEXT column.
   it.skipIf(usesApi)('reads BLOB-stored text and JSON columns as text, and keeps them intact through a save', async () => {
     const userDataPath = freshUserDataPath()
     const { repository, projectPath } = await seededRepository(userDataPath)
@@ -2064,8 +2052,6 @@ describe('concurrent writers', () => {
 
     const reopened = (await reopenedBoard(userDataPath, projectPath)).tickets.find((ticket) => ticket.id === 'ticket-b')
     expect(reopened).toMatchObject({ ...expected, title: 'Edited in the app' })
-
-    // Editing the ticket rewrites its row, so the BLOBs are stored as TEXT from then on.
     const inspector = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
     const storedTypes = inspector
       .prepare("SELECT typeof(description) AS description, typeof(checklist_json) AS checklist FROM tickets WHERE id = 'ticket-b'")
@@ -2125,8 +2111,6 @@ describe('concurrent writers', () => {
     const { projectPath } = await seededRepository(userDataPath)
     const first = openStorage(userDataPath)
     const second = openStorage(userDataPath)
-
-    // Both renderers number their new ticket 3 from their own copy of the board.
     const newTicket = (id: string) => ({ id, number: 3, laneId: 'idea', title: id, description: '', createdAt: '2026-01-05T00:00:00.000Z' })
     const firstState = await first.getState()
     const secondState = await second.getState()

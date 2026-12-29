@@ -5,6 +5,7 @@ import electronUpdater from 'electron-updater'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { createApiKeyStore, isApiKeyProvider } from './apiKeys.js'
@@ -44,6 +45,8 @@ let openStorage: OpenStorage | undefined
 let snapshotRepository: StateRepository | undefined
 const windowRepositories = new Map<Electron.WebContents, StateStorage>()
 const NEW_WINDOW_OFFSET = 24
+const QUIT_WRITE_LIMIT_MS = 10_000
+let closedWindowWrites: Promise<unknown> = Promise.resolve()
 
 app.setName(APP_NAME)
 
@@ -185,7 +188,8 @@ const createWindow = async () => {
   const { webContents } = window
   windowRepositories.set(webContents, repository)
   window.on('closed', () => {
-    windowRepositories.get(webContents)?.close()
+    closedWindowWrites = Promise.all([closedWindowWrites, repository.settled()])
+    repository.close()
     windowRepositories.delete(webContents)
   })
   if (testInstance) void showOnOriginSpace(window, originSpaceIdFrom(process.env), screen)
@@ -556,12 +560,15 @@ void app.whenReady().then(async () => {
   })
 })
 
-let hasStoppedReleaseCommands = false
+let isReadyToQuit = false
 app.on('will-quit', (event) => {
-  if (hasStoppedReleaseCommands || !isReleaseCommandRunning()) return
+  const hasWorkToFinish = usesApi || isReleaseCommandRunning()
+  if (isReadyToQuit || !hasWorkToFinish) return
   event.preventDefault()
-  hasStoppedReleaseCommands = true
-  void stopReleaseCommands().then(() => app.quit(), () => app.quit())
+  isReadyToQuit = true
+  const writesFinished = Promise.race([closedWindowWrites, delay(QUIT_WRITE_LIMIT_MS)])
+  const quitAfterCancelledQuit = () => setImmediate(() => app.quit())
+  void Promise.allSettled([writesFinished, stopReleaseCommands()]).then(quitAfterCancelledQuit)
 })
 
 app.on('window-all-closed', () => {

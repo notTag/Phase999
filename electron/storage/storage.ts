@@ -65,6 +65,7 @@ type Asynchronous<Method> = Method extends (...args: infer Args) => infer Result
 export type StateStorage = { [Name in AsyncMethod]: Asynchronous<StateRepository[Name]> } & {
   updateTicket: (id: string, patch: TicketWritePatch) => Promise<Ticket>
   cloneWorkflow: (projectPath: string, name: string, copyPrompts?: CopyLanePrompts, whenSaved?: () => void) => Promise<Phase999State>
+  settled: () => Promise<void>
 } & Pick<StateRepository, 'close' | 'hasBaseline' | 'hasExternalChanges'>
 
 export const sqliteStorage = (repository: StateRepository): StateStorage => {
@@ -75,6 +76,7 @@ export const sqliteStorage = (repository: StateRepository): StateStorage => {
   return {
     ...Object.fromEntries(asyncMethods),
     close: () => repository.close(),
+    settled: async () => undefined,
     get hasBaseline() {
       return repository.hasBaseline
     },

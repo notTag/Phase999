@@ -57,6 +57,10 @@ interface FullWorkflow extends Omit<WorkflowSummary, 'lanes'> {
   active?: boolean
 }
 
+interface WaitingSave {
+  heldState?: Phase999State
+}
+
 type PromptReader = Pick<WorkflowPromptFiles, 'read'>
 type UpdatesByProject = Record<string, string[]>
 
@@ -71,11 +75,14 @@ const clearedAsNull = (patch: object) =>
 
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404
 
+const mayHaveSaved = (error: unknown) => error instanceof ApiError && error.mayHaveSaved
+
 export class ApiStorage implements StateStorage {
   private readonly client: ApiClient
   private readonly events: ApiEvents
   private readonly onExternalChange: () => void
   private baseline: Phase999State | undefined
+  private readonly waitingSaves = new Set<WaitingSave>()
   private hasUnreadChanges = true
   private lastWrite: Promise<unknown> = Promise.resolve()
 
@@ -102,6 +109,10 @@ export class ApiStorage implements StateStorage {
     this.events.close()
   }
 
+  async settled() {
+    await this.earlierWrites()
+  }
+
   getState() {
     return this.oneAtATime(() => this.loadState())
   }
@@ -119,7 +130,12 @@ export class ApiStorage implements StateStorage {
   }
 
   saveState(state: Phase999State) {
-    return this.write(() => this.sendState(state))
+    const waitingSave: WaitingSave = {}
+    this.waitingSaves.add(waitingSave)
+    return this.write(() => {
+      this.waitingSaves.delete(waitingSave)
+      return this.sendState(state, waitingSave.heldState ?? this.baseline)
+    })
   }
 
   createTicket(projectPath: string, ticket: Omit<Ticket, 'number'>) {
@@ -214,7 +230,12 @@ export class ApiStorage implements StateStorage {
       const lanes = await this.fetchLanes(projectPath)
       const copiedPaths = copyPrompts?.(lanes.map(({ lane }) => lane), name.trim()) ?? {}
       const promptPaths = Object.fromEntries(lanes.map(({ lane }) => [lane.id, copiedPaths[lane.id] ?? null]))
-      await this.client.send('POST', '/v1/workflows', { body: { project: projectPath, mode: 'clone', name, promptPaths } })
+      try {
+        await this.client.send('POST', '/v1/workflows', { body: { project: projectPath, mode: 'clone', name, promptPaths } })
+      } catch (error) {
+        if (mayHaveSaved(error) && (await this.usesAnyPrompt(projectPath, Object.values(copiedPaths)))) whenSaved?.()
+        throw error
+      }
       whenSaved?.()
       return this.loadState()
     })
@@ -447,6 +468,9 @@ export class ApiStorage implements StateStorage {
 
   private patchBaseline(patch: (baseline: Phase999State) => Phase999State) {
     if (this.baseline) this.baseline = patch(this.baseline)
+    for (const waitingSave of this.waitingSaves) {
+      if (waitingSave.heldState) waitingSave.heldState = patch(waitingSave.heldState)
+    }
   }
 
   private async loadState(): Promise<Phase999State> {
@@ -455,7 +479,8 @@ export class ApiStorage implements StateStorage {
     try {
       const state = await this.fetchState()
       const isEmpty = state.snapshot.projects.length === 0 && (await this.fetchSetting(SETTING_VERSION)) === undefined
-      if (isEmpty) return await this.sendState(createSeedState())
+      if (isEmpty) return await this.sendState(createSeedState(), this.baseline)
+      for (const waitingSave of this.waitingSaves) waitingSave.heldState ??= this.baseline
       this.baseline = structuredClone(state)
       return state
     } catch (error) {
@@ -464,15 +489,10 @@ export class ApiStorage implements StateStorage {
     }
   }
 
-  private async sendState(state: Phase999State) {
+  private async sendState(state: Phase999State, heldState: Phase999State | undefined) {
     const stamped = { ...state, updatedAt: new Date().toISOString() }
-    try {
-      await this.client.send('POST', '/v1/state/changes', { body: stateChangesOf(stamped, this.baseline) })
-    } catch (error) {
-      const isUncertain = error instanceof ApiError && error.mayHaveSaved
-      if (isUncertain && this.baseline) this.baseline = structuredClone(stamped)
-      throw error
-    }
+    await this.client.send('POST', '/v1/state/changes', { body: stateChangesOf(stamped, heldState) })
+    for (const waitingSave of this.waitingSaves) waitingSave.heldState = stamped
     return this.loadState()
   }
 
@@ -540,8 +560,32 @@ export class ApiStorage implements StateStorage {
     const paths: Record<string, CopiedPromptPaths> = promptFiles.write(lanes, prompts, replacedLanes, workflowName)
     const writtenLanes = lanes.map((lane) => ({ ...lane, ...paths[lane.id] }))
     const written = promptFiles.read(writtenLanes)
-    await this.client.send('POST', apiPath, { body: { ...body, revision, written, paths } })
+    try {
+      await this.client.send('POST', apiPath, { body: { ...body, revision, written, paths } })
+    } catch (error) {
+      if (mayHaveSaved(error) && (await this.hasMovedPast(revision, apiPath, body))) promptFiles.keepWritten?.()
+      throw error
+    }
     promptFiles.keepWritten?.()
+  }
+
+  private async hasMovedPast(revision: string, apiPath: string, body: object) {
+    try {
+      const prepared = await this.client.send<PreparedPrompts | { skipped: string }>('POST', apiPath, { body })
+      return 'skipped' in prepared || prepared.revision !== revision
+    } catch (error) {
+      return !mayHaveSaved(error) && error instanceof ApiError && error.status !== undefined
+    }
+  }
+
+  private async usesAnyPrompt(projectPath: string, promptPaths: CopiedPromptPaths[]) {
+    const agentFilePaths = new Set(promptPaths.map(({ agentFilePath }) => agentFilePath))
+    try {
+      const workflows = await this.fetchWorkflows(projectPath, { lanes: 'full' })
+      return workflows.some(({ lanes }) => lanes.some((lane) => agentFilePaths.has(lane.agentFilePath)))
+    } catch {
+      return false
+    }
   }
 
   private changeWithPrompts(apiPath: string, body: object, promptFiles: WorkflowPromptFiles) {
