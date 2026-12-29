@@ -18,6 +18,13 @@
 - An in-progress flag lives in one window's memory while the run it guards is saved for every window (#378 review: a second window could end runs still launching; #241: a headless run stays running when its window misses the result). Mitigation: save the state on the run, as #378 does with `launchedAt`. #381 covers the remaining launch and kill flags, #384 the resume flag (#372 review).
 - Code that relied on SQLite answering at once breaks when storage takes time (#341 review: saves before the first load, during a reload, after a lost answer and at quit). Mitigation: a new storage call needs a test with a slow, failed or lost answer, using the proxy in `electron/storage/apiStorage.api.test.ts`. No ticket needed: the pattern only exists on the API, and #341 fixed the known cases.
 - A rule written again in Go drifts from the TypeScript one (#339 review: a blank append and a lane no longer on the board were refused; #338 review: rows SQLite accepts were refused; #340 review: `[] [...]` in stored lanes was read as an empty list). Mitigation: put each shared case in `scripts/ticket-cli-suite.mjs`, which runs against both CLIs. No ticket needed: CI runs it.
+- A lane hidden by the active workflow is missing from the board, so a lookup falls back to No status or an old copy (#396 review, both findings). Mitigation: #400, handle a hidden lane as its own case in the remaining lookups.
+
+## #396 — Lane Full auto review findings (2026-12-29, never released)
+
+- A handoff queued for a lane that was turned off and then hidden by a workflow switch still started an agent. Fix: it is parked and checks the lane once it is visible again.
+- The "Full auto paused" notice was missing for a ticket whose lane was hidden. Fix: a hidden lane counts the ticket's own Full auto.
+- Tests: `src/stores/agentRuns.test.ts`.
 
 ## #341 — App on the API review findings (2026-12-28, never released)
 

@@ -1327,5 +1327,17 @@ None
 
 - What happens to a queued handoff whose lane the active workflow hides when the queue frees up?
 	- Answer (In Development agent): it starts as before, using the lane as it was when queued. The board can't show whether a hidden lane was turned off
+	- Changed (Merge Request Review agent): it waits until the lane is visible again, then follows the lane's Full auto. The old answer could start an agent in a lane that was off
 - Where does the release note go, since no version is set yet?
 	- Answer (In Development agent): in the pull request body under Release notes, for the Release lane to copy
+
+## Ticket #396, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does the "Full auto paused" notice show when the active workflow hides the ticket's lane?
+	- Answer (Merge Request Review agent): yes, from the ticket's own Full auto. The board doesn't have the hidden lane's setting

@@ -7803,3 +7803,35 @@ SELECT id,lane_id,full_auto,agent_run_json,ready_lane_id FROM tickets WHERE proj
 SELECT id,lane_id,full_auto FROM tickets WHERE id='t396-b';
 SELECT id,full_auto FROM swim_lanes WHERE project_path='<board>';
 ```
+
+## 2026-12-29 — ticket #396 Merge Request Review lane (session 0bb389a4)
+Same database and `<repo>` as the sections above. No app queries changed.
+```sql
+SELECT agent_run_json, lane_id, pull_request_url FROM tickets WHERE project_path='<repo>' AND number=396;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%hidden%' OR title LIKE '%off-view%' OR title LIKE '%workflow%lane%' OR description LIKE '%currentLaneOf%');
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+SELECT number FROM tickets WHERE project_path='<repo>' AND title='<new ticket title>';
+SELECT agent_run_json FROM tickets WHERE project_path='<repo>' AND number=396;
+```
+```
+pt ticket create --title "Lanes hidden by the active workflow are treated as No status" --labels bug --description-file <scratchpad>/ticket.md
+pt ticket move 396 --to in-dev --from in-pr
+```
+Isolated test-app copy only (`bun run test-app --ticket 396`, deleted afterwards), `<board>` = its throwaway `test-board`:
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT id,name,full_auto FROM swim_lanes WHERE project_path LIKE '%test-board%';
+SELECT sql FROM sqlite_master WHERE name IN ('swim_lanes','tickets');
+DELETE FROM swim_lanes WHERE project_path='<board>';
+INSERT INTO swim_lanes(id,project_path,name,agent_prompt,agent_file_path,position,full_auto,next_lane_id) VALUES <three t396 lanes>;
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,full_auto,checklist_json) VALUES <five t396 tickets>;
+SELECT id,lane_id,full_auto FROM tickets WHERE project_path='<board>';
+SELECT checklist_json FROM tickets WHERE checklist_json LIKE '[{%' LIMIT 1;
+SELECT checklist_json FROM tickets WHERE length(checklist_json)>5 AND id NOT LIKE 't396%' LIMIT 1;
+UPDATE tickets SET checklist_json='<all done>', updated_at='<now>' WHERE id IN ('t396-a','t396-c');
+UPDATE tickets SET lane_id='t396-off', updated_at='<now>' WHERE id='t396-e';
+SELECT id,lane_id,full_auto,ready_lane_id,agent_run_json FROM tickets WHERE id LIKE 't396-%' ORDER BY id;
+SELECT id,full_auto FROM swim_lanes WHERE id LIKE 't396-%';
+SELECT 'ticket',full_auto FROM tickets WHERE id='t396-c' UNION ALL SELECT 'lane',full_auto FROM swim_lanes WHERE id='t396-off';
+```
