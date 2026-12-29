@@ -38,6 +38,7 @@ import {
   type LaneStoreVersion,
   type LaneWritePatch,
   type LaneMarkdownKind,
+  type BoardVariable,
   type LeadOrchestratorSettings,
   type ProjectWritePatch,
   type User,
@@ -52,6 +53,7 @@ import {
 } from '../../src/shared/projectTypes.js'
 import type { CompletedItem } from '../../src/shared/metricsReport.js'
 import { keptStandingAnswers, ticketLandedInLane } from '../../src/shared/moveRules.js'
+import { validVariables } from '../../src/shared/variables.js'
 import { RELEASED_LANE_ID, RELEASE_LANE_ID } from '../../src/shared/release.js'
 import {
   asBool,
@@ -1022,6 +1024,12 @@ export class StateRepository {
   setStandingAnswers(projectPath: string, answers: string[]): Phase999State {
     const answersJson = JSON.stringify(keptStandingAnswers(answers))
     this.run('UPDATE projects SET standing_answers_json = ? WHERE path = ?', [answersJson, projectPath])
+    return this.getState()
+  }
+
+  setVariables(projectPath: string, variables: BoardVariable[]): Phase999State {
+    const variablesJson = JSON.stringify(validVariables(variables))
+    this.run('UPDATE projects SET variables_json = ? WHERE path = ?', [variablesJson, projectPath])
     return this.getState()
   }
 
@@ -2304,8 +2312,8 @@ export class StateRepository {
     )
     for (const row of defaultRows) boardFor(String(row.path)).defaultWorkflowId = String(row.default_workflow_id)
     const boardRuleRows = this.select(
-      `SELECT path, global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json FROM projects
-       WHERE COALESCE(global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json) IS NOT NULL AND path IN (${visibleProjects})`,
+      `SELECT path, global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json, variables_json FROM projects
+       WHERE COALESCE(global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json, variables_json) IS NOT NULL AND path IN (${visibleProjects})`,
       [this.userId]
     )
     for (const row of boardRuleRows) {
@@ -2313,6 +2321,7 @@ export class StateRepository {
       board.globalAgentRules = parseJson<string[]>(row.global_agent_rules_json, [])
       board.globalOrchestratorRules = parseJson<string[]>(row.global_orchestrator_rules_json, [])
       board.standingAnswers = parseJson<string[]>(row.standing_answers_json, [])
+      board.variables = parseJson<BoardVariable[]>(row.variables_json, [])
     }
     const leadPromptRows = this.select(
       `SELECT path, lead_orchestrator_prompt FROM projects WHERE lead_orchestrator_prompt IS NOT NULL AND path IN (${visibleProjects})`,

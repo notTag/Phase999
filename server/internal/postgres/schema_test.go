@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -283,21 +284,30 @@ func TestEnsureSchemaRunsOnceAcrossServers(t *testing.T) {
 	}
 }
 
-func TestEnsureSchemaAddsTicketWaitsToVersion12(t *testing.T) {
-	databaseURL := testsupport.NewPostgresURL(t)
-	gateway := openGateway(t, databaseURL)
-	if err := gateway.EnsureSchema(ctx); err != nil {
-		t.Fatal(err)
+func TestEnsureSchemaUpgradesVersion12(t *testing.T) {
+	const dropTicketWaits = "ALTER TABLE tickets DROP COLUMN waits_for_json, DROP COLUMN hold_lane_id; UPDATE schema_meta SET version = 12;"
+	cases := []struct{ name, statements string }{
+		{"with variables", dropTicketWaits},
+		{"without variables", dropTicketWaits + "ALTER TABLE projects DROP COLUMN variables_json"},
 	}
-	testsupport.ExecPostgres(t, databaseURL, "ALTER TABLE tickets DROP COLUMN waits_for_json, DROP COLUMN hold_lane_id; UPDATE schema_meta SET version = 12")
-	if err := gateway.EnsureSchema(ctx); err != nil {
-		t.Fatalf("#392: %v", err)
-	}
-	board := testsupport.ConnectPostgres(t, databaseURL)
-	versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
-	columns := postgresLines(t, board, "SELECT column_name::text FROM information_schema.columns WHERE table_name = 'tickets' AND column_name IN ('hold_lane_id', 'waits_for_json') ORDER BY 1")
-	if !slices.Equal(versions, []string{"13"}) || !slices.Equal(columns, []string{"hold_lane_id", "waits_for_json"}) {
-		t.Fatalf("#392: got versions %q and columns %q", versions, columns)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			databaseURL := testsupport.NewPostgresURL(t)
+			gateway := openGateway(t, databaseURL)
+			if err := gateway.EnsureSchema(ctx); err != nil {
+				t.Fatal(err)
+			}
+			testsupport.ExecPostgres(t, databaseURL, testCase.statements)
+			if err := gateway.EnsureSchema(ctx); err != nil {
+				t.Fatalf("#392: %v", err)
+			}
+			board := testsupport.ConnectPostgres(t, databaseURL)
+			versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
+			columns := postgresLines(t, board, "SELECT column_name::text FROM information_schema.columns WHERE column_name IN ('hold_lane_id', 'variables_json', 'waits_for_json') ORDER BY 1")
+			if !slices.Equal(versions, []string{"13"}) || !slices.Equal(columns, []string{"hold_lane_id", "variables_json", "waits_for_json"}) {
+				t.Fatalf("#392: got versions %q and columns %q", versions, columns)
+			}
+		})
 	}
 }
 
@@ -324,6 +334,46 @@ func TestEnsureSchemaRefusesOtherDatabases(t *testing.T) {
 			t.Fatalf("got %v", err)
 		}
 	})
+}
+
+func TestEnsureSchemaAddsVariablesToAnOlderDatabase(t *testing.T) {
+	databaseURL := testsupport.NewPostgresURL(t)
+	gateway := openGateway(t, databaseURL)
+	if err := gateway.EnsureSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+	testsupport.ExecPostgres(t, databaseURL, "ALTER TABLE projects DROP COLUMN variables_json")
+	for range 2 {
+		if err := gateway.EnsureSchema(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	board := testsupport.ConnectPostgres(t, databaseURL)
+	columns := postgresLines(t, board, "SELECT data_type || '|' || collation_name FROM information_schema.columns WHERE table_name = 'projects' AND column_name = 'variables_json'")
+	if !slices.Equal(columns, []string{"text|C"}) {
+		t.Fatalf("#397: got %q", columns)
+	}
+}
+
+func TestEnsureSchemaDoesNotWaitForReadersOnACurrentDatabase(t *testing.T) {
+	databaseURL := testsupport.NewPostgresURL(t)
+	gateway := openGateway(t, databaseURL)
+	if err := gateway.EnsureSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := testsupport.ConnectPostgres(t, databaseURL).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Rollback(ctx)
+	if _, err := reader.Exec(ctx, "LOCK TABLE projects IN ACCESS SHARE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	startupContext, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := gateway.EnsureSchema(startupContext); err != nil {
+		t.Fatalf("#397: got %v", err)
+	}
 }
 
 func TestUnreachableDatabaseIsUnavailable(t *testing.T) {

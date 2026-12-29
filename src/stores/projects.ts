@@ -48,6 +48,7 @@ import {
   updateLaneInBoard,
   type BoardWrite,
   type LaneMarkdownKind,
+  type BoardVariable,
   type LeadOrchestratorSettings,
   type TerminalTab,
   type CompletionMove,
@@ -642,6 +643,10 @@ export const useProjectsStore = defineStore('projects', {
       return this.writeWorkflow(projectPath, () => phase999Api.setStandingAnswers(projectPath, answers))
     },
 
+    async setVariables(projectPath: string, variables: BoardVariable[]) {
+      return this.writeWorkflow(projectPath, () => phase999Api.setVariables(projectPath, variables))
+    },
+
     async setLeadOrchestratorPrompt(projectPath: string, prompt: string) {
       return this.writeWorkflow(projectPath, () => phase999Api.setLeadOrchestratorPrompt(projectPath, prompt))
     },
@@ -1022,9 +1027,9 @@ export const useProjectsStore = defineStore('projects', {
       const assignee = this.state.users.find((user) => user.id === ticket.assigneeId)
       const board = this.board(projectPath)
       const lanes = boardLanesWithUnassigned(board)
-      const { globalAgentRules, standingAnswers } = board
+      const { globalAgentRules, standingAnswers, variables } = board
       const projectName = this.projectName(projectPath)
-      return { assigneeName: assignee?.name, projectPath, projectName, lanes, globalAgentRules, standingAnswers, databasePath: this.databasePath }
+      return { assigneeName: assignee?.name, projectPath, projectName, lanes, globalAgentRules, standingAnswers, variables, databasePath: this.databasePath }
     },
 
     projectName(projectPath: string): string {

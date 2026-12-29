@@ -971,6 +971,27 @@ describe('row-level writes', () => {
       for (const otherPath of otherPaths) expect(await reopenedBoard(userDataPath, otherPath)).toEqual(boardsBefore[otherPath])
     })
 
+    it('stores variables on a board with no rules or standing answers, and refuses invalid ones (#397)', async () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath } = await opsBoard(userDataPath)
+
+      await repository.setVariables(projectPath, [{ key: ' A ', value: 'Apple\npie' }, { key: 'b_1', value: '{{A}} <&>' }])
+
+      const savedVariables = [{ key: 'A', value: 'Apple pie' }, { key: 'b_1', value: '{{A}} <&>' }]
+      const reopened = await reopenedBoard(userDataPath, projectPath)
+      expect(reopened.variables).toEqual(savedVariables)
+      expect(reopened.standingAnswers).toEqual([])
+      const refusedLists = [
+        [{ key: 'a-b', value: 'x' }],
+        [{ key: 'A', value: 'x' }, { key: 'a', value: 'y' }],
+        [{ key: 'A', value: ' ' }]
+      ]
+      for (const refused of refusedLists) {
+        await expect((async () => repository.setVariables(projectPath, refused))()).rejects.toThrow()
+      }
+      expect((await reopenedBoard(userDataPath, projectPath)).variables).toEqual(savedVariables)
+    })
+
     it('stores the Lead orchestrator prompt on the project and reads it back after reopening (#254)', async () => {
       const userDataPath = freshUserDataPath()
       const { repository, projectPath } = await opsBoard(userDataPath)

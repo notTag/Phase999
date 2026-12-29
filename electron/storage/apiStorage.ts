@@ -8,6 +8,7 @@ import {
   type LaneStoreVersion,
   type LaneWritePatch,
   type LaneMarkdownKind,
+  type BoardVariable,
   type LeadOrchestratorSettings,
   type MetricWindows,
   type Phase999State,
@@ -273,6 +274,10 @@ export class ApiStorage implements StateStorage {
 
   setStandingAnswers(projectPath: string, standingAnswers: string[]) {
     return this.changeProject(projectPath, { standingAnswers })
+  }
+
+  setVariables(projectPath: string, variables: BoardVariable[]) {
+    return this.changeProject(projectPath, { variables })
   }
 
   setLeadOrchestratorPrompt(projectPath: string, leadOrchestratorPrompt: string) {

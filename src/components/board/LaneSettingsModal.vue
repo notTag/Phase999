@@ -32,6 +32,7 @@ import {
   laneUsesAppDefaultPrompt,
   orchestratorPromptPatch,
   agentPromptTokenHelp,
+  boardVariablesHelp,
   orchestratorPromptTokenHelp,
   plural,
   promptRules,
@@ -93,13 +94,15 @@ const editLane = (lane: SwimLane, patch: LanePatch) => {
 }
 
 // Bound as :text strings so they can carry \n line breaks for the bubble's pre-line (#112).
-const agentPromptTip =
+const agentPromptTip = computed(() =>
   'Instructions given to the agent each time it starts on a ticket in this lane. Saved with the lane. The Agent markdown file below is additional context added after this text at launch; it can hold the instructions on its own.' +
-  `\n\n${agentPromptTokenHelp()}`
-const orchestratorPromptTip =
+  `\n\n${agentPromptTokenHelp()}${boardVariablesHelp(board.value.variables)}`
+)
+const orchestratorPromptTip = computed(() =>
   "Instructions for this lane's orchestrator session, which dispatches and monitors ticket agents. A lane without its own prompt uses the app default, one prompt shared by every lane in every project. Editing the text gives this lane its own prompt; Save as app default makes the text the app default for every lane without its own prompt, and Restore app default drops this lane's own prompt." +
   '\n\nThe Agent Orchestrator markdown file below (default SwimlaneAgentPrompt/<lane>/AgentOrchestratorPrompt.md) is additional prompt context added after this text at launch. It does not replace it.' +
-  `\n\n${orchestratorPromptTokenHelp()}`
+  `\n\n${orchestratorPromptTokenHelp()}${boardVariablesHelp(board.value.variables)}`
+)
 const LANE_FULL_AUTO_EXPLANATION =
   "Full auto: tickets with Full auto on run unattended in this lane. Off overrides them: no agent starts on its own, and finished tickets wait here. Tickets keep their own setting, and an agent that is already running isn't stopped. New tickets copy this lane's setting. Next Lane rules (and their Otherwise lane) set where a ticket moves when its work in the lane is finished."
 

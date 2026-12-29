@@ -10,6 +10,7 @@ import type {
   TicketWorktreeRequest,
   Clearable,
   LaneMarkdownKind,
+  BoardVariable,
   LeadOrchestratorSettings,
   LaneStoreEntry,
   LaneStoreVersion,
@@ -200,6 +201,10 @@ export const phase999Api = {
 
   setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<Phase999State> {
     return bridge().setGlobalRules(projectPath, kind, rules)
+  },
+
+  setVariables(projectPath: string, variables: BoardVariable[]): Promise<Phase999State> {
+    return bridge().setVariables(projectPath, variables)
   },
 
   setStandingAnswers(projectPath: string, answers: string[]): Promise<Phase999State> {

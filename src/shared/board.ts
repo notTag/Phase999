@@ -99,6 +99,11 @@ export type LeadOrchestratorSettings = Pick<
   'orchestratorFilePath' | 'orchestratorPollMinutes' | 'orchestratorPollActive' | 'orchestratorAgentId' | 'orchestratorModel'
 >
 
+export interface BoardVariable {
+  key: string
+  value: string
+}
+
 export interface ProjectBoard {
   lanes: SwimLane[]
   tickets: Ticket[]
@@ -113,6 +118,7 @@ export interface ProjectBoard {
   globalAgentRules?: string[]
   globalOrchestratorRules?: string[]
   standingAnswers?: string[]
+  variables?: BoardVariable[]
   leadOrchestratorPrompt?: string
   leadOrchestratorSettings?: LeadOrchestratorSettings
   laneStoreLinks?: Record<string, LaneStoreLink>

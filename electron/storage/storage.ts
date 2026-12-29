@@ -23,6 +23,7 @@ const ASYNC_METHODS = [
   'cloneWorkflow',
   'setGlobalRules',
   'setStandingAnswers',
+  'setVariables',
   'setLeadOrchestratorPrompt',
   'updateLeadOrchestratorSettings',
   'setDefaultWorkflow',
