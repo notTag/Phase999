@@ -1303,3 +1303,20 @@ None
 	- Answer (PRD agent): no. No generated text or prompt file on this board tells the user to start agents
 - Which lanes count as agent lanes for "No agent started"?
 	- Answer (PRD agent): lanes whose prompt or prompt file has text. Four lanes on this board have an empty prompt file and must not be flagged
+
+## Ticket #389, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Where do the labels and buttons go?
+	- Answer (agent default): in a block under the card's title, and boxed between the title and Details in the ticket
+- What does "Launch failed" say when no retry is coming?
+	- Answer (agent default): nothing about retries. Another window may hold one, so "won't try again" could be wrong
+- Does the next retry count down?
+	- Answer (agent default): no, it shows a clock time
+- Does "Last agent run" repeat the reason?
+	- Answer (agent default): no, it is hidden while "Launch failed" shows

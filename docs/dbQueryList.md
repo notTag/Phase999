@@ -7771,3 +7771,18 @@ SELECT lane_id, move_to_lane_id, typeof(description), length(description), instr
 pt ticket update 389 --append-description-file <scratchpad>/t389-prd.md --next-lane 85cbe823-60ff-4ab2-9268-6e025800da00
 pt ticket move 389 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
 ```
+
+## 2026-12-29 — ticket #389 Design lane (session 51239060)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. Writes go through `bun run pt`.
+```sql
+SELECT number,lane_id,move_to_lane_id,full_auto,images_json,next_lane_rules_json,length(description) FROM tickets WHERE id='<ticket>';
+SELECT position,id,name,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT images_json FROM tickets WHERE number=367 AND project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT lane_id, move_to_lane_id, images_json, typeof(description), length(description), instr(description,'t389-launch-problems.html')>0 FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+```
+```
+pt ticket update 389 --append-description-file <scratchpad>/design389.md --images-file <scratchpad>/images.json
+pt ticket move 389 --to in-development --from 85cbe823-60ff-4ab2-9268-6e025800da00
+```

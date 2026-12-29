@@ -5,7 +5,32 @@ Branch `t389-retry-a-failed` · worktree `/Users/nicktag/Code/Projects/Phase999/
 This PRD is the spec. Where it differs from the Idea text on the ticket, the PRD wins.
 
 ## Design
-Needed. It adds two labels, a failure reason, a next-retry time, and Retry and Start buttons to tickets.
+Mock: `Design/t389-launch-problems.html`, on the app's real CSS, showing 8 states. Its "NEW CSS" blocks go in `src/styles/board.css` and `src/styles/ticket-modal.css`, as marked there. Attached to the ticket as "Design 1". Stitch timed out with no screen.
+
+- **Card:** a block under the title, whatever card fields are hidden
+	- First line: symbol, label and button. Red ✕ "Launch failed" + Retry, or amber ○ "No agent started" + Start. Only the symbol is coloured, because amber text is hard to read on light themes
+	- "Launch failed" adds the reason (3 lines at most, full text on hover) and "Next try at 3:42 PM" when this window has a retry coming. It is a clock time, so nothing counts down
+	- The ✕ in front of the title goes away for these runs, so the card shows one ✕. "Agent failed" keeps it
+	- At 200px the button wraps under the label
+- **Ticket:** the same block, boxed, between the title and Details, so it shows with every section closed. The Ticket fields menu can't hide it
+	- Shows the whole reason, scrolling past 8rem, and "Next try at 3:42 PM (retry 2 of 3)"
+	- "No agent started" adds "This ticket is in <lane> with Full auto on, but no agent has started."
+	- Hide "Last agent run" under Agent completion while "Launch failed" shows, since it repeats the reason
+	- The graph view's ticket panel gets it too, as it uses the same modal. Graph nodes don't change
+- **No retry coming:** show no line about it. Another window may hold the retry, so "won't try again" could be wrong
+- **Buttons:** secondary, 24px high on cards and 28px in the ticket. Accessible names "Retry #380" and "Start #367". Tooltip: "Start this ticket's agent with the lane's Auto Run settings"
+	- A click on the card's button must not open, select or drag the ticket
+	- The block disappears when the launch starts or queues, and the button with it. If the button had keyboard focus, move focus to the card, or to Done in the ticket
+- **Toasts:** the reason goes on a second line, without Electron's "Error invoking remote method" prefix
+	- Retry coming (notice): "Full auto couldn't start #380, #383 in Design. Next try at 3:42 PM."
+	- No retry left, or a cause that can't pass (error): "Full auto couldn't start #380, #383 in Design. Press Retry on each ticket to try again." One ticket: "Press Retry on the ticket to try again."
+	- Tab already open (notice): "Didn't start #372: its agent tab is already open in Ghostty." The label stays
+	- A launch that works, or queues, keeps today's notices
+- **Lane's unseen count:** no change. Opening the ticket clears it from the count but not the label. "No agent started" isn't counted
+- **Timing:** the lane clock ticks once a minute, so "No agent started" appears 2 to 3 minutes after the ticket enters the lane. No new timer
+- **Motion:** none added
+
+Checked as a static mock in headless Chrome: Solarized Light and Dark, lanes at 260px and 200px. Not checked: the running app, high-contrast themes, hover and the graph panel.
 
 ## What we're building
 1. A lane change that reaches the app through a save starts the next agent, as one that arrives in a refresh does
