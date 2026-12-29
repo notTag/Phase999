@@ -40,20 +40,21 @@ var (
 )
 
 var (
-	requiredText = codec{read: readValue, store: storeRequiredText}
-	filledText   = codec{read: readValue, store: storeFilledText}
-	optionalText = codec{read: readValue, store: optional(storeRequiredText)}
-	userID       = codec{read: readValue, store: optional(storeFilledText)}
-	textOrBlank  = codec{read: readFilledText, store: storeTextOrBlank}
-	number       = codec{read: readValue, store: optional(storeWholeNumber)}
-	flag         = codec{read: readFlag, store: storeFlag}
-	version      = codec{read: readValue, store: optional(storeVersion)}
-	state        = codec{read: readValue, store: optional(storePullRequestState)}
-	agentRun     = storedJSON(isJSONObject, "must be an object")
-	textList     = codec{read: readJSON, store: optional(storeTextList)}
-	checklist    = storedJSON(isChecklist, "must be a list of items like {\"text\": \"…\", \"done\": false}")
-	laneVisits   = storedJSON(isJSONObject, "can't be edited")
-	rules        = codec{read: readNextLaneRules, store: optional(storeNextLaneRules)}
+	requiredText  = codec{read: readValue, store: storeRequiredText}
+	filledText    = codec{read: readValue, store: storeFilledText}
+	optionalText  = codec{read: readValue, store: optional(storeRequiredText)}
+	userID        = codec{read: readValue, store: optional(storeFilledText)}
+	textOrBlank   = codec{read: readFilledText, store: storeTextOrBlank}
+	number        = codec{read: readValue, store: optional(storeWholeNumber)}
+	flag          = codec{read: readFlag, store: storeFlag}
+	version       = codec{read: readValue, store: optional(storeVersion)}
+	state         = codec{read: readValue, store: optional(storePullRequestState)}
+	agentRun      = storedJSON(isJSONObject, "must be an object")
+	textList      = codec{read: readJSON, store: optional(storeTextList)}
+	checklist     = storedJSON(isChecklist, "must be a list of items like {\"text\": \"…\", \"done\": false}")
+	laneVisits    = storedJSON(isJSONObject, "can't be edited")
+	ticketNumbers = codec{read: readTicketNumbers, store: optional(storeTicketNumbers)}
+	rules         = codec{read: readNextLaneRules, store: optional(storeNextLaneRules)}
 
 	textOrEmpty   = codec{read: readValue, store: storeTextOrBlank}
 	flagUnlessOff = codec{read: readFlag, store: storeFlagUnlessOff}

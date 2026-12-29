@@ -118,6 +118,8 @@ CREATE TABLE tickets (
   lane_position bigint,
   lane_position_lane_id text COLLATE "C",
   machine text COLLATE "C" NOT NULL DEFAULT '',
+  waits_for_json text COLLATE "C",
+  hold_lane_id text COLLATE "C",
   UNIQUE (project_path, number)
 );
 

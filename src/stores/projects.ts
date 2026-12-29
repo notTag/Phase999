@@ -7,6 +7,7 @@ import * as agentRuns from '@/stores/agentRuns'
 import { ipcErrorMessage } from '@/shared/ipcError'
 import * as githubSync from '@/stores/githubSync'
 import * as launchRetries from '@/stores/launchRetries'
+import * as ticketWaits from '@/stores/ticketWaits'
 import type { PendingLaunchRetry } from '@/shared/launchProblem'
 import {
   activeWorkflow,
@@ -45,6 +46,7 @@ import {
   removeLaneFromBoard,
   removeScanDirectory,
   updateLaneInBoard,
+  withoutHoldLane,
   type BoardWrite,
   type LaneMarkdownKind,
   type LeadOrchestratorSettings,
@@ -586,7 +588,7 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async removeLane(projectPath: string, laneId: string) {
-      await this.updateBoard(projectPath, (board) => removeLaneFromBoard(board, laneId))
+      await this.updateBoard(projectPath, (board) => withoutHoldLane(removeLaneFromBoard(board, laneId), laneId))
     },
 
     boardRunningItems(projectPath: string): string[] {
@@ -829,7 +831,9 @@ export const useProjectsStore = defineStore('projects', {
         const storedSource = storedBoard(this.state, projectPath).tickets.find((ticket) => ticket.id === sourceId)
         const clonedBoard = cloneTicketOnBoard(board, sourceId, cloneId, storedSource?.laneId)
         cloned = clonedBoard !== board
-        return clonedBoard
+        const withoutWait = (ticket: Ticket): Ticket => ({ ...ticket, waitsFor: undefined, holdLaneId: undefined })
+        const tickets = clonedBoard.tickets.map((ticket) => (ticket.id === cloneId ? withoutWait(ticket) : ticket))
+        return cloned ? { ...clonedBoard, tickets } : board
       })
       return saved && cloned ? cloneId : null
     },
@@ -845,7 +849,7 @@ export const useProjectsStore = defineStore('projects', {
     ) {
       const updatedAt = new Date().toISOString()
       const alsoCompletedIds = completesTicket ? [ticketId] : []
-      await this.updateBoard(
+      return this.updateBoard(
         projectPath,
         (board) => ({
           ...board,
@@ -928,6 +932,7 @@ export const useProjectsStore = defineStore('projects', {
         .catch(() => undefined)
         .then(() => this.openAllOnDefaultWorkflow())
         .catch(() => undefined)
+        .then(() => ticketWaits.releaseFinishedWaits(this))
     },
 
     // Picks up writes from other processes. Queued behind pending saves so the
@@ -983,7 +988,31 @@ export const useProjectsStore = defineStore('projects', {
 
     startFullAutoHandoffs(projectHandoffs: ProjectHandoffs[]): Promise<void> {
       const resumedHandoffs = resumeParkedHandoffs(this.state)
+      void ticketWaits.releaseFinishedWaits(this)
       return agentRuns.startFullAutoHandoffs(this, [...projectHandoffs, ...resumedHandoffs])
+    },
+
+    async settleTicketWait(projectPath: string, ticket: Ticket, remaining: number[]): Promise<ticketWaits.SettledWait | null> {
+      const awaited = [...(ticket.waitsFor ?? [])]
+      let settledWait: ticketWaits.SettledWait | null = null
+      const settling = saveQueue
+        .catch(() => undefined)
+        .then(async () => {
+          const settled = await phase999Api.settleTicketWait(ticket.id, awaited, remaining)
+          const stored = this.state.boards?.[projectPath]
+          if (!settled || !stored) return
+          const knownLaneIds = laneIdByTicketId(this.state)
+          patchTicketInPlace(stored, settled)
+          const moveHandoffs = outsideMoveHandoffs(toRaw(this.state), { held: knownLaneIds, wrote: knownLaneIds })
+          settledWait = { ticket: settled, moveHandoffs }
+        })
+      saveQueue = settling
+      await settling
+      return settledWait
+    },
+
+    endWaitForRun(projectPath: string, ticket: Ticket): Promise<boolean> {
+      return ticketWaits.endWaitForRun(this, projectPath, ticket)
     },
 
     promptContextFor(ticket: Ticket, projectPath: string) {

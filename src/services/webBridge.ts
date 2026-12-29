@@ -95,6 +95,7 @@ export const webBridge = {
   refreshProjectState: () => invoke('project-state:refresh'),
   createTicket: (projectPath, ticket) => invoke('ticket:create', { projectPath, ticket }),
   updateTicket: (id, patch) => invoke('ticket:update', { id, patch }),
+  settleTicketWait: (id, awaited, remaining) => invoke('ticket:settle-wait', { id, awaited, remaining }),
   deleteTicket: (id) => invoke('ticket:delete', { id }),
   pickTicketImages,
   saveTicketImageBytes,

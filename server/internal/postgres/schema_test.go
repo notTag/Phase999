@@ -278,15 +278,33 @@ func TestEnsureSchemaRunsOnceAcrossServers(t *testing.T) {
 	board := testsupport.ConnectPostgres(t, databaseURL)
 	versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
 	users := postgresLines(t, board, "SELECT id || '|' || name || '|' || (created_at ~ '^[0-9-]{10}T[0-9:]{8}\\.[0-9]{3}Z$') FROM users")
-	if !slices.Equal(versions, []string{"12"}) || !slices.Equal(users, []string{"local|Local|true"}) {
+	if !slices.Equal(versions, []string{"13"}) || !slices.Equal(users, []string{"local|Local|true"}) {
 		t.Fatalf("#338: got versions %q and users %q", versions, users)
+	}
+}
+
+func TestEnsureSchemaAddsTicketWaitsToVersion12(t *testing.T) {
+	databaseURL := testsupport.NewPostgresURL(t)
+	gateway := openGateway(t, databaseURL)
+	if err := gateway.EnsureSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+	testsupport.ExecPostgres(t, databaseURL, "ALTER TABLE tickets DROP COLUMN waits_for_json, DROP COLUMN hold_lane_id; UPDATE schema_meta SET version = 12")
+	if err := gateway.EnsureSchema(ctx); err != nil {
+		t.Fatalf("#392: %v", err)
+	}
+	board := testsupport.ConnectPostgres(t, databaseURL)
+	versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
+	columns := postgresLines(t, board, "SELECT column_name::text FROM information_schema.columns WHERE table_name = 'tickets' AND column_name IN ('hold_lane_id', 'waits_for_json') ORDER BY 1")
+	if !slices.Equal(versions, []string{"13"}) || !slices.Equal(columns, []string{"hold_lane_id", "waits_for_json"}) {
+		t.Fatalf("#392: got versions %q and columns %q", versions, columns)
 	}
 }
 
 func TestEnsureSchemaRefusesOtherDatabases(t *testing.T) {
 	cases := []struct{ name, statements, message string }{
 		{"older version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (11)", "[11]"},
-		{"newer version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (13)", "[13]"},
+		{"newer version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (14)", "[14]"},
 		{"tables without a version", "CREATE TABLE other (id int)", "no schema version"},
 		{"empty version table", "CREATE TABLE schema_meta (version bigint)", "no schema version"},
 	}

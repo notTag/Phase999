@@ -11,6 +11,7 @@ import { resolveAutoRunTerminal, TERMINAL_TARGETS } from '@/shared/openInTargets
 import { useMachinesStore } from '@/stores/machines'
 import { useOpenInStore } from '@/stores/openIn'
 import type { ProjectHandoffs, ProjectsStore } from '@/stores/projects'
+import { withoutHeldTickets } from '@/stores/ticketWaits'
 import {
   agentResumeCommand,
   agentSupportsResume,
@@ -335,7 +336,8 @@ const launchHandoffGroup = async (
   return laneHandoffs
 }
 
-export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoffs: ProjectHandoffs[]): Promise<void> {
+export async function startFullAutoHandoffs(store: ProjectsStore, requestedHandoffs: ProjectHandoffs[]): Promise<void> {
+  const projectHandoffs = withoutHeldTickets(store, requestedHandoffs)
   if (projectHandoffs.length === 0) return
   const launchKeys = projectHandoffs.flatMap(({ handoffs }) => handoffLaunchKeys(handoffs))
   const underWayKeys = new Set<string>()

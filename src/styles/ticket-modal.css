@@ -1049,6 +1049,16 @@ span.ticket-image-thumb {
   width: min(760px, 100%);
 }
 
+.modal p.held-explanation {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 0.85rem;
+}
+
+.auto-run-modal p.held-explanation {
+  margin: -8px 0 16px;
+}
+
 .auto-run-title {
   margin: 4px 0 16px;
   font-size: 1.05rem;

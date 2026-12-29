@@ -617,7 +617,7 @@ describe('Auto Run orchestrator', () => {
       expect(fullAutoPrompt).toContain(`tab "${ownTab}" — branch t14-third-thing — handoff tabs "14-Merge-Request-Third thing"`)
       expect(fullAutoPrompt).not.toContain('"14-In-Development-Third thing"')
       expect(fullAutoPrompt).toContain('that title followed by " · " and an 8-character session id')
-      expect(fullAutoPrompt).toContain("json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, description")
+      expect(fullAutoPrompt).toContain("json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, waits_for_json, hold_lane_id, description")
     })
 
     it('lists the tabs a full auto ticket opens in later lanes, so they get closed too', () => {

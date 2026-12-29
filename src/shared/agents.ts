@@ -2,6 +2,7 @@ import type { Phase999State } from './projects.js'
 import { type AgentRunStatus, type SwimLane, type Ticket, type TicketAgentRun, formatLabels } from './tickets.js'
 import { boardLaneById, effectiveNextLaneId, routedNextLaneRules, UNASSIGNED_LANE_ID } from './board.js'
 import { isFullAuto, standingAnswersSection, withGlobalRules } from './moveRules.js'
+import { effectiveHoldLaneId, isWaiting, ticketNumbersText } from './ticketWaits.js'
 import { TERMINAL_TARGETS } from './openInTargets.js'
 
 // A coding agent a ticket can be handed to. `command` is the CLI that takes the
@@ -227,6 +228,15 @@ const sessionIdentityInstruction = (ticket: Ticket, context: TicketPromptContext
   return `${ownIdentity} ${orchestratorAddress} Include both, and "${ticketReference(ticket, context.projectName)}", in every message to the orchestrator.`
 }
 
+const waitLine = (ticket: Ticket, lanes: SwimLane[]): string => {
+  if (!isWaiting(ticket)) return ''
+  const holdLaneId = effectiveHoldLaneId(ticket, lanes)
+  const holdLaneName = lanes.find((boardLane) => boardLane.id === holdLaneId)?.name ?? holdLaneId
+  const heldFrom = holdLaneName ? `From ${holdLaneName} on` : 'In every lane'
+  const awaitedNumbers = ticketNumbersText(ticket.waitsFor ?? [])
+  return `Waits for: ${awaitedNumbers}. ${heldFrom}, the app holds this ticket and starts its next agent itself once the wait is over. Finish this lane's work as usual, and don't wait in your tab.`
+}
+
 // Only fields that carry a value become lines, so a bare ticket stays a short
 // prompt instead of a column of "none"s.
 const ticketMetadataLines = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext): string => {
@@ -244,6 +254,7 @@ const ticketMetadataLines = (ticket: Ticket, lane: SwimLane, context: TicketProm
     ticket.branchName ? `Branch: ${ticket.branchName}` : '',
     ticket.worktreePath ? `Worktree: ${ticket.worktreePath}` : '',
     ticket.version ? `Version: ${ticket.version}` : '',
+    waitLine(ticket, context.lanes ?? []),
     ticket.pullRequestUrl ? `Pull request: ${ticket.pullRequestUrl}` : '',
     ticket.externalUrl ? `Source: ${ticket.externalUrl}` : '',
     linkLines.length ? ['Links:', ...linkLines].join('\n') : '',

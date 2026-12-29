@@ -52,6 +52,8 @@ contextBridge.exposeInMainWorld('phase999', {
   refreshProjectState: () => invokePlain('project-state:refresh'),
   createTicket: (projectPath: string, ticket: Omit<Ticket, 'number'>) => invokePlain('ticket:create', { projectPath, ticket }),
   updateTicket: (id: string, patch: TicketWritePatch) => invokePlain('ticket:update', { id, patch }),
+  settleTicketWait: (id: string, awaited: number[], remaining: number[]) =>
+    invokePlain('ticket:settle-wait', { id, awaited, remaining }),
   deleteTicket: (id: string) => invokePlain('ticket:delete', { id }),
   // Electron-only channel: the web bridge picks files in the browser and sends their bytes.
   pickTicketImages: (ticketId: string) => ipcRenderer.invoke('ticket-images:pick', { ticketId }),

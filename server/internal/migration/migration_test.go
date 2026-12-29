@@ -127,7 +127,7 @@ func TestMigrationCopiesEverything(t *testing.T) {
 			[]string{"41|open|2020-01-01T00:00:00.000Z|1", "42|closed|2020-01-01T00:00:00.000Z|1"}},
 		{"SELECT id FROM lane_store_versions ORDER BY sequence", []string{"z-first", "m-second", "a-third"}},
 		{"SELECT id || '|' || name || '|' || created_at FROM users", []string{"local||2026-01-01T00:00:00.000Z"}},
-		{"SELECT version::text FROM schema_meta", []string{"12"}},
+		{"SELECT version::text FROM schema_meta", []string{"13"}},
 		{"SELECT tgname::text FROM pg_trigger WHERE tgenabled <> 'O'", nil},
 	}
 	for _, expectation := range expectations {
@@ -158,8 +158,8 @@ func TestMigrationRefusesUnsoundSources(t *testing.T) {
 		statements string
 		messages   []string
 	}{
-		{"older version", "UPDATE schema_meta SET version = 11", []string{"[11]", openInApp}},
-		{"newer version", "UPDATE schema_meta SET version = 13", []string{"[13]", "server build that matches"}},
+		{"older version", "UPDATE schema_meta SET version = 12", []string{"[12]", openInApp}},
+		{"newer version", "UPDATE schema_meta SET version = 14", []string{"[14]", "server build that matches"}},
 		{"no version", "DROP TABLE schema_meta", []string{"no schema version"}},
 		{"orphaned lane visit", orphanVisit, []string{"ticket_lane_visits", openInApp}},
 		{"ticket of a deleted project", "PRAGMA foreign_keys = OFF; UPDATE tickets SET project_path = '/gone' WHERE id = 'open'", []string{`tickets row id="open"`, openInApp, deletesTheRow}},

@@ -75,6 +75,8 @@ const clearedAsNull = (patch: object) =>
 
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404
 
+const isGuardMiss = (error: unknown) => error instanceof ApiError && error.status === 409
+
 const mayHaveSaved = (error: unknown) => error instanceof ApiError && error.mayHaveSaved
 
 export class ApiStorage implements StateStorage {
@@ -156,15 +158,30 @@ export class ApiStorage implements StateStorage {
   }
 
   updateTicket(id: string, patch: TicketWritePatch) {
+    return this.write(() => this.patchTicket(id, clearedAsNull(patch)))
+  }
+
+  settleTicketWait(id: string, awaited: number[], remaining: number[]) {
     return this.write(async () => {
-      const updated = await this.client.send<Ticket>('PATCH', pathOf('tickets', id), { body: clearedAsNull(patch) })
-      this.patchBaseline((baseline) => {
-        const boards = Object.entries(baseline.boards ?? {})
-        const owner = boards.find(([, board]) => board.tickets.some((ticket) => ticket.id === id))
-        return owner ? withStoredTicket(baseline, owner[0], updated) : baseline
-      })
-      return updated
+      const clearedWait = { waitsFor: null, holdLaneId: null }
+      const settledWait = remaining.length > 0 ? { waitsFor: remaining } : clearedWait
+      try {
+        return await this.patchTicket(id, { ...settledWait, fromWaitsFor: awaited })
+      } catch (error) {
+        if (isGuardMiss(error) || isMissing(error)) return null
+        throw error
+      }
     })
+  }
+
+  private async patchTicket(id: string, body: object) {
+    const updated = await this.client.send<Ticket>('PATCH', pathOf('tickets', id), { body })
+    this.patchBaseline((baseline) => {
+      const boards = Object.entries(baseline.boards ?? {})
+      const owner = boards.find(([, board]) => board.tickets.some((ticket) => ticket.id === id))
+      return owner ? withStoredTicket(baseline, owner[0], updated) : baseline
+    })
+    return updated
   }
 
   moveReleasedTickets(projectPath: string, ticketIds: string[], version: string) {

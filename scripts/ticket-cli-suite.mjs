@@ -229,6 +229,41 @@ export const describeTicketCli = (cliName, openCli) => {
       })
     })
 
+    describe('#392 ticket waits', () => {
+      const waitOf = (number) => pt('ticket', 'get', number, '--fields', 'waitsFor,holdLaneId')
+
+      it('sets a wait on create and update, and clears each part with an empty string', async () => {
+        const created = await pt('ticket', 'create', '--title', 'Next', '--waits-for', '1, #2', '--hold-lane', 'Development')
+        expect(await waitOf(String(created.number))).toEqual({ waitsFor: [1, 2], holdLaneId: 'dev' })
+        await pt('ticket', 'update', '3', '--waits-for', '2')
+        expect(await waitOf('3')).toEqual({ waitsFor: [2], holdLaneId: 'dev' })
+        await pt('ticket', 'update', '3', '--hold-lane', 'prd', '--to', 'dev')
+        expect(await waitOf('3')).toEqual({ waitsFor: [2], holdLaneId: 'prd' })
+        await pt('ticket', 'update', '3', '--waits-for', '', '--hold-lane', '')
+        expect(await waitOf('3')).toEqual({ waitsFor: null, holdLaneId: null })
+      })
+
+      it('refuses itself, loops, unknown tickets, unknown lanes and a board without a default hold lane', async () => {
+        await expectRefusal(['ticket', 'update', '1', '--waits-for', '2'], 'This board has no default hold lane. Add --hold-lane <lane>.')
+        await expectRefusal(['ticket', 'create', '--title', 'x', '--waits-for', '2'], 'no default hold lane')
+        await pt('ticket', 'update', '1', '--waits-for', '2', '--hold-lane', 'dev')
+        await expectRefusal(['ticket', 'update', '1', '--waits-for', '1'], "A ticket can't wait for itself.")
+        await expectRefusal(['ticket', 'update', '1', '--waits-for', '2,99'], `No ticket #99 in project ${PROJECT}`)
+        await expectRefusal(['ticket', 'update', '1', '--waits-for', 'two'], 'Not a ticket number')
+        await expectRefusal(['ticket', 'update', '1', '--hold-lane', 'qa'], 'Unknown lane "qa"')
+        await expectRefusal(
+          ['ticket', 'update', '2', '--waits-for', '1', '--hold-lane', 'dev'],
+          'That makes a loop: #2 waits for #1, #1 waits for #2. Clear one of those waits first.'
+        )
+      })
+
+      it('uses the in-development lane when the board has one', async () => {
+        await query("UPDATE swim_lanes SET id = 'in-development' WHERE project_path = '/repo-a' AND id = 'dev'")
+        await pt('ticket', 'update', '1', '--waits-for', '2')
+        expect(await waitOf('1')).toEqual({ waitsFor: [2], holdLaneId: null })
+      })
+    })
+
     describe('ticket pr', () => {
       it('drops the old state and merge date with a new URL, and keeps them with the same one', async () => {
         const samePullRequest = await pt('ticket', 'pr', '1', '--url', 'https://github.com/o/r/pull/1')

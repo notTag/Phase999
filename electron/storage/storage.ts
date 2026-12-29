@@ -8,6 +8,7 @@ const ASYNC_METHODS = [
   'saveState',
   'createTicket',
   'updateTicket',
+  'settleTicketWait',
   'moveReleasedTickets',
   'deleteTicket',
   'createSwimLane',

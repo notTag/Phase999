@@ -9,10 +9,14 @@ import {
   DEFAULT_LANE_WIDTH,
   hasUnseenAgentResult,
   isFullAuto,
+  isHeld,
+  isWaiting,
   laneOverridesFullAuto,
   isReadyToMove,
   laneColumns,
   UNASSIGNED_LANE_ID,
+  waitExplanation,
+  waitLabel,
   type SwimLane,
   type Ticket
 } from '@/shared/projectTypes'
@@ -66,6 +70,11 @@ const {
 } = useBoardContext()
 
 const { isLaunching, launchProblemOf, startLaneAgent } = useLaunchProblems()
+const waitOf = (ticket: Ticket) => {
+  if (!isWaiting(ticket)) return undefined
+  const held = isHeld(ticket, board.value)
+  return { held, label: waitLabel(ticket, held), explanation: waitExplanation(ticket, board.value) }
+}
 const showsOpenTab = phase999Api.canFocusTerminalTab()
 
 const boardColumns = computed(() => laneColumns(board.value.lanes))
@@ -346,6 +355,7 @@ defineExpose({
             :assignee-name="assigneeName(ticket.assigneeId)"
             :launching="isLaunching(ticket)"
             :launch-problem="launchProblemOf(ticket)"
+            :wait="waitOf(ticket)"
             @start-agent="startLaneAgent"
             @open="emit('openTicket', $event)"
             @toggle-select="emit('toggleSelected', $event)"
