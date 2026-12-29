@@ -8543,3 +8543,19 @@ On the live database, read-only:
 SELECT lane_id, agent_run_json, pull_request_url, pull_request_state FROM tickets WHERE project_path='<project>' AND number=390;
 PRAGMA table_info(tickets);
 ```
+```
+pt ticket pr 390 --url <pr url> --state merged
+pt ticket move 390 --to in-dev --from in-pr
+pt ticket get 390 --fields laneId,pullRequestState
+```
+On an isolated copy (`PHASE999_USER_DATA`), never the live database:
+```sql
+PRAGMA table_info(projects); PRAGMA table_info(swim_lanes); PRAGMA table_info(tickets);
+SELECT * FROM projects LIMIT 2;
+SELECT number, pull_request_url, pull_request_state FROM tickets WHERE pull_request_url LIKE '%/pull/<N>';
+INSERT OR IGNORE INTO swim_lanes(id,project_path,name,agent_prompt,agent_file_path,position) VALUES (...);
+UPDATE projects SET github_url='<repo url>' WHERE path='<throwaway clone>';
+DELETE FROM tickets WHERE id LIKE 't390-%';
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,pull_request_url,pull_request_state) VALUES (...);
+SELECT number, lane_id, version FROM tickets WHERE id LIKE 't390-%' ORDER BY number;
+```

@@ -669,6 +669,7 @@ describe('release service', { timeout: 30_000 }, () => {
 
     it('stamps a ticket that shipped from a release branch that never reached main', async () => {
       git('switch', '-c', 'release/1.0.x')
+      git('push', '-u', 'origin', 'release/1.0.x')
       mergeTicket(1)
       mergedInto[1] = 'release/1.0.x'
       publishVersion('1.0.1')
