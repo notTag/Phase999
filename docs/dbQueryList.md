@@ -7759,3 +7759,18 @@ SELECT typeof(description), length(description), branch_name, worktree_path, mov
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-29 — ticket #367 Design lane (session 26bd9a10)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `463e1687-c64b-438c-ba3c-d7521e72b8b8`, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. No app queries changed.
+```sql
+SELECT number,lane_id,move_to_lane_id,full_auto,images_json,next_lane_rules_json,length(description) FROM tickets WHERE id='<ticket>';
+SELECT position,id,name,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT images_json FROM tickets WHERE number=366 AND project_path='<repo>';
+SELECT description FROM tickets WHERE number=366 AND project_path='<repo>';
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), description=CAST(readfile('<worktree>/docs/prd/t367-lane-open-tab.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id, images_json, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

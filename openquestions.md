@@ -1297,3 +1297,20 @@ None
 	- Answer (PRD agent): no, only this lane's own check counts
 - Where does a ticket with an unknown lane id appear?
 	- Answer (PRD agent): under Unassigned, matching the lane shown on its row
+
+## Ticket #367, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Where does the lane's name go in the modal?
+	- Answer (agent default): in the title, "Open Tab: <lane name>"
+- Do ticket rows keep the lane name on the right?
+	- Answer (agent default): no, the title already says it
+- Does "Lane orchestrators" become singular?
+	- Answer (agent default): yes, with no count
+- How do three buttons, the count and the badge fit at 200px?
+	- Answer (agent default): all heading buttons shrink from 40px to 28px, with 4px gaps. No lane name gets less room than today

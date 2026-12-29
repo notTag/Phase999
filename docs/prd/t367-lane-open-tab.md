@@ -62,7 +62,7 @@ The header's Open Tab button (#336) lists every running session of the project. 
 - Row clicks, "Checking…" and "Couldn't check" behave as in the header's modal
 
 ## Implementation pointers
-- **Start point:** #366 (PR #382, open on 2026-12-28) moves the modal shell to `src/components/OpenTabDialog.vue` and the rows to `OpenTabRows.vue`, and gives `checkOpenSessions` a third `tabCheck` parameter. Start after it merges, or rebase onto it. `OpenTabDialog` hard-codes the "Open Tab" title, so naming the lane there needs an optional prop
+- **Start point:** #366 (PR #382) is merged and main is merged into this branch. It moved the modal shell to `src/components/OpenTabDialog.vue` and the rows to `OpenTabRows.vue`, and gave `checkOpenSessions` a third `tabCheck` parameter. `OpenTabDialog` hard-codes the "Open Tab" title, so naming the lane there needs an optional prop
 - **Button:** `src/components/board/BoardLanes.vue`, before `.auto-run-button`, with `@dblclick.stop` like its neighbours. Reuse `.open-tab-glyph`. The heading CSS already truncates the name and stops the buttons shrinking (`src/styles/board.css`)
 - **Modal:** optional lane id on `src/components/board/OpenTabModal.vue`
 - **Focus:** `src/views/BoardView.vue` watches `openTabModalOpen` and always focuses the header button on close. It needs to know which lane, if any, opened the modal
@@ -82,11 +82,20 @@ The header's Open Tab button (#336) lists every running session of the project. 
 - "Associated with that swimlane" means the ticket's current lane, matching the lane shown on each row. A finished agent's tab therefore follows its ticket to the next lane
 - The Lead belongs to the project, so every lane's modal shows the same one
 
-## For Design to settle
-- Where the lane's name goes in the modal
-- Whether ticket rows keep the lane name on the right, since every row has the same one
-- Whether "Lane orchestrators" becomes singular
-- Heading spacing at 200px with three buttons, the count and the badge
+## Design
+Mock: `Design/t367-lane-open-tab.html`, on the app's real CSS, showing 9 states. Its "NEW CSS" block goes in `src/styles/board.css` and `src/styles/modal.css`, as marked there. Attached to the ticket as "Design 1". Stitch timed out with no screen.
+
+- **Button:** `>_` in the same filled accent style as Auto Run and ⚙, directly left of Auto Run. Tooltip and label as suggested above
+- **Heading size:** all three heading buttons go from 40px to 28px square (the title bar's button height), radius 6, with 4px gaps and 8px after the lane name. With 40px buttons, a 200px lane overflows when the badge shows, and "In Development" is cut off at the default 260px. At 28px no lane name gets less room than it has today
+	- Heading rows become 12px shorter on every lane. The buttons stay 28px where the new one is hidden
+- **Lane name in the modal:** in the title, "Open Tab: In Development". Unassigned reads "Open Tab: No status". A long name is cut with "…", full title on hover. The header's modal keeps "Open Tab"
+- **Lane orchestrator:** singular heading, no count, like the Lead's section. The row keeps the lane name, as in the header's modal
+- **Ticket rows:** no lane name on the right, since the title says it; the ticket title gets the space. The count stays
+- **Everything else:** same shell, rows, pills, messages and Run button as the header's modal
+- **Focus:** the lane buttons get the 2px accent outline when focused by keyboard, including when focus returns on close
+- **Motion:** none added
+
+Checked as a static mock in headless Chrome: Solarized Light and Dark, lanes at 260px and 200px, counts up to 128 with a badge of 14. Not checked: the running app, high-contrast themes and hover.
 
 ## Out of scope
 - Starting lane orchestrators or ticket agents from the modal
