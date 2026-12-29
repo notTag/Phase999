@@ -109,7 +109,7 @@ export const WARP_WINDOW_COUNT_ARGS = [
 // entries read back via `item i of argv` rather than being interpolated into the
 // script text, so a prompt full of quotes and newlines never has to survive
 // AppleScript string escaping on top of the shell escaping it already carries.
-const osascriptArgs = (scriptLines: string[], argv: string[]): string[] => [
+export const osascriptArgs = (scriptLines: string[], argv: string[]): string[] => [
   ...scriptLines.flatMap((line) => ['-e', line]),
   '--',
   ...argv

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<!-- #386: Status and Priority in the New Project modal, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#386 Project Creation modal</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Existing scoped CSS in NewProjectModal.vue */
+  .new-project-modal { display: grid; gap: 12px; width: min(520px, 92vw); }
+  .new-project-modal label { display: grid; gap: 4px; }
+  .new-project-parent { display: flex; gap: 8px; }
+  .new-project-parent input { flex: 1; }
+  .new-project-preview { overflow-wrap: anywhere; }
+</style>
+<style>
+  /* NEW CSS: the scoped block of NewProjectModal.vue */
+  .new-project-modal .field-row > label { flex: 1 1 0; min-width: 140px; }
+  .new-project-modal :is(input, select):disabled { opacity: 0.55; cursor: not-allowed; }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1328px; padding: 24px; }
+  .frames { display: grid; grid-template-columns: repeat(2, 640px); gap: 28px 48px; align-items: start; }
+  .wide { grid-column: 1 / -1; width: 960px; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .stage { position: relative; overflow: hidden; outline: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); }
+  .stage .modal-backdrop { position: absolute; }
+  .stage .message-row { position: absolute; top: 16px; }
+  .forced-focus { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .dashboard { padding: 64px 24px 24px; }
+  .option-list { display: flex; gap: 48px; margin: 0; padding: 16px 24px; }
+  .option-list ol { margin: 4px 0 0; padding-left: 20px; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark;
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const STATUSES = ['Active', 'Ongoing', 'Paused', 'Completed', 'Archived', 'Unknown']
+  const PRIORITIES = ['High', 'Medium', 'Low', 'None']
+
+  const dropdown = (label, options, selected, attributes) =>
+    `<label>${label}<select${attributes}>${options.map((option) => `<option${option === selected ? ' selected' : ''}>${option}</option>`).join('')}</select></label>`
+
+  const modal = ({ name = '', status = 'Active', priority = 'None', creating, error, focused }) => {
+    const disabled = creating ? ' disabled' : ''
+    const statusAttributes = disabled + (focused ? ' class="forced-focus"' : '')
+    return `<div class="modal-backdrop"><form class="modal new-project-modal">
+      <p class="eyebrow">New project</p>
+      <label>Name<input class="ticket-title-input" placeholder="my-project" value="${name}"${disabled}></label>
+      <label>Parent directory<span class="new-project-parent"><input value="/Users/me/Code"${disabled}><button type="button" class="secondary"${disabled}>Browse</button></span></label>
+      <code class="new-project-preview">/Users/me/Code/${name}</code>
+      <div class="field-row">${dropdown('Status', STATUSES, status, statusAttributes)}${dropdown('Priority', PRIORITIES, priority, disabled)}</div>
+      ${error ? `<span class="field-hint field-error" role="alert">${error}</span>` : ''}
+      <div class="modal-actions"><button type="button" class="secondary"${disabled}>Cancel</button><button type="button"${creating || !name ? ' disabled' : ''}>${creating ? 'Creating…' : 'Create'}</button></div>
+    </form></div>`
+  }
+
+  const banner = (text) => `<section class="message-row"><div class="message error" role="alert"><span class="message-text">${text}</span><button class="icon-button message-dismiss" title="Dismiss">×</button></div></section>`
+  const NOT_SAVED = "Created /Users/me/Code/demo, but its status (Active) and priority (High) weren't saved."
+  const NOT_LISTED = `${NOT_SAVED} Run Scan, then set them on its card.`
+  const LISTED = `${NOT_SAVED} Set them on its card.`
+
+  const card = `<div class="dashboard"><article class="project-card"><div class="project-heading"><div><h2>demo</h2><code>/Users/me/Code/demo</code></div></div><div class="project-meta"><span>active</span><span>high priority</span><span>git</span></div></article></div>`
+  const options = `<div class="option-list">${[['Status', STATUSES], ['Priority', PRIORITIES]].map(([label, values]) => `<div><strong>${label}</strong><ol>${values.map((value) => `<li>${value}</li>`).join('')}</ol></div>`).join('')}</div>`
+
+  const FRAMES = [
+    { name: '1 · Just opened: Active and None', height: 480, content: modal({}) },
+    { name: '2 · Filled in, Status focused from the keyboard', height: 480, content: modal({ name: 'demo', priority: 'High', focused: true }) },
+    { name: '3 · Creating: every field disabled and dimmed', height: 480, content: modal({ name: 'demo', priority: 'High', creating: true }) },
+    { name: '4 · Folder not created: modal stays open, choices kept', height: 480, content: modal({ name: 'demo', priority: 'High', error: '/Users/me/Code/demo already exists.' }) },
+    { name: '5 · Solarized Dark', height: 480, dark: true, content: modal({ name: 'demo', priority: 'High' }) },
+    { name: '6 · Solarized Dark, creating', height: 480, dark: true, content: modal({ name: 'demo', priority: 'High', creating: true }) },
+    { name: '7 · Smallest window, 960 × 680: still side by side', height: 680, wide: true, content: modal({ name: 'demo', priority: 'High' }) },
+    { name: '8 · Banner: project not listed, with a reason', height: 230, content: banner(`${NOT_LISTED}\n\nReason: Scan cancelled.`) },
+    { name: '9 · Banner: project listed, values not saved', height: 230, content: banner(`${LISTED}\n\nReason: database is locked`) },
+    { name: '10 · Banner: project not listed, no reason known', height: 230, content: banner(NOT_LISTED) },
+    { name: '11 · Banner, Solarized Dark', height: 230, dark: true, content: banner(`${NOT_LISTED}\n\nReason: Scan cancelled.`) },
+    { name: '12 · Created: the card shows both values', height: 230, content: card },
+    { name: '13 · Options, in order (Hidden left out)', height: 230, content: options }
+  ]
+  const frame = ({ name, height, dark, wide, content }) => `<div class="${wide ? 'wide' : ''}"><p class="frame-name">${name}</p><div class="stage${dark ? ' dark' : ''}" style="height:${height}px">${content}</div></div>`
+  document.querySelector('.frames').innerHTML = FRAMES.map(frame).join('')
+</script>
+</body>
+</html>

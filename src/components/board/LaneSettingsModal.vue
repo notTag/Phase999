@@ -101,7 +101,7 @@ const orchestratorPromptTip =
   '\n\nThe Agent Orchestrator markdown file below (default SwimlaneAgentPrompt/<lane>/AgentOrchestratorPrompt.md) is additional prompt context added after this text at launch. It does not replace it.' +
   `\n\n${orchestratorPromptTokenHelp()}`
 const LANE_FULL_AUTO_EXPLANATION =
-  "Full auto: new tickets created in this lane start with Full auto on. Tickets already on the board keep their own setting. Next Lane rules (and their Otherwise lane) set where a ticket moves when its checklist is done."
+  "Full auto: tickets with Full auto on run unattended in this lane. Off overrides them: no agent starts on its own, and finished tickets wait here. Tickets keep their own setting, and an agent that is already running isn't stopped. New tickets copy this lane's setting. Next Lane rules (and their Otherwise lane) set where a ticket moves when its work in the lane is finished."
 
 // Lane settings modal fields. The Display modal's list is every lane's default;
 // a lane's eye button can only hide further. Display-only: values still reach the agent.

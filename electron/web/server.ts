@@ -17,8 +17,12 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, createIpcHandlers, type IpcHandler } from '../ipcHandlers.js'
+import { readBackendConfig, StartupError, type BackendConfig } from '../backendConfig.js'
 import { appVariable } from '../legacyNames.js'
-import { DATABASE_FILE_NAME, StateRepository } from '../storage/stateRepository.js'
+import { ApiError } from '../storage/apiClient.js'
+import { prepareStorage, type OpenStorage } from '../storage/backend.js'
+import { DATABASE_FILE_NAME } from '../storage/stateRepository.js'
+import type { StateStorage } from '../storage/storage.js'
 import { attachmentsRootOf, resolveAttachmentPath } from '../ticketImages.js'
 import { assertDatabaseRenamed, migrateLegacyUserData } from '../userDataMigration.js'
 import { IPC_CHANNELS, type IpcChannel } from '../../src/shared/bridgeApi.js'
@@ -66,7 +70,7 @@ const SECURITY_HEADERS = {
 // write old field values over another tab's edits, and tab A's writes show up
 // as outside changes in tab B exactly like the desktop app's do.
 interface Client {
-  repository: StateRepository
+  repository: StateStorage
   streams: Set<ServerResponse>
   // Fired when the client is dropped: no event stream for CLIENT_GRACE_MS.
   pageGoneListeners: Set<() => void>
@@ -77,6 +81,7 @@ export interface WebServerOptions {
   userDataPath: string
   staticDirectory: string
   port: number
+  backend?: BackendConfig
   // Injected so tests never open a real folder chooser.
   pickDirectory?: () => Promise<string | null>
 }
@@ -116,6 +121,8 @@ const chooseFolderWithOsascript = async () => {
   }
 }
 
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
 const sendJson = (response: ServerResponse, status: number, body: unknown) => {
   response.writeHead(status, { ...SECURITY_HEADERS, 'Content-Type': 'application/json' })
   response.end(JSON.stringify(body))
@@ -144,10 +151,14 @@ const isIpcChannel = (value: string): value is IpcChannel => (IPC_CHANNELS as re
 
 export const startWebServer = async (options: WebServerOptions): Promise<RunningWebServer> => {
   const databasePath = path.join(options.userDataPath, DATABASE_FILE_NAME)
+  const backend = options.backend ?? readBackendConfig(options.userDataPath)
   // Fail fast on a database that won't open, before any tab connects.
+  let openStorage: OpenStorage
   try {
-    new StateRepository(options.userDataPath).close()
+    openStorage = await prepareStorage(backend, options.userDataPath)
+    openStorage().close()
   } catch (error) {
+    if (error instanceof StartupError) throw error
     const reason = error instanceof Error ? error.message : String(error)
     throw new Error(
       `${APP_NAME} could not open its database\n${databasePath}\n\n${reason}\n\nThe file was left untouched. Move it aside to start fresh, or restore a backup.`
@@ -201,14 +212,16 @@ export const startWebServer = async (options: WebServerOptions): Promise<Running
   const clientFor = (clientId: string) => {
     let client = clients.get(clientId)
     if (!client) {
-      client = { repository: new StateRepository(options.userDataPath), streams: new Set(), pageGoneListeners: new Set() }
+      const streams = new Set<ServerResponse>()
+      const repository = openStorage(() => pushEvent({ streams }, 'external-change'))
+      client = { repository, streams, pageGoneListeners: new Set() }
       clients.set(clientId, client)
       scheduleDrop(clientId, client)
     }
     return client
   }
 
-  const pushEvent = (client: Client, event: string, data: unknown = {}) => {
+  const pushEvent = (client: Pick<Client, 'streams'>, event: string, data: unknown = {}) => {
     const frame = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
     for (const stream of client.streams) stream.write(frame)
   }
@@ -262,7 +275,9 @@ export const startWebServer = async (options: WebServerOptions): Promise<Running
       // undefined has no JSON form; void handlers answer { } and the bridge reads undefined.
       sendJson(response, 200, result === undefined ? {} : { result })
     } catch (error) {
-      reject(response, 500, error instanceof Error ? error.message : String(error))
+      const cannotOpenBoard = backend.backend === 'api' && channel === 'project-state:get' && error instanceof ApiError
+      const shownError = cannotOpenBoard ? error.startupError(backend.url).text : messageOf(error)
+      reject(response, 500, shownError)
     }
   }
 
@@ -376,17 +391,19 @@ export const startWebServer = async (options: WebServerOptions): Promise<Running
   return { server, url: `http://${LISTEN_HOST}:${port}`, close }
 }
 
-const userDataPathFromEnv = () => {
+const dataFromEnv = () => {
   const override = appVariable(process.env, 'USER_DATA')
-  if (override) {
-    const overridePath = path.resolve(override)
-    assertDatabaseRenamed(overridePath)
-    return overridePath
-  }
-  const userDataPath = path.join(homedir(), 'Library', 'Application Support', APP_NAME)
-  migrateLegacyUserData(userDataPath, false)
-  return userDataPath
+  const userDataPath = override
+    ? path.resolve(override)
+    : path.join(homedir(), 'Library', 'Application Support', APP_NAME)
+  const backend = readBackendConfig(userDataPath)
+  if (backend.backend === 'api') return { userDataPath, backend }
+  if (override) assertDatabaseRenamed(userDataPath)
+  else migrateLegacyUserData(userDataPath, false)
+  return { userDataPath, backend }
 }
+
+const startupMessageOf = (error: unknown) => (error instanceof StartupError ? error.text : messageOf(error))
 
 const runFromCommandLine = async () => {
   const portSetting = appVariable(process.env, 'WEB_PORT')
@@ -398,13 +415,13 @@ const runFromCommandLine = async () => {
   // out/main/electron/web/server.js → <repo>/out/web
   const staticDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../web')
   try {
-    const running = await startWebServer({ userDataPath: userDataPathFromEnv(), staticDirectory, port })
+    const running = await startWebServer({ ...dataFromEnv(), staticDirectory, port })
     console.log(`${APP_NAME} web app: ${running.url}`)
   } catch (error) {
     const isPortTaken = (error as NodeJS.ErrnoException).code === 'EADDRINUSE'
     const message = isPortTaken
       ? `Port ${port} is already in use. Stop whatever is on it, or set PHASE999_WEB_PORT.`
-      : error instanceof Error ? error.message : String(error)
+      : startupMessageOf(error)
     console.error(message)
     process.exit(1)
   }

@@ -14,6 +14,7 @@ import {
 import type { Phase999State } from '../src/shared/projectTypes.js'
 import { assertRemoteRepoPath, isSafeHostAlias, listSshConfigHosts, listSshHosts, type SshMachine } from './sshHosts.js'
 import { SETTING_MACHINES, SETTING_REMOTE_REPO_PATHS, SETTING_SSH_CONFIG_PATH } from './storage/schema.js'
+import type { StateStorage } from './storage/storage.js'
 
 const MACHINE_NAME_MAX_LENGTH = 64
 const MAX_PORT = 65535
@@ -21,11 +22,7 @@ const CONTROL_CHARACTERS = /\p{Cc}/u
 const HOST_PATTERN = /^[A-Za-z0-9._:-]+$/
 const USER_PATTERN = /^[A-Za-z0-9._-]+$/
 
-export interface SettingsStore {
-  readSetting: (key: string) => string | undefined
-  setSetting: (key: string, value: string) => void
-  peekState: () => Phase999State
-}
+export type SettingsStore = Pick<StateStorage, 'readSetting' | 'setSetting' | 'peekState'>
 
 export type ConfigHostLister = (sshConfigPath: string) => string[]
 
@@ -139,62 +136,85 @@ export const remotePathsFromLanes = (state: Phase999State): RemoteRepoPaths => {
   return remoteRepoPaths
 }
 
-const storedRemoteRepoPaths = (store: SettingsStore): RemoteRepoPaths => {
-  const storedPaths = store.readSetting(SETTING_REMOTE_REPO_PATHS)
+const storedRemoteRepoPaths = async (store: SettingsStore): Promise<RemoteRepoPaths> => {
+  const storedPaths = await store.readSetting(SETTING_REMOTE_REPO_PATHS)
   if (storedPaths !== undefined) return parseJsonSetting<RemoteRepoPaths>(storedPaths, {})
-  const carriedOverPaths = remotePathsFromLanes(store.peekState())
-  store.setSetting(SETTING_REMOTE_REPO_PATHS, JSON.stringify(carriedOverPaths))
+  const carriedOverPaths = remotePathsFromLanes(await store.peekState())
+  await store.setSetting(SETTING_REMOTE_REPO_PATHS, JSON.stringify(carriedOverPaths))
   return carriedOverPaths
 }
 
 export const defaultConfigHostLister: ConfigHostLister = (sshConfigPath) =>
   sshConfigPath ? listSshConfigHosts(expandHomePath(sshConfigPath)) : listSshHosts()
 
-export const readMachineSettings = (store: SettingsStore, listConfigHosts = defaultConfigHostLister): MachineSettings => {
-  const sshConfigPath = store.readSetting(SETTING_SSH_CONFIG_PATH) ?? ''
+const loadMachineSettings = async (store: SettingsStore, listConfigHosts: ConfigHostLister): Promise<MachineSettings> => {
+  const sshConfigPath = (await store.readSetting(SETTING_SSH_CONFIG_PATH)) ?? ''
   return {
-    machines: parseJsonSetting<SavedMachine[]>(store.readSetting(SETTING_MACHINES), []),
+    machines: parseJsonSetting<SavedMachine[]>(await store.readSetting(SETTING_MACHINES), []),
     sshConfigPath,
     configHosts: listConfigHosts(sshConfigPath),
-    remoteRepoPaths: storedRemoteRepoPaths(store)
+    remoteRepoPaths: await storedRemoteRepoPaths(store)
   }
 }
 
-export const saveMachine = (store: SettingsStore, candidate: unknown, listConfigHosts = defaultConfigHostLister) => {
-  const { machines } = readMachineSettings(store, listConfigHosts)
+const writeMachine = async (store: SettingsStore, candidate: unknown, listConfigHosts: ConfigHostLister) => {
+  const { machines } = await loadMachineSettings(store, listConfigHosts)
   const machine = assertSavedMachine(candidate, machines)
   const isEdit = machines.some((savedMachine) => savedMachine.id === machine.id)
   const updatedMachines = isEdit
     ? machines.map((savedMachine) => (savedMachine.id === machine.id ? machine : savedMachine))
     : [...machines, machine]
-  store.setSetting(SETTING_MACHINES, JSON.stringify(updatedMachines))
-  return readMachineSettings(store, listConfigHosts)
+  await store.setSetting(SETTING_MACHINES, JSON.stringify(updatedMachines))
+  return loadMachineSettings(store, listConfigHosts)
 }
 
-export const removeMachine = (store: SettingsStore, machineId: unknown, listConfigHosts = defaultConfigHostLister) => {
+const deleteMachine = async (store: SettingsStore, machineId: unknown, listConfigHosts: ConfigHostLister) => {
   if (typeof machineId !== 'string') throw new Error('Invalid machine id.')
-  const { machines } = readMachineSettings(store, listConfigHosts)
+  const { machines } = await loadMachineSettings(store, listConfigHosts)
   const keptMachines = machines.filter((machine) => machine.id !== machineId)
-  store.setSetting(SETTING_MACHINES, JSON.stringify(keptMachines))
-  return readMachineSettings(store, listConfigHosts)
+  await store.setSetting(SETTING_MACHINES, JSON.stringify(keptMachines))
+  return loadMachineSettings(store, listConfigHosts)
 }
 
-export const setSshConfigPath = (store: SettingsStore, configPath: unknown, listConfigHosts = defaultConfigHostLister) => {
+const writeSshConfigPath = async (store: SettingsStore, configPath: unknown, listConfigHosts: ConfigHostLister) => {
   if (typeof configPath !== 'string') throw new Error('Invalid ssh config path.')
   const trimmedPath = configPath.trim()
   const validatedPath = trimmedPath === '' ? '' : assertLocalFilePath(trimmedPath, 'ssh config path')
-  store.setSetting(SETTING_SSH_CONFIG_PATH, validatedPath)
-  return readMachineSettings(store, listConfigHosts)
+  await store.setSetting(SETTING_SSH_CONFIG_PATH, validatedPath)
+  return loadMachineSettings(store, listConfigHosts)
 }
 
-export const setRemoteRepoPath = (store: SettingsStore, request: unknown, listConfigHosts = defaultConfigHostLister) => {
+const writeRemoteRepoPath = async (store: SettingsStore, request: unknown, listConfigHosts: ConfigHostLister) => {
   const { projectPath, machineRef, remotePath } = (request ?? {}) as Record<string, unknown>
   const isValidRequest = typeof projectPath === 'string' && typeof machineRef === 'string' && isRemoteMachine(machineRef)
   if (!isValidRequest) throw new Error('Invalid remote repo path request.')
-  const settings = readMachineSettings(store, listConfigHosts)
+  const settings = await loadMachineSettings(store, listConfigHosts)
   const validatedPath = assertRemoteRepoPath(remotePath)
   const projectPaths = { ...settings.remoteRepoPaths[projectPath], [machineRef]: validatedPath }
   const remoteRepoPaths = { ...settings.remoteRepoPaths, [projectPath]: projectPaths }
-  store.setSetting(SETTING_REMOTE_REPO_PATHS, JSON.stringify(remoteRepoPaths))
+  await store.setSetting(SETTING_REMOTE_REPO_PATHS, JSON.stringify(remoteRepoPaths))
   return { ...settings, remoteRepoPaths }
 }
+
+let settingsQueue: Promise<unknown> = Promise.resolve()
+
+const oneAtATime = <Result>(task: () => Promise<Result>): Promise<Result> => {
+  const result = settingsQueue.then(task)
+  settingsQueue = result.catch(() => undefined)
+  return result
+}
+
+export const readMachineSettings = (store: SettingsStore, listConfigHosts = defaultConfigHostLister) =>
+  oneAtATime(() => loadMachineSettings(store, listConfigHosts))
+
+export const saveMachine = (store: SettingsStore, candidate: unknown, listConfigHosts = defaultConfigHostLister) =>
+  oneAtATime(() => writeMachine(store, candidate, listConfigHosts))
+
+export const removeMachine = (store: SettingsStore, machineId: unknown, listConfigHosts = defaultConfigHostLister) =>
+  oneAtATime(() => deleteMachine(store, machineId, listConfigHosts))
+
+export const setSshConfigPath = (store: SettingsStore, configPath: unknown, listConfigHosts = defaultConfigHostLister) =>
+  oneAtATime(() => writeSshConfigPath(store, configPath, listConfigHosts))
+
+export const setRemoteRepoPath = (store: SettingsStore, request: unknown, listConfigHosts = defaultConfigHostLister) =>
+  oneAtATime(() => writeRemoteRepoPath(store, request, listConfigHosts))

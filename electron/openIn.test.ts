@@ -8,14 +8,14 @@ const PROJECT = `${SCAN_DIR}/app`
 const fakeDependencies = (overrides: Partial<OpenInDependencies> = {}) => {
   const clipboard: string[] = []
   const dependencies: OpenInDependencies = {
-    assertScannedProjectPath: (projectPath) => {
+    assertScannedProjectPath: async (projectPath) => {
       if (!projectPath.startsWith(`${SCAN_DIR}/`)) throw new Error('Project path is outside configured scan directories.')
       return projectPath
     },
     writeClipboard: (text) => clipboard.push(text),
     commandRunnerFor: () => undefined,
     openFolder: vi.fn(async () => undefined),
-    remoteCommandFor: (machine, remotePath, command) => {
+    remoteCommandFor: async (machine, remotePath, command) => {
       if (machine !== 'box') throw new Error(`Unknown machine: ${String(machine)}`)
       const changeDirectory = remotePath === undefined ? '' : `cd ${String(remotePath)} && `
       return `ssh box ${changeDirectory}${command}`
@@ -86,7 +86,7 @@ describe('project:open-in launch and fallback', () => {
 
   it('fallback single-quotes the path so $ and backticks stay literal when pasted', async () => {
     const { dependencies, clipboard } = fakeDependencies({
-      assertScannedProjectPath: () => '/Users/me/Code/$HOME-`id`',
+      assertScannedProjectPath: async () => '/Users/me/Code/$HOME-`id`',
       openFolder: async () => Promise.reject(new Error('missing'))
     })
     await openProjectIn({ projectPath: 'x', targetId: 'zed' }, dependencies)

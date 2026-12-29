@@ -27,6 +27,8 @@ import type {
   ScanResult,
   SessionWindowChoice,
   SwimLane,
+  TabClose,
+  TabFind,
   TabFocusResult,
   TabLiveness,
   TerminalTab,
@@ -115,6 +117,8 @@ export const IPC_CHANNELS = [
   'app:database-path',
   'terminal:tabs-alive',
   'terminal:focus-tab',
+  'terminal:find-tab',
+  'terminal:close-tab',
   'metrics:get',
   'metrics:report',
   'project:fetch-github',
@@ -142,6 +146,11 @@ export type PageFindResult = { activeMatchOrdinal: number; matches: number; fina
 
 // window.phase999. The preload and src/services/webBridge.ts both
 // `satisfies` this, so neither can drift from what the renderer calls.
+export interface AutoRunLaunchResult {
+  runDirectories: string[]
+  passingFailure?: string
+}
+
 export interface Phase999Bridge {
   // Electron-only: the web build leaves them out and the browser's own find and
   // theme handling take over.
@@ -150,6 +159,8 @@ export interface Phase999Bridge {
   onFindResult?(callback: (result: PageFindResult) => void): () => void
   setNativeTheme?(type: 'light' | 'dark'): Promise<void>
   focusTerminalTab?(targetId: string, title: string): Promise<TabFocusResult>
+  findTerminalTab?(targetId: string, title: string): Promise<TabFind>
+  closeTerminalTab?(targetId: string, title: string, reference: string, isAgentEnded: boolean): Promise<TabClose>
   activeSpaceId?(): Promise<number | null>
   generateMetricsReport?(request: ReportRequest): Promise<ReportResult>
   detectedModels?(): Promise<ModelDetection>
@@ -245,7 +256,7 @@ export interface Phase999Bridge {
     leadOrchestrator?: TerminalTab,
     sessionWindows?: SessionWindowChoice,
     isHandoff?: boolean
-  ): Promise<{ runDirectories: string[] }>
+  ): Promise<AutoRunLaunchResult>
   listMachines(): Promise<MachineSettings>
   saveMachine(machine: Omit<SavedMachine, 'id'> & { id?: string }): Promise<MachineSettings>
   removeMachine(machineId: string): Promise<MachineSettings>

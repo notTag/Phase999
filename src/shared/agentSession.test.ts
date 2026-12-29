@@ -182,8 +182,15 @@ describe('runsToInterrupt', () => {
   })
 
   it('interrupts a one-shot Hermes run soon after its tab exits, but not while it may still be opening', () => {
-    expect(interrupts({ mode: 'terminal', agentId: 'hermes' }, 'gone', HERMES_EXIT_GRACE_MS)).toBe(false)
-    expect(interrupts({ mode: 'terminal', agentId: 'hermes' }, 'gone', HERMES_EXIT_GRACE_MS + 1)).toBe(true)
+    const launchedHermesRun = { mode: 'terminal', agentId: 'hermes', launchedAt: AFTER_APP } as const
+    expect(interrupts(launchedHermesRun, 'gone', HERMES_EXIT_GRACE_MS)).toBe(false)
+    expect(interrupts(launchedHermesRun, 'gone', HERMES_EXIT_GRACE_MS + 1)).toBe(true)
+  })
+
+  it('#383 leaves a Hermes run whose launch is still retrying the fetch until it goes stale', () => {
+    const launchingHermesRun = { mode: 'terminal', agentId: 'hermes' } as const
+    expect(interrupts(launchingHermesRun, 'gone', HERMES_EXIT_GRACE_MS * 2)).toBe(false)
+    expect(interrupts(launchingHermesRun, 'gone', stale)).toBe(true)
   })
 
   it('treats a terminal it cannot ask by age alone, never as gone on app start', () => {

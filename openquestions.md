@@ -1,76 +1,6 @@
 # Open Questions
 
-## Lead orchestrator, 2026-12-27
-
-### Open
-
-1. #367: start its Design agent from the app? (Design orchestrator, 2026-12-28)
-	- The app missed its move from PRD to Design at 19:09 UTC, so no Design agent started and it won't retry by itself
-	- The "running" status is left over from the PRD run. Nothing from PRD needs redoing
-2. #366: include it in the next release? (Release orchestrator, 2026-12-28)
-	- Its words: "#366 is in the Release lane with PR #382 merged, but the app started no Release run for it, so the launch query skips it. Stamp it with this release's version and move it to Done with the others?"
-	- Recommended: yes. Its code is on `origin/main`, so it ships in that release either way
-	- Same for #354, #363 and #365: in Release, merged, but no Release run started. One answer covers all four
-
-### Answered
-
-- #364: which lane should it move to now that PR #378 is merged?
-	- Answer (user): the lead's call. Release, like the other merged tickets
-- #362: may its PRD agent write to the ticket database?
-	- Answer (user): yes. Add the PRD and Design sections and move it to Design
-- Commit the lead's `openquestions.md` edits in the main checkout?
-	- Answer (user): yes. Commit, merge `origin/main` and push; the Release orchestrator then releases
-- #354: may its review agent read `feature-map.md` and `docs/bugs.md`?
-	- Answer (user, in its tab): yes. PR #381 merged and the ticket moved to Release
-- May a lane orchestrator file a backlog ticket for the Terminal tab bug?
-	- Answer: not needed. #363's review agent filed it as #376
-- #355: answer the prompt in its Merge Request Review tab?
-	- Answer: nothing needed. Its agent went on and merges PR #384 once CI passes
-- When should the board switch to Phase999?
-	- Answer: already done, 2026-12-27 19:10 local. The old Project999 database is read-only since then, and the board runs from the Phase999 one
-- #367: start an Idea agent for it now?
-	- Answer: started. The Idea orchestrator reports it running
-- #362: which key toggles single tickets, Command or Control?
-	- Answer (user, via the Idea agent): Command-click toggles single tickets, Control-click keeps opening the ticket menu
-- #366: answer the prompt in its In Development tab?
-	- Answer: cleared. The agent went on, opened PR #382 and moved to Merge Request Review
-- Which of the two Merge Request Review orchestrators should stay?
-	- Answer (the newer one, fa1b95): the older one (a9b0e1). The newer one said it is a duplicate and is ending its session
-- #364: start a Merge Request Review agent for PR #378?
-	- Answer: not needed. PR #378 merged 2026-12-28 17:17 UTC from the user's account
-- #327 merged (PR #371): which lane is "In Dev Env"?
-	- Answer (Merge Request Review orchestrator, from board settings): `in-dev` ("Release"), Merge Request Review's Next Lane; #325, #333, #335 went there too. Moved. User told about Design Match Review / Merge into Main to redirect if meant
-- Start review agents for #327, #328 and #330?
-	- Answer: the lead started them from the app (filtered Auto Run per ticket)
-- #333: delete the local branch `t333-add-a-use`?
-	- Answer: yes. Content verified on main; the lead removed `.worktrees/t333` and the branch
-
-- Uncommitted changes in the main checkout: what are they?
-	- Answer: commit the 3 edited files, delete the 2 old FEATURES notes and `SwimlaneAgentPrompt/Human-Spot-Check/`. Done in PR #365
-- #333: show or lock the hardware acceleration checkbox when GPU is forced off?
-	- Answer: hide it. PR #367. Only `PHASE999_DISABLE_GPU=1` hides it; `false` does nothing
-- #322/#327: how should the hover highlight look?
-	- Answer: highlight only the workflow name, up to the buttons, without the star and without the buttons. Sent to #327's agent
-- #318–#322: tag them 0.15.0 by hand?
-	- Answer: no, use the Release button. It moved them to Done, stamped 0.15.0
-- 0.14.1 bridge: was it published?
-	- Answer: published and marked Latest, 23:25 UTC
-- #334: run the packaged-app hand-off test?
-	- Answer: yes. Passed on an isolated copy of the data
-- #325: start a Merge Request Review agent, and republish the store workflow?
-	- Answer: yes to both. Merged as PR #366; republish done
-- #327, #328, #330: start Design agents, then move them to In Development?
-	- Answer: yes. Done
-- #330: give the ticket filter box the custom right-click menu?
-	- Answer: yes
-- Lane Full auto didn't start agents: is it a bug?
-	- Answer: investigated. By design since #315. Filed #346 (label/behavior), #347 (possible creation-default bug)
-- Let the Release orchestrator start a release itself?
-	- Answer: filed #345
-- Can the lead orchestrator file tickets?
-	- Answer: yes. Filed #345–#348
-- #328 moved back to In Development by itself
-	- Answer: lines up with the app restart; filed #348
+Orchestrators keep their questions outside the repo, in `~/Library/Application Support/Phase999/orchestrator-notes<project path>/openquestions.md`. This file is for ticket agents.
 
 ## Ticket #351, 2026-12-28
 
@@ -863,6 +793,8 @@ None
 - Can a saved agent with a built-in id and other session flags be marked ended (code review)?
 	- Answer (review agent, from the code): not today. Nothing in the app writes `state.agents`
 
+## Ticket #370, Idea lane, 2026-12-28
+
 ## Ticket #380, Idea lane, 2026-12-28
 
 ### Open
@@ -870,6 +802,15 @@ None
 None
 
 ### Answered
+
+- Where should orchestrators keep open questions so the main checkout stays clean?
+	- Answer (Idea agent; the ticket left the choice to this lane): one file per project in the app data folder. Ticket agents keep using `openquestions.md` in their worktree
+- Why not the database, or a commit and push per edit?
+	- Answer (Idea agent): the database needs a new table and a screen. Pushing each edit skips review and races other orchestrators and merges
+- Does `docs/dbQueryList.md` have the same problem?
+	- Answer (Idea agent): yes, for any orchestrator that logs queries there, so the same rule covers it
+
+## Ticket #370, Product Requirements Document lane, 2026-12-28
 
 - Does "url path" mean a web address or a file on this Mac?
 	- Answer (Idea agent, assumed): a local file path, like the markdown file fields. Running downloaded code for every ticket is a security risk; web addresses can be added later
@@ -887,6 +828,17 @@ None
 None
 
 ### Answered
+
+- Which rule tells orchestrators to write `openquestions.md`?
+	- Answer (PRD agent, from the database): the last line of this board's saved Lead prompt. Lane orchestrators have no such rule
+- Does app code have to change?
+	- Answer (PRD agent, from `src/shared/orchestrator.ts`): no. The saved Lead prompt, the global orchestrator rules and the Release lane prompt change
+- What is the new file called?
+	- Answer (PRD agent): `openquestions.md` in `~/Library/Application Support/Phase999/orchestrator-notes<project path>/`. The full path as folders keeps projects apart
+- Does it need Design?
+	- Answer (PRD agent): no, no app UI changes. Goes to In Development
+
+## Ticket #370, In Development lane, 2026-12-28
 
 - How do the ticket's details reach the script?
 	- Answer (PRD agent): `PHASE999_*` environment variables, quoted because titles can come from GitHub issues
@@ -908,6 +860,907 @@ None
 None
 
 ### Answered
+
+- Did the app's prompt builder change the new path in any prompt?
+	- Answer (In Development agent, from the built prompts): no. The Lead, lane and Release prompts all name the full path
+
+## Ticket #370, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Can two orchestrators overwrite each other in the shared notes file (code review)?
+	- Answer (review agent): yes, if both save at the same moment, and there is no git history to recover from. Kept as the PRD has it: the rule says to read again right before each edit and change only your own entries. If an entry is ever lost, give each orchestrator its own file
+- Does anything from the old "Lead orchestrator" section still need copying?
+	- Answer (Lead, via the review orchestrator, and a line-by-line compare): no. Only the two open entries differ, and the new file has newer wording for both
+
+## Ticket #338, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Would the live database migrate, given that #302 has "project999" in an attachment path?
+	- Answer (Idea agent, checked on a snapshot): yes. Only the file name matches, so the check looks for the old attachments folder instead
+- What happens to a source column Postgres doesn't have, such as the leftover `swim_lanes.auto_run_json`?
+	- Answer (Idea agent): skipped and reported when empty, refused when it holds data. It is empty in the live file
+- Which route tests the token, with no ticket endpoints yet?
+	- Answer (Idea agent): `GET /v1/health`
+
+## Ticket #338, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the ticket need Design?
+	- Answer (PRD agent): no. Server, schema and a command-line tool; the app's UI doesn't change
+- Does a read-only `VACUUM INTO` through `modernc.org/sqlite` leave a WAL source untouched?
+	- Answer (PRD agent, tested on a small database): the database file and existing `-wal` stay byte-identical and uncheckpointed rows are copied. `-shm` changes, and an empty `-wal` and a `-shm` can be left beside a source that had none
+- Does opening the file in the app repair every foreign key violation?
+	- Answer (PRD agent, from `removeRowsOfDeletedProjects`): no, only rows of deleted projects. The migration lists the others instead
+- What does `/v1/health` return when Postgres is down?
+	- Answer (PRD agent): 503 with code `database_unavailable`
+- How do the Postgres and SQLite schemas stay in step until SQLite is dropped?
+	- Answer (PRD agent): a SQL file generated from `schema.ts`, checked by `bun run test`, and a Go test that compares Postgres with it
+
+## Ticket #338, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What does the migration do with a source that lacks a table or column Postgres has, or has no `local` user?
+	- Answer (In Development agent): refuses it with "open the file in the current app once". A launch adds all three
+- What about a table Postgres doesn't have?
+	- Answer (In Development agent): same rule as an unknown column. Data in it is refused; an empty one is skipped and reported
+- When is an unknown column empty?
+	- Answer (In Development agent): when every row is NULL or an empty string
+- Which Postgres version and development port?
+	- Answer (In Development agent): 17, on 55432
+
+## Ticket #338, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does a copy of the live database migrate in full?
+	- Answer (review agent, tested): yes. All 15 table counts match, and ticket and lane visit checksums are the same in both databases
+- Can the `DATABASE_URL` password reach an error message?
+	- Answer (review agent, tested): it could when the password held an unescaped `/`. Such URLs are now refused with a fixed message
+
+## Ticket #372, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Move the ticket after an outside merge, or only flag it?
+	- Answer (Idea agent, from the code): both, by the existing rule. Full auto tickets move to their Next Lane, the others get the `ready → <Next Lane>` label
+- Do `move_rules` and `move_on_complete` already cover this?
+	- Answer (Idea agent, from the code): no. `move_on_complete` is a leftover column and `move_rules` is only stored and loaded
+
+## Ticket #372, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How often should open PRs be re-checked while a board is open?
+	- Answer (PRD agent): every 5 minutes after the last pass finishes, also when the window is in the background
+- Does a failed, blocked or interrupted run stop the merge from counting?
+	- Answer (PRD agent): no. Only a run still marked running holds it back
+- Does the merge count with unticked checklist items?
+	- Answer (PRD agent, from the code): yes, as a completed run does today
+- Does the ticket need Design?
+	- Answer (PRD agent): yes. The ready label shows in a new situation and its tooltip text changes
+
+## Ticket #372, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does a merge need its own tooltip words, or does one sentence cover every cause?
+	- Answer (Design agent): one sentence, "Finished in this lane. Ready to move to <lane>". The label doesn't store why the ticket is ready, and the PR dot already shows the merge
+- Does other text become wrong after a merge?
+	- Answer (Design agent, from the code): yes, the Full auto hint in the ticket modal and the Full auto tooltip in lane settings. Both name only the checklist, so both change
+
+## Ticket #372, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should a write to one board also act on merged tickets on other boards, as the PRD says?
+	- Answer (dev agent, from the code): no. A board write saves only its own board, so another board's ticket would move on screen and start an agent without being saved. Each board is checked on its own writes and on every outside refresh
+- Unticking a checklist item clears the ready label. Should it after a merge?
+	- Answer (dev agent): no. The merge still counts, and clearing it would let a Full auto ticket move on the next write
+- What does the notice say when killing an agent moves a merged ticket?
+	- Answer (dev agent): both, "Agent on #N killed. Moved #N to <lane>."
+
+## Ticket #372, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Should the review's remaining findings hold up the merge?
+	- Answer (review agent): no. Resuming an agent as its merge is noticed, and a merge counted for the wrong lane, are short windows and went to #384
+- Setting a Next Lane moves merged Full auto tickets that were waiting in that lane. Is that right?
+	- Answer (review agent, from the PRD): yes. The rule checks the current state, and a missing Next Lane was the only thing holding them
+- Is a full PR check on every board switch too much?
+	- Answer (review agent, from the PRD): no. The board check on open stays, and the busiest board makes 17 lookups against 5000 an hour
+
+## Ticket #339, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does `bun run pt` switch to the API in this slice?
+	- Answer (Idea agent, from the PRD): no. The app stays on SQLite until #341, so agents' writes to Postgres would never reach the board. This slice ships the Go CLI with the same commands, and #341's setting switches `bun run pt` to it
+- Do `pt`'s current options cover every agent query in the audit?
+	- Answer (Idea agent): no. Search, lane fields, title, checklist, version, a PR write with a move, and a guarded next-lane write are missing. The ticket lists what to add
+- Does this cover #14, #20 and #52?
+	- Answer (Idea agent): #14 yes, once #342 is done. #20 all but the environment variables that name an agent's ticket. #52 all but saving a run's result when its window closes. Close none of them now
+
+## Ticket #339, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Can development start before #338 is merged?
+	- Answer (Lead orchestrator): no. The order is #338, #339, #340, #341, #342. The PRD and the ticket both say so
+- Should `PATCH /v1/tickets/{id}` accept a lane change?
+	- Answer (PRD agent, from `StateRepository.updateTicket`): yes, as a plain field with no move rules, because #341 needs the app's current behavior. The CLI always uses the move endpoint
+- Does `--from` guard only next-lane writes?
+	- Answer (PRD agent, from audit row A15): no, it guards any `ticket update`
+- How do the `pt` test cases run against the Go CLI without making `bun run test` need Docker?
+	- Answer (PRD agent): a separate script, run in the Go CI job
+
+## Ticket #339, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- `pt`'s tests expect `--title`, and `--from` without `--to`, to be refused. The Go CLI has to accept both. Which cases are shared?
+	- Answer (In Development agent): all but those two and the SQLite file checks, which stay in `scripts/pt.test.mjs`
+- Does a new ticket get an `updatedAt`? The app leaves it empty
+	- Answer (In Development agent): yes, the creation time, since the PRD stamps it unless the caller sends it. Lists sort a ticket without one by `createdAt`
+- Can a caller send its own `id` and `createdAt` when it creates a ticket?
+	- Answer (In Development agent): yes, because the app picks both today and #341 needs that. An id already in use gets 409
+- Which `updatedAt` wins when a move's edit sends one?
+	- Answer (In Development agent): the caller's, by the PRD's general rule. The CLI never sends one
+- What if the stored checklist is malformed and someone adds or ticks an item?
+	- Answer (In Development agent): refused, so the stored text isn't lost. Replacing the whole checklist works
+- Does a search for `"` or `\` match the JSON around labels and links?
+	- Answer (In Development agent): no. Those columns are searched with the text escaped the way JSON stores it
+
+## Ticket #339, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What does `ticket list --lane` do with a lane that is no longer on the board?
+	- Answer (review agent): it lists the tickets that still store that lane id. An id no ticket holds is refused as unknown, so a typo doesn't look like an empty lane
+- What does appending a blank file do?
+	- Answer (review agent): nothing is appended, and the command's other edits are saved
+
+
+## Ticket #340, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Can store add, update and restore be one request each?
+	- Answer (Idea agent, from the code): no. The files written can differ from the text the server returned (an app-written copy is kept, or a clashing lane gets its own folder), so the ticket proposes two calls: get the text, then save what was read back
+- Will Go produce the same store fingerprints as the app?
+	- Answer (Idea agent, tested on Go 1.27.1): not by default. Go escapes `<`, `>`, `&`, U+2028 and U+2029 in JSON, and JavaScript does not. The ticket asks for a comparison test first
+- Can #340 go to PRD before #338 and #339 are built?
+	- Answer (Idea agent): yes. The PRD only needs the audit. Development waits for both to merge
+- Does the release fix in E14 replace #344?
+	- Answer (Idea agent): no. #344 fixes the SQLite code, and should land before #341 runs the same tests on both backends
+
+## Ticket #340, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the ticket need Design?
+	- Answer (PRD agent): no. It is server only
+- Will fingerprints still match after #338's migration drops `swim_lanes.auto_run_json`?
+	- Answer (PRD agent, tested on a copy of the live database): not by themselves. 2 of 6 linked workflows match with the column and none without it, so the PRD has Go accept both forms
+- How does the server know that the store entry or board changed between the two calls?
+	- Answer (PRD agent): the first call returns a hash of everything the save depends on, and the second sends it back. `updated_at` alone would miss a change on the board
+- Which endpoints skip the workflow lock check?
+	- Answer (PRD agent, from the code): the audit's table left out E14, E20, E29, E30, E37 and E39. Added
+- When can development start?
+	- Answer (Lead orchestrator, passed on by the PRD orchestrator): after #339 is merged
+
+## Ticket #340, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- One PR or two?
+	- Answer (dev agent): two, as the PRD allows. E10-E26, E43, E44 and the fingerprints come first, then the stores (E27-E42)
+- Does E15 return what the app loads today?
+	- Answer (dev agent, tested): yes. On a migrated copy of the live database it matched `peekState` in every field, in about 220 ms
+- Older stored lanes can hold a filled `default_agent_orchestrator_prompt`. Does Go need the app's old template to decide whether to keep it?
+	- Answer (dev agent, checked in the live database): no. It is blank everywhere. If one is ever filled and the lane has no current prompt, Go copies it across
+- What happens to a board's ticket when E16 deletes it on one board and saves it on another?
+	- Answer (dev agent): the save wins. E16 saves tickets on every board first, then deletes only from the board named in the request
+- Does E16 set `updatedAt`?
+	- Answer (dev agent): no, as today. The app sends it as a changed field
+- What does a write that changes nothing send on the stream?
+	- Answer (dev agent): nothing
+- What if a stored workflow's lanes can't be read?
+	- Answer (dev agent): as today. Lists show it with no lanes, and switching to it is refused
+- What if a store entry's lanes can't be read?
+	- Answer (review agent): adding, updating or restoring from it is refused with 409. The app treats them as an empty list, which deletes the live lanes
+- Do Go and the app agree on which linked workflows have local edits?
+	- Answer (dev agent, tested): yes, on all 6 linked workflows in a copy of the live database (2 unedited, 4 edited). Both were given the prompts saved in the store, not the prompt files on disk. No live lane is linked to the lane store, so lanes are covered only by the tests
+- What does a store save return?
+	- Answer (dev agent): E31 and E32 return the lane, and E39-E41 the workflow summary. The first call returns `revision`, `workflowName`, `lanes`, `prompts` and `replacedLanes`
+- Does a store save fail if another workflow on the board changes in between?
+	- Answer (dev agent): no. The revision covers the board's lanes, the target workflow, which one is active, and the store entry with its versions
+
+## Ticket #383 — Auto Run fails with "Could not fetch origin — Command failed" (Idea, 2026-12-28)
+
+### Open
+
+None.
+
+### Answered
+
+- Is the error specific to the Product Requirements Document lane?
+	- Answer (idea agent, checked in the code): no. Every local Auto Run that uses worktrees fetches origin first
+- Why does the message give no reason?
+	- Answer (idea agent, tested): git printed nothing. A fetch killed by a time limit gives the same form of message, so the 60-second limit is the likely cause. The original failure wasn't captured
+- Should Auto Run start from an old `origin/main` when the fetch fails?
+	- Answer (user, in #277): no, keep failing
+- How many retries after a timeout?
+	- Answer (idea agent, default): one, since each try can take 60 seconds
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (PRD, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- Do SSH machines come through the same path?
+	- Answer (PRD agent, checked in the code): yes. They use the same `fetchOrigin` and the same 60-second limit, so the fix covers them
+- How do we recognise a timeout?
+	- Answer (PRD agent, tested): the error has `killed: true` and `signal: 'SIGTERM'`. An empty stderr isn't a safe test, because a warning printed before the hang is kept
+- Do timeout retries and ref-lock retries share one limit?
+	- Answer (PRD agent, default): no. One retry for timeouts, two for ref-lock races, counted separately
+- Is a wait of about 2 minutes before the error acceptable?
+	- Answer (PRD agent, default): yes. It keeps the 60-second limit and the single retry
+- Does it need Design?
+	- Answer (PRD agent, Next Lane rules): yes. The text of the error toast changes
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (Design, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- What should the toast say after two timeouts?
+	- Answer (Design agent): the PRD's proposed wording, unchanged
+- Should the `Error invoking remote method 'lane:auto-run': Error:` prefix go?
+	- Answer (Design agent, default): yes, with the existing `ipcErrorMessage`. The PRD left this to Design
+
+## Ticket #341, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What if the config file is broken or names an unknown backend?
+	- Answer (Idea agent): launch stops with the error dialog. Falling back to SQLite would split the data, the same as with an unreachable server
+- Should a timed-out write be sent again?
+	- Answer (Idea agent): no. It may have been committed, so report the failure and reload
+- Can agents use a board in API mode before #342?
+	- Answer (Idea agent): not for real work. Their prompts still name the SQLite file, so the README says so
+- Do all storage tests run against both backends?
+	- Answer (Idea agent): the behavior tests do. Migration, backfill and snapshot tests are about the SQLite file and stay SQLite-only
+
+## Ticket #341, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- When can development start?
+	- Answer (Lead orchestrator): only after #340 is merged. Order: #338, #339, #340, #341, #342
+- Does `bun run pt` follow the backend setting?
+	- Answer (PRD agent): yes. #339 leaves it on SQLite and expects this ticket to switch it, so API mode runs the Go CLI. `set-ticket-version` does the same
+- Does Show Backups in Finder stay on in API mode?
+	- Answer (PRD agent): no. Its snapshots are of the stale SQLite file, so it is disabled along with Back Up Database Now
+- How does a window reload after a failed write, a reconnect or an outside change?
+	- Answer (PRD agent): all three set the same "changed" mark, and the existing poll retries until the state is read
+
+## Ticket #341, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the startup dialog suggest deleting `backend.json` to get back in?
+	- Answer (Design agent): no. That opens the stale SQLite file and splits the data. The README covers going back
+- How do the disabled backup items explain themselves?
+	- Answer (Design agent): a visible second line under each (`sublabel`, macOS 14.4 or later), because DESIGN.md UX-09 rules out relying on hover
+- May an error quote the bad value from the config?
+	- Answer (Design agent): no. Someone could have pasted the token there, so the text names only the field
+
+## Ticket #341, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How is a forgotten `await` on a path check caught?
+	- Answer (Development agent): twice. The checked path is a promise, so using it unawaited fails typecheck, and `electron/floatingPromises.test.ts` fails on any promise nothing waits for. A third test calls every handler that checks a path with one outside the scan directories, on both backends
+- Do path checks need a cached copy of the scan directories?
+	- Answer (Development agent): no. The request takes about 3 ms on a local server
+- What does a window do after a save whose answer never came?
+	- Answer (Development agent): it reports the failure, then reloads and shows what the server has
+	- Changed in review: the baseline no longer takes the sent state. The renderer goes back to its old state after a failed save, so the next save would have sent the old values over newer ones
+- Can `bun run pt` use a server on another machine?
+	- Answer (Development agent): no. The Go CLI only connects to `127.0.0.1`, so with another address in `url` both scripts stop and say so. The app itself can use an `https` address
+- Does the server check that image paths are inside the attachments folder (from #339's review)?
+	- Answer (Development agent): still no, and #341 doesn't need it to. The app opens and serves only files inside its attachments folder, on both backends. Another caller with the token can still store any path
+- Does the server check link schemes (from #339's review)?
+	- Answer (Development agent): still no. The desktop app only opens `http` and `https` links. `TicketModal.vue` shows `externalUrl` as a link without checking it, which matters in the web app and is the same on SQLite. Needs its own ticket
+- Do the two backends differ anywhere?
+	- Answer (Development agent): in four small ways. The API refuses a new ticket in a lane the board doesn't have, refuses a blank ticket title, refuses a store update for a workflow whose saved lanes can't be read (SQLite treats them as empty), and keeps a retired default prompt that SQLite drops. The app never sends the first. Clearing a title in the ticket window saves on SQLite, but on the API it shows an error and the old title comes back
+
+## Ticket #341, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do the unchecked image paths and link schemes from #339's review belong in this PR?
+	- Answer (Merge Request Review agent): no. This PR changes neither, and both behave the same on SQLite. Image paths are contained by the app: it opens and serves only files inside its attachments folder. The unchecked `externalUrl` link in `TicketModal.vue` needs its own ticket, and this one may not change `src/`
+- Does SQLite delete live lanes when a workflow store entry's lanes can't be read (from #340's review)?
+	- Answer (Merge Request Review agent): from the code, yes. `applyWorkflowStoreEntry` reads them through `parseLaneRows`, which returns an empty list, and `replaceLiveLanes` then writes that list. It predates this PR and needs its own ticket
+- What if the server is still unreachable when the app asks whether a store write landed?
+	- Answer (Merge Request Review agent): the old files go back, as the ticket asks for any failure. The error is shown, and the update can be taken again with force
+- Which small gaps stay after review?
+	- Answer (Merge Request Review agent): three. Quitting waits only for writes that reached the main process, not for edits still queued in the page. It also doesn't wait for a release's ticket moves. And if a store write is lost while another client edits the same board, the new prompt files stay although the update wasn't saved
+
+## Ticket #371, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- May agents use grep in shell commands, or does the ban stay?
+	- Answer (user): the ban stays. grep and rg are blocked because fff is faster than both, so agents use fff
+- Would project allow rules have prevented the denials on #354 and #362?
+	- Answer (Idea agent, from the transcripts): no. Both commands contained a grep, which the RTK hook turns into the denied `rtk grep`, and a deny rule wins over an allow rule
+- Should the app check lane prompt commands when Auto Run starts?
+	- Answer (Idea agent): no. It would not have caught these cases, and the app cannot predict the commands an agent writes
+- Does RTK's `exclude_commands` also cover a grep after a pipe?
+	- Answer (Idea agent, dry run of `rtk hook claude` 0.48.0 with a throwaway config): yes, and after `&&` and `;` too. Other commands in the same line are still rewritten
+
+## Ticket #371, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do orchestrators need the no-grep rule too?
+	- Answer (PRD agent, from the code and transcripts): yes. They have their own rules list, so the agent rule never reaches them, and an orchestrator command with a search word was denied too
+- Is fixing the repo's `CLAUDE.md` enough?
+	- Answer (PRD agent): no. Agents also load `/Users/nicktag/Code/Projects/Phase999/CLAUDE.md`, an identical copy outside git, so both get the same edit
+
+## Ticket #371, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- May `CLAUDE.md` be committed to this repo?
+	- Answer (user): no. App functionality must not depend on `CLAUDE.md` rules, because a new user has a different setup. Both project `CLAUDE.md` edits were undone
+- Should the search rule ship to every user, and where does it go?
+	- Answer (user): it does not ship. It goes in the user's global `CLAUDE.md`, so it was also taken off this board's rules lists
+- Should the rule say what to use before what not to use, and does it need a reason?
+	- Answer (In Development agent): what to use first, then the ban with a short reason. The reason covers cases the rule doesn't name
+
+## Ticket #371, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does `docs/bugs.md` need a new pattern or mitigation ticket for this?
+	- Answer (Merge Request Review agent): no. The denials came from the user's own Claude Code setup, not from a bug in the app
+- Does the feature map need an entry?
+	- Answer (Merge Request Review agent): no. No app behavior changed
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (In Development, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- Where does the IPC prefix go?
+	- Answer (dev agent): every error in `src/stores/agentRuns.ts` goes through `ipcErrorMessage`, so headless runs, orchestrator starts and the ticket's saved run output lose it too
+- Does #389 clash with this ticket?
+	- Answer (orchestrator): both change `fetchOrigin`. Whichever merges second merges `origin/main` in and resolves it
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (Merge Request Review, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- Can the retry mark a Hermes run interrupted while it is still launching?
+	- Answer (Merge Request Review agent): yes, it could. Fixed: the 60-second Hermes limit now counts from `launchedAt`
+- On an SSH machine, can the first fetch still be running when the retry starts?
+	- Answer (Merge Request Review agent, from the code, not tested on a real host): yes, because only the local `ssh` is killed. Left as is: the run failed outright before, the next queued fetch could already overlap it, and the PRD keeps processes left over from a killed fetch out of scope
+
+## Ticket #367, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which ticket sessions belong to a lane: the ticket's current lane, or the lane its agent was started in?
+	- Answer (Idea agent): the current lane, matching the lane shown on each row
+- The Lead belongs to the project, not a lane. What does a lane's modal show?
+	- Answer (Idea agent): the project's one Lead, in every lane's modal
+- Does the Unassigned lane get the button?
+	- Answer (Idea agent): yes, it has an Auto Run button too
+
+## Ticket #367, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do the board's search and assignee filters limit a lane's modal?
+	- Answer (PRD agent): no, same as the header's modal
+- Does another lane's failed headless check show an error in this lane's modal?
+	- Answer (PRD agent): no, only this lane's own check counts
+- Where does a ticket with an unknown lane id appear?
+	- Answer (PRD agent): under Unassigned, matching the lane shown on its row
+
+## Ticket #367, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Where does the lane's name go in the modal?
+	- Answer (agent default): in the title, "Open Tab: <lane name>"
+- Do ticket rows keep the lane name on the right?
+	- Answer (agent default): no, the title already says it
+- Does "Lane orchestrators" become singular?
+	- Answer (agent default): yes, with no count
+- How do three buttons, the count and the badge fit at 200px?
+	- Answer (agent default): all heading buttons shrink from 40px to 28px, with 4px gaps. No lane name gets less room than today
+
+## Ticket #367, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Where does focus go when the lane that opened the modal is no longer shown?
+	- Answer (agent default): to the header's Open Tab button
+- Why does the first Esc sometimes leave the modal open?
+	- Answer (from the code): after keyboard use, the × button's tooltip opens on focus and takes the first Esc (`TitleTooltip.vue`, #250). Every modal does this, so it was left alone
+
+## Ticket #367, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Why did the Merge Request Review modal show no lane orchestrator while one was running?
+	- Answer (from the running app): it runs as a background session, and the app's stored record for that lane is an old failed run. The header's full list leaves it out too, so this isn't caused by #367
+
+## Ticket #386, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Which status and priority should the New Project modal start on?
+	- Answer (Idea agent): Active and None. A project you just created is one you are working on. Today it starts as Unknown and None
+- Should the modal offer every status?
+	- Answer (Idea agent): all except Hidden, because the project would disappear as soon as it was created
+
+## Ticket #386, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens to the chosen values if the rescan fails or is cancelled?
+	- Answer (PRD agent): the modal closes and an error banner names the project and both values, so the user can set them after a Scan. Holding them for a later scan is out of scope
+- Can the path returned by `createProject` differ from the scanned one?
+	- Answer (PRD agent): yes, reproduced with a symlinked scan directory. `createProject` will return the path the scanner records
+
+## Ticket #386, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Are the two dropdowns side by side or stacked?
+	- Answer (Design agent): side by side in the existing `.field-row`. The modal is still 520px wide at the 960px minimum window, so both fit
+- How do the dropdowns look while the project is being created?
+	- Answer (Design agent): all four fields dim to 0.55, like disabled buttons. The app has no disabled style for inputs, so the modal adds one
+- What does the error banner say?
+	- Answer (Design agent): path, both values, "weren't saved", what to do next, then the reason on its own line when there is one. "Run Scan" appears only when the project isn't listed
+
+## Ticket #386, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does typing the parent directory in another letter case break the save?
+	- Answer (In Development agent): it would have, because the scanner records the case on disk. `createProject` now resolves paths with `realpathSync.native`, which returns that case on macOS
+- What if a scan is already running when Create is clicked?
+	- Answer (In Development agent): Create stays disabled until it ends. That scan could miss the new folder and would clear the error banner
+- Why might the new card not show after Create?
+	- Answer (In Development agent): the Dashboard's saved filters still apply, so a Paused project stays hidden under the Active filter. Out of scope per the PRD
+
+## Ticket #386, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens if another scan starts while the folder is being created?
+	- Answer (Review agent): Create waits for it to end, then runs its own rescan, so the choices are still saved
+- Does running Scan still clear the "weren't saved" banner?
+	- Answer (Review agent): yes, as accepted in the PRD. #399 covers messages that wipe each other across the app
+
+## Ticket #396, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- When do a lane's and a ticket's Full auto combine to run unattended?
+	- Answer (user, from the ticket): lane off wins over the ticket. So both must be on
+- Does a lane that is on turn on a ticket that is off?
+	- Answer (Idea agent): no. The ticket only covers the lane being off; the other direction is #346
+- Which lane counts when a ticket moves?
+	- Answer (Idea agent): the lane the ticket is in. An off lane starts no agent on arrival and does not move the ticket on when it finishes
+- Does an off lane change the ticket's saved Full auto?
+	- Answer (Idea agent): no. It is overridden while the ticket is there and applies again in a lane that is on
+
+## Ticket #396, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does a handoff start if its lane is turned off while it is queued?
+	- Answer (PRD agent): no. Nothing is running yet, so the lane being off wins
+- What does the ticket's Full auto button change while the lane overrides it?
+	- Answer (PRD agent): the ticket's own saved value, as always
+- Does an orchestrator in an off lane still list handoff tabs?
+	- Answer (PRD agent): yes, for tickets that are on, but only lanes that are on. The ticket can still be moved into one
+- What about a ticket in No status?
+	- Answer (PRD agent): same rule. No status has no Full auto unless one was saved, so it counts as off
+
+## Ticket #396, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How does the button show that the ticket is on but not applied?
+	- Answer (Design agent): "Full auto: On · lane off", dashed and not filled. The label keeps the ticket's own value, because that is what a click changes. The lane's name is in the tooltip and the hint, since long names don't fit the header
+- Does the hint show when the ticket has no Next Lane?
+	- Answer (Design agent): yes, while the lane overrides it. It is the only visible text in the ticket window that names the lane
+- Does the "ready" badge replace the overridden badge once the work is done?
+	- Answer (Design agent): no, both show. One says why the ticket stopped, the other where it goes next
+
+## Ticket #396, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens to a queued handoff whose lane the active workflow hides when the queue frees up?
+	- Answer (In Development agent): it starts as before, using the lane as it was when queued. The board can't show whether a hidden lane was turned off
+	- Changed (Merge Request Review agent): it waits until the lane is visible again, then follows the lane's Full auto. The old answer could start an agent in a lane that was off
+- Where does the release note go, since no version is set yet?
+	- Answer (In Development agent): in the pull request body under Release notes, for the Release lane to copy
+
+## Ticket #396, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does the "Full auto paused" notice show when the active workflow hides the ticket's lane?
+	- Answer (Merge Request Review agent): yes, from the ticket's own Full auto. The board doesn't have the hidden lane's setting
+
+## Ticket #389, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Why did the app miss moves like #367 and #383?
+	- Answer (Idea agent, throwaway store test): a save returns the whole ticket row, so a lane an agent just changed is taken in without a hand-off check. Moves made while the app is closed are missed too. Which one hit #367 and #383 is not proven
+- Should a Full auto ticket with no run be started or flagged?
+	- Answer (Idea agent): flagged, with a Start button. The database doesn't record who moved a ticket, so the app can't tell a missed hand-off from a ticket the user dragged or just wrote
+- Does #383 already cover the retry?
+	- Answer (Idea agent): no. It retries a timed-out fetch once inside a launch. #389 retries the whole launch later
+
+## Ticket #389, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Is a PRD required?
+	- Answer (PRD agent): yes. It changes when agents start by themselves, and a wrong rule opens two agents on one ticket. PRD: `docs/prd/t389-retry-full-auto-launch.md`
+- How does the app know that no tab was opened?
+	- Answer (PRD agent): it can't today, because one error covers preparing and opening tabs. The main process has to report which step failed and whether the cause can pass
+- What happens with an error the app doesn't recognise?
+	- Answer (PRD agent): no automatic retry. It shows "Launch failed" with Retry
+- With two windows open, which one retries?
+	- Answer (PRD agent): the one whose launch failed. It refreshes from the database first, so a run another window saved cancels the retry. #381 is still in Backlog and has settled nothing
+- Should orchestrator prompts mention Retry and Start?
+	- Answer (PRD agent): no. No generated text or prompt file on this board tells the user to start agents
+- Which lanes count as agent lanes for "No agent started"?
+	- Answer (PRD agent): lanes whose prompt or prompt file has text. Four lanes on this board have an empty prompt file and must not be flagged
+
+## Ticket #389, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Where do the labels and buttons go?
+	- Answer (agent default): in a block under the card's title, and boxed between the title and Details in the ticket
+- What does "Launch failed" say when no retry is coming?
+	- Answer (agent default): nothing about retries. Another window may hold one, so "won't try again" could be wrong
+- Does the next retry count down?
+	- Answer (agent default): no, it shows a clock time
+- Does "Last agent run" repeat the reason?
+	- Answer (agent default): no, it is hidden while "Launch failed" shows
+
+## Ticket #389, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does "No agent started" show in No status?
+	- Answer (Development agent): no. Full auto hand-offs never start an agent there
+- Does "Launch failed" from an earlier visit show when a ticket returns to the lane?
+	- Answer (Development agent): no. The move cleared it, so the ticket counts as having no run and shows "No agent started" after 2 minutes
+- Should a hand-off clear an error banner that is already showing?
+	- Answer (Development agent): no. A hand-off that arrives with a failed save would hide that save's error. Pressing Retry or Start does clear it
+- Does a failed save start an agent for the user's own drag when only part of it was saved?
+	- Answer (Development agent): no. A lane this window wrote never counts as an outside move
+- Was a successful launch tested in the real app?
+	- Answer (Development agent): no, only in unit tests, because it would open a real agent tab. Failure, retry, Retry, Start and both labels were checked in an isolated copy of the app
+
+## Ticket #389, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What does a due retry do when the board can't be read?
+	- Answer (Merge Request Review agent): it waits another minute and checks again, so it can't start a ticket another window already started
+- Is a remote clone that hit its time limit retried?
+	- Answer (Merge Request Review agent): no, although the PRD lists time limits as a cause that can pass. git may still be cloning on the machine, and the retry would accept the unfinished folder. #408 fixes the clone itself
+- What happens to a retry when #396's lane setting turns Full auto off, or the active workflow hides the lane?
+	- Answer (Merge Request Review agent): a lane with Full auto off drops the retry and shows no label. A hidden lane holds the retry until the lane is visible again
+
+## Ticket #385, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which agents get the x?
+	- Answer (Idea agent, from the ticket's "each agent"): every row in both Open Tab modals: Lead, lane orchestrators and ticket agents
+- Does the x ask for confirmation?
+	- Answer (Idea agent): yes, as Kill agent does. It sits next to a one-click row, and ending an agent interrupts its work
+- Can Kill agent's code end every session in the list?
+	- Answer (Idea agent, from the code): no. It needs a saved session id, which orchestrators in a tab don't have. Those have to be ended by closing the tab
+- Can the app close a terminal tab today?
+	- Answer (Idea agent, from the code): no. Only the orchestrator prompt has close commands, so this needs a new IPC call
+- Is Warp covered?
+	- Answer (Idea agent): no. Warp can't list its tabs, so its sessions never appear in these modals
+
+## Ticket #385, PRD lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does it need Design?
+	- Answer (PRD agent, Next Lane rule 1): yes. New button, confirmation, closing state and error message
+- How is an orchestrator in a tab ended without a saved session id?
+	- Answer (PRD agent): by the processes on its tab's tty. Its session name is on the process too, but a headless orchestrator of the same lane can share it
+- Does Terminal need the ⌘W keystroke?
+	- Answer (PRD agent): only when the tab is still open and shares its window. It needs the Accessibility permission Auto Run already needs there
+- Does closing a tab end an orchestrator on another machine?
+	- Answer (PRD agent): expected yes. Claude Code exited about 2 s after its terminal went away in a local test. Development must check it over ssh
+- Do terminals ask about a running process on close?
+	- Answer (PRD agent): the session is ended first, so there should be nothing to ask about. Development must check it in all three terminals
+- Does the confirmation warn that a closed orchestrator leaves its ticket agents unwatched?
+	- Answer (PRD agent): yes
+
+## Ticket #385, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does retrying a tab that wouldn't close ask for confirmation again?
+	- Answer (Design agent): no. The agent has already ended, so there is nothing left to lose
+- How does the Dashboard tell apart two projects with the same lane name or ticket number?
+	- Answer (Design agent): the confirmation names the project
+- Should the confirm button be red?
+	- Answer (Design agent): `ConfirmDeleteModal` means it to be, but `button.secondary` overrides `.danger`. Left alone because it also affects the delete and Kill agent dialogs
+
+## Ticket #385, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How is a Terminal tab recognised after its agent ends?
+	- Answer (Development agent): by window id and tty, not by title. The shell can rename the tab once the agent is gone. A finished tab also keeps its old tty name, which macOS gives to the next new tab, so a tab with no processes is never signalled
+- What happens when an iTerm2 tab can't be found by name?
+	- Answer (Development agent): its row stays with a message, because the agent may have renamed it. The PRD said the row goes away
+- Where does a failure show when the modal was closed before the close finished?
+	- Answer (Development agent): in the app's error banner, as a failed Lead start does. There is no row left to show it under
+- Does closing the local tab end an orchestrator on another machine?
+	- Answer (Development agent): not checked. No SSH host could be logged in to on 2026-12-28
+
+## Ticket #385, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Can closing an orchestrator on another machine ship without a test on a second machine? (asked through the Lead Orchestrator)
+	- Tested by the review agent over a real ssh connection to a temporary sshd on this Mac: ending the local `ssh -t` ended the remote Claude Code session in 6 to 8 seconds
+	- Not covered: a machine that stops answering. The app doesn't check the remote process, so the row goes away as closed while the agent may keep running there until that machine notices the lost connection
+	- User (2026-12-29): create a ticket for that test. Created #398
+	- Answer (user, 2026-12-29): yes, merge #401 and leave that test to #398
+- What does × do when the ticket was started again while the window was open?
+	- Answer (review agent): nothing is closed, and the row says to reopen the window
+- What does × do on a headless run without a session id?
+	- Answer (review agent): it says the app can't end it. #388 covers ending those
 
 - How does the control avoid toggling the section it sits on?
 	- Answer (Design agent): it is placed beside the `<details>`, over the heading row, not inside the `<summary>`

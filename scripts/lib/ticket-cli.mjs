@@ -9,7 +9,14 @@ import { effectiveNextLaneId, UNASSIGNED_LANE_ID, UNASSIGNED_LANE_NAME } from '.
 import { PULL_REQUEST_STATES } from '../../src/shared/github.ts'
 import { conditionalNextLaneRules } from '../../src/shared/moveRules.ts'
 import { isWebUrl, parseLabels } from '../../src/shared/tickets.ts'
-import { appVariable, DATABASE_FILE_NAME, existingDatabase, LEGACY_DATABASE_FILE_NAME, LIVE_DB } from './live-data.mjs'
+import {
+  appDataFolder,
+  appVariable,
+  DATABASE_FILE_NAME,
+  existingDatabase,
+  LEGACY_DATABASE_FILE_NAME,
+  LIVE_DB
+} from './live-data.mjs'
 import { mainCheckoutPath } from './project-path.mjs'
 
 export const USAGE = `Usage: pt <command> [--project <path>] [--user-data <dir>]
@@ -289,6 +296,12 @@ const databaseFileNameIn = (userDataPath) => {
   const databasePath = join(userDataPath, DATABASE_FILE_NAME)
   const legacyDatabasePath = join(userDataPath, LEGACY_DATABASE_FILE_NAME)
   return basename(existingDatabase(databasePath, legacyDatabasePath))
+}
+
+export const userDataPathFrom = (commandArguments) => {
+  const options = { 'user-data': { type: 'string' } }
+  const { values } = parseArgs({ args: commandArguments, options, strict: false, allowPositionals: true })
+  return folderOption(values['user-data'], '--user-data <dir>', appDataFolder)
 }
 
 export const runTicketCommand = (commandArguments) => {
