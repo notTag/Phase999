@@ -7562,3 +7562,27 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-29 — ticket #383 Design lane (session 91886f59)
+
+App database (`phase999.sqlite`), read-only:
+
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id, lane_id, title, updated_at FROM tickets WHERE id='<ticket>';
+SELECT name FROM pragma_table_info('tickets');
+SELECT number, lane_id, move_to_lane_id, move_on_complete, move_rules, ready_lane_id, next_lane_rules_json, full_auto, substr(images_json,1,600) FROM tickets WHERE id='<ticket>';
+SELECT number, substr(images_json,1,500) FROM tickets WHERE images_json LIKE '%Design 1%' ORDER BY number DESC LIMIT 3;
+SELECT sql FROM sqlite_master WHERE name='swim_lanes';
+SELECT id, name, next_lane_id, next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' AND position IN (6,7,8);
+SELECT agent_prompt FROM swim_lanes WHERE id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT id, number FROM tickets WHERE number IN (385,379) AND project_path='<repo>';
+```
+
+At the end, after a `.backup`:
+
+```sql
+UPDATE tickets SET images_json=json_array('<attachments>/<ticket>/<uuid>/Design 1.png'), description=description || char(10) || char(10) || '---' || char(10) || char(10) || CAST(readfile('<scratchpad>/design383.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND COALESCE(images_json,'') IN ('','[]') RETURNING number, images_json;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

@@ -1155,3 +1155,16 @@ None.
 	- Answer (PRD agent, default): yes. It keeps the 60-second limit and the single retry
 - Does it need Design?
 	- Answer (PRD agent, Next Lane rules): yes. The text of the error toast changes
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (Design, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- What should the toast say after two timeouts?
+	- Answer (Design agent): the PRD's proposed wording, unchanged
+- Should the `Error invoking remote method 'lane:auto-run': Error:` prefix go?
+	- Answer (Design agent, default): yes, with the existing `ipcErrorMessage`. The PRD left this to Design

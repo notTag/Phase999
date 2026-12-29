@@ -61,3 +61,28 @@ A fetch that hangs twice takes about 2 minutes to fail, and runs queued behind i
 
 ## Open questions
 None.
+
+---
+
+# Design — #383 Auto Run fetch timeout toast
+
+Screenshot: `Design 1.png` (attached). Stitch project `11619235795664756494`, screen `5b4e909cb06c41f3a0937478413e9a25` (`3.0-board-error-toast`).
+
+## Final wording
+`Could not fetch origin — git got no answer within 60 seconds. Check your connection and try again.`
+
+- The number of seconds comes from `GIT_TIMEOUT_MS`
+- Shown only after the second timeout. Nothing is shown during the retry
+
+## Toast
+- Use the existing error toast as it is: no change to markup, CSS, colors, position or close button
+- Only the toast's text and position in the screenshot are the design. Stitch made up the sidebar and board around it, and the toast's red text, border and small close button. Don't build any of these
+
+## Drop the technical prefix
+- The toast must start with "Could not fetch origin", so `Error invoking remote method 'lane:auto-run': Error:` has to go. This replaces the PRD's out-of-scope line about it
+- Use the existing `ipcErrorMessage` (`src/shared/ipcError.ts`) where the Auto Run failure is put in the toast (Auto Run code is in `src/stores/agentRuns.ts`). Design did not trace the exact line
+- Other Auto Run errors shown there lose the prefix too, and keep the rest of their text
+
+## Added acceptance criteria
+- [ ] The toast shows exactly the final wording, with nothing in front of it
+- [ ] Other Auto Run errors show their own message without the `Error invoking remote method` prefix
