@@ -66,7 +66,7 @@ In a chain, finishing #338 starts #339 only: #340 waits for #339, which isn't fi
 6. **Release through `startFullAutoHandoffs`**, so machine, model, worktree and orchestrator choices stay the same. If one refresh holds both the lane move and the finish, the ticket is in both lists: keep one hand-off per ticket id.
 7. **Orchestrator text goes in `ticketStateSection`** (`src/shared/orchestrator.ts`), not the default prompt, so boards with a saved prompt get it too.
 8. **`pt` exists twice:** `scripts/lib/ticket-cli.mjs` and `server/internal/cli`. Both need the options and the same refusals; the shared suite is `scripts/ticket-cli-suite.mjs`.
-9. Clean up references: deleting a lane clears it as hold lane (`withoutLane`), deleting a ticket removes its number from every wait in the same write (numbers can be reused), cloning drops both fields.
+9. Clean up references: deleting a lane clears it as hold lane (`withoutLane`), a deleted ticket's number is dropped by the check that runs right after the delete, which counts a missing ticket as finished (changed in development: dropping it in the delete itself would erase what tells the app to start the held ticket), cloning drops both fields.
 10. Update `feature-map.md`.
 
 ## Known limits

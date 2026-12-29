@@ -67,6 +67,19 @@ describe('#392 held tickets', () => {
     expect(store.notice).toBe('Full auto held #2 (waits for #1)')
   })
 
+  it('get no agent from the Start and Retry path either', async () => {
+    const store = openStore(ticket(1, 'prd'), ticket(2, 'in-development', { waitsFor: [1] }))
+    await store.startLaneAgent(PROJECT_PATH, 't2')
+    await settle()
+    expect(launchedNumbers()).toEqual([])
+  })
+
+  it('lose a hold lane that is deleted', async () => {
+    const store = openStore(ticket(1, 'prd'), ticket(2, 'idea', { waitsFor: [1], holdLaneId: 'prd' }))
+    await store.removeLane(PROJECT_PATH, 'prd')
+    expect(storedTicket(2)).toMatchObject({ waitsFor: [1], holdLaneId: undefined })
+  })
+
   it('run as usual in lanes before the hold lane', async () => {
     openStore(ticket(1, 'idea'), ticket(2, 'idea', { waitsFor: [1] }))
     await refreshTo(ticket(1, 'idea'), ticket(2, 'prd', { waitsFor: [1] }))
