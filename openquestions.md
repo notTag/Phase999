@@ -1342,3 +1342,74 @@ None.
 	- Answer (Merge Request Review agent): yes, it could. Fixed: the 60-second Hermes limit now counts from `launchedAt`
 - On an SSH machine, can the first fetch still be running when the retry starts?
 	- Answer (Merge Request Review agent, from the code, not tested on a real host): yes, because only the local `ssh` is killed. Left as is: the run failed outright before, the next queued fetch could already overlap it, and the PRD keeps processes left over from a killed fetch out of scope
+
+## Ticket #367, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which ticket sessions belong to a lane: the ticket's current lane, or the lane its agent was started in?
+	- Answer (Idea agent): the current lane, matching the lane shown on each row
+- The Lead belongs to the project, not a lane. What does a lane's modal show?
+	- Answer (Idea agent): the project's one Lead, in every lane's modal
+- Does the Unassigned lane get the button?
+	- Answer (Idea agent): yes, it has an Auto Run button too
+
+## Ticket #367, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do the board's search and assignee filters limit a lane's modal?
+	- Answer (PRD agent): no, same as the header's modal
+- Does another lane's failed headless check show an error in this lane's modal?
+	- Answer (PRD agent): no, only this lane's own check counts
+- Where does a ticket with an unknown lane id appear?
+	- Answer (PRD agent): under Unassigned, matching the lane shown on its row
+
+## Ticket #367, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Where does the lane's name go in the modal?
+	- Answer (agent default): in the title, "Open Tab: <lane name>"
+- Do ticket rows keep the lane name on the right?
+	- Answer (agent default): no, the title already says it
+- Does "Lane orchestrators" become singular?
+	- Answer (agent default): yes, with no count
+- How do three buttons, the count and the badge fit at 200px?
+	- Answer (agent default): all heading buttons shrink from 40px to 28px, with 4px gaps. No lane name gets less room than today
+
+## Ticket #367, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Where does focus go when the lane that opened the modal is no longer shown?
+	- Answer (agent default): to the header's Open Tab button
+- Why does the first Esc sometimes leave the modal open?
+	- Answer (from the code): after keyboard use, the × button's tooltip opens on focus and takes the first Esc (`TitleTooltip.vue`, #250). Every modal does this, so it was left alone
+
+## Ticket #367, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Why did the Merge Request Review modal show no lane orchestrator while one was running?
+	- Answer (from the running app): it runs as a background session, and the app's stored record for that lane is an old failed run. The header's full list leaves it out too, so this isn't caused by #367

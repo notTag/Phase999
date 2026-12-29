@@ -93,6 +93,17 @@ describe('checkOpenSessions', () => {
     expect(await check.lanes).toEqual({ sessions: [], isIncomplete: false })
   })
 
+  it("reports only the limited lane's failed headless check", async () => {
+    api.runningBackgroundAgents.mockRejectedValue(new Error('timed out'))
+    const store = useProjectsStore()
+    await store.saveHeadlessOrchestratorRun(PROJECT_PATH, 'prd', runOf('box'))
+    const lanesOf = (laneId: string) => checkOpenSessions(store, PROJECT_PATH, undefined, laneId).lanes
+
+    expect(await lanesOf('dev')).toEqual({ sessions: [], isIncomplete: false })
+    expect(api.runningBackgroundAgents).not.toHaveBeenCalled()
+    expect(await lanesOf('prd')).toEqual({ sessions: [], isIncomplete: true })
+  })
+
   it('never reports a stopped Lead or an empty list when a terminal does not list its tabs', async () => {
     api.terminalTabsAlive.mockRejectedValue(new Error('not listed'))
     const store = useProjectsStore()

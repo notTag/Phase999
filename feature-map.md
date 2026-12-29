@@ -311,6 +311,12 @@ Answers "which agents are running on this project, and where?" and takes you to 
 - An empty list says "None active". A failed check says "Couldn't check. Reopen this window to try again.", next to any rows that were found
 - Each terminal is asked once for all titles. A terminal that is running but doesn't list its tabs counts as a failed check, and Run stays unavailable. Warp can't list its tabs, so sessions there never appear: a Lead started in Warp shows as "Not running" the next time, and Run would start another
 
+- **Limited to one lane** when opened from a lane header's **>_** (3.4). The title reads "Open Tab: <lane name>", cut with an ellipsis when long (full title on hover). Differences:
+  - **Lane orchestrator** (no count) lists only this lane's, in a tab or headless. Of two lanes that share a name, each shows the shared tab. Another lane's failed headless check shows nothing here
+  - **Ticket tabs** lists only tickets now in this lane, without the lane name on the right. A ticket whose lane no longer exists counts as No status
+  - The Lead row is the project's one Lead, as in the full list
+  - Focus returns to that lane's button, or to the title strip's when the lane is no longer shown
+
 (`OpenTabModal.vue`, `OpenTabDialog.vue`, `OpenTabRows.vue`, `openTabFocus.ts`, `leadLaunch.ts`, `src/shared/openSessions.ts`, `src/stores/openSessions.ts`)
 
 ### 3.2 Notices and errors
@@ -387,7 +393,8 @@ From left to right:
 
 #### Lane column
 
-- **Header**: lane name, count of matching tickets, and two buttons:
+- **Header**: lane name, count of matching tickets, and three buttons:
+  - **>_ Open tabs**: desktop app only. Opens the Open Tab modal limited to this lane (3.1a). On every lane, No status and empty lanes included.
   - **▶ Auto Run** (3.11). The tooltip names the terminal and agent. With no ticket to run it starts the lane's orchestrator alone: the tooltip reads "Auto Run — opens the orchestrator in <terminal>, running <agent>" / "Auto Run — starts the headless orchestrator, running <agent>" / "Auto Run — pick an orchestrator agent to start", and its accessible name "Start <lane> orchestrator".
   - **⚙** opens the Lane settings modal (3.9).
   - Narrow lanes: the buttons and badges keep their size and stay inside the lane. The name gives up space first: it stays on one line and truncates with an ellipsis, with the full name on hover only when truncated (`.lane-heading` in `styles/board.css`).
