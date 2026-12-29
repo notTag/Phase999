@@ -95,6 +95,7 @@ export const webBridge = {
   refreshProjectState: () => invoke('project-state:refresh'),
   createTicket: (projectPath, ticket) => invoke('ticket:create', { projectPath, ticket }),
   updateTicket: (id, patch) => invoke('ticket:update', { id, patch }),
+  settleTicketWait: (id, awaited, remaining) => invoke('ticket:settle-wait', { id, awaited, remaining }),
   deleteTicket: (id) => invoke('ticket:delete', { id }),
   pickTicketImages,
   saveTicketImageBytes,
@@ -133,6 +134,7 @@ export const webBridge = {
   setWorkflowLocked: (projectPath, workflowId, locked) => invoke('workflow:setLocked', { projectPath, workflowId, locked }),
   setGlobalRules: (projectPath, kind, rules) => invoke('project:set-global-rules', { projectPath, kind, rules }),
   setStandingAnswers: (projectPath, answers) => invoke('project:set-standing-answers', { projectPath, answers }),
+  setVariables: (projectPath, variables) => invoke('project:set-variables', { projectPath, variables }),
   setLeadOrchestratorPrompt: (projectPath, prompt) => invoke('project:set-lead-orchestrator-prompt', { projectPath, prompt }),
   updateLeadOrchestratorSettings: (projectPath, patch) =>
     invoke('project:update-lead-orchestrator-settings', { projectPath, patch }),
@@ -157,7 +159,8 @@ export const webBridge = {
     remotePaths,
     leadOrchestrator,
     sessionWindows,
-    isHandoff
+    isHandoff,
+    scripts
   ) =>
     invoke('lane:auto-run', {
       projectPath,
@@ -169,8 +172,13 @@ export const webBridge = {
       remotePaths,
       leadOrchestrator,
       sessionWindows,
-      isHandoff
+      isHandoff,
+      scripts
     }),
+  laneScriptRefusal: (projectPath, laneId, sections) => invoke('lane:script-refusal', { projectPath, laneId, sections }),
+  runLaneScript: (projectPath, request) => invoke('script:run', { projectPath, ...request }),
+  stopLaneScript: (runId) => invoke('script:stop', { runId }),
+  scriptOutcomes: (runs) => invoke('script:outcomes', { runs }),
   listMachines: () => invoke('machines:list'),
   saveMachine: (machine) => invoke('machines:save', machine),
   removeMachine: (machineId) => invoke('machines:remove', machineId),
@@ -186,6 +194,7 @@ export const webBridge = {
   stopBackgroundAgent: (projectPath, agentId, backgroundId, remote) =>
     invoke('agent:stop-background', { projectPath, agentId, backgroundId, ...remote }),
   killTicketAgentRun: (projectPath, sessionId, remote) => invoke('agent:kill-ticket-run', { projectPath, sessionId, ...remote }),
+  agentSessionsAlive: (sessionIds) => invoke('agent:sessions-alive', { sessionIds }),
   runningBackgroundAgents: (projectPath, agentId, remote) => invoke('agent:running-background', { projectPath, agentId, ...remote }),
   onAgentRetry: (callback) => subscribe('agent-retry', (notice) => callback(notice as AgentRetryEvent)),
   appStartedAt: () => invoke('app:started-at'),

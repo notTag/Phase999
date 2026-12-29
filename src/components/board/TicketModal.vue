@@ -4,6 +4,7 @@ import { graphPanelStyle, ticketModalExpanded, ticketModalSectionsOpen, vEdgeRes
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import GraphPanelResizeHandle from '@/components/GraphPanelResizeHandle.vue'
 import ModelField from '@/components/ModelField.vue'
+import TicketWaitFields from './TicketWaitFields.vue'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
 import FullAutoToggle from './FullAutoToggle.vue'
 import HeadlessOrchestratorStatus from './HeadlessOrchestratorStatus.vue'
@@ -31,10 +32,14 @@ import {
   effectiveMachine,
   effectiveNextLaneId,
   isFullAuto,
+  laneOverridesFullAuto,
   isRemoteMachine,
   findAgent,
   formatLabels,
   githubErrorMessage,
+  isScriptRun,
+  laneRunner,
+  NOTHING_RUNS_FOR_TICKETS_REASON,
   hasKillableAgentRun,
   isWebUrl,
   normalizeSemanticVersion,
@@ -73,6 +78,8 @@ import ModalStepZone from './ModalStepZone.vue'
 import { NO_NEIGHBOURS, type NeighbourIds } from './neighbourIds'
 import { formatDuration, laneTimeTotals } from '@/shared/laneTime'
 import { useLaneClock } from './laneClock'
+import LaunchProblemBlock from './LaunchProblemBlock.vue'
+import { useLaunchProblems } from './useLaunchProblems'
 
 const props = defineProps<{
   ticket: Ticket
@@ -133,6 +140,11 @@ const revealImageError = (error: string | null) => {
 }
 watch(imageError, revealImageError, { immediate: true })
 
+const { launchProblemOf, startLaneAgent } = useLaunchProblems()
+const launchProblem = computed(() => launchProblemOf(props.ticket))
+const showsLaunchFailure = computed(() => launchProblem.value?.problem === 'launch-failed')
+const doneButton = ref<HTMLButtonElement | null>(null)
+
 const laneClock = useLaneClock()
 const laneTimes = computed(() => laneTimeTotals(props.ticket.laneVisits ?? [], laneClock.value))
 const inactiveWorkflowLaneName = (laneId: string) => {
@@ -189,6 +201,13 @@ const editTicket = (ticket: Ticket, patch: TicketPatch) => {
   void trackFieldSave(saving)
 }
 
+const saveTicketWait = (patch: TicketPatch) => {
+  rememberValuesBeforeEdit(props.ticket, patch)
+  const saving = store.updateTicket(projectPath.value, props.ticket.id, patch)
+  void trackFieldSave(saving)
+  return saving
+}
+
 type DraftField =
   | 'title'
   | 'description'
@@ -238,7 +257,7 @@ const draftBinding = (field: DraftField, storedText: string) => ({
 })
 
 const TICKET_FULL_AUTO_EXPLANATION =
-  "When an agent moves this ticket on, the next lane's agent starts on it. Applies in every lane, whatever the lane's own Full auto says."
+  "When an agent moves this ticket on, the next lane's agent starts on it. Only works in lanes that have Full auto on. A lane with it off holds the ticket without changing this setting."
 
 const editTicketLabels = (ticket: Ticket, value: string) => editTicket(ticket, { labels: parseLabels(value) })
 
@@ -412,7 +431,11 @@ const openTicketLaneMachineLabel = computed(() => {
 })
 const openTicketRunBlocker = computed(() => machines.launchBlocker(projectPath.value, openTicketMachine.value))
 const openTicketNextLaneId = computed(() => effectiveNextLaneId(props.ticket, laneOfTicket(props.ticket)))
-const openTicketIsFullAuto = computed(() => isFullAuto(props.ticket))
+const openTicketIsFullAuto = computed(() => isFullAuto(props.ticket, laneOfTicket(props.ticket)))
+const overridingLaneName = computed(() => {
+  const lane = laneOfTicket(props.ticket)
+  return laneOverridesFullAuto(props.ticket, lane) ? lane.name : undefined
+})
 
 const showsActionItems = computed(() => !hidesModalField('checklist') && Boolean(props.ticket.checklist?.length))
 
@@ -472,9 +495,35 @@ const workflowOptions = computed(() =>
 const ticketAgentRunning = computed(() => isAgentRunningOn(store.agentRunning, props.ticket))
 const showsKillAgent = computed(() => hasKillableAgentRun(props.ticket))
 const killingAgent = computed(() => Boolean(store.agentKilling[props.ticket.id]))
-const agentRunStatusLabel = computed(() =>
-  killingAgent.value ? 'Stopping agent…' : `Agent running · ${props.ticket.agentRun?.mode ?? 'terminal'}`
+const isScriptTicketRun = computed(() => isScriptRun(props.ticket.agentRun))
+const agentRunStatusLabel = computed(() => {
+  const runnerName = isScriptTicketRun.value ? 'script' : 'agent'
+  if (killingAgent.value) return `Stopping ${runnerName}…`
+  return `${isScriptTicketRun.value ? 'Script' : 'Agent'} running · ${props.ticket.agentRun?.mode ?? 'terminal'}`
+})
+const killButtonLabel = computed(() => {
+  if (isScriptTicketRun.value) return killingAgent.value ? 'Stopping…' : '■ Stop script'
+  return killingAgent.value ? 'Killing…' : '■ Kill agent'
+})
+const lastRunLabel = computed(() => {
+  if (!isScriptTicketRun.value) return 'Last agent run'
+  const exitCode = props.ticket.agentRun?.exitCode
+  return exitCode === undefined ? 'Last script run' : `Last script run · exit code ${exitCode}`
+})
+const nothingRunsReason = computed(() =>
+  laneRunner(laneOfTicket(props.ticket), 'agent') === 'none' ? NOTHING_RUNS_FOR_TICKETS_REASON : undefined
 )
+const isTicketRunning = computed(() => store.agentRunning[props.ticket.id] || hasLiveAgentInLane(props.ticket))
+const runTooltip = computed(() => {
+  if (nothingRunsReason.value) return nothingRunsReason.value
+  if (openTicketRunBlocker.value) return openTicketRunBlocker.value
+  const isRunningElsewhere = !store.agentRunning[props.ticket.id] && hasLiveAgentInLane(props.ticket)
+  if (!isRunningElsewhere) return 'Open Auto Run for this ticket'
+  return `${isScriptTicketRun.value ? 'A script' : 'An agent'} is already running on this ticket in this lane`
+})
+const requestAutoRun = () => {
+  if (!nothingRunsReason.value) emit('autoRun', props.ticket)
+}
 
 const workflowMove = ref<WorkflowSummary | null>(null)
 watch(() => props.ticket.id, () => {
@@ -574,19 +623,16 @@ defineExpose({
         <div class="ticket-modal-header-group is-actions">
           <FullAutoToggle
             v-if="!hidesModalField('fullAuto')"
-            :pressed="openTicketIsFullAuto"
+            :pressed="Boolean(ticket.fullAuto)"
+            :overriding-lane-name="overridingLaneName"
             :explanation="TICKET_FULL_AUTO_EXPLANATION"
-            @toggle="editTicket(ticket, { fullAuto: !openTicketIsFullAuto })"
+            @toggle="editTicket(ticket, { fullAuto: !ticket.fullAuto })"
           />
           <button
-            :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket) || Boolean(openTicketRunBlocker)"
-            :title="
-              openTicketRunBlocker ??
-                (!store.agentRunning[ticket.id] && hasLiveAgentInLane(ticket)
-                  ? 'An agent is already running on this ticket in this lane'
-                  : 'Open Auto Run for this ticket')
-            "
-            @click="emit('autoRun', ticket)"
+            :disabled="isTicketRunning || (!nothingRunsReason && Boolean(openTicketRunBlocker))"
+            :aria-disabled="Boolean(nothingRunsReason)"
+            :title="runTooltip"
+            @click="requestAutoRun"
           >
             {{ store.agentRunning[ticket.id] ? 'Running…' : '▶ Run' }}
           </button>
@@ -606,6 +652,16 @@ defineExpose({
         class="ticket-title-input"
         v-bind="draftBinding('title', ticket.title)"
         @change="editTicket(ticket, { title: ($event.target as HTMLInputElement).value })"
+      />
+      <LaunchProblemBlock
+        v-if="launchProblem"
+        :key="ticket.id"
+        :ticket-number="ticket.number"
+        :launch-problem="launchProblem"
+        :lane-name="laneName(ticket.laneId)"
+        detailed
+        @start="startLaneAgent(ticket.id)"
+        @focus-lost="doneButton?.focus()"
       />
 
       <details
@@ -923,6 +979,8 @@ defineExpose({
             :machine-ref="openTicketMachine"
           />
 
+          <TicketWaitFields v-if="!hidesModalField('waitsFor')" :ticket="ticket" :save="saveTicketWait" />
+
           <template v-if="!hidesModalField('nextLane')">
             <p class="field-group-caption">When it's done</p>
             <NextLaneRulesTable
@@ -931,14 +989,17 @@ defineExpose({
               :lanes="nextLaneOptionsFor(ticket.laneId)"
               @update:rules="editTicket(ticket, { nextLaneRules: $event, moveToLaneId: undefined })"
             />
-            <p v-if="openTicketNextLaneId && openTicketIsFullAuto" class="field-hint next-lane-hint">
-              Full auto is on: moves to <b>{{ laneName(openTicketNextLaneId) }}</b> when the checklist completes.
+            <p v-if="overridingLaneName !== undefined" class="field-hint next-lane-hint">
+              Full auto is off in <b>{{ overridingLaneName }}</b>: this ticket waits here when the work in this lane is finished.
+            </p>
+            <p v-else-if="openTicketNextLaneId && openTicketIsFullAuto" class="field-hint next-lane-hint">
+              Full auto is on: moves to <b>{{ laneName(openTicketNextLaneId) }}</b> when the work in this lane is finished.
             </p>
           </template>
 
-          <div v-if="ticket.agentRun && !hidesModalField('lastAgentRun')" class="ticket-agent-run">
+          <div v-if="ticket.agentRun && !showsLaunchFailure && !hidesModalField('lastAgentRun')" class="ticket-agent-run">
             <p class="eyebrow">
-              Last agent run · {{ laneName(ticket.agentRun.laneId) }} · {{ formatDateTime(ticket.agentRun.at) }}
+              {{ lastRunLabel }} · {{ laneName(ticket.agentRun.laneId) }} · {{ formatDateTime(ticket.agentRun.at) }}
               <template v-if="ticket.agentRun.status === 'blocked'"> · <span class="agent-status-blocked">Blocked</span></template>
             </p>
             <pre v-if="ticket.agentRun.output.trim()">{{ ticket.agentRun.output }}</pre>
@@ -969,15 +1030,15 @@ defineExpose({
             <button
               class="secondary danger kill-agent"
               :disabled="killingAgent"
-              title="Stop this ticket's agent process"
+              :title="`Stop this ticket's ${isScriptTicketRun ? 'script' : 'agent process'}`"
               @click="emit('killAgent', ticket)"
             >
-              {{ killingAgent ? 'Killing…' : '■ Kill agent' }}
+              {{ killButtonLabel }}
             </button>
             <span class="agent-run-status" :class="{ 'is-stopping': killingAgent }" role="status">{{ agentRunStatusLabel }}</span>
           </template>
           <button class="secondary" @click="cancelTicketEdits">Cancel</button>
-          <button class="secondary ticket-done" @click="emit('close')">Done</button>
+          <button ref="doneButton" class="secondary ticket-done" @click="emit('close')">Done</button>
           <button
             v-if="ticketCanResume(ticket)"
             class="secondary"

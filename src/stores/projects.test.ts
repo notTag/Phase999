@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { toPlainJson } from '@/shared/plainJson'
 import {
@@ -27,6 +27,8 @@ import {
 vi.mock('@/services/phase999Api', async () => ({
   phase999Api: (await import('@/stores/projectsApiMock')).api
 }))
+
+afterEach(flushLaunches)
 
 describe('markAgentRunSeen', () => {
   beforeEach(() => {
@@ -206,7 +208,7 @@ describe('Move to on completion', () => {
     mockEntityWrites()
   })
 
-  const armedStore = ({ laneFullAuto = false, ticketFullAuto = true } = {}) => {
+  const armedStore = ({ laneFullAuto = true, ticketFullAuto = true } = {}) => {
     const store = useProjectsStore()
     const state = stateWithTicketIn('prd')
     const prdLane = getBoard(state, PROJECT_PATH).lanes.find((lane) => lane.id === 'prd')!
@@ -378,6 +380,16 @@ describe('Move to on completion', () => {
     await flushLaunches()
 
     expect(storedTicket(store)).toMatchObject({ laneId: 'prd', readyLaneId: 'prd' })
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+  })
+
+  it('holds a completed full auto ticket in a lane with Full auto off (#396)', async () => {
+    const { store } = armedStore({ laneFullAuto: false })
+
+    await store.updateTicket(PROJECT_PATH, 'ticket-1', { checklist: [{ text: 'a', done: true }] })
+    await flushLaunches()
+
+    expect(storedTicket(store)).toMatchObject({ laneId: 'prd', readyLaneId: 'prd', fullAuto: true })
     expect(api.autoRunLane).not.toHaveBeenCalled()
   })
 
@@ -729,6 +741,115 @@ describe('scan progress and cancel', () => {
   })
 })
 
+describe('createProject', () => {
+  const path = '/code/demo'
+  const request = { name: 'demo', parentDirectory: '/code' }
+  const chosen = { status: 'paused', priority: 'high' } as const
+  const scannedProject = { path, name: 'demo', status: 'unknown', priority: 'none', notes: '' }
+  const notSaved = `Created ${path}, but its status (Paused) and priority (High) weren't saved.`
+  const notListed = `${notSaved} Run Scan, then set them on its card.`
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.resetAllMocks()
+    mockEntityWrites()
+    api.onScanProgress.mockReturnValue(() => undefined)
+    api.createProject.mockResolvedValue({ path })
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
+    api.scanProjectDirectories.mockResolvedValue({ snapshot: { projects: [scannedProject] }, failures: [] })
+  })
+
+  it('saves the chosen status and priority on the new project in one write', async () => {
+    const store = useProjectsStore()
+    await store.createProject(request, chosen)
+    expect(api.createProject).toHaveBeenCalledExactlyOnceWith(request)
+    expect(api.updateProject).toHaveBeenCalledExactlyOnceWith(path, chosen)
+    expect(store.state.snapshot.projects).toEqual([expect.objectContaining({ path, ...chosen })])
+    expect(store.error).toBeNull()
+  })
+
+  it.each([
+    {
+      failure: 'the rescan fails',
+      arrange: () => api.scanProjectDirectories.mockRejectedValue(new Error("Error invoking remote method 'projects:scan': Error: disk gone")),
+      message: `${notListed}\n\nReason: disk gone`
+    },
+    {
+      failure: 'the rescan is cancelled',
+      arrange: () =>
+        api.scanProjectDirectories.mockImplementation(async () => {
+          await useProjectsStore().cancelScan()
+          throw new Error('AbortError')
+        }),
+      message: `${notListed}\n\nReason: Scan cancelled.`
+    },
+    {
+      failure: 'the scan result is not saved',
+      arrange: () => api.saveProjectState.mockRejectedValue(new Error('database is locked')),
+      message: `${notListed}\n\nReason: database is locked`
+    },
+    {
+      failure: 'the rescan misses the project',
+      arrange: () => api.scanProjectDirectories.mockResolvedValue({ snapshot: { projects: [] }, failures: [] }),
+      message: notListed
+    },
+    {
+      failure: 'saving the values fails',
+      arrange: () => api.updateProject.mockRejectedValue(new Error('database is locked')),
+      message: `${notSaved} Set them on its card.\n\nReason: database is locked`
+    }
+  ])('names the project and both values when $failure', async ({ arrange, message }) => {
+    arrange()
+    const store = useProjectsStore()
+    await store.createProject(request, chosen)
+    expect(store.error).toBe(message)
+    expect(store.notice).not.toBe('Scan cancelled.')
+  })
+
+  it('keeps an unrelated notice when the rescan fails', async () => {
+    const store = useProjectsStore()
+    api.scanProjectDirectories.mockImplementation(async () => {
+      store.notice = 'Moved #1 to Done.'
+      throw new Error('disk gone')
+    })
+    await store.createProject(request, chosen)
+    expect(store.error).toBe(`${notListed}\n\nReason: disk gone`)
+    expect(store.notice).toBe('Moved #1 to Done.')
+  })
+
+  it('keeps the rescan error when the project was already listed and its values were saved', async () => {
+    const store = useProjectsStore()
+    await store.scan()
+    api.scanProjectDirectories.mockRejectedValue(new Error('disk gone'))
+    await store.createProject(request, chosen)
+    expect(store.state.snapshot.projects).toEqual([expect.objectContaining({ path, ...chosen })])
+    expect(store.error).toBe('disk gone')
+  })
+
+  it('waits for a scan that started during the create, then rescans', async () => {
+    const store = useProjectsStore()
+    let finishRunningScan = () => {}
+    const scanWithoutProject = { snapshot: { projects: [] }, failures: [] }
+    api.scanProjectDirectories.mockImplementationOnce(
+      () => new Promise((resolve) => { finishRunningScan = () => resolve(scanWithoutProject) })
+    )
+    const runningScan = store.scan()
+    const creation = store.createProject(request, chosen)
+    await vi.waitFor(() => expect(api.createProject).toHaveBeenCalled())
+    finishRunningScan()
+    await Promise.all([runningScan, creation])
+    expect(api.scanProjectDirectories).toHaveBeenCalledTimes(2)
+    expect(store.state.snapshot.projects).toEqual([expect.objectContaining({ path, ...chosen })])
+    expect(store.error).toBeNull()
+  })
+
+  it('creates nothing and rethrows when the folder is refused', async () => {
+    api.createProject.mockRejectedValue(new Error('already exists'))
+    await expect(useProjectsStore().createProject(request, chosen)).rejects.toThrow('already exists')
+    expect(api.scanProjectDirectories).not.toHaveBeenCalled()
+  })
+})
+
 describe('load', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -757,6 +878,18 @@ describe('load', () => {
     const [ticket] = getBoard(store.state, PROJECT_PATH).tickets
     expect(store.promptContextFor(ticket, PROJECT_PATH).standingAnswers).toEqual(['Delete merged branches: yes'])
     expect(store.promptContextFor(ticket, '/another/board').standingAnswers).toBeUndefined()
+  })
+
+  it("hands a board's variables to its full auto handoff prompts (#397)", async () => {
+    const state = stateWithTicketIn('dev')
+    getBoard(state, PROJECT_PATH).variables = [{ key: 'A', value: 'Apple' }]
+    api.getProjectState.mockResolvedValue(state)
+    const store = useProjectsStore()
+
+    await store.load()
+
+    const [ticket] = getBoard(store.state, PROJECT_PATH).tickets
+    expect(store.promptContextFor(ticket, PROJECT_PATH).variables).toEqual([{ key: 'A', value: 'Apple' }])
   })
 
   it('learns the database from a refresh that lands before load', async () => {
@@ -816,7 +949,7 @@ describe('Auto Run on a remote machine', () => {
 
     await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, '', REMOTE_PATHS)
 
-    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], true, undefined, '', REMOTE_PATHS, undefined, undefined, undefined)
+    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], true, undefined, '', REMOTE_PATHS, undefined, undefined, undefined, undefined)
     expect(storedRun(store)).toMatchObject({ host: MACHINE, cwd: worktreePath, status: 'running' })
     const ticket = getBoard(store.state, PROJECT_PATH).tickets[0]
     expect(ticket.worktreePath).toBeUndefined()
@@ -831,7 +964,7 @@ describe('Auto Run on a remote machine', () => {
 
     await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], false, orchestrator, MACHINE, REMOTE_PATHS)
 
-    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], false, orchestrator, MACHINE, REMOTE_PATHS, undefined, undefined, undefined)
+    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], false, orchestrator, MACHINE, REMOTE_PATHS, undefined, undefined, undefined, undefined)
     expect(store.notice).toContain('plus an orchestrator tab on Hetzner box')
   })
 
@@ -950,8 +1083,16 @@ describe('Auto Run on a remote machine', () => {
     const store = await handOffToRemoteLane('saved:removed')
 
     expect(api.autoRunLane).not.toHaveBeenCalled()
-    expect(store.error).toBe('Full auto did not start #7: Unknown machine: saved:removed')
-    expect(getBoard(store.state, PROJECT_PATH).tickets[0].agentRun).toBeUndefined()
+    expect(store.error).toBe(
+      "Full auto couldn't start #7 in In Development. Press Retry on the ticket to try again.\nUnknown machine: saved:removed"
+    )
+    expect(getBoard(store.state, PROJECT_PATH).tickets[0].agentRun).toMatchObject({
+      laneId: 'dev',
+      status: 'failed',
+      mode: 'terminal',
+      output: 'Unknown machine: saved:removed'
+    })
+    expect(store.launchRetries).toEqual({})
   })
 })
 

@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent } from 'vue'
 import DashboardOpenTabModal from '@/components/DashboardOpenTabModal.vue'
 import { phase999Api } from '@/services/phase999Api'
 import { createSeedState, type ProjectRecord } from '@/shared/projectTypes'
@@ -27,10 +28,19 @@ const projects = [
   projectNamed('delta', { status: 'paused' })
 ]
 
+const closeConfirmOnEscape = vi.fn()
+const OpenTabModalStub = defineComponent({
+  props: { projects: { type: Array, required: true } },
+  setup: (_props, { expose }) => {
+    expose({ closeConfirmOnEscape })
+    return () => null
+  }
+})
+
 const mountDashboard = async () => {
   const dashboard = mount(DashboardView, {
     attachTo: document.body,
-    global: { stubs: { DashboardOpenTabModal: true, UiSettingsPanel: true, MetricsPanel: true, OpenInPicker: true, ThemePicker: true } }
+    global: { stubs: { DashboardOpenTabModal: OpenTabModalStub, UiSettingsPanel: true, MetricsPanel: true, OpenInPicker: true, ThemePicker: true } }
   })
   await flushPromises()
   return dashboard
@@ -50,6 +60,7 @@ const pressKey = async (key: string) => {
 let mounted: Dashboard
 
 beforeEach(() => {
+  closeConfirmOnEscape.mockReset().mockReturnValue(false)
   setActivePinia(createPinia())
   const store = useProjectsStore()
   vi.spyOn(store, 'load').mockResolvedValue(undefined)
@@ -95,6 +106,16 @@ describe('Dashboard Open Tab', () => {
     expect(uiDemoPanelOpen.value).toBe(true)
     expect(mounted.find('.project-card.expanded').exists()).toBe(true)
     expect(document.activeElement).toBe(openTabButton(mounted)!.element)
+  })
+
+  it('lets Escape close a confirmation first and keeps the modal open', async () => {
+    mounted = await mountDashboard()
+    await openModal(mounted)
+    closeConfirmOnEscape.mockReturnValueOnce(true)
+    await pressKey('Escape')
+    expect(mounted.findComponent(DashboardOpenTabModal).exists()).toBe(true)
+    await pressKey('Escape')
+    expect(mounted.findComponent(DashboardOpenTabModal).exists()).toBe(false)
   })
 
   it('leaves the cards alone on arrow keys while the modal is open', async () => {

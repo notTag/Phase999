@@ -1,11 +1,15 @@
 import { defineStore } from 'pinia'
-import { toRaw } from 'vue'
+import { toRaw, watch } from 'vue'
 
 import { phase999Api } from '@/services/phase999Api'
 import { projectFolderName } from '@/components/board/boardFormat'
+import * as laneScripts from '@/stores/laneScripts'
 import * as agentRuns from '@/stores/agentRuns'
 import { ipcErrorMessage } from '@/shared/ipcError'
 import * as githubSync from '@/stores/githubSync'
+import * as launchRetries from '@/stores/launchRetries'
+import * as ticketWaits from '@/stores/ticketWaits'
+import type { PendingLaunchRetry } from '@/shared/launchProblem'
 import {
   activeWorkflow,
   activeWorkflowId,
@@ -45,13 +49,15 @@ import {
   updateLaneInBoard,
   type BoardWrite,
   type LaneMarkdownKind,
+  type BoardVariable,
   type LeadOrchestratorSettings,
   type TerminalTab,
   type CompletionMove,
-  type FullAutoHandoff,
+  type LaneHandoff,
   type BoardPreferences,
   type SessionWindowChoice,
   type LanePlacement,
+  type LaneScriptLaunch,
   type NewProjectRequest,
   type NextLaneRule,
   type ProjectBoard,
@@ -68,6 +74,8 @@ import {
   type Ticket,
   UNASSIGNED_LANE_ID,
   boardLanesWithUnassigned,
+  priorityOptions,
+  statusOptions,
   runningAgentRuns
 } from '@/shared/projectTypes'
 
@@ -91,6 +99,9 @@ interface ProjectsStoreState {
   agentKilling: Record<string, boolean>
   // Keyed by lane id: a lane mid-launch can't be launched again by a second click.
   autoRunning: Record<string, boolean>
+  launching: Record<string, boolean>
+  launchRetries: Record<string, PendingLaunchRetry>
+  agentFileLaneIds: Record<string, string[]>
   laneStoreEntries: LaneStoreEntry[]
   workflowStoreEntries: WorkflowStoreEntry[]
   databasePath?: string
@@ -102,7 +113,7 @@ let saveQueue = Promise.resolve()
 
 export interface ProjectHandoffs {
   projectPath: string
-  handoffs: FullAutoHandoff[]
+  handoffs: LaneHandoff[]
 }
 
 const parkedOffViewMoves = new Map<string, OffViewMove[]>()
@@ -154,6 +165,38 @@ const handoffsBetween = (before: Phase999State, after: Phase999State): ProjectHa
   return perProject.filter((entry) => entry.handoffs.length > 0)
 }
 
+interface PersistOptions {
+  keepsShownError?: boolean
+}
+
+interface OwnLaneIds {
+  held: Map<string, string>
+  wrote: Map<string, string>
+}
+
+const laneIdByTicketId = (state: Phase999State): Map<string, string> => {
+  const tickets = Object.values(state.boards ?? {}).flatMap((board) => board.tickets)
+  return new Map(tickets.map((ticket) => [ticket.id, ticket.laneId]))
+}
+
+const outsideMoveHandoffs = (state: Phase999State, { held, wrote }: OwnLaneIds): ProjectHandoffs[] => {
+  const isOutsideMove = ({ id, laneId }: Ticket) => {
+    const heldLaneId = held.get(id)
+    return heldLaneId !== undefined && laneId !== heldLaneId && laneId !== wrote.get(id)
+  }
+  const withKnownLanes = (board: ProjectBoard): ProjectBoard => {
+    if (!board.tickets.some(isOutsideMove)) return board
+    const tickets = board.tickets.map((ticket) =>
+      isOutsideMove(ticket) ? { ...ticket, laneId: wrote.get(ticket.id) ?? ticket.laneId } : ticket
+    )
+    return { ...board, tickets }
+  }
+  const boardEntries = Object.entries(state.boards ?? {})
+  const knownBoards = boardEntries.map(([projectPath, board]) => [projectPath, withKnownLanes(board)] as const)
+  const hasOutsideMove = knownBoards.some(([, knownBoard], index) => knownBoard !== boardEntries[index][1])
+  return hasOutsideMove ? handoffsBetween({ ...state, boards: Object.fromEntries(knownBoards) }, state) : []
+}
+
 interface ProjectCompletionMoves {
   projectPath: string
   moves: CompletionMove[]
@@ -164,11 +207,12 @@ interface ProjectCompletionMoves {
 const withCompletionMoves = (
   before: Phase999State,
   after: Phase999State,
-  alsoCompletedIds: string[] = []
+  alsoCompletedIds: string[] = [],
+  projectPaths = Object.keys(after.boards ?? {})
 ): { state: Phase999State; moved: ProjectCompletionMoves[] } => {
   let state = after
   const moved: ProjectCompletionMoves[] = []
-  for (const projectPath of Object.keys(after.boards ?? {})) {
+  for (const projectPath of projectPaths) {
     const nextBoard = getBoard(after, projectPath)
     const result = completionMoves(getBoard(before, projectPath), nextBoard, alsoCompletedIds)
     if (result.board === nextBoard) continue
@@ -307,6 +351,24 @@ const withoutTrailingPeriods = (text: string) => {
   return trimmedText.replace(/\.+$/, '') || trimmedText
 }
 
+type ProjectChoices = Pick<ProjectRecord, 'status' | 'priority'>
+
+interface UnsavedChoices {
+  path: string
+  chosen: ProjectChoices
+  isListed: boolean
+  reason: string | null
+}
+
+const unsavedChoicesMessage = ({ path, chosen, isListed, reason }: UnsavedChoices) => {
+  const statusLabel = statusOptions.find((option) => option.value === chosen.status)?.label
+  const priorityLabel = priorityOptions.find((option) => option.value === chosen.priority)?.label
+  const problem = `Created ${path}, but its status (${statusLabel}) and priority (${priorityLabel}) weren't saved.`
+  const nextStep = isListed ? 'Set them on its card.' : 'Run Scan, then set them on its card.'
+  const reasonParagraph = reason ? `\n\nReason: ${reason}` : ''
+  return `${problem} ${nextStep}${reasonParagraph}`
+}
+
 export const useProjectsStore = defineStore('projects', {
   state: (): ProjectsStoreState => ({
     state: createSeedState(),
@@ -323,6 +385,9 @@ export const useProjectsStore = defineStore('projects', {
     agentRunning: {},
     agentKilling: {},
     autoRunning: {},
+    launching: {},
+    launchRetries: {},
+    agentFileLaneIds: {},
     laneStoreEntries: [],
     workflowStoreEntries: [],
     boardsOpenedThisSession: []
@@ -346,9 +411,15 @@ export const useProjectsStore = defineStore('projects', {
     async updateBoard(
       projectPath: string,
       mutate: (board: ProjectBoard) => ProjectBoard,
-      alsoCompletedIds: string[] = []
+      alsoCompletedIds: string[] = [],
+      persistOptions?: PersistOptions
     ) {
-      return this.persist(() => this.writeBoard(projectPath, boardUpdate(projectPath, mutate), undefined, alsoCompletedIds))
+      const write = () => this.writeBoard(projectPath, boardUpdate(projectPath, mutate), undefined, alsoCompletedIds)
+      return this.persist(write, persistOptions)
+    },
+
+    async updateBoardForHandoff(projectPath: string, mutate: (board: ProjectBoard) => ProjectBoard) {
+      return this.updateBoard(projectPath, mutate, [], { keepsShownError: true })
     },
 
     boardPreferences(projectPath: string): BoardPreferences {
@@ -467,6 +538,12 @@ export const useProjectsStore = defineStore('projects', {
       return lanes.filter((_lane, index) => contexts[index] !== undefined).map((lane) => lane.id)
     },
 
+    async refreshAgentFileLanes(projectPath: string) {
+      const boardLanes = boardLanesWithUnassigned(this.board(projectPath))
+      const lanesWithoutPrompt = boardLanes.filter((lane) => !lane.agentPrompt.trim())
+      this.agentFileLaneIds[projectPath] = await this.lanesWithAgentFileText(projectPath, lanesWithoutPrompt)
+    },
+
     async ensureLaneMarkdownFiles(projectPath: string, laneId: string) {
       const boardIsStored = this.state.boards?.[projectPath] !== undefined
       if (!boardIsStored) await this.updateBoard(projectPath, (board) => board)
@@ -566,6 +643,10 @@ export const useProjectsStore = defineStore('projects', {
 
     async setStandingAnswers(projectPath: string, answers: string[]) {
       return this.writeWorkflow(projectPath, () => phase999Api.setStandingAnswers(projectPath, answers))
+    },
+
+    async setVariables(projectPath: string, variables: BoardVariable[]) {
+      return this.writeWorkflow(projectPath, () => phase999Api.setVariables(projectPath, variables))
     },
 
     async setLeadOrchestratorPrompt(projectPath: string, prompt: string) {
@@ -756,7 +837,9 @@ export const useProjectsStore = defineStore('projects', {
         const storedSource = storedBoard(this.state, projectPath).tickets.find((ticket) => ticket.id === sourceId)
         const clonedBoard = cloneTicketOnBoard(board, sourceId, cloneId, storedSource?.laneId)
         cloned = clonedBoard !== board
-        return clonedBoard
+        const withoutWait = (ticket: Ticket): Ticket => ({ ...ticket, waitsFor: undefined, holdLaneId: undefined })
+        const tickets = clonedBoard.tickets.map((ticket) => (ticket.id === cloneId ? withoutWait(ticket) : ticket))
+        return cloned ? { ...clonedBoard, tickets } : board
       })
       return saved && cloned ? cloneId : null
     },
@@ -772,7 +855,7 @@ export const useProjectsStore = defineStore('projects', {
     ) {
       const updatedAt = new Date().toISOString()
       const alsoCompletedIds = completesTicket ? [ticketId] : []
-      await this.updateBoard(
+      return this.updateBoard(
         projectPath,
         (board) => ({
           ...board,
@@ -855,6 +938,7 @@ export const useProjectsStore = defineStore('projects', {
         .catch(() => undefined)
         .then(() => this.openAllOnDefaultWorkflow())
         .catch(() => undefined)
+        .then(() => ticketWaits.releaseFinishedWaits(this))
     },
 
     // Picks up writes from other processes. Queued behind pending saves so the
@@ -862,7 +946,8 @@ export const useProjectsStore = defineStore('projects', {
     // the main process's diff baseline equal to the state the renderer holds.
     // The previous state is read inside the queued callback, not before it is
     // queued, so each outside move shows up in exactly one diff.
-    async refresh() {
+    async refresh(): Promise<boolean> {
+      let succeeded = true
       let handoffs: ProjectHandoffs[] = []
       saveQueue = saveQueue
         .catch(() => undefined)
@@ -875,9 +960,11 @@ export const useProjectsStore = defineStore('projects', {
       try {
         await saveQueue
       } catch (error) {
+        succeeded = false
         this.error = error instanceof Error ? error.message : String(error)
       }
       void this.startFullAutoHandoffs(handoffs)
+      return succeeded
     },
 
     async adoptFreshState(freshState: Phase999State): Promise<ProjectHandoffs[]> {
@@ -888,6 +975,7 @@ export const useProjectsStore = defineStore('projects', {
       this.loaded = true
       if (settledState === freshState) return outsideHandoffs
       this.state = settledState
+      const ownLaneIds = { held: laneIdByTicketId(freshState), wrote: laneIdByTicketId(settledState) }
       try {
         for (const projectPath of Object.keys(settledState.boards ?? {})) {
           const freshBoard = storedBoard(freshState, projectPath)
@@ -896,7 +984,7 @@ export const useProjectsStore = defineStore('projects', {
           await this.dispatchBoardWrites(projectPath, boardWrites(freshBoard, settledBoard))
         }
       } catch (error) {
-        await this.reloadAfterFailedWrite()
+        await this.reloadAfterFailedWrite(undefined, ownLaneIds)
         this.error = ipcErrorMessage(error)
         return outsideHandoffs
       }
@@ -906,16 +994,44 @@ export const useProjectsStore = defineStore('projects', {
 
     startFullAutoHandoffs(projectHandoffs: ProjectHandoffs[]): Promise<void> {
       const resumedHandoffs = resumeParkedHandoffs(this.state)
+      void ticketWaits.releaseFinishedWaits(this)
       return agentRuns.startFullAutoHandoffs(this, [...projectHandoffs, ...resumedHandoffs])
+    },
+
+    async settleTicketWait(
+      projectPath: string,
+      ticketId: string,
+      awaited: number[],
+      remaining: number[]
+    ): Promise<ticketWaits.SettledWait | null> {
+      let settledWait: ticketWaits.SettledWait | null = null
+      const settling = saveQueue
+        .catch(() => undefined)
+        .then(async () => {
+          const settled = await phase999Api.settleTicketWait(ticketId, awaited, remaining)
+          const stored = this.state.boards?.[projectPath]
+          if (!settled || !stored) return
+          const knownLaneIds = laneIdByTicketId(this.state)
+          patchTicketInPlace(stored, settled)
+          const moveHandoffs = outsideMoveHandoffs(toRaw(this.state), { held: knownLaneIds, wrote: knownLaneIds })
+          settledWait = { ticket: settled, moveHandoffs }
+        })
+      saveQueue = settling
+      await settling
+      return settledWait
+    },
+
+    endWaitForRun(projectPath: string, ticket: Ticket): Promise<boolean> {
+      return ticketWaits.endWaitForRun(this, projectPath, ticket)
     },
 
     promptContextFor(ticket: Ticket, projectPath: string) {
       const assignee = this.state.users.find((user) => user.id === ticket.assigneeId)
       const board = this.board(projectPath)
       const lanes = boardLanesWithUnassigned(board)
-      const { globalAgentRules, standingAnswers } = board
+      const { globalAgentRules, standingAnswers, variables } = board
       const projectName = this.projectName(projectPath)
-      return { assigneeName: assignee?.name, projectPath, projectName, lanes, globalAgentRules, standingAnswers, databasePath: this.databasePath }
+      return { assigneeName: assignee?.name, projectPath, projectName, lanes, globalAgentRules, standingAnswers, variables, databasePath: this.databasePath }
     },
 
     projectName(projectPath: string): string {
@@ -945,11 +1061,16 @@ export const useProjectsStore = defineStore('projects', {
 
     // Renderer state and main's baseline both reset to the DB, so neither can
     // drift after a write that half landed.
-    async reloadAfterFailedWrite(undo?: StateUpdate) {
+    async reloadAfterFailedWrite(undo?: StateUpdate, ownLaneIds?: OwnLaneIds) {
+      const shownLaneIds = laneIdByTicketId(this.state)
+      const knownLaneIds = ownLaneIds ?? { held: shownLaneIds, wrote: shownLaneIds }
       if (undo) this.state = undo(this.state)
       try {
         const freshState = await phase999Api.getProjectState()
-        if (freshState) this.state = freshState
+        if (!freshState) return
+        const handoffs = outsideMoveHandoffs(freshState, knownLaneIds)
+        this.state = freshState
+        if (handoffs.length > 0) void this.startFullAutoHandoffs(handoffs)
       } catch {
         // The failed write's error is the one worth showing.
       }
@@ -972,19 +1093,20 @@ export const useProjectsStore = defineStore('projects', {
           const rawState = toRaw(this.state)
           const persistedState = undo ? undo(rawState) : rawState
           const candidate = update(rawState)
-          const ownMoves = withCompletionMoves(rawState, candidate, alsoCompletedIds)
+          const ownMoves = withCompletionMoves(rawState, candidate, alsoCompletedIds, [projectPath])
           const nextState = withoutStaleLanePositions(ownMoves.state, projectPath)
           const writes = boardWrites(storedBoard(persistedState, projectPath), storedBoard(nextState, projectPath))
           const handoffsBeforePatch = handoffsBetween(candidate, nextState)
+          const ownLaneIds = { held: laneIdByTicketId(persistedState), wrote: laneIdByTicketId(nextState) }
           const appliedInPlace = !undo && applyTicketWritesInPlace(this.state, nextState, projectPath, writes)
           if (!appliedInPlace) this.state = nextState
           try {
             await this.dispatchBoardWrites(projectPath, writes)
           } catch (error) {
-            await this.reloadAfterFailedWrite(undo)
+            await this.reloadAfterFailedWrite(undo, ownLaneIds)
             throw error
           }
-          handoffs = handoffsBeforePatch
+          handoffs = [...handoffsBeforePatch, ...outsideMoveHandoffs(toRaw(this.state), ownLaneIds)]
           this.notice = completionMovesNotice(ownMoves.moved) ?? this.notice
         })
       await saveQueue
@@ -1058,9 +1180,9 @@ export const useProjectsStore = defineStore('projects', {
 
     // Shared by every write path: the saving flag, the error banner and the
     // full-auto launches, and a boolean callers check with `if (!saved)`.
-    async persist(write: () => Promise<ProjectHandoffs[]>) {
+    async persist(write: () => Promise<ProjectHandoffs[]>, { keepsShownError = false }: PersistOptions = {}) {
       this.saving = true
-      this.error = null
+      if (!keepsShownError) this.error = null
       let handoffs: ProjectHandoffs[] = []
       try {
         handoffs = await write()
@@ -1083,11 +1205,22 @@ export const useProjectsStore = defineStore('projects', {
       }
     },
 
-    async createProject(request: NewProjectRequest) {
-      const created = await phase999Api.createProject(request)
+    async createProject(request: NewProjectRequest, chosen: ProjectChoices) {
+      const { path } = await phase999Api.createProject(request)
+      await this.runningScanEnds()
       const rescanned = await this.scan()
-      if (!rescanned) this.notice = `Created ${created.path}. Run Scan to show it.`
-      return created
+      const scanError = this.error
+      const isListed = this.state.snapshot.projects.some((project) => project.path === path)
+      if (isListed && (await this.updateProject(path, chosen))) {
+        this.error = scanError
+        return
+      }
+
+      const scanCancelled = !rescanned && !scanError
+      const cancelledNotice = scanCancelled ? this.notice : null
+      const reason = this.error ?? cancelledNotice
+      if (scanCancelled) this.notice = null
+      this.error = unsavedChoicesMessage({ path, chosen, isListed, reason })
     },
 
     async addScanDirectory(directory: string) {
@@ -1096,6 +1229,13 @@ export const useProjectsStore = defineStore('projects', {
 
     async removeScanDirectory(directory: string) {
       await this.save((currentState) => removeScanDirectory(currentState, directory))
+    },
+
+    async runningScanEnds() {
+      if (!this.scanning) return
+      await new Promise<void>((resolve) => {
+        watch(() => this.scanning, () => resolve(), { once: true })
+      })
     },
 
     async scan(extraDirectory?: string, options?: { requireProjects?: boolean }) {
@@ -1137,7 +1277,7 @@ export const useProjectsStore = defineStore('projects', {
         return true
       } catch (error) {
         if (this.scanCancelRequested) return markScanCancelled()
-        this.error = error instanceof Error ? error.message : String(error)
+        this.error = ipcErrorMessage(error)
         return false
       } finally {
         unsubscribeProgress()
@@ -1155,7 +1295,7 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async updateProject(path: string, patch: Partial<Pick<ProjectRecord, 'notes' | 'priority' | 'status'>>) {
-      await this.persist(() => this.writeProject(path, patch))
+      return this.persist(() => this.writeProject(path, patch))
     },
 
     async setPriority(path: string, priority: ProjectPriority) {
@@ -1250,7 +1390,9 @@ export const useProjectsStore = defineStore('projects', {
       remotePaths?: Record<string, string>,
       leadOrchestrator?: TerminalTab,
       sessionWindows?: SessionWindowChoice,
-      isHandoff?: boolean
+      isHandoff?: boolean,
+      onFailure?: (failure: agentRuns.LaunchFailure) => void,
+      scripts?: LaneScriptLaunch
     ): Promise<boolean> {
       return agentRuns.autoRunLane(
         this,
@@ -1265,8 +1407,18 @@ export const useProjectsStore = defineStore('projects', {
         remotePaths,
         leadOrchestrator,
         sessionWindows,
-        isHandoff
+        isHandoff,
+        onFailure,
+        scripts
       )
+    },
+
+    noteFailedHandoffs(projectPath: string, handoffs: LaneHandoff[], failure: agentRuns.LaunchFailure): void {
+      launchRetries.noteFailedHandoffs(this, projectPath, handoffs, failure)
+    },
+
+    startLaneAgent(projectPath: string, ticketId: string): Promise<void> {
+      return launchRetries.startLaneAgent(this, projectPath, ticketId)
     },
 
     autoRunLaneHeadless(
@@ -1277,9 +1429,10 @@ export const useProjectsStore = defineStore('projects', {
       entries: HeadlessAutoRunEntry[],
       useWorktrees: boolean,
       orchestrator?: HeadlessOrchestratorLaunch,
-      leadOrchestrator?: HeadlessOrchestratorLaunch
+      leadOrchestrator?: HeadlessOrchestratorLaunch,
+      scripts?: LaneScriptLaunch
     ): Promise<boolean> {
-      return agentRuns.autoRunLaneHeadless(this, path, laneId, agentId, model, entries, useWorktrees, orchestrator, leadOrchestrator)
+      return agentRuns.autoRunLaneHeadless(this, path, laneId, agentId, model, entries, useWorktrees, orchestrator, leadOrchestrator, scripts)
     },
 
     isLeadOrchestratorRunning(path: string): Promise<boolean> {
@@ -1294,6 +1447,15 @@ export const useProjectsStore = defineStore('projects', {
       return agentRuns.placeInTicketWorktrees(this, path, entries, remote)
     },
 
+    parkHandoffs(projectPath: string, handoffs: LaneHandoff[]): void {
+      const moves = handoffs.map(({ ticket, toLane, fromLane = toLane }) => ({
+        ticketId: ticket.id,
+        fromLaneId: fromLane.id,
+        toLaneId: toLane.id
+      }))
+      parkOffViewMoves(projectPath, moves)
+    },
+
     startDeferredHandoffs(runKey: string): void {
       agentRuns.startDeferredHandoffs(this, runKey)
     },
@@ -1306,6 +1468,10 @@ export const useProjectsStore = defineStore('projects', {
       { model = ticket.model, cwd, remote, sessionName, spaceId }: agentRuns.TicketAgentRunOptions = {}
     ): Promise<void> {
       return agentRuns.runTicketAgent(this, projectPath, ticket, agentId, prompt, { model, cwd, remote, sessionName, spaceId })
+    },
+
+    runTicketScript(projectPath: string, ticket: Ticket, laneId: string, options?: { cwd?: string; spaceId?: number }): Promise<void> {
+      return laneScripts.runTicketScript(this, projectPath, ticket, laneId, options)
     },
 
     noteAgentRetry(retry: AgentRetryEvent): void {

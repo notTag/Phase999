@@ -56,7 +56,7 @@ const doubleQuotedString = (value: string) => {
   return jsonString.replace(RAW_DELETE, '\\u007f')
 }
 
-const commandThenCleanExit = (tab: TerminalTab) => `${tab.command}; exit 0`
+const tabCommand = (tab: TerminalTab) => (tab.staysOpen ? tab.command : `${tab.command}; exit 0`)
 
 // One Tab Config per tab: warp://tab_config/<stem> opens a single tab, in the
 // focused Warp window when there is one.
@@ -70,7 +70,7 @@ export const warpTabConfigToml = (projectPath: string, tab: TerminalTab): string
     'id = "main"',
     'type = "terminal"',
     `directory = ${doubleQuotedString(projectPath)}`,
-    `commands = [${doubleQuotedString(commandThenCleanExit(tab))}]`,
+    `commands = [${doubleQuotedString(tabCommand(tab))}]`,
     ''
   ].join('\n')
 }
@@ -82,7 +82,7 @@ export const warpLaunchConfigYaml = (launchName: string, projectPath: string, gr
     ...(tab.title ? [`      - title: ${doubleQuotedString(tab.title)}`, '        layout:'] : ['      - layout:']),
     `          cwd: ${doubleQuotedString(projectPath)}`,
     '          commands:',
-    `            - exec: ${doubleQuotedString(commandThenCleanExit(tab))}`
+    `            - exec: ${doubleQuotedString(tabCommand(tab))}`
   ]
   const windowLines = groups.flatMap(({ tabs }) => ['  - tabs:', ...tabs.flatMap(tabLines)])
   return ['---', `name: ${doubleQuotedString(launchName)}`, 'windows:', ...windowLines, ''].join('\n')
@@ -109,7 +109,7 @@ export const WARP_WINDOW_COUNT_ARGS = [
 // entries read back via `item i of argv` rather than being interpolated into the
 // script text, so a prompt full of quotes and newlines never has to survive
 // AppleScript string escaping on top of the shell escaping it already carries.
-const osascriptArgs = (scriptLines: string[], argv: string[]): string[] => [
+export const osascriptArgs = (scriptLines: string[], argv: string[]): string[] => [
   ...scriptLines.flatMap((line) => ['-e', line]),
   '--',
   ...argv
@@ -120,7 +120,7 @@ const inProjectDirectory = (projectPath: string, command: string) => `cd ${shell
 // argv carries each tab as a [command, title] pair; a tab with no title gets an
 // empty string so the pairs never shift.
 const commandTitlePairs = (projectPath: string, tabs: TerminalTab[]) =>
-  tabs.flatMap((tab) => [inProjectDirectory(projectPath, commandThenCleanExit(tab)), tab.title ?? ''])
+  tabs.flatMap((tab) => [inProjectDirectory(projectPath, tabCommand(tab)), tab.title ?? ''])
 
 // A title is a nicety: inside `try` a terminal that refuses it still runs the
 // tab's command and the rest of the batch.
@@ -309,7 +309,7 @@ export const ghosttyOsascriptArgs = (projectPath: string, tabs: TerminalTab[], r
       'return targetWindowId',
       'end run'
     ],
-    [projectPath, reuseWindowId, ...tabs.flatMap((tab) => [commandThenCleanExit(tab), tab.title ?? ''])]
+    [projectPath, reuseWindowId, ...tabs.flatMap((tab) => [tabCommand(tab), tab.title ?? ''])]
   )
 
 type TabTitleListing = { appName: string; titleLoopLines: string[] }

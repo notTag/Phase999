@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import type { Ticket } from '@/shared/projectTypes'
 import TicketModal from './TicketModal.vue'
@@ -10,7 +10,7 @@ import { phase999Api } from '@/services/phase999Api'
 
 const updateTicket = vi.fn(async () => undefined)
 const preferences = ref({ hiddenModalFields: [] as string[] })
-const buildLane = { id: 'build', name: 'Build', position: 0, agentPrompt: '' }
+const buildLane = { id: 'build', name: 'Build', position: 0, agentPrompt: '', fullAuto: true }
 const board = { lanes: [buildLane], tickets: [] }
 const storeStub = new Proxy({ updateTicket } as Record<string, unknown>, {
   get: (target, key: string) => target[key] ?? (async () => undefined)
@@ -44,6 +44,7 @@ const mountTicket = (ticket: Ticket) =>
 
 describe('TicketModal Full auto', () => {
   beforeEach(() => {
+    buildLane.fullAuto = true
     setActivePinia(createPinia())
     updateTicket.mockClear()
     preferences.value = { hiddenModalFields: [] }
@@ -70,8 +71,33 @@ describe('TicketModal Full auto', () => {
     expect(toggle.attributes('title')).toContain(hoverState)
     expect(toggle.attributes('title')).toContain("When an agent moves this ticket on, the next lane's agent starts on it.")
     expect(explanation.text()).toBe(
-      "When an agent moves this ticket on, the next lane's agent starts on it. Applies in every lane, whatever the lane's own Full auto says."
+      "When an agent moves this ticket on, the next lane's agent starts on it. Only works in lanes that have Full auto on. A lane with it off holds the ticket without changing this setting."
     )
+  })
+
+  it('shows that its lane is off, and a click still turns off the ticket itself (#396)', async () => {
+    buildLane.fullAuto = false
+    const modal = mountTicket(ticketWith(true))
+    const toggle = modal.get('.full-auto-toggle')
+    const description = toggle.get(`#${toggle.attributes('aria-describedby')}`)
+    expect(toggle.classes()).toContain('is-overridden')
+    expect(toggle.attributes('aria-pressed')).toBe('true')
+    expect(toggle.text()).toContain('Full auto: On · lane off')
+    expect(toggle.attributes('title')).toMatch(/^Off here: Build has Full auto off\./)
+    expect(description.text()).toMatch(/^Off here: Build has Full auto off\./)
+    expect(modal.get('.next-lane-hint').text()).toBe(
+      'Full auto is off in Build: this ticket waits here when the work in this lane is finished.'
+    )
+
+    await toggle.trigger('click')
+    expect(updateTicket).toHaveBeenCalledWith('/project', 't1', { fullAuto: false })
+  })
+
+  it('looks the same as before for a ticket that is off in a lane that is off (#396)', () => {
+    buildLane.fullAuto = false
+    const modal = mountTicket(ticketWith(false))
+    expect(modal.get('.full-auto-toggle').classes()).not.toContain('is-overridden')
+    expect(modal.find('.next-lane-hint').exists()).toBe(false)
   })
 
   it('is absent when the field is hidden', () => {
@@ -388,6 +414,10 @@ describe('TicketModal sections', () => {
       ({ ...ticketWith(fullAuto), nextLaneRules: [{ rule: '', laneId: 'qa' }] }) as Ticket
     const hintOf = (ticket: Ticket) => mountTicket(ticket).find('.next-lane-hint')
 
+    beforeEach(() => {
+      buildLane.fullAuto = true
+    })
+
     it('has no Move to Next Lane checkbox', () => {
       const modal = mountTicket(routedWith(false))
       expect(modal.text()).not.toContain('Move to Next Lane')
@@ -395,24 +425,61 @@ describe('TicketModal sections', () => {
     })
 
     it('says the ticket moves when the ticket\'s Full auto is on', () => {
-      expect(hintOf(routedWith(true)).text()).toMatch(/^Full auto is on: moves to Build when the checklist completes\.$/)
+      expect(hintOf(routedWith(true)).text()).toMatch(/^Full auto is on: moves to Build when the work in this lane is finished\.$/)
     })
 
     it('is absent when only the lane\'s Full auto is on', () => {
-      Object.assign(buildLane, { fullAuto: true })
-      try {
-        expect(hintOf(routedWith(false)).exists()).toBe(false)
-      } finally {
-        Object.assign(buildLane, { fullAuto: undefined })
-      }
-    })
-
-    it('is absent when Full auto is off', () => {
       expect(hintOf(routedWith(false)).exists()).toBe(false)
     })
 
     it('is absent without a Next Lane', () => {
       expect(hintOf(ticketWith(true)).exists()).toBe(false)
     })
+  })
+})
+
+describe('TicketModal launch problems (#389)', () => {
+  const failedRun = { at: 'x', startedAt: '2026-12-29T10:00:00.000Z', laneId: 'build', output: 'No network', mode: 'terminal', status: 'failed', succeeded: false }
+  const mountProblem = (ticket: Partial<Ticket>) =>
+    shallowMount(TicketModal, {
+      attachTo: document.body,
+      props: { ticket: { ...ticketWith(true), ...ticket }, boardView: 'graph', neighbours: NO_NEIGHBOURS },
+      global: { stubs: { LaunchProblemBlock: false } }
+    })
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    preferences.value = { hiddenModalFields: [] }
+    buildLane.agentPrompt = 'Build it.'
+    buildLane.fullAuto = true
+    storeStub.launching = {}
+    storeStub.launchRetries = {}
+  })
+  afterEach(() => {
+    buildLane.agentPrompt = ''
+  })
+
+  it('shows the whole reason and the retry number, and drops the repeated last run', () => {
+    storeStub.launchRetries = { t1: { retryNumber: 2, retryAt: Date.parse('2026-12-29T15:42:00'), failedRunStartedAt: failedRun.startedAt } }
+    const modal = mountProblem({ agentRun: failedRun as Ticket['agentRun'] })
+    expect(modal.get('.launch-problem-reason').text()).toBe('No network')
+    expect(modal.get('.launch-problem-next').text()).toMatch(/^Next try at 3:42\sPM \(retry 2 of 3\)$/)
+    expect(modal.find('.ticket-agent-run').exists()).toBe(false)
+    modal.unmount()
+  })
+
+  it('explains a missed start', () => {
+    const modal = mountProblem({ laneVisits: [{ laneId: 'build', enteredAt: '2026-01-01T00:00:00.000Z' }] })
+    expect(modal.get('.launch-problem').text()).toContain('This ticket is in Build with Full auto on, but no agent has started.')
+    expect(modal.get('.launch-problem button').text()).toBe('Start')
+    modal.unmount()
+  })
+
+  it('moves keyboard focus to Done when the block goes away', async () => {
+    const modal = mountProblem({ agentRun: failedRun as Ticket['agentRun'] })
+    modal.get<HTMLButtonElement>('.launch-problem button').element.focus()
+    await modal.setProps({ ticket: { ...ticketWith(true) } })
+    expect(document.activeElement).toBe(modal.get('.ticket-done').element)
+    modal.unmount()
   })
 })

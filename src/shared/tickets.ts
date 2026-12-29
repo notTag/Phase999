@@ -12,6 +12,12 @@ export const isNextLaneRule = (value: unknown): value is NextLaneRule => {
   return typeof rule === 'string' && typeof laneId === 'string'
 }
 
+export const LANE_RUNNERS = ['agent', 'script', 'none'] as const
+
+export type LaneRunner = (typeof LANE_RUNNERS)[number]
+
+export const isLaneRunner = (value: unknown): value is LaneRunner => LANE_RUNNERS.some((runner) => runner === value)
+
 export interface SwimLane {
   id: string
   name: string
@@ -52,6 +58,10 @@ export interface SwimLane {
   // Where the lane's node sits in the graph view. Absent means its default row slot.
   graphPosition?: { x: number; y: number }
   stacksBelowPrevious?: boolean
+  agentRunner?: LaneRunner
+  orchestratorRunner?: LaneRunner
+  agentScriptPath?: string
+  orchestratorScriptPath?: string
 }
 
 export interface ChecklistItem {
@@ -78,6 +88,7 @@ export interface TicketAgentRun {
   // Authoritative when present; runs saved before it existed fall back to `succeeded`.
   status?: AgentRunStatus
   startedAt?: string
+  launchedAt?: string
   mode?: 'headless' | 'terminal'
   // The agent CLI's own session id, picked by the app so Resume works even when
   // the run died before printing anything.
@@ -92,17 +103,28 @@ export interface TicketAgentRun {
   tabTitle?: string
   host?: string
   spaceId?: number
+  runner?: 'script'
+  runId?: string
+  exitCode?: number
 }
 
 export type AgentSessionKillOutcome = 'killed' | 'not-found' | 'failed'
 
 export interface AgentSessionKill {
   outcome: AgentSessionKillOutcome
+  isStillRunning?: boolean
   error?: string
 }
 
-export const hasKillableAgentRun = (ticket: { agentRun?: TicketAgentRun }): boolean =>
-  ticket.agentRun?.status === 'running' && Boolean(ticket.agentRun.sessionId)
+export const isScriptRun = (run: { runner?: 'script' } | undefined): boolean => run?.runner === 'script'
+
+export const canEndRunProcess = (run: TicketAgentRun): boolean => {
+  const isHeadlessScript = isScriptRun(run) && run.mode === 'headless' && Boolean(run.runId)
+  return isHeadlessScript || Boolean(run.sessionId)
+}
+
+export const hasKillableAgentRun = ({ agentRun }: { agentRun?: TicketAgentRun }): boolean =>
+  agentRun?.status === 'running' && canEndRunProcess(agentRun)
 
 export const finishedRunStatus = ({ succeeded, blocked }: { succeeded: boolean; blocked?: boolean }): AgentRunStatus => {
   if (blocked) return 'blocked'
@@ -187,6 +209,8 @@ export interface Ticket {
   lanePosition?: number
   lanePositionLaneId?: string
   machine?: string
+  waitsFor?: number[]
+  holdLaneId?: string
   laneVisits?: LaneVisit[]
 }
 

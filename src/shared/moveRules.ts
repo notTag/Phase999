@@ -1,8 +1,14 @@
 import type { SwimLane, Ticket } from './tickets.js'
 import type { LaneMarkdownKind } from './agents.js'
+import { laneRunner } from './laneRunner.js'
 import { type ProjectBoard, boardLaneById, effectiveNextLaneId, unconditionalNextLaneId, UNASSIGNED_LANE_ID } from './board.js'
 
-export const isFullAuto = (ticket: Ticket): boolean => Boolean(ticket.fullAuto)
+type FullAutoSetting = Pick<SwimLane, 'fullAuto'>
+
+export const isFullAuto = (ticket: Ticket, lane: FullAutoSetting): boolean => Boolean(ticket.fullAuto && lane.fullAuto)
+
+export const laneOverridesFullAuto = (ticket: Ticket, lane: FullAutoSetting): boolean =>
+  Boolean(ticket.fullAuto) && !lane.fullAuto
 
 // Only unindented markers start a rule: indented sub-bullets and sub-steps stay
 // inside their parent rule, indentation intact.
@@ -36,9 +42,9 @@ export const withGlobalRules = (globalRules: string[] | undefined, prompt: strin
 
 const LINE_BREAKS = /\s*[\r\n\u2028\u2029]+\s*/g
 
-export const standingAnswerLine = (answer: string): string => answer.trim().replace(LINE_BREAKS, ' ')
+export const onOneLine = (text: string): string => text.trim().replace(LINE_BREAKS, ' ')
 
-export const keptStandingAnswers = (answers: string[]): string[] => answers.map(standingAnswerLine).filter(Boolean)
+export const keptStandingAnswers = (answers: string[]): string[] => answers.map(onOneLine).filter(Boolean)
 
 export const standingAnswersSection = (answers: string[] = []): string => {
   if (answers.length === 0) return ''
@@ -87,16 +93,26 @@ export const moveRule = (rules: string[], fromIndex: number, toIndex: number): s
   return movedRules
 }
 
+const runsAgentWork = (lane: SwimLane, hasAgentInstructions: boolean): boolean => {
+  const runner = laneRunner(lane, 'agent')
+  return runner === 'script' || (runner === 'agent' && hasAgentInstructions)
+}
+
 export const laneHasAgentWork = (lane: SwimLane, agentFileHasText = false): boolean =>
-  Boolean(lane.agentPrompt.trim()) || agentFileHasText
+  runsAgentWork(lane, Boolean(lane.agentPrompt.trim()) || agentFileHasText)
 
 export const laneMayHaveAgentWork = (lane: SwimLane): boolean =>
-  Boolean(lane.agentPrompt.trim() || lane.agentFilePath.trim())
+  runsAgentWork(lane, Boolean(lane.agentPrompt.trim() || lane.agentFilePath.trim()))
 
-export interface FullAutoHandoff {
+export interface LaneHandoff {
   ticket: Ticket
-  fromLane: SwimLane
   toLane: SwimLane
+  fromLane?: SwimLane
+  retriesUsed?: number
+}
+
+export interface FullAutoHandoff extends LaneHandoff {
+  fromLane: SwimLane
 }
 
 // Tickets new in nextBoard have no previous lane, so they never hand off.
@@ -110,7 +126,7 @@ export const fullAutoHandoffs = (previousBoard: ProjectBoard, nextBoard: Project
     const fromLane = boardLaneById(previousBoard, previousLaneId)
     const toLane = boardLaneById(nextBoard, ticket.laneId)
     if (!fromLane || !toLane) continue
-    if (!isFullAuto(ticket) || !laneMayHaveAgentWork(toLane)) continue
+    if (!isFullAuto(ticket, toLane) || !laneMayHaveAgentWork(toLane)) continue
     handoffs.push({ ticket, fromLane, toLane })
   }
   return handoffs
@@ -147,7 +163,7 @@ export const resumeOffViewMoves = (
     const fromLane = boardLaneById(board, move.fromLaneId)
     const toLane = boardLaneById(board, move.toLaneId)
     if (!fromLane || !toLane) stillParked.push(move)
-    else if (isFullAuto(ticket) && laneMayHaveAgentWork(toLane)) handoffs.push({ ticket, fromLane, toLane })
+    else if (isFullAuto(ticket, toLane) && laneMayHaveAgentWork(toLane)) handoffs.push({ ticket, fromLane, toLane })
   }
   return { handoffs, stillParked }
 }
@@ -157,12 +173,36 @@ export const moveGatePasses = (ticket: Ticket | undefined): boolean => {
   return checklist.length > 0 && checklist.every((item) => item.done)
 }
 
-export const isReadyToMove = (ticket: Ticket, board: ProjectBoard): string | undefined => {
+const reachableNextLane = (ticket: Ticket, board: ProjectBoard): SwimLane | undefined => {
   const currentLane = boardLaneById(board, ticket.laneId)
-  const targetLaneId = effectiveNextLaneId(ticket, currentLane)
-  if (!targetLaneId || targetLaneId === ticket.laneId) return undefined
-  if (!boardLaneById(board, targetLaneId)) return undefined
-  return ticket.readyLaneId === ticket.laneId ? targetLaneId : undefined
+  const nextLaneId = effectiveNextLaneId(ticket, currentLane)
+  if (!nextLaneId || nextLaneId === ticket.laneId) return undefined
+  return boardLaneById(board, nextLaneId)
+}
+
+export const isReadyToMove = (ticket: Ticket, board: ProjectBoard): string | undefined => {
+  const nextLane = reachableNextLane(ticket, board)
+  return ticket.readyLaneId === ticket.laneId ? nextLane?.id : undefined
+}
+
+const currentLaneEnteredAt = (ticket: Ticket): string | undefined => {
+  const currentVisit = ticket.laneVisits?.find((visit) => visit.laneId === ticket.laneId && visit.leftAt === undefined)
+  return currentVisit?.enteredAt
+}
+
+const mergedInCurrentLane = (ticket: Ticket): boolean => {
+  const mergedAt = ticket.pullRequestMergedAt
+  const enteredAt = currentLaneEnteredAt(ticket)
+  if (ticket.pullRequestState !== 'merged' || !mergedAt || !enteredAt) return false
+  return Date.parse(mergedAt) > Date.parse(enteredAt)
+}
+
+const isFinishedByMerge = (ticket: Ticket, board: ProjectBoard): boolean => {
+  const currentLane = boardLaneById(board, ticket.laneId)
+  const isInOpenLane = currentLane !== undefined && !currentLane.closesTicket
+  const agentIsRunning = ticket.agentRun?.status === 'running'
+  const hasNextLane = reachableNextLane(ticket, board) !== undefined
+  return isInOpenLane && !agentIsRunning && hasNextLane && mergedInCurrentLane(ticket)
 }
 
 const withoutStaleConfirmations = (ticket: Ticket, previousTicket: Ticket | undefined): Ticket => {
@@ -202,28 +242,29 @@ export const completionMoves = (
     const gateJustPassed = stayedInLane && gatePassesNow && !moveGatePasses(previousTicket)
     const runLaneId = ticket.agentRun?.laneId ?? ticket.laneId
     const runCompleted = alsoCompletedIds.includes(ticket.id) && runLaneId === ticket.laneId
-    return gateJustPassed || runCompleted
+    const alreadyReady = ticket.readyLaneId === ticket.laneId
+    const newlyFinishedByMerge = !alreadyReady && isFinishedByMerge(ticket, nextBoard)
+    return gateJustPassed || runCompleted || newlyFinishedByMerge
   }
   const gateJustFailed = (ticket: Ticket) =>
     !moveGatePasses(ticket) && moveGatePasses(previousTicketById.get(ticket.id))
+  const isNoLongerReady = (ticket: Ticket) => gateJustFailed(ticket) && !isFinishedByMerge(ticket, nextBoard)
 
   const moves: CompletionMove[] = []
   const tickets = nextBoard.tickets.map((incomingTicket) => {
     const previousTicket = previousTicketById.get(incomingTicket.id)
     let ticket = withoutStaleConfirmations(incomingTicket, previousTicket)
-    if (ticket.readyLaneId && gateJustFailed(ticket)) ticket = { ...ticket, readyLaneId: undefined }
+    if (ticket.readyLaneId && isNoLongerReady(ticket)) ticket = { ...ticket, readyLaneId: undefined }
     if (ticket !== incomingTicket) ticket = { ...ticket, updatedAt: at }
     const currentLane = boardLaneById(nextBoard, ticket.laneId)
     const hiddenByWorkflow = currentLane === undefined
     if (hiddenByWorkflow || !isJustCompleted(ticket)) return ticket
-    if (!isFullAuto(ticket)) {
+    if (!isFullAuto(ticket, currentLane)) {
       if (ticket.readyLaneId === ticket.laneId) return ticket
       return { ...ticket, readyLaneId: ticket.laneId, updatedAt: at }
     }
-    const toLaneId = effectiveNextLaneId(ticket, currentLane)
-    const toLane = toLaneId ? boardLaneById(nextBoard, toLaneId) : undefined
-    const movesLane = toLane !== undefined && toLane.id !== ticket.laneId
-    if (!movesLane) return ticket
+    const toLane = reachableNextLane(ticket, nextBoard)
+    if (!toLane) return ticket
     const moved = ticketLandedInLane(ticket, toLane.id, at)
     moves.push({ ticket: moved, toLane })
     return moved

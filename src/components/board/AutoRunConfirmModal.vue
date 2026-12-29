@@ -10,12 +10,20 @@ import {
   canRunInBackground,
   effectiveMachine,
   findAgent,
+  heldTicketsText,
+  isHeld,
   isRemoteMachine,
   knownLeadOrchestratorSettings,
   knownSessionWindows,
+  laneRunner,
+  laneScriptPath,
   leadOrchestratorTabTitle,
   openWindowHint,
+  scriptMachineRefusal,
+  scriptPathRefusal,
+  scriptSectionsOf,
   sessionWindowsFor,
+  ticketNumbersText,
   type SessionWindowChoice,
   type SessionWindows,
   type SwimLane,
@@ -25,11 +33,17 @@ import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunChoice } from '@/s
 import { useMachinesStore } from '@/stores/machines'
 import { useBoardContext } from './boardContext'
 
-const props = defineProps<{ lane: SwimLane; tickets: Ticket[]; startsOrchestratorOnly?: boolean }>()
+const props = defineProps<{ lane: SwimLane; tickets: Ticket[]; startsOrchestratorOnly?: boolean; heldTickets?: Ticket[] }>()
 const emit = defineEmits<{ close: []; confirm: [choice: AutoRunChoice] }>()
 
 const { agents, autoRunDefaults, board, openInStore, preferences, projectPath, store } = useBoardContext()
 const machines = useMachinesStore()
+
+const ticketRunner = computed(() => (props.startsOrchestratorOnly ? 'none' : laneRunner(props.lane, 'agent')))
+const orchestratorRunner = computed(() => laneRunner(props.lane, 'orchestrator'))
+const showsTicketColumn = computed(() => ticketRunner.value !== 'none')
+const showsOrchestratorColumn = computed(() => orchestratorRunner.value !== 'none')
+const isTwoColumn = computed(() => showsTicketColumn.value && showsOrchestratorColumn.value)
 
 const startPicks = autoRunStartPicks(props.lane, autoRunDefaults.value, agents.value, openInStore.selectedId)
 const [onlyTicket] = props.tickets.length === 1 ? props.tickets : []
@@ -43,11 +57,35 @@ const orchestratorModel = ref(startPicks.orchestratorModel)
 const terminalId = ref(startPicks.terminalId)
 const isHeadless = computed(() => terminalId.value === HEADLESS_AUTO_RUN_ID)
 const autoApprove = ref(false)
-const offersAutoApprove = computed(() => !isHeadless.value && canAutoApprove(findAgent(agents.value, agentId.value)))
+const offersAutoApprove = computed(
+  () => ticketRunner.value === 'agent' && !isHeadless.value && canAutoApprove(findAgent(agents.value, agentId.value))
+)
+const heldTicketToRun = computed(() => props.tickets.find((ticket) => isHeld(ticket, board.value)))
+const heldExplanation = computed(() => {
+  if (heldTicketToRun.value) {
+    const { number, waitsFor = [] } = heldTicketToRun.value
+    return `#${number} is held: it waits for ${ticketNumbersText(waitsFor)}. Running it now ends the wait.`
+  }
+  return props.heldTickets?.length ? `Not included: ${heldTicketsText(props.heldTickets)}` : ''
+})
 const ticketCount = computed(() => props.tickets.length)
 const runTitle = computed(() => {
-  if (props.startsOrchestratorOnly) return `Start ${props.lane.name} orchestrator`
-  return ticketCount.value === 1 ? 'Run 1 ticket agent' : `Run ${ticketCount.value} ticket agents, one per ticket`
+  if (ticketRunner.value === 'none') {
+    return orchestratorRunner.value === 'script'
+      ? `Run ${props.lane.name} orchestrator script`
+      : `Start ${props.lane.name} orchestrator`
+  }
+  return ticketCount.value === 1
+    ? `Run 1 ticket ${ticketRunner.value}`
+    : `Run ${ticketCount.value} ticket ${ticketRunner.value}s, one per ticket`
+})
+const orchestratorAloneHint = computed(() => {
+  const isScript = orchestratorRunner.value === 'script'
+  if (laneRunner(props.lane, 'agent') === 'none') {
+    return `Nothing runs for the tickets in this lane. Only the orchestrator${isScript ? ' script' : ''} starts.`
+  }
+  if (isScript) return 'No tickets to run in this lane. Only the orchestrator script starts.'
+  return 'No tickets to run in this lane. The orchestrator starts alone and picks up tickets handed to it later.'
 })
 
 const laneMachine = ref(startPicks.machine)
@@ -57,21 +95,25 @@ const machineOf = (ticket: Ticket) => effectiveMachine(ticket, runLane.value)
 const backgroundAgents = computed(() => agents.value.filter(canRunInBackground))
 const orchestratorAgentOptions = computed(() => (isHeadless.value ? backgroundAgents.value : agents.value))
 const runsHeadlessOrchestrator = computed(() => backgroundAgents.value.some((agent) => agent.id === orchestratorAgentId.value))
-const runsOrchestrator = computed(() => !isHeadless.value || runsHeadlessOrchestrator.value)
+const startsOrchestratorAgent = computed(() => orchestratorRunner.value === 'agent')
+const runsOrchestrator = computed(
+  () => startsOrchestratorAgent.value && (!isHeadless.value || runsHeadlessOrchestrator.value)
+)
+const orchestratorScriptStartedRemote = isRemoteMachine(startPicks.orchestratorMachine)
 const orchestratorMachinesInRun = computed(() => (runsOrchestrator.value ? [orchestratorMachine.value] : []))
 const inheritedAgentLabel = computed(() => {
   if (isHeadless.value) return 'None'
-  if (!props.startsOrchestratorOnly) return 'Same as ticket agent'
+  if (ticketRunner.value === 'agent') return 'Same as ticket agent'
   return `${findAgent(agents.value, agentId.value).name} (default)`
 })
 const inheritedModelLabel = computed(() => {
   if (orchestratorAgentId.value) return 'CLI default'
-  if (!props.startsOrchestratorOnly) return 'Same as ticket model'
+  if (ticketRunner.value === 'agent') return 'Same as ticket model'
   return model.value ? `${model.value} (default)` : 'CLI default'
 })
-const splitsMachines = computed(() => !props.startsOrchestratorOnly && isHeadless.value && runsOrchestrator.value && orchestratorMachine.value !== laneMachine.value)
+const splitsMachines = computed(() => ticketRunner.value === 'agent' && isHeadless.value && runsOrchestrator.value && orchestratorMachine.value !== laneMachine.value)
 const remoteMachinesInRun = computed(() => {
-  const ticketMachines = props.tickets.map(machineOf)
+  const ticketMachines = ticketRunner.value === 'agent' ? props.tickets.map(machineOf) : []
   const machinesInRun = new Set([...ticketMachines, ...orchestratorMachinesInRun.value])
   return [...machinesInRun].filter(isRemoteMachine)
 })
@@ -87,9 +129,21 @@ const pathFieldErrors = computed(() =>
   remoteMachinesInRun.value.map((machineRef) => machines.remotePathSaveBlocker(projectPath.value, machineRef))
 )
 const blockersOutsidePathFields = computed(() => runBlockers.value.filter((blocker) => !pathFieldErrors.value.includes(blocker)))
+const scriptRefusals = computed(() => {
+  const plan = { tickets: ticketRunner.value, orchestrator: orchestratorRunner.value }
+  const pathRefusals = scriptSectionsOf(plan).map((section) => scriptPathRefusal(props.lane, section))
+  const machineRefusal = scriptMachineRefusal(props.lane, plan, props.tickets, {
+    machineOfTicket: machineOf,
+    orchestratorMachine: orchestratorMachine.value,
+    labelOf: machines.labelOf
+  })
+  return [...pathRefusals, machineRefusal].filter((refusal): refusal is string => refusal !== undefined)
+})
 const machinesReady = computed(() => machines.loaded || remoteMachinesInRun.value.length === 0)
-const needsOrchestratorAgent = computed(() => props.startsOrchestratorOnly && !runsOrchestrator.value)
-const canRun = computed(() => machinesReady.value && runBlockers.value.length === 0 && !needsOrchestratorAgent.value)
+const needsOrchestratorAgent = computed(
+  () => props.startsOrchestratorOnly && startsOrchestratorAgent.value && !runsOrchestrator.value
+)
+const canRun = computed(() => machinesReady.value && runBlockers.value.length === 0 && scriptRefusals.value.length === 0 && !needsOrchestratorAgent.value)
 
 onMounted(() => void machines.loadOnce().catch(() => undefined))
 
@@ -107,7 +161,11 @@ const unmessageableLeadAgent = computed(() => {
   return isHeadless.value && agent && !canRunInBackground(agent) ? agent : undefined
 })
 const leadLocked = computed(
-  () => leadAlreadyRunning.value || leadNeedsMessageableAgent.value || unmessageableLeadAgent.value !== undefined
+  () =>
+    leadAlreadyRunning.value ||
+    !startsOrchestratorAgent.value ||
+    leadNeedsMessageableAgent.value ||
+    unmessageableLeadAgent.value !== undefined
 )
 const sessionLead = computed(() => {
   if (props.startsOrchestratorOnly) return isHeadless.value ? 'Runs' : 'Opens in its own'
@@ -125,6 +183,10 @@ const leadSourceHint = computed(() => {
 })
 const leadHint = computed(() => {
   if (leadAlreadyRunning.value) return `Lead orchestrator already running: ${leadOrchestratorTitle.value}`
+  if (!startsOrchestratorAgent.value) {
+    const runnerName = orchestratorRunner.value === 'script' ? 'Script' : 'None'
+    return `Needs an orchestrator agent, and this lane's Orchestrator is set to ${runnerName}. Change it in lane settings.`
+  }
   if (leadNeedsMessageableAgent.value && !props.startsOrchestratorOnly) {
     return 'Headless needs an orchestrator agent that can be messaged. Pick one under Orchestrator → Agent.'
   }
@@ -151,7 +213,11 @@ const changeSessionWindow = (key: keyof SessionWindows, event: Event) => {
   const isBackToStart = checked === startingWindows[key]
   changedSessionWindows.value = isBackToStart ? otherChanges : { ...otherChanges, [key]: checked }
 }
-const offersTicketWindow = computed(() => !isHeadless.value && !props.startsOrchestratorOnly)
+const offersTicketWindow = computed(() => !isHeadless.value && isTwoColumn.value)
+const ticketWindowLabel = computed(() => {
+  const orchestratorName = orchestratorRunner.value === 'script' ? 'orchestrator script' : 'orchestrator'
+  return `Open ticket ${ticketRunner.value}s in a separate window from the ${orchestratorName}`
+})
 const offersLeadWindow = computed(() => !isHeadless.value && wantsLeadOrchestrator.value && !leadLocked.value)
 const terminalWindowHint = computed(() => {
   const terminal = TERMINAL_TARGETS.find((target) => target.id === terminalId.value)
@@ -164,7 +230,7 @@ const windowHintIdWhen = (sharesWindow: boolean) =>
 
 const placementHint = computed(() => {
   const usesWorktrees = autoRunUsesWorktrees(props.lane)
-  const onMachine = isRemoteMachine(laneMachine.value) ? ` on ${machines.labelOf(laneMachine.value)}` : ''
+  const onMachine = ticketRunner.value === 'agent' && isRemoteMachine(laneMachine.value) ? ` on ${machines.labelOf(laneMachine.value)}` : ''
   if (usesWorktrees) return `Each runs in .worktrees/tN${onMachine} on its own branch, cut from freshly fetched main.`
   return `All run in the project directory${onMachine}, on whatever branch it has checked out.`
 })
@@ -192,11 +258,17 @@ const confirm = () =>
 
 <template>
   <div class="modal-backdrop" @click.self="emit('close')">
-    <section class="modal auto-run-modal" :class="{ 'is-two-column': !startsOrchestratorOnly }" role="alertdialog" aria-labelledby="auto-run-confirm-question">
+    <section class="modal auto-run-modal" :class="{ 'is-two-column': isTwoColumn }" role="alertdialog" aria-labelledby="auto-run-confirm-question" :aria-describedby="heldExplanation ? 'auto-run-held' : undefined">
       <p class="eyebrow">Auto Run · {{ lane.name }}</p>
       <p id="auto-run-confirm-question" class="auto-run-title">{{ runTitle }}</p>
+      <p v-if="heldExplanation" id="auto-run-held" class="held-explanation">{{ heldExplanation }}</p>
       <div class="auto-run-columns">
-        <section v-if="!startsOrchestratorOnly" class="auto-run-column">
+        <section v-if="ticketRunner === 'script'" class="auto-run-column">
+          <p class="eyebrow">Ticket scripts</p>
+          <p class="auto-run-script-path agent-file-path">{{ laneScriptPath(lane, 'agent') }}</p>
+          <p class="field-hint">Runs on this Mac. Change it in lane settings.</p>
+        </section>
+        <section v-else-if="ticketRunner === 'agent'" class="auto-run-column">
           <p class="eyebrow">Ticket agents</p>
           <label>
             Agent
@@ -220,10 +292,18 @@ const confirm = () =>
             Run with --yolo: approve every command without asking
           </label>
         </section>
-        <section class="auto-run-column">
-          <p v-if="startsOrchestratorOnly" class="field-hint">
-            No tickets to run in this lane. The orchestrator starts alone and picks up tickets handed to it later.
-          </p>
+        <section v-if="orchestratorRunner === 'script'" class="auto-run-column">
+          <p v-if="startsOrchestratorOnly" class="field-hint">{{ orchestratorAloneHint }}</p>
+          <p v-else class="eyebrow">Orchestrator script</p>
+          <p class="auto-run-script-path agent-file-path">{{ laneScriptPath(lane, 'orchestrator') }}</p>
+          <p class="field-hint">Runs once, on this Mac. Change it in lane settings.</p>
+          <label v-if="orchestratorScriptStartedRemote">
+            Machine
+            <MachineSelect v-model="orchestratorMachine" />
+          </label>
+        </section>
+        <section v-else-if="orchestratorRunner === 'agent'" class="auto-run-column">
+          <p v-if="startsOrchestratorOnly" class="field-hint">{{ orchestratorAloneHint }}</p>
           <p v-else class="eyebrow">Orchestrator</p>
           <label>
             Agent
@@ -270,7 +350,7 @@ const confirm = () =>
             :aria-describedby="windowHintIdWhen(sharesTicketWindow)"
             @change="changeSessionWindow('ticketsSeparate', $event)"
           />
-          Open ticket agents in a separate window from the orchestrator
+          {{ ticketWindowLabel }}
         </label>
         <p v-if="sharesTicketWindow && terminalWindowHint" id="auto-run-window-hint" class="field-hint">{{ terminalWindowHint }}</p>
         <label class="checkbox-label">
@@ -308,6 +388,7 @@ const confirm = () =>
         />
         <p v-if="remoteMachinesInRun.length" class="field-hint">A remote repo path that doesn't exist yet is cloned from origin first.</p>
         <p v-for="blocker in blockersOutsidePathFields" :key="blocker" class="field-hint field-error">{{ blocker }}</p>
+        <p v-for="refusal in scriptRefusals" :key="refusal" class="field-hint field-error" role="alert">{{ refusal }}</p>
         <p v-if="needsOrchestratorAgent" id="auto-run-needs-orchestrator-agent" class="field-hint">Pick an orchestrator agent to start.</p>
       </div>
       <div class="modal-actions">
@@ -317,7 +398,7 @@ const confirm = () =>
           :aria-describedby="needsOrchestratorAgent ? 'auto-run-needs-orchestrator-agent' : undefined"
           @click="confirm"
         >
-          Run
+          {{ heldTicketToRun ? 'Run anyway' : 'Run' }}
         </button>
       </div>
     </section>

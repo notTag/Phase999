@@ -75,9 +75,9 @@ describe('LaneSettingsModal Full auto', () => {
     expect(toggle.text()).toContain(label)
     expect(toggle.text()).not.toMatch(/[●○]/)
     expect(toggle.attributes('title')).toContain(hoverState)
-    expect(toggle.attributes('title')).toContain('new tickets created in this lane start with Full auto on')
+    expect(toggle.attributes('title')).toContain('Off overrides them')
     expect(explanation.text()).toBe(
-      'Full auto: new tickets created in this lane start with Full auto on. Tickets already on the board keep their own setting. Next Lane rules (and their Otherwise lane) set where a ticket moves when its checklist is done.'
+      "Full auto: tickets with Full auto on run unattended in this lane. Off overrides them: no agent starts on its own, and finished tickets wait here. Tickets keep their own setting, and an agent that is already running isn't stopped. New tickets copy this lane's setting. Next Lane rules (and their Otherwise lane) set where a ticket moves when its work in the lane is finished."
     )
   })
 

@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import OfflineBadge from '@/components/OfflineBadge.vue'
 import OpenInPicker from '@/components/OpenInPicker.vue'
+import SupportButton from '@/components/SupportButton.vue'
 import TitlebarOverflow, { TITLEBAR_OVERFLOW_MENU } from '@/components/TitlebarOverflow.vue'
 import { lockedControl } from '@/components/lockedAttributes'
 import WorkflowPicker from '@/components/WorkflowPicker.vue'
@@ -76,6 +77,7 @@ defineExpose({ focusOpenTab })
           {{ pullingIssues ? 'Pulling…' : '⇣ Pull issues' }}
         </button>
         <button class="secondary" title="Create swim lane" v-bind="lockedControl(activeWorkflowLockedReason)" @click="emit('newLane')">+ Swim lane</button>
+        <SupportButton />
       </Teleport>
       <button class="secondary" title="Settings" @click="emit('toggleSettings')">⚙ Settings</button>
       <TitlebarOverflow ref="overflowMenu" v-model:collapsed="actionsCollapsed" />

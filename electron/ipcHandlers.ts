@@ -16,10 +16,20 @@ import {
   resolveAgentMarkdownPath
 } from './agentMarkdown.js'
 import { killHeadlessRun, runAgentHeadlessWithRetry } from './agentRun.js'
-import { killAgentSession, localProcessHost, remoteProcessHost } from './agentSessionKill.js'
+import { killAgentSession, localProcessHost, remoteProcessHost, sessionLiveness } from './agentSessionKill.js'
 import { isBackgroundId, runningBackgroundIds, startBackgroundAgent, stopBackgroundAgent } from './backgroundAgent.js'
 import { parseGithubRepo, resolveGithubToken } from './github.js'
-import { promptFolderStatus, trashPromptFolder, type TrashItem } from './lanePromptFolder.js'
+import {
+  checkedLaneScript,
+  headlessScriptOutcome,
+  laneScriptRefusal,
+  orchestratorScriptEnvironment,
+  runHeadlessScript,
+  scriptShellCommand,
+  stopHeadlessScript,
+  ticketScriptEnvironment
+} from './laneScripts.js'
+import { loadFolderLanes, promptFolderStatus, trashPromptFolder, type FolderLanes, type TrashItem } from './lanePromptFolder.js'
 import { createGithubRequest } from './githubRequest.js'
 import { findTicketPullRequest } from './ticketPullRequest.js'
 import {
@@ -27,9 +37,13 @@ import {
   TICKET_PATCH_KEYS,
   invalidPatchError,
   isAutoRunTicketLaunch,
+  isHeadlessScriptRequest,
+  isLaneScriptLaunch,
+  isLaneSectionList,
   isLeadOrchestratorSettingsPatch,
   isNewProjectRequest,
   isProjectPatch,
+  isScriptRunRefList,
   isPhase999State,
   isStringArray,
   isSwimLane,
@@ -71,14 +85,22 @@ import {
   testConnection
 } from './sshHosts.js'
 import { scanProjectDirectories } from './scanner/projectScanner.js'
-import { clearExitMarkers, commandMarkingExit, withExitMarkers } from './tabExitMarkers.js'
+import {
+  clearExitMarkers,
+  commandMarkingExit,
+  markedExitCode,
+  markerNameOf,
+  scriptMarkingExitCode,
+  withExitMarkers
+} from './tabExitMarkers.js'
 import type {
   CopiedPromptPaths,
   CopyLanePrompts,
   LanePrompts,
-  StateRepository,
   WorkflowPromptFiles
 } from './storage/stateRepository.js'
+import type { StateStorage } from './storage/storage.js'
+import { closeEndedTab, endAndCloseTab, findTab } from './terminalTabClose.js'
 import {
   WARP_LAUNCH_CONFIG_PREFIX,
   WARP_TAB_CONFIG_PREFIX,
@@ -93,6 +115,7 @@ import {
   warpLaunchConfigYaml,
   warpTabConfigToml
 } from './terminalLaunch.js'
+import { canFailurePass } from './passingFailure.js'
 import { isWorktreeOf, prepareTicketWorktrees, readOriginUrl } from './ticketWorktree.js'
 import {
   copyTicketImages,
@@ -131,15 +154,23 @@ import {
   isRemoteMachine,
   isSessionWindowChoice,
   LOCAL_MACHINE,
+  isTicketNumberList,
   isUuid,
   needsOwnWindows,
+  orchestratorTabTitle,
   sessionWindowsFor,
   shellQuote,
   toPullRequestStatus,
   type Agent,
   type AgentRetryEvent,
   type AutoRunTicketLaunch,
+  type LaneSection,
+  type ScriptOutcome,
+  type ScriptRunRef,
+  type Ticket,
   type SessionWindowGroup,
+  type TabClose,
+  type TabFind,
   type TabFocusResult,
   type TerminalTab,
   type SwimLane,
@@ -175,6 +206,7 @@ export interface HandlerDependencies {
   // Runs recorded as running before this moment belong to a process that is gone.
   startedAt: string
   databasePath: string
+  scriptDatabasePath?: string
   tabExitMarkerDirectory: string
   // Absolute path of the chosen folder, or null when the user cancels.
   pickDirectory: (caller: CallContext) => Promise<string | null>
@@ -197,7 +229,7 @@ type TerminalCommandRunner = (
 ) => Promise<unknown>
 
 export interface CallContext {
-  repository: StateRepository
+  repository: StateStorage
   onAgentRetry: (notice: AgentRetryEvent) => void
   onScanProgress: (progress: ScanProgress) => void
   // Runs the listener when the caller's page reloads or closes; returns an unsubscribe.
@@ -209,6 +241,8 @@ export type IpcHandler = (payload: unknown, context: CallContext) => unknown
 export const normalizePath = (value: string) => path.resolve(value).split(path.sep).join(path.posix.sep)
 
 const WARP_CONFIG_LIFETIME_MS = 60_000
+
+const SCRIPT_TAB_START_MS = 30_000
 
 const requestGithub = createGithubRequest(fetch, resolveGithubToken, APP_NAME)
 
@@ -241,11 +275,14 @@ const reportPullRequests = async (githubUrl: string | undefined, range: ReportRa
 const isInsideAny = (target: string, parents: string[]) =>
   parents.some((parent) => target === parent || target.startsWith(`${parent}/`))
 
-const scanDirectoriesOf = (repository: StateRepository) => repository.scanDirectories().map(normalizePath)
+const scanDirectoriesOf = async (repository: StateStorage) => {
+  const scanDirectories = await repository.scanDirectories()
+  return scanDirectories.map(normalizePath)
+}
 
-export const assertScannedProjectPath = (repository: StateRepository, projectPath: string) => {
+export const assertScannedProjectPath = async (repository: StateStorage, projectPath: string) => {
   const normalized = normalizePath(projectPath)
-  if (!isInsideAny(normalized, scanDirectoriesOf(repository))) {
+  if (!isInsideAny(normalized, await scanDirectoriesOf(repository))) {
     throw new Error('Project path is outside configured scan directories.')
   }
   return normalized
@@ -309,15 +346,15 @@ const readLanePrompts = (scanDirectories: string[], projectPath: string, lane: S
 const wasDroppedByPreVerbatimPublish = (kind: LaneMarkdownKind, prompt: string, lane: SwimLane) =>
   kind === 'orchestrator' ? isAppWrittenOrchestratorCopy(prompt) : isAppWrittenAgentCopy(prompt, lane)
 
-const publishPromptFiles = (repository: StateRepository, projectPath: string): Pick<WorkflowPromptFiles, 'read'> => {
-  const scanDirectories = scanDirectoriesOf(repository)
+const publishPromptFiles = async (repository: StateStorage, projectPath: string): Promise<Pick<WorkflowPromptFiles, 'read'>> => {
+  const scanDirectories = await scanDirectoriesOf(repository)
   const readPublishable = (lane: SwimLane): [string, LanePrompts] => [lane.id, readLanePrompts(scanDirectories, projectPath, lane, true)]
   return { read: (lanes) => Object.fromEntries(lanes.map(readPublishable)) }
 }
 
-const freePromptCopyFolder = (repository: StateRepository, projectPath: string, laneName: string, workflowName: string) => {
+const freePromptCopyFolder = (folderLanes: FolderLanes, projectPath: string, laneName: string, workflowName: string) => {
   const isTaken = (folderName: string) => {
-    const { exists, sharedWith } = promptFolderStatus(repository, projectPath, folderName)
+    const { exists, sharedWith } = promptFolderStatus(folderLanes, projectPath, folderName)
     return exists || sharedWith !== undefined
   }
   const baseName = `${laneFolderName(laneName)}-${laneFolderName(workflowName)}`
@@ -326,8 +363,9 @@ const freePromptCopyFolder = (repository: StateRepository, projectPath: string, 
   return defaultLaneFolderPath(projectPath, folderName)
 }
 
-const workflowPromptFiles = (repository: StateRepository, projectPath: string) => {
-  const scanDirectories = scanDirectoriesOf(repository)
+const workflowPromptFiles = async (repository: StateStorage, projectPath: string) => {
+  const scanDirectories = await scanDirectoriesOf(repository)
+  const folderLanes = await loadFolderLanes(repository, projectPath)
   const contentBeforeWrite = new Map<string, string | null>()
   const createdFolders: string[] = []
 
@@ -361,7 +399,7 @@ const workflowPromptFiles = (repository: StateRepository, projectPath: string) =
   }
 
   const writeToSeparateFolder = (lane: SwimLane, prompts: LanePrompts, workflowName: string): CopiedPromptPaths => {
-    const folderPath = freePromptCopyFolder(repository, projectPath, lane.name, workflowName)
+    const folderPath = freePromptCopyFolder(folderLanes, projectPath, lane.name, workflowName)
     const createdFolder = mkdirSync(folderPath, { recursive: true })
     if (createdFolder) createdFolders.push(createdFolder)
     const agentFilePath = path.join(folderPath, PROMPT_FILE_NAMES.agent)
@@ -420,7 +458,12 @@ const workflowPromptFiles = (repository: StateRepository, projectPath: string) =
     return Object.fromEntries(promptsByLane)
   }
 
-  const promptFiles: WorkflowPromptFiles = { read: readPrompts, write: writePrompts }
+  const keepWritten = () => {
+    contentBeforeWrite.clear()
+    createdFolders.length = 0
+  }
+
+  const promptFiles: WorkflowPromptFiles = { read: readPrompts, write: writePrompts, keepWritten }
 
   const restore = () => {
     for (const [promptPath, previousContent] of contentBeforeWrite) {
@@ -433,22 +476,23 @@ const workflowPromptFiles = (repository: StateRepository, projectPath: string) =
   return { promptFiles, restore }
 }
 
-const withPromptFiles = <Result>(
-  repository: StateRepository,
+const withPromptFiles = async <Result>(
+  repository: StateStorage,
   projectPath: string,
-  apply: (promptFiles: WorkflowPromptFiles) => Result
-): Result => {
-  const { promptFiles, restore } = workflowPromptFiles(repository, projectPath)
+  apply: (promptFiles: WorkflowPromptFiles) => Promise<Result>
+): Promise<Result> => {
+  const { promptFiles, restore } = await workflowPromptFiles(repository, projectPath)
   try {
-    return apply(promptFiles)
+    return await apply(promptFiles)
   } catch (error) {
     restore()
     throw error
   }
 }
 
-const lanePromptCopier = (repository: StateRepository, projectPath: string) => {
-  const scanDirectories = scanDirectoriesOf(repository)
+const lanePromptCopier = async (repository: StateStorage, projectPath: string) => {
+  const scanDirectories = await scanDirectoriesOf(repository)
+  const folderLanes = await loadFolderLanes(repository, projectPath)
   const createdFolders: string[] = []
 
   const readCopyable = (lane: SwimLane, kind: LaneMarkdownKind) => readLanePrompt(scanDirectories, projectPath, lane, kind, 'clone')
@@ -463,7 +507,7 @@ const lanePromptCopier = (repository: StateRepository, projectPath: string) => {
     const agentPrompt = readCopyable(lane, 'agent')
     const orchestratorPrompt = readCopyable(lane, 'orchestrator')
     if (!agentPrompt && !orchestratorPrompt) return undefined
-    const folderPath = freePromptCopyFolder(repository, projectPath, lane.name, workflowName)
+    const folderPath = freePromptCopyFolder(folderLanes, projectPath, lane.name, workflowName)
     const createdFolder = mkdirSync(folderPath, { recursive: true })
     if (createdFolder) createdFolders.push(createdFolder)
     return {
@@ -482,25 +526,29 @@ const lanePromptCopier = (repository: StateRepository, projectPath: string) => {
     for (const folder of createdFolders) rmSync(folder, { recursive: true, force: true })
   }
 
-  return { copyPrompts, removeCopies }
+  const keepCopies = () => {
+    createdFolders.length = 0
+  }
+
+  return { copyPrompts, keepCopies, removeCopies }
 }
 
-const pullSharedWorkflowUpdates = (repository: StateRepository, projectPaths: string[]) =>
+const pullSharedWorkflowUpdates = (repository: StateStorage, projectPaths: string[]) =>
   pullSharedUpdates(repository, projectPaths, (projectPath) =>
     withPromptFiles(repository, projectPath, (promptFiles) => repository.pullWorkflowUpdates(projectPath, promptFiles))
   )
 
-const pullEachLaneUpdate = (repository: StateRepository, projectPath: string) => {
-  for (const laneId of repository.outdatedLinkedLaneIds(projectPath)) {
+const pullEachLaneUpdate = async (repository: StateStorage, projectPath: string) => {
+  for (const laneId of await repository.outdatedLinkedLaneIds(projectPath)) {
     try {
-      withPromptFiles(repository, projectPath, (promptFiles) => repository.pullLaneUpdate(projectPath, laneId, promptFiles))
+      await withPromptFiles(repository, projectPath, (promptFiles) => repository.pullLaneUpdate(projectPath, laneId, promptFiles))
     } catch {
       continue
     }
   }
 }
 
-const pullSharedLaneUpdates = (repository: StateRepository, projectPaths: string[]) =>
+const pullSharedLaneUpdates = (repository: StateStorage, projectPaths: string[]) =>
   pullSharedUpdates(repository, projectPaths, (projectPath) => pullEachLaneUpdate(repository, projectPath))
 
 const assertNoAgentsRunning = async (projectPath: string, action: WorkflowAction) => {
@@ -508,10 +556,10 @@ const assertNoAgentsRunning = async (projectPath: string, action: WorkflowAction
   if (runningAgents[projectPath]) throw new Error(workflowBlockedTitle(action, []))
 }
 
-type SharedUpdatePull = (projectPath: string) => void
+type SharedUpdatePull = (projectPath: string) => Promise<unknown>
 
-const pullSharedUpdates = async (repository: StateRepository, projectPaths: string[], pull: SharedUpdatePull) => {
-  const scanDirectories = scanDirectoriesOf(repository)
+const pullSharedUpdates = async (repository: StateStorage, projectPaths: string[], pull: SharedUpdatePull) => {
+  const scanDirectories = await scanDirectoriesOf(repository)
   const scannedPaths = projectPaths.filter((projectPath) => isInsideAny(projectPath, scanDirectories))
   if (scannedPaths.length === 0) return
   const runningAgents = await runningAgentsByProject(scannedPaths).catch(() => undefined)
@@ -519,15 +567,15 @@ const pullSharedUpdates = async (repository: StateRepository, projectPaths: stri
   const idlePaths = scannedPaths.filter((projectPath) => !runningAgents[projectPath])
   for (const projectPath of idlePaths) {
     try {
-      pull(projectPath)
+      await pull(projectPath)
     } catch {
       continue
     }
   }
 }
 
-const withDefaultLaneMarkdownFiles = (repository: StateRepository, projectPath: string, lane: SwimLane): SwimLane => {
-  if (!existsSync(projectPath) || repository.isActiveWorkflowLocked(projectPath)) return lane
+const withDefaultLaneMarkdownFiles = async (repository: StateStorage, projectPath: string, lane: SwimLane): Promise<SwimLane> => {
+  if (!existsSync(projectPath) || (await repository.isActiveWorkflowLocked(projectPath))) return lane
   const laneFolder = { projectPath, laneName: lane.name }
   const patch: LaneWritePatch = {}
   if (!lane.agentFilePath.trim()) {
@@ -545,27 +593,55 @@ const SESSION_NAME_MAX_LENGTH = 200
 const isSessionName = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== '' && value.length <= SESSION_NAME_MAX_LENGTH && !/\p{Cc}/u.test(value)
 
-const backgroundAgentOf = (repository: StateRepository, agentId: unknown): Agent => {
+const backgroundAgentOf = (repository: StateStorage, agentId: unknown): Agent => {
   const agent = availableAgents({}).find((entry) => entry.id === agentId)
   if (!agent) throw new Error(`Unknown agent: ${String(agentId)}`)
   if (!canRunInBackground(agent)) throw new Error(`${agent.name} cannot run in the background.`)
   return agent
 }
 
-const agentRunDirectory = async (repository: StateRepository, projectPath: string, cwd: string | undefined) => {
+const sessionWordRunsOf = (sessionId: string): string[][] =>
+  availableAgents({}).flatMap((agent) => [agentSessionWords(agent, sessionId), agentResumeWords(agent, sessionId)])
+
+const agentRunDirectory = async (repository: StateStorage, projectPath: string, cwd: string | undefined) => {
   if (cwd === undefined) return projectPath
   if (normalizePath(cwd) === projectPath) return projectPath
-  assertScannedProjectPath(repository, cwd)
+  await assertScannedProjectPath(repository, cwd)
   const requestedDirectory = realpathSync(cwd)
   const isProjectWorktree = await isWorktreeOf(projectPath, requestedDirectory)
   if (!isProjectWorktree) throw new Error('Agent directory is not a worktree of this project.')
   return requestedDirectory
 }
 
+const savedLane = async (repository: StateStorage, projectPath: string, laneId: string): Promise<SwimLane> => {
+  const lane = await repository.lane(projectPath, laneId)
+  if (!lane) throw new Error('That lane is no longer on the board.')
+  return lane
+}
+
+const savedTickets = async (repository: StateStorage, projectPath: string, ticketIds: string[]): Promise<Ticket[]> => {
+  const state = await repository.peekState()
+  const ticketById = new Map(state.boards?.[projectPath]?.tickets.map((ticket) => [ticket.id, ticket]))
+  return ticketIds.map((ticketId) => {
+    const ticket = ticketById.get(ticketId)
+    if (!ticket) throw new Error('That ticket is no longer on the board.')
+    return ticket
+  })
+}
+
 // Two lanes started back to back hand Warp two URIs at once, and Warp dropped
 // one of them in the #116 repro, so launches are queued the same way Ghostty's
 // are. A failed launch rejects to its caller without stalling the queue.
 let warpLaunchQueue: Promise<unknown> = Promise.resolve()
+
+const runOsascript = (args: string[]): Promise<string> => run('osascript', args)
+
+const terminalTabOf = (payload: unknown, invalidMessage: string): { targetId: string; title: string } => {
+  const { targetId, title } = (payload ?? {}) as { targetId?: unknown; title?: unknown }
+  const isTerminalTarget = TERMINAL_TARGETS.some((target) => target.id === targetId)
+  if (!isTerminalTarget || typeof targetId !== 'string' || typeof title !== 'string') throw new Error(invalidMessage)
+  return { targetId, title }
+}
 
 const isTerminalRunning = async (targetId: string): Promise<boolean> => {
   const terminal = TERMINAL_TARGETS.find((target) => target.id === targetId)
@@ -577,13 +653,13 @@ const isTerminalRunning = async (targetId: string): Promise<boolean> => {
 export const createIpcHandlers = (dependencies: HandlerDependencies): Record<IpcChannel, IpcHandler> => {
   const { tabExitMarkerDirectory } = dependencies
   const listConfigHosts = dependencies.listSshConfigHosts ?? defaultConfigHostLister
-  const machineSettingsOf = (repository: StateRepository) => readMachineSettings(repository, listConfigHosts)
-  const backgroundRunPlace = async (repository: StateRepository, projectPath: unknown, machine: unknown, remotePath: unknown) => {
+  const machineSettingsOf = (repository: StateStorage) => readMachineSettings(repository, listConfigHosts)
+  const backgroundRunPlace = async (repository: StateStorage, projectPath: unknown, machine: unknown, remotePath: unknown) => {
     if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
-    const normalized = assertScannedProjectPath(repository, projectPath)
+    const normalized = await assertScannedProjectPath(repository, projectPath)
     const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
     if (!isRemote) return { directory: normalized, remote: undefined }
-    const remote = resolveRemoteRun(machine, remotePath, machineSettingsOf(repository))
+    const remote = resolveRemoteRun(machine, remotePath, await machineSettingsOf(repository))
     const { remoteRoot } = await prepareRemoteRun(remote, [], false, () => readOriginUrl(normalized))
     return { directory: remoteRunDirectory(remoteRoot, undefined), remote: remote.machine }
   }
@@ -676,26 +752,50 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     return keepInFront(caller, launch)
   }
 
+  const scriptTabOpenedAt = new Map<string, number>()
+
+  const closeFinishedScriptTab = async (targetId: string, title: string) => {
+    if (markedExitCode(tabExitMarkerDirectory, title) === undefined) return
+    const find = await findTab(targetId, title, { runOsascript })
+    if (find.outcome === 'found') await closeEndedTab(targetId, title, find.reference, { runOsascript })
+  }
+
+  const checkedScriptPaths = (lane: SwimLane, sections: LaneSection[]): Partial<Record<LaneSection, string>> => {
+    const paths = sections.map((section) => [section, checkedLaneScript(lane, section, dependencies.homeDirectory)])
+    return Object.fromEntries(paths)
+  }
+
+  const scriptOutcomeOf = ({ runId, tabTitle }: ScriptRunRef, processList: string): ScriptOutcome => {
+    if (tabTitle === undefined) return runId ? headlessScriptOutcome(runId) : 'gone'
+    const exitCode = markedExitCode(tabExitMarkerDirectory, tabTitle)
+    if (exitCode !== undefined) return { exitCode, output: '', stopped: false }
+    const isListed = processList.includes(markerNameOf(tabExitMarkerDirectory, tabTitle))
+    const openedAt = scriptTabOpenedAt.get(tabTitle) ?? 0
+    const isStillStarting = Date.now() - openedAt < SCRIPT_TAB_START_MS
+    return isListed || isStillStarting ? 'running' : 'gone'
+  }
+
   const { attachmentsRoot } = dependencies
-  const activeScans = new Map<StateRepository, AbortController>()
+  const activeScans = new Map<StateStorage, AbortController>()
 
   return {
     'project-state:get': async (_payload, { repository }) => {
-      await pullSharedWorkflowUpdates(repository, repository.boardsWithWorkflowUpdates())
-      await pullSharedLaneUpdates(repository, repository.boardsWithLaneUpdates())
-      return toPlainJson(repository.getState())
+      await pullSharedWorkflowUpdates(repository, await repository.boardsWithWorkflowUpdates())
+      await pullSharedLaneUpdates(repository, await repository.boardsWithLaneUpdates())
+      return toPlainJson(await repository.getState())
     },
 
     // Null when nothing outside this caller wrote since its last read, so the
     // renderer can call this freely without re-reading the whole database.
-    'project-state:refresh': (_payload, { repository }) => {
+    'project-state:refresh': async (_payload, { repository }) => {
       if (!repository.hasExternalChanges()) return null
-      return toPlainJson(repository.getState())
+      return toPlainJson(await repository.getState())
     },
 
-    'project-state:save': (state, { repository }) => {
+    'project-state:save': async (state, { repository }) => {
       if (!isPhase999State(state)) throw new Error('Invalid project state payload.')
-      return toPlainJson(repository.saveState({
+      if (!repository.hasBaseline) throw new Error('Your projects have not loaded yet, so nothing was saved. Try again once they have.')
+      return toPlainJson(await repository.saveState({
         ...state,
         scanDirectories: state.scanDirectories.map(normalizePath),
         hiddenPaths: state.hiddenPaths.map(normalizePath),
@@ -706,24 +806,32 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     // Per-entity writes: ordinary edits send only the entity they touch. Each
     // returns the row as stored, never a state re-read; outside changes still
     // arrive through project-state:refresh.
-    'ticket:create': (payload, { repository }) => {
+    'ticket:create': async (payload, { repository }) => {
       const { projectPath, ticket } = (payload ?? {}) as { projectPath?: unknown; ticket?: unknown }
       if (typeof projectPath !== 'string' || !isTicket(ticket)) throw new Error('Invalid ticket create payload.')
-      return toPlainJson(repository.createTicket(normalizePath(projectPath), ticket))
+      return toPlainJson(await repository.createTicket(normalizePath(projectPath), ticket))
     },
 
-    'ticket:update': (payload, { repository }) => {
+    'ticket:update': async (payload, { repository }) => {
       const { id, patch } = (payload ?? {}) as { id?: unknown; patch?: unknown }
       if (typeof id !== 'string') throw new Error('Invalid ticket update payload.')
       const rejection = patchRejection(TICKET_PATCH_KEYS, patch)
       if (rejection !== undefined) throw invalidPatchError('ticket', rejection)
-      return toPlainJson(repository.updateTicket(id, patch as TicketWritePatch))
+      return toPlainJson(await repository.updateTicket(id, patch as TicketWritePatch))
     },
 
-    'ticket:delete': (payload, { repository }) => {
+    'ticket:settle-wait': async (payload, { repository }) => {
+      const { id, awaited, remaining } = (payload ?? {}) as { id?: unknown; awaited?: unknown; remaining?: unknown }
+      const areNumberLists = isTicketNumberList(awaited) && isTicketNumberList(remaining)
+      const onlyShortens = areNumberLists && remaining.every((number) => awaited.includes(number))
+      if (typeof id !== 'string' || !onlyShortens) throw new Error('Invalid ticket wait payload.')
+      return toPlainJson(await repository.settleTicketWait(id, awaited, remaining))
+    },
+
+    'ticket:delete': async (payload, { repository }) => {
       const { id } = (payload ?? {}) as { id?: unknown }
       if (typeof id !== 'string') throw new Error('Invalid ticket delete payload.')
-      repository.deleteTicket(id)
+      await repository.deleteTicket(id)
       // The row is already gone, so a cleanup failure must not report a failed delete.
       try {
         removeTicketImages(attachmentsRoot, id)
@@ -771,30 +879,30 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (failureMessage) throw new Error(failureMessage)
     },
 
-    'lane:create': (payload, { repository }) => {
+    'lane:create': async (payload, { repository }) => {
       const { projectPath, lane } = (payload ?? {}) as { projectPath?: unknown; lane?: unknown }
       if (typeof projectPath !== 'string' || !isSwimLane(lane)) throw new Error('Invalid lane create payload.')
       const normalized = normalizePath(projectPath)
-      const created = repository.createSwimLane(normalized, lane)
-      const projectIsScanned = isInsideAny(normalized, scanDirectoriesOf(repository))
+      const created = await repository.createSwimLane(normalized, lane)
+      const projectIsScanned = isInsideAny(normalized, await scanDirectoriesOf(repository))
       if (!projectIsScanned) return toPlainJson(created)
       try {
-        return toPlainJson(withDefaultLaneMarkdownFiles(repository, normalized, created))
+        return toPlainJson(await withDefaultLaneMarkdownFiles(repository, normalized, created))
       } catch {
         return toPlainJson(created)
       }
     },
 
-    'lane:ensure-markdown-files': (payload, { repository }) => {
+    'lane:ensure-markdown-files': async (payload, { repository }) => {
       const { projectPath, laneId } = (payload ?? {}) as { projectPath?: unknown; laneId?: unknown }
       if (typeof projectPath !== 'string' || typeof laneId !== 'string') throw new Error('Invalid lane markdown payload.')
-      const normalized = assertScannedProjectPath(repository, projectPath)
-      const lane = repository.lane(normalized, laneId)
+      const normalized = await assertScannedProjectPath(repository, projectPath)
+      const lane = await repository.lane(normalized, laneId)
       if (!lane) return null
-      return toPlainJson(withDefaultLaneMarkdownFiles(repository, normalized, lane))
+      return toPlainJson(await withDefaultLaneMarkdownFiles(repository, normalized, lane))
     },
 
-    'lane:update': (payload, { repository }) => {
+    'lane:update': async (payload, { repository }) => {
       const { projectPath, laneId, patch, workflowId } = (payload ?? {}) as {
         projectPath?: unknown
         laneId?: unknown
@@ -811,36 +919,36 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const lanePatch = patch as LaneWritePatch
       const updated =
         workflowId === undefined
-          ? repository.updateSwimLane(normalized, laneId, lanePatch)
-          : repository.updateWorkflowLane(normalized, workflowId, laneId, lanePatch)
+          ? await repository.updateSwimLane(normalized, laneId, lanePatch)
+          : await repository.updateWorkflowLane(normalized, workflowId, laneId, lanePatch)
       return toPlainJson(updated)
     },
 
-    'lane:reorder': (payload, { repository }) => {
+    'lane:reorder': async (payload, { repository }) => {
       const { projectPath, laneIds } = (payload ?? {}) as { projectPath?: unknown; laneIds?: unknown }
       if (typeof projectPath !== 'string' || !isStringArray(laneIds)) throw new Error('Invalid lane reorder payload.')
-      repository.reorderSwimLanes(normalizePath(projectPath), laneIds)
+      await repository.reorderSwimLanes(normalizePath(projectPath), laneIds)
     },
 
-    'lane:delete': (payload, { repository }) => {
+    'lane:delete': async (payload, { repository }) => {
       const { projectPath, laneId } = (payload ?? {}) as { projectPath?: unknown; laneId?: unknown }
       if (typeof projectPath !== 'string' || typeof laneId !== 'string') throw new Error('Invalid lane delete payload.')
-      repository.deleteSwimLane(normalizePath(projectPath), laneId)
+      await repository.deleteSwimLane(normalizePath(projectPath), laneId)
     },
 
-    'lane:prompt-folder-status': (payload, { repository }) => {
+    'lane:prompt-folder-status': async (payload, { repository }) => {
       const { projectPath, laneId } = (payload ?? {}) as { projectPath?: unknown; laneId?: unknown }
       if (typeof projectPath !== 'string' || typeof laneId !== 'string') throw new Error('Invalid prompt folder payload.')
-      const normalized = assertScannedProjectPath(repository, projectPath)
-      const lane = repository.lane(normalized, laneId)
+      const normalized = await assertScannedProjectPath(repository, projectPath)
+      const lane = await repository.lane(normalized, laneId)
       if (!lane) return null
-      return toPlainJson(promptFolderStatus(repository, normalized, lane.name, lane.id))
+      return toPlainJson(promptFolderStatus(await loadFolderLanes(repository, normalized), normalized, lane.name, lane.id))
     },
 
     'lane:trash-prompt-folder': async (payload, { repository }) => {
       const { projectPath, laneName } = (payload ?? {}) as { projectPath?: unknown; laneName?: unknown }
       if (typeof projectPath !== 'string' || typeof laneName !== 'string') throw new Error('Invalid prompt folder payload.')
-      const normalized = assertScannedProjectPath(repository, projectPath)
+      const normalized = await assertScannedProjectPath(repository, projectPath)
       await trashPromptFolder(repository, normalized, laneName, dependencies.trashItem)
     },
 
@@ -848,28 +956,30 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
       if (typeof projectPath !== 'string' || typeof workflowId !== 'string') throw new Error('Invalid workflow activate payload.')
       const normalized = normalizePath(projectPath)
-      const boardHasUpdates = repository.boardsWithWorkflowUpdates().includes(normalized)
+      const boardsWithWorkflowUpdates = await repository.boardsWithWorkflowUpdates()
+      const boardHasUpdates = boardsWithWorkflowUpdates.includes(normalized)
       if (boardHasUpdates) await pullSharedWorkflowUpdates(repository, [normalized])
-      const activated = repository.activateWorkflow(normalized, workflowId)
-      const laneUpdatesWaiting = repository.boardsWithLaneUpdates().includes(normalized)
+      const activated = await repository.activateWorkflow(normalized, workflowId)
+      const boardsWithLaneUpdates = await repository.boardsWithLaneUpdates()
+      const laneUpdatesWaiting = boardsWithLaneUpdates.includes(normalized)
       if (!laneUpdatesWaiting) return toPlainJson(activated)
       await pullSharedLaneUpdates(repository, [normalized])
-      return toPlainJson(repository.getState())
+      return toPlainJson(await repository.getState())
     },
 
-    'workflow:createEmpty': (payload, { repository }) => {
+    'workflow:createEmpty': async (payload, { repository }) => {
       const { projectPath, name } = (payload ?? {}) as { projectPath?: unknown; name?: unknown }
       if (typeof projectPath !== 'string' || typeof name !== 'string') throw new Error('Invalid workflow create payload.')
-      return toPlainJson(repository.createEmptyWorkflow(normalizePath(projectPath), name))
+      return toPlainJson(await repository.createEmptyWorkflow(normalizePath(projectPath), name))
     },
 
-    'workflow:clone': (payload, { repository }) => {
+    'workflow:clone': async (payload, { repository }) => {
       const { projectPath, name } = (payload ?? {}) as { projectPath?: unknown; name?: unknown }
       if (typeof projectPath !== 'string' || typeof name !== 'string') throw new Error('Invalid workflow clone payload.')
-      const normalized = assertScannedProjectPath(repository, projectPath)
-      const { copyPrompts, removeCopies } = lanePromptCopier(repository, normalized)
+      const normalized = await assertScannedProjectPath(repository, projectPath)
+      const { copyPrompts, keepCopies, removeCopies } = await lanePromptCopier(repository, normalized)
       try {
-        return toPlainJson(repository.cloneWorkflow(normalized, name, copyPrompts))
+        return toPlainJson(await repository.cloneWorkflow(normalized, name, copyPrompts, keepCopies))
       } catch (error) {
         removeCopies()
         throw error
@@ -881,58 +991,66 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (typeof projectPath !== 'string' || typeof workflowId !== 'string') throw new Error('Invalid workflow delete payload.')
       const normalized = normalizePath(projectPath)
       await assertNoAgentsRunning(normalized, 'Deleting a workflow')
-      return toPlainJson(repository.deleteWorkflow(normalized, workflowId))
+      return toPlainJson(await repository.deleteWorkflow(normalized, workflowId))
     },
 
-    'workflow:ensure': (payload, { repository }) => {
+    'workflow:ensure': async (payload, { repository }) => {
       const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
       if (typeof projectPath !== 'string') throw new Error('Invalid workflow ensure payload.')
-      return toPlainJson(repository.ensureWorkflow(normalizePath(projectPath)))
+      return toPlainJson(await repository.ensureWorkflow(normalizePath(projectPath)))
     },
 
-    'workflow:setDefault': (payload, { repository }) => {
+    'workflow:setDefault': async (payload, { repository }) => {
       const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
       const isValidWorkflowId = workflowId === null || typeof workflowId === 'string'
       if (typeof projectPath !== 'string' || !isValidWorkflowId) throw new Error('Invalid default workflow payload.')
-      return toPlainJson(repository.setDefaultWorkflow(normalizePath(projectPath), workflowId))
+      return toPlainJson(await repository.setDefaultWorkflow(normalizePath(projectPath), workflowId))
     },
 
-    'workflow:setLocked': (payload, { repository }) => {
+    'workflow:setLocked': async (payload, { repository }) => {
       const { projectPath, workflowId, locked } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown; locked?: unknown }
       const isValidPayload = typeof projectPath === 'string' && typeof workflowId === 'string' && typeof locked === 'boolean'
       if (!isValidPayload) throw new Error('Invalid workflow lock payload.')
-      return toPlainJson(repository.setWorkflowLocked(normalizePath(projectPath), workflowId, locked))
+      return toPlainJson(await repository.setWorkflowLocked(normalizePath(projectPath), workflowId, locked))
     },
 
-    'project:set-global-rules': (payload, { repository }) => {
+    'project:set-global-rules': async (payload, { repository }) => {
       const { projectPath, kind, rules } = (payload ?? {}) as { projectPath?: unknown; kind?: unknown; rules?: unknown }
       const isRuleKind = kind === 'agent' || kind === 'orchestrator'
       const isRuleList = Array.isArray(rules) && rules.every((rule) => typeof rule === 'string')
       if (typeof projectPath !== 'string' || !isRuleKind || !isRuleList) throw new Error('Invalid global rules payload.')
-      return toPlainJson(repository.setGlobalRules(normalizePath(projectPath), kind, rules))
+      return toPlainJson(await repository.setGlobalRules(normalizePath(projectPath), kind, rules))
     },
 
-    'project:set-standing-answers': (payload, { repository }) => {
+    'project:set-standing-answers': async (payload, { repository }) => {
       const { projectPath, answers } = (payload ?? {}) as { projectPath?: unknown; answers?: unknown }
       const isAnswerList = Array.isArray(answers) && answers.every((answer) => typeof answer === 'string')
       if (typeof projectPath !== 'string' || !isAnswerList) throw new Error('Invalid standing answers payload.')
-      return toPlainJson(repository.setStandingAnswers(normalizePath(projectPath), answers))
+      return toPlainJson(await repository.setStandingAnswers(normalizePath(projectPath), answers))
     },
 
-    'project:set-lead-orchestrator-prompt': (payload, { repository }) => {
+    'project:set-variables': async (payload, { repository }) => {
+      const { projectPath, variables } = (payload ?? {}) as { projectPath?: unknown; variables?: unknown }
+      const isVariable = (entry: { key?: unknown; value?: unknown } | null) => typeof entry?.key === 'string' && typeof entry.value === 'string'
+      const isVariableList = Array.isArray(variables) && variables.every(isVariable)
+      if (typeof projectPath !== 'string' || !isVariableList) throw new Error('Invalid variables payload.')
+      return toPlainJson(await repository.setVariables(normalizePath(projectPath), variables))
+    },
+
+    'project:set-lead-orchestrator-prompt': async (payload, { repository }) => {
       const { projectPath, prompt } = (payload ?? {}) as { projectPath?: unknown; prompt?: unknown }
       if (typeof projectPath !== 'string' || typeof prompt !== 'string') throw new Error('Invalid Lead orchestrator prompt payload.')
-      return toPlainJson(repository.setLeadOrchestratorPrompt(normalizePath(projectPath), prompt))
+      return toPlainJson(await repository.setLeadOrchestratorPrompt(normalizePath(projectPath), prompt))
     },
 
-    'project:update-lead-orchestrator-settings': (payload, { repository }) => {
+    'project:update-lead-orchestrator-settings': async (payload, { repository }) => {
       const { projectPath, patch } = (payload ?? {}) as { projectPath?: unknown; patch?: unknown }
       const isValidPayload = typeof projectPath === 'string' && isLeadOrchestratorSettingsPatch(patch)
       if (!isValidPayload) throw new Error('Invalid Lead orchestrator settings payload.')
-      return toPlainJson(repository.updateLeadOrchestratorSettings(normalizePath(projectPath), patch))
+      return toPlainJson(await repository.updateLeadOrchestratorSettings(normalizePath(projectPath), patch))
     },
 
-    'workflow:rename': (payload, { repository }) => {
+    'workflow:rename': async (payload, { repository }) => {
       const { projectPath, workflowId, name } = (payload ?? {}) as {
         projectPath?: unknown
         workflowId?: unknown
@@ -940,28 +1058,28 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       }
       const isValidPayload = typeof projectPath === 'string' && typeof workflowId === 'string' && typeof name === 'string'
       if (!isValidPayload) throw new Error('Invalid workflow rename payload.')
-      return toPlainJson(repository.renameWorkflow(normalizePath(projectPath), workflowId, name))
+      return toPlainJson(await repository.renameWorkflow(normalizePath(projectPath), workflowId, name))
     },
 
-    'workflow:summaries': (payload, { repository }) => {
+    'workflow:summaries': async (payload, { repository }) => {
       const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
       if (typeof projectPath !== 'string') throw new Error('Invalid workflow summaries payload.')
-      return toPlainJson(repository.workflowSummaries(normalizePath(projectPath)))
+      return toPlainJson(await repository.workflowSummaries(normalizePath(projectPath)))
     },
 
-    'lane-store:list': (_payload, { repository }) => toPlainJson(repository.listLaneStore()),
+    'lane-store:list': async (_payload, { repository }) => toPlainJson(await repository.listLaneStore()),
 
-    'lane-store:publish': (payload, { repository }) => {
+    'lane-store:publish': async (payload, { repository }) => {
       const { projectPath, laneId } = (payload ?? {}) as { projectPath?: unknown; laneId?: unknown }
       if (typeof projectPath !== 'string' || typeof laneId !== 'string') throw new Error('Invalid lane publish payload.')
-      const normalized = assertScannedProjectPath(repository, projectPath)
-      return toPlainJson(repository.publishLane(normalized, laneId, publishPromptFiles(repository, normalized)))
+      const normalized = await assertScannedProjectPath(repository, projectPath)
+      return toPlainJson(await repository.publishLane(normalized, laneId, await publishPromptFiles(repository, normalized)))
     },
 
-    'lane-store:delete': (payload, { repository }) => {
+    'lane-store:delete': async (payload, { repository }) => {
       const { entryId } = (payload ?? {}) as { entryId?: unknown }
       if (typeof entryId !== 'string') throw new Error('Invalid lane store delete payload.')
-      return toPlainJson(repository.deleteLaneStoreEntry(entryId))
+      return toPlainJson(await repository.deleteLaneStoreEntry(entryId))
     },
 
     'lane-store:add': async (payload, { repository }) => {
@@ -970,18 +1088,18 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (typeof projectPath !== 'string' || typeof entryId !== 'string' || !versionIdValid) {
         throw new Error('Invalid lane store add payload.')
       }
-      const normalized = assertScannedProjectPath(repository, projectPath)
+      const normalized = await assertScannedProjectPath(repository, projectPath)
       return toPlainJson(
-        withPromptFiles(repository, normalized, (promptFiles) =>
+        await withPromptFiles(repository, normalized, (promptFiles) =>
           repository.addLaneFromStore(normalized, entryId, promptFiles, versionId)
         )
       )
     },
 
-    'lane-store:history': (payload, { repository }) => {
+    'lane-store:history': async (payload, { repository }) => {
       const { entryId } = (payload ?? {}) as { entryId?: unknown }
       if (typeof entryId !== 'string') throw new Error('Invalid lane store history payload.')
-      return toPlainJson(repository.laneStoreHistory(entryId))
+      return toPlainJson(await repository.laneStoreHistory(entryId))
     },
 
     'lane-store:restore': async (payload, { repository }) => {
@@ -989,26 +1107,26 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (typeof projectPath !== 'string' || typeof entryId !== 'string' || typeof versionId !== 'string') {
         throw new Error('Invalid lane store restore payload.')
       }
-      const normalized = assertScannedProjectPath(repository, projectPath)
+      const normalized = await assertScannedProjectPath(repository, projectPath)
       await assertNoAgentsRunning(normalized, 'Restore')
-      repository.restoreLaneStoreVersion(normalized, entryId, versionId)
+      await repository.restoreLaneStoreVersion(normalized, entryId, versionId)
       await pullSharedLaneUpdates(repository, [normalized])
-      return toPlainJson(repository.getState())
+      return toPlainJson(await repository.getState())
     },
 
     'lane-store:get-update': async (payload, { repository }) => {
       const { projectPath, laneId } = (payload ?? {}) as { projectPath?: unknown; laneId?: unknown }
       if (typeof projectPath !== 'string' || typeof laneId !== 'string') throw new Error('Invalid lane update payload.')
-      const normalized = assertScannedProjectPath(repository, projectPath)
+      const normalized = await assertScannedProjectPath(repository, projectPath)
       await assertNoAgentsRunning(normalized, 'Get update')
       return toPlainJson(
-        withPromptFiles(repository, normalized, (promptFiles) => repository.forceLaneUpdate(normalized, laneId, promptFiles))
+        await withPromptFiles(repository, normalized, (promptFiles) => repository.forceLaneUpdate(normalized, laneId, promptFiles))
       )
     },
 
-    'workflow-store:list': (_payload, { repository }) => toPlainJson(repository.listWorkflowStore()),
+    'workflow-store:list': async (_payload, { repository }) => toPlainJson(await repository.listWorkflowStore()),
 
-    'workflow-store:publish': (payload, { repository }) => {
+    'workflow-store:publish': async (payload, { repository }) => {
       const { projectPath, workflowId, mode = 'overwrite' } = (payload ?? {}) as {
         projectPath?: unknown
         workflowId?: unknown
@@ -1016,15 +1134,15 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       }
       const validPayload = typeof projectPath === 'string' && typeof workflowId === 'string' && isPublishMode(mode)
       if (!validPayload) throw new Error('Invalid workflow publish payload.')
-      const normalized = assertScannedProjectPath(repository, projectPath)
-      const promptFiles = publishPromptFiles(repository, normalized)
-      return toPlainJson(repository.publishWorkflow(normalized, workflowId, promptFiles, mode))
+      const normalized = await assertScannedProjectPath(repository, projectPath)
+      const promptFiles = await publishPromptFiles(repository, normalized)
+      return toPlainJson(await repository.publishWorkflow(normalized, workflowId, promptFiles, mode))
     },
 
-    'workflow-store:delete': (payload, { repository }) => {
+    'workflow-store:delete': async (payload, { repository }) => {
       const { entryId } = (payload ?? {}) as { entryId?: unknown }
       if (typeof entryId !== 'string') throw new Error('Invalid workflow store delete payload.')
-      return toPlainJson(repository.deleteWorkflowStoreEntry(entryId))
+      return toPlainJson(await repository.deleteWorkflowStoreEntry(entryId))
     },
 
     'workflow-store:add': async (payload, { repository }) => {
@@ -1037,19 +1155,19 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (typeof projectPath !== 'string' || typeof entryId !== 'string' || !versionIdValid) {
         throw new Error('Invalid workflow store add payload.')
       }
-      const normalized = assertScannedProjectPath(repository, projectPath)
+      const normalized = await assertScannedProjectPath(repository, projectPath)
       await assertNoAgentsRunning(normalized, 'Adding a workflow')
       return toPlainJson(
-        withPromptFiles(repository, normalized, (promptFiles) =>
+        await withPromptFiles(repository, normalized, (promptFiles) =>
           repository.addWorkflowFromStore(normalized, entryId, promptFiles, versionId)
         )
       )
     },
 
-    'workflow-store:history': (payload, { repository }) => {
+    'workflow-store:history': async (payload, { repository }) => {
       const { entryId } = (payload ?? {}) as { entryId?: unknown }
       if (typeof entryId !== 'string') throw new Error('Invalid workflow history payload.')
-      return toPlainJson(repository.listWorkflowStoreHistory(entryId))
+      return toPlainJson(await repository.listWorkflowStoreHistory(entryId))
     },
 
     'workflow-store:restore': async (payload, { repository }) => {
@@ -1061,10 +1179,10 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (typeof projectPath !== 'string' || typeof workflowId !== 'string' || typeof versionId !== 'string') {
         throw new Error('Invalid workflow restore payload.')
       }
-      const normalized = assertScannedProjectPath(repository, projectPath)
+      const normalized = await assertScannedProjectPath(repository, projectPath)
       await assertNoAgentsRunning(normalized, 'Restore')
       return toPlainJson(
-        withPromptFiles(repository, normalized, (promptFiles) =>
+        await withPromptFiles(repository, normalized, (promptFiles) =>
           repository.restoreWorkflowStoreVersion(normalized, workflowId, versionId, promptFiles)
         )
       )
@@ -1073,19 +1191,19 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     'workflow-store:get-update': async (payload, { repository }) => {
       const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
       if (typeof projectPath !== 'string' || typeof workflowId !== 'string') throw new Error('Invalid workflow update payload.')
-      const normalized = assertScannedProjectPath(repository, projectPath)
+      const normalized = await assertScannedProjectPath(repository, projectPath)
       await assertNoAgentsRunning(normalized, 'Get update')
       return toPlainJson(
-        withPromptFiles(repository, normalized, (promptFiles) =>
+        await withPromptFiles(repository, normalized, (promptFiles) =>
           repository.forceWorkflowUpdate(normalized, workflowId, promptFiles)
         )
       )
     },
 
-    'project:update': (payload, { repository }) => {
+    'project:update': async (payload, { repository }) => {
       const { path: projectPath, patch } = (payload ?? {}) as { path?: unknown; patch?: unknown }
       if (typeof projectPath !== 'string' || !isProjectPatch(patch)) throw new Error('Invalid project update payload.')
-      return toPlainJson(repository.updateProject(normalizePath(projectPath), patch))
+      return toPlainJson(await repository.updateProject(normalizePath(projectPath), patch))
     },
 
     'projects:scan': async (payload, { repository, onScanProgress, onPageGone }) => {
@@ -1128,7 +1246,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       }
     },
 
-    'projects:scan-cancel': (_payload, { repository }) => {
+    'projects:scan-cancel': async (_payload, { repository }) => {
       activeScans.get(repository)?.abort()
     },
 
@@ -1139,21 +1257,21 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
     'project:create': async (payload, { repository }) => {
       if (!isNewProjectRequest(payload)) throw new Error('Invalid new project payload.')
-      const state = repository.peekState()
+      const state = await repository.peekState()
       const projectPaths = state.snapshot.projects.map((project) => project.path)
       const scope = { scanDirectories: state.scanDirectories, projectPaths, hiddenPaths: state.hiddenPaths }
       return createProject(payload, scope)
     },
 
-    'project:open-in': (payload, { repository }) => {
+    'project:open-in': async (payload, { repository }) => {
       const isMac = process.platform === 'darwin'
       return openProjectIn(payload, {
         assertScannedProjectPath: (projectPath) => assertScannedProjectPath(repository, projectPath),
         writeClipboard: (text) => void dependencies.writeClipboard(text),
         commandRunnerFor: openInCommandRunnerFor,
         openFolder: (appName, projectPath) => (isMac ? openWithApp(appName, projectPath) : dependencies.openPath(projectPath)),
-        remoteCommandFor: (machineRef, remotePath, command) => {
-          const settings = machineSettingsOf(repository)
+        remoteCommandFor: async (machineRef, remotePath, command) => {
+          const settings = await machineSettingsOf(repository)
           if (remotePath === undefined) return sshCommand(resolveMachine(machineRef, settings), command)
           const remote = resolveRemoteRun(machineRef, remotePath, settings)
           return sshTabCommand(remote.machine, homeRelativeRemotePath(remote.path), command)
@@ -1166,7 +1284,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     // resolved against the runner table, so only a known terminal is launched.
     'lane:auto-run': async (payload, caller) => {
       const { repository } = caller
-      const { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator, sessionWindows = {}, isHandoff } = (payload ?? {}) as {
+      const { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator, sessionWindows = {}, isHandoff, scripts } = (payload ?? {}) as {
         projectPath?: unknown
         targetId?: unknown
         tickets?: unknown
@@ -1177,14 +1295,19 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         leadOrchestrator?: unknown
         sessionWindows?: unknown
         isHandoff?: unknown
+        scripts?: unknown
       }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
       if (!Array.isArray(tickets)) throw new Error('No tickets to run.')
       if (!tickets.every(isAutoRunTicketLaunch)) throw new Error('Invalid Auto Run ticket.')
       if (!isSessionWindowChoice(sessionWindows)) throw new Error('Invalid Auto Run windows.')
+      if (scripts !== undefined && !isLaneScriptLaunch(scripts)) throw new Error('Invalid lane scripts.')
+      const runsTicketScripts = scripts?.runsTickets ?? false
+      const runsOrchestratorScript = scripts?.runsOrchestrator ?? false
+      if (runsTicketScripts && scripts?.ticketIds.length !== tickets.length) throw new Error('Invalid lane scripts.')
       const orchestratorLaunch = orchestratorTab(orchestrator)
       const leadOrchestratorLaunch = orchestratorTab(leadOrchestrator)
-      const opensOrchestrator = Boolean(orchestratorLaunch || leadOrchestratorLaunch)
+      const opensOrchestrator = Boolean(orchestratorLaunch || leadOrchestratorLaunch || runsOrchestratorScript)
       if (tickets.length === 0 && !opensOrchestrator) throw new Error('No tickets to run.')
       const orchestratorMachineRef = orchestratorMachine ?? LOCAL_MACHINE
       if (typeof orchestratorMachineRef !== 'string') throw new Error('Invalid Auto Run orchestrator.')
@@ -1194,16 +1317,27 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const isKnownTerminal = typeof targetId === 'string' && Object.hasOwn(COMMAND_RUNNERS, targetId)
       const runCommands = isKnownTerminal ? COMMAND_RUNNERS[targetId] : undefined
       if (!runCommands || typeof targetId !== 'string') throw new Error(`Auto Run cannot use terminal: ${targetId}`)
-      const normalized = assertScannedProjectPath(repository, projectPath)
+      const normalized = await assertScannedProjectPath(repository, projectPath)
       const prefersWorktrees = useWorktrees === true
+      const scriptSections: LaneSection[] = [
+        ...(runsTicketScripts ? (['agent'] as const) : []),
+        ...(runsOrchestratorScript ? (['orchestrator'] as const) : [])
+      ]
+      const scriptLane = scripts && (await savedLane(repository, normalized, scripts.laneId))
+      const scriptPaths = scriptLane && checkedScriptPaths(scriptLane, scriptSections)
+      const scriptTickets = runsTicketScripts && scripts ? await savedTickets(repository, normalized, scripts.ticketIds) : []
+      const scriptBoard = scriptLane && { projectPath: normalized, databasePath: dependencies.scriptDatabasePath, lane: scriptLane }
       const remotePathByMachine = (remotePaths ?? {}) as Record<string, unknown>
-      const settings = machineSettingsOf(repository)
+      const settings = await machineSettingsOf(repository)
 
       const machineRefOf = (ticket: AutoRunTicketLaunch) =>
         ticket.machine && isRemoteMachine(ticket.machine) ? ticket.machine : LOCAL_MACHINE
       const ticketIndexesOn = (machineRef: string) =>
         tickets.flatMap((ticket, index) => (machineRefOf(ticket) === machineRef ? [index] : []))
       const ticketMachineRefs = new Set(tickets.map(machineRefOf))
+      const sendsTicketScriptAway = runsTicketScripts && [...ticketMachineRefs].some(isRemoteMachine)
+      const sendsOrchestratorScriptAway = runsOrchestratorScript && isOrchestratorRemote
+      if (sendsTicketScriptAway || sendsOrchestratorScriptAway) throw new Error(`${scriptLane?.name}: scripts run only on this Mac.`)
       const remoteMachineRefs = [...ticketMachineRefs].filter(isRemoteMachine)
       const remoteRuns = remoteMachineRefs.map((machineRef) => ({
         machineRef,
@@ -1215,31 +1349,40 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         : undefined
       const orchestratorSharesTicketMachine = remoteMachineRefs.includes(orchestratorMachineRef)
       const readCloneUrl = () => readOriginUrl(normalized)
-      const ownOrchestratorRun =
-        orchestratorRemoteRun && !orchestratorSharesTicketMachine
-          ? await prepareRemoteRun(orchestratorRemoteRun, [], false, readCloneUrl)
-          : undefined
+      const prepareRunDirectories = async () => {
+        const ownOrchestratorRun =
+          orchestratorRemoteRun && !orchestratorSharesTicketMachine
+            ? await prepareRemoteRun(orchestratorRemoteRun, [], false, readCloneUrl)
+            : undefined
 
-      await Promise.all(remoteRuns.map((remoteRun) => assertReachable(remoteRun.machine)))
-      const remoteRootByRef = new Map<string, string>()
-      const runDirectories = tickets.map(() => normalized)
-      for (const remoteRun of remoteRuns) {
-        const ticketIndexes = ticketIndexesOn(remoteRun.machineRef)
-        const machineTickets = ticketIndexes.map((index) => tickets[index])
-        const { remoteRoot, worktreePaths } = await prepareRemoteRun(remoteRun, machineTickets, prefersWorktrees, readCloneUrl)
-        remoteRootByRef.set(remoteRun.machineRef, remoteRoot)
-        ticketIndexes.forEach((ticketIndex, position) => {
-          runDirectories[ticketIndex] = worktreePaths[position] ?? remoteRoot
-        })
+        await Promise.all(remoteRuns.map((remoteRun) => assertReachable(remoteRun.machine)))
+        const remoteRootByRef = new Map<string, string>()
+        const runDirectories = tickets.map(() => normalized)
+        for (const remoteRun of remoteRuns) {
+          const ticketIndexes = ticketIndexesOn(remoteRun.machineRef)
+          const machineTickets = ticketIndexes.map((index) => tickets[index])
+          const { remoteRoot, worktreePaths } = await prepareRemoteRun(remoteRun, machineTickets, prefersWorktrees, readCloneUrl)
+          remoteRootByRef.set(remoteRun.machineRef, remoteRoot)
+          ticketIndexes.forEach((ticketIndex, position) => {
+            runDirectories[ticketIndex] = worktreePaths[position] ?? remoteRoot
+          })
+        }
+        const localTicketIndexes = ticketIndexesOn(LOCAL_MACHINE)
+        if (prefersWorktrees && localTicketIndexes.length > 0) {
+          const localTickets = localTicketIndexes.map((index) => tickets[index])
+          const worktreePaths = await prepareTicketWorktrees(normalized, localTickets)
+          localTicketIndexes.forEach((ticketIndex, position) => {
+            runDirectories[ticketIndex] = worktreePaths[position]
+          })
+        }
+        return { ownOrchestratorRun, remoteRootByRef, runDirectories }
       }
-      const localTicketIndexes = ticketIndexesOn(LOCAL_MACHINE)
-      if (prefersWorktrees && localTicketIndexes.length > 0) {
-        const localTickets = localTicketIndexes.map((index) => tickets[index])
-        const worktreePaths = await prepareTicketWorktrees(normalized, localTickets)
-        localTicketIndexes.forEach((ticketIndex, position) => {
-          runDirectories[ticketIndex] = worktreePaths[position]
-        })
-      }
+      const prepared = await prepareRunDirectories().catch((error: unknown) => {
+        if (!canFailurePass(error)) throw error
+        return { passingFailure: (error as Error).message }
+      })
+      if ('passingFailure' in prepared) return { runDirectories: [], passingFailure: prepared.passingFailure }
+      const { ownOrchestratorRun, remoteRootByRef, runDirectories } = prepared
 
       const machineByRef = new Map(remoteRuns.map((remoteRun) => [remoteRun.machineRef, remoteRun.machine]))
       const tabCommandFor = (ticket: AutoRunTicketLaunch, directory: string, title?: string) => {
@@ -1248,7 +1391,27 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         const localCommand = prefersWorktrees ? `cd ${shellQuote(directory)} && ${ticket.command}` : ticket.command
         return title ? commandMarkingExit(tabExitMarkerDirectory, title, localCommand) : localCommand
       }
+      const ticketScriptTab = (ticket: AutoRunTicketLaunch, index: number): TerminalTab => {
+        const title = usableTabTitle(ticket.title)
+        if (!title || !scriptBoard || !scriptPaths?.agent) throw new Error('Invalid lane scripts.')
+        const directory = runDirectories[index]
+        const placement = prefersWorktrees
+          ? { branchName: ticket.branchName, worktreePath: directory }
+          : { branchName: scriptTickets[index].branchName }
+        const environment = ticketScriptEnvironment(scriptBoard, scriptTickets[index], placement)
+        const command = scriptShellCommand(scriptPaths.agent, environment, directory)
+        return { command: scriptMarkingExitCode(tabExitMarkerDirectory, title, command), title, staysOpen: true }
+      }
+      const orchestratorScriptTabs = (): TerminalTab[] => {
+        if (!runsOrchestratorScript) return []
+        if (!scripts || !scriptBoard || !scriptPaths?.orchestrator) throw new Error('Invalid lane scripts.')
+        const title = orchestratorTabTitle(scriptBoard.lane, normalized)
+        const environment = orchestratorScriptEnvironment(scriptBoard, scripts.ticketIds)
+        const command = scriptShellCommand(scriptPaths.orchestrator, environment, normalized)
+        return [{ command: scriptMarkingExitCode(tabExitMarkerDirectory, title, command), title, staysOpen: true }]
+      }
       const ticketTabs = tickets.map((ticket, index) => {
+        if (runsTicketScripts) return ticketScriptTab(ticket, index)
         const title = usableTabTitle(ticket.title)
         return { command: tabCommandFor(ticket, runDirectories[index], title), title }
       })
@@ -1260,12 +1423,64 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       }
       const sessionTabs = {
         ticketTabs,
-        orchestratorTabs: onOrchestratorMachine(orchestratorLaunch),
+        orchestratorTabs: [...onOrchestratorMachine(orchestratorLaunch), ...orchestratorScriptTabs()],
         leadTabs: onOrchestratorMachine(leadOrchestratorLaunch)
+      }
+      if (runsOrchestratorScript) {
+        const orchestratorTitles = sessionTabs.orchestratorTabs.flatMap(({ title }) => title ?? [])
+        for (const title of orchestratorTitles) await closeFinishedScriptTab(targetId, title).catch(() => undefined)
       }
       const windowGroups = groupSessionTabs(sessionTabs, sessionWindowsFor(targetId, sessionWindows))
       await launchInFrontOf(caller, targetId, () => runCommands(normalized, windowGroups, isHandoff === true))
+      const scriptTabs = [...(runsTicketScripts ? ticketTabs : []), ...(runsOrchestratorScript ? sessionTabs.orchestratorTabs : [])]
+      for (const { title } of scriptTabs) if (title) scriptTabOpenedAt.set(title, Date.now())
       return { runDirectories }
+    },
+
+    'lane:script-refusal': async (payload, { repository }) => {
+      const { projectPath, laneId, sections } = (payload ?? {}) as { projectPath?: unknown; laneId?: unknown; sections?: unknown }
+      if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
+      if (typeof laneId !== 'string' || !isLaneSectionList(sections)) throw new Error('Invalid lane script check.')
+      const normalized = await assertScannedProjectPath(repository, projectPath)
+      const lane = await savedLane(repository, normalized, laneId)
+      const refusals = sections.map((section) => laneScriptRefusal(lane, section, dependencies.homeDirectory))
+      return refusals.find(Boolean) ?? null
+    },
+
+    'script:run': async (payload, { repository }) => {
+      const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
+      if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
+      if (!isHeadlessScriptRequest(payload)) throw new Error('Invalid script run.')
+      const { laneId, section, runId, ticketIds, cwd } = payload
+      const normalized = await assertScannedProjectPath(repository, projectPath)
+      const lane = await savedLane(repository, normalized, laneId)
+      const scriptPath = checkedLaneScript(lane, section, dependencies.homeDirectory)
+      const board = { projectPath: normalized, databasePath: dependencies.scriptDatabasePath, lane }
+      const launch = { runId, scriptPath, homeDirectory: dependencies.homeDirectory }
+      if (section === 'orchestrator') {
+        const environment = orchestratorScriptEnvironment(board, ticketIds)
+        return runHeadlessScript({ ...launch, environment, directory: normalized })
+      }
+      const [ticket] = await savedTickets(repository, normalized, ticketIds.slice(0, 1))
+      if (!ticket) throw new Error('Invalid script run.')
+      const directory = await agentRunDirectory(repository, normalized, cwd)
+      const worktreePath = directory === normalized ? undefined : directory
+      const environment = ticketScriptEnvironment(board, ticket, { branchName: ticket.branchName, worktreePath })
+      return runHeadlessScript({ ...launch, environment, directory })
+    },
+
+    'script:stop': async (payload) => {
+      const { runId } = (payload ?? {}) as { runId?: unknown }
+      if (!isUuid(runId)) throw new Error('Invalid script run id.')
+      return toPlainJson(await stopHeadlessScript(runId))
+    },
+
+    'script:outcomes': async (payload): Promise<ScriptOutcome[]> => {
+      const { runs } = (payload ?? {}) as { runs?: unknown }
+      if (!isScriptRunRefList(runs)) throw new Error('Invalid script check.')
+      const checksTabs = runs.some(({ tabTitle }) => tabTitle !== undefined)
+      const processList = checksTabs ? await localProcessHost.listProcesses() : ''
+      return runs.map((run) => scriptOutcomeOf(run, processList))
     },
 
     'lane:prepare-worktrees': async (payload, { repository }) => {
@@ -1278,10 +1493,10 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
       if (!Array.isArray(tickets) || tickets.length === 0) throw new Error('No tickets to run.')
       if (!tickets.every(isTicketWorktreeRequest)) throw new Error('Invalid Auto Run ticket.')
-      const normalized = assertScannedProjectPath(repository, projectPath)
+      const normalized = await assertScannedProjectPath(repository, projectPath)
       const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
       if (!isRemote) return { worktreePaths: await prepareTicketWorktrees(normalized, tickets) }
-      const remote = resolveRemoteRun(machine, remotePath, machineSettingsOf(repository))
+      const remote = resolveRemoteRun(machine, remotePath, await machineSettingsOf(repository))
       const { worktreePaths } = await prepareRemoteRun(remote, tickets, true, () => readOriginUrl(normalized))
       return { worktreePaths }
     },
@@ -1309,7 +1524,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       // payload, so the renderer can pick which agent runs but never what binary.
       const agent = availableAgents({}).find((entry) => entry.id === agentId)
       if (!agent) throw new Error(`Unknown agent: ${agentId}`)
-      const normalized = assertScannedProjectPath(repository, projectPath)
+      const normalized = await assertScannedProjectPath(repository, projectPath)
       const onRetry = (notice: { attempt: number; of: number; delayMs: number }) => onAgentRetry({ sessionId, ...notice })
       const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
       if (!isRemote) {
@@ -1317,7 +1532,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         const options = { model, sessionId, sessionName, onRetry }
         return toPlainJson(await runAgentHeadlessWithRetry(agent, prompt, runDirectory, dependencies.homeDirectory, options))
       }
-      const remote = resolveRemoteRun(machine, remotePath, machineSettingsOf(repository))
+      const remote = resolveRemoteRun(machine, remotePath, await machineSettingsOf(repository))
       const { remoteRoot } = await prepareRemoteRun(remote, [], false, () => readOriginUrl(normalized))
       const remoteDirectory = remoteRunDirectory(remoteRoot, cwd)
       const remoteOptions = { model, sessionId, sessionName, onRetry, remote: remote.machine }
@@ -1366,15 +1581,19 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
       if (!isUuid(sessionId)) throw new Error('Invalid agent session id.')
-      assertScannedProjectPath(repository, projectPath)
+      await assertScannedProjectPath(repository, projectPath)
       const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
-      const host = isRemote ? remoteProcessHost(resolveMachine(machine, machineSettingsOf(repository))) : localProcessHost
-      const agents = availableAgents({})
-      const sessionWordRuns = agents.flatMap((agent) => [agentSessionWords(agent, sessionId), agentResumeWords(agent, sessionId)])
-      const kill = killAgentSession(host, sessionWordRuns)
+      const host = isRemote ? remoteProcessHost(resolveMachine(machine, await machineSettingsOf(repository))) : localProcessHost
+      const kill = killAgentSession(host, sessionWordRunsOf(sessionId))
       const sessionKilled = kill.then((result) => result.outcome !== 'failed')
       killHeadlessRun(sessionId, sessionKilled)
       return toPlainJson(await kill)
+    },
+
+    'agent:sessions-alive': async (payload) => {
+      const { sessionIds } = (payload ?? {}) as { sessionIds?: unknown }
+      if (!Array.isArray(sessionIds) || !sessionIds.every(isUuid)) throw new Error('Invalid agent session ids.')
+      return sessionLiveness(localProcessHost, sessionIds.map(sessionWordRunsOf))
     },
 
     'agent:running-background': async (payload, { repository }) => {
@@ -1392,15 +1611,15 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     'app:started-at': () => dependencies.startedAt,
     'app:database-path': () => dependencies.databasePath,
 
-    'machines:list': (_payload, { repository }) => toPlainJson(machineSettingsOf(repository)),
-    'machines:save': (machine, { repository }) => toPlainJson(saveMachine(repository, machine, listConfigHosts)),
-    'machines:remove': (machineId, { repository }) => toPlainJson(removeMachine(repository, machineId, listConfigHosts)),
-    'machines:set-config': (configPath, { repository }) =>
-      toPlainJson(setSshConfigPath(repository, configPath, listConfigHosts)),
-    'machines:set-remote-path': (request, { repository }) =>
-      toPlainJson(setRemoteRepoPath(repository, request, listConfigHosts)),
+    'machines:list': async (_payload, { repository }) => toPlainJson(await machineSettingsOf(repository)),
+    'machines:save': async (machine, { repository }) => toPlainJson(await saveMachine(repository, machine, listConfigHosts)),
+    'machines:remove': async (machineId, { repository }) => toPlainJson(await removeMachine(repository, machineId, listConfigHosts)),
+    'machines:set-config': async (configPath, { repository }) =>
+      toPlainJson(await setSshConfigPath(repository, configPath, listConfigHosts)),
+    'machines:set-remote-path': async (request, { repository }) =>
+      toPlainJson(await setRemoteRepoPath(repository, request, listConfigHosts)),
     'machines:test': async (machineRef, { repository }) => {
-      const machine = resolveMachine(machineRef, machineSettingsOf(repository))
+      const machine = resolveMachine(machineRef, await machineSettingsOf(repository))
       return testConnection(machine)
     },
 
@@ -1420,11 +1639,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'terminal:focus-tab': async (payload): Promise<TabFocusResult> => {
-      const { targetId, title } = (payload ?? {}) as { targetId?: unknown; title?: unknown }
-      const isTerminalTarget = TERMINAL_TARGETS.some((target) => target.id === targetId)
-      if (!isTerminalTarget || typeof targetId !== 'string' || typeof title !== 'string') {
-        throw new Error('Invalid tab focus.')
-      }
+      const { targetId, title } = terminalTabOf(payload, 'Invalid tab focus.')
       if (process.platform !== 'darwin') return 'unsupported'
       if (targetId === 'warp') {
         const warpRunning = await run('osascript', appRunningOsascriptArgs('Warp'))
@@ -1438,6 +1653,19 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return focusResult === 'focused' ? 'focused' : 'not-found'
     },
 
+    'terminal:find-tab': async (payload): Promise<TabFind> => {
+      const { targetId, title } = terminalTabOf(payload, 'Invalid tab search.')
+      return findTab(targetId, title, { runOsascript })
+    },
+
+    'terminal:close-tab': async (payload): Promise<TabClose> => {
+      const { targetId, title } = terminalTabOf(payload, 'Invalid tab close.')
+      const { reference, isAgentEnded } = payload as { reference?: unknown; isAgentEnded?: unknown }
+      if (typeof reference !== 'string' || !reference) throw new Error('Invalid tab close.')
+      const closeTab = isAgentEnded === true ? closeEndedTab : endAndCloseTab
+      return toPlainJson(await closeTab(targetId, title, reference, { runOsascript }))
+    },
+
     // Computed live on every call: nothing is cached or stored, so an open of the
     // panel always shows current numbers. One repo failing only blanks its own row.
     'metrics:get': async (payload, { repository }) => {
@@ -1446,7 +1674,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
       const windows = metricWindows(new Date())
       const normalizedPaths = requestedPaths.map(normalizePath)
-      const projects = repository.closedTicketMetrics(normalizedPaths, windows)
+      const projects = await repository.closedTicketMetrics(normalizedPaths, windows)
       const projectPaths = projects.map((project) => project.projectPath)
 
       const prsFor = async (githubUrl: string | undefined) => {
@@ -1473,7 +1701,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const { repository } = caller
       const request = parseReportRequest(payload)
       const projectPath = normalizePath(request.projectPath)
-      const completedWork = repository.completedWorkOf(projectPath)
+      const completedWork = await repository.completedWorkOf(projectPath)
       if (!completedWork) throw new Error('Unknown project.')
       const { pickSavePath, renderPdf } = dependencies
       if (!pickSavePath || !renderPdf) throw new Error('Reports can only be saved from the desktop app.')
@@ -1593,9 +1821,9 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       })
     },
 
-    'project:read-readme': (projectPath, { repository }) => {
+    'project:read-readme': async (projectPath, { repository }) => {
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
-      const normalized = assertScannedProjectPath(repository, projectPath)
+      const normalized = await assertScannedProjectPath(repository, projectPath)
       if (!statSync(normalized).isDirectory()) throw new Error('Project path is not a directory.')
 
       const readmeName = readdirSync(normalized).find((entry) => /^readme(\.|$)/i.test(entry))
@@ -1606,14 +1834,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return toPlainJson({ content: readFileSync(readmePath, 'utf8'), fileName: readmeName })
     },
 
-    'lane:read-markdown-context': (request, { repository }) => {
+    'lane:read-markdown-context': async (request, { repository }) => {
       const { kind, projectPath, laneName, filePath: requestedFilePath } = (request ?? {}) as Record<string, unknown>
       const fields = [projectPath, laneName, requestedFilePath]
       const fieldsAreStrings = fields.every((field) => typeof field === 'string')
       const kindIsKnown = kind === 'agent' || kind === 'orchestrator'
       if (!fieldsAreStrings || !kindIsKnown) throw new Error('Invalid read request.')
 
-      const normalized = assertScannedProjectPath(repository, projectPath as string)
+      const normalized = await assertScannedProjectPath(repository, projectPath as string)
       const target = {
         kind: kind as LaneMarkdownKind,
         projectPath: normalized,
@@ -1632,7 +1860,8 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       } catch {
         return null
       }
-      const realScanDirectories = scanDirectoriesOf(repository).map(realPathOrSelf)
+      const scanDirectories = await scanDirectoriesOf(repository)
+      const realScanDirectories = scanDirectories.map(realPathOrSelf)
       if (!isInsideAny(realFilePath, realScanDirectories)) return null
       const content = readLaneMarkdownContext(target.kind, realFilePath)
       return content.trim() ? toPlainJson({ filePath, content }) : null

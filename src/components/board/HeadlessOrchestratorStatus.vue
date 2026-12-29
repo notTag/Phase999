@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { HeadlessOrchestratorStatus } from '@/shared/autoRun'
+import { isScriptRun } from '@/shared/projectTypes'
 import { useBoardContext } from './boardContext'
 
 const props = defineProps<{ laneId: string }>()
@@ -15,6 +16,12 @@ const STATUS_LABELS: Record<HeadlessOrchestratorStatus, string> = {
 }
 
 const run = computed(() => store.headlessOrchestratorRun(projectPath.value, props.laneId))
+const isScript = computed(() => isScriptRun(run.value))
+const statusLabel = computed(() => {
+  if (!run.value) return ''
+  const isFailedScript = isScript.value && run.value.status === 'failed'
+  return isFailedScript ? 'failed' : STATUS_LABELS[run.value.status]
+})
 const isRunning = computed(() => run.value?.status === 'running')
 const stopping = ref(false)
 
@@ -32,10 +39,10 @@ const dismiss = () => store.saveHeadlessOrchestratorRun(projectPath.value, props
 
 <template>
   <details v-if="run" class="modal-section headless-orchestrator" :class="`is-${run.status}`">
-    <summary class="eyebrow">Headless orchestrator</summary>
+    <summary class="eyebrow">Headless orchestrator{{ isScript ? ' script' : '' }}</summary>
     <div class="modal-section-body">
       <p class="headless-orchestrator-status">
-        <span class="headless-orchestrator-label">{{ run.sessionName }} · {{ STATUS_LABELS[run.status] }}</span>
+        <span class="headless-orchestrator-label">{{ run.sessionName }} · {{ statusLabel }}</span>
         <button v-if="isRunning" class="secondary" :disabled="stopping" @click="stop">Stop</button>
         <button v-else class="secondary" @click="dismiss">Dismiss</button>
       </p>

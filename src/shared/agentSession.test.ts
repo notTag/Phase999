@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_AGENT,
   HERMES_EXIT_GRACE_MS,
+  SESSION_START_GRACE_MS,
   STALE_RUN_MS,
   agentResumeCommand,
   agentRunBadge,
@@ -16,6 +17,7 @@ import {
   runsToInterrupt,
   type Agent,
   type SwimLane,
+  type TabLiveness,
   type Ticket,
   type TicketAgentRun
 } from './projectTypes'
@@ -180,8 +182,15 @@ describe('runsToInterrupt', () => {
   })
 
   it('interrupts a one-shot Hermes run soon after its tab exits, but not while it may still be opening', () => {
-    expect(interrupts({ mode: 'terminal', agentId: 'hermes' }, 'gone', HERMES_EXIT_GRACE_MS)).toBe(false)
-    expect(interrupts({ mode: 'terminal', agentId: 'hermes' }, 'gone', HERMES_EXIT_GRACE_MS + 1)).toBe(true)
+    const launchedHermesRun = { mode: 'terminal', agentId: 'hermes', launchedAt: AFTER_APP } as const
+    expect(interrupts(launchedHermesRun, 'gone', HERMES_EXIT_GRACE_MS)).toBe(false)
+    expect(interrupts(launchedHermesRun, 'gone', HERMES_EXIT_GRACE_MS + 1)).toBe(true)
+  })
+
+  it('#383 leaves a Hermes run whose launch is still retrying the fetch until it goes stale', () => {
+    const launchingHermesRun = { mode: 'terminal', agentId: 'hermes' } as const
+    expect(interrupts(launchingHermesRun, 'gone', HERMES_EXIT_GRACE_MS * 2)).toBe(false)
+    expect(interrupts(launchingHermesRun, 'gone', stale)).toBe(true)
   })
 
   it('treats a terminal it cannot ask by age alone, never as gone on app start', () => {
@@ -217,5 +226,49 @@ describe('runsToCloseOut', () => {
   it('leaves a left-lane run whose tab is still open, and never touches a run in its own lane', () => {
     expect(closesOut({ laneId: 'prd' }, 'alive')).toBe(false)
     expect(closesOut({}, 'gone')).toBe(false)
+  })
+})
+
+describe('a local session process decides before the tab title does (#378)', () => {
+  const STARTED_AT = '2026-01-02T12:01:00.000Z'
+  const LONG_BEFORE_APP = Date.parse('2026-01-02T11:00:00.000Z')
+  const AFTER_RUN_STARTED = Date.parse('2026-01-02T13:00:00.000Z')
+  const inGrace = SESSION_START_GRACE_MS
+  const pastGrace = SESSION_START_GRACE_MS + 1
+  const pastStale = STALE_RUN_MS + 1
+
+  const deciders = [
+    { name: 'runsToInterrupt', decide: runsToInterrupt, laneId: 'dev' },
+    { name: 'runsToCloseOut', decide: runsToCloseOut, laneId: 'prd' }
+  ]
+
+  describe.each(deciders)('$name', ({ decide, laneId }) => {
+    const ends = (session: TabLiveness | undefined, tab: TabLiveness, ageMs: number, appStartedAt = LONG_BEFORE_APP) => {
+      const ticket = ticketWithRun({ status: 'running', mode: 'terminal', startedAt: STARTED_AT, sessionId: SESSION_ID, laneId })
+      const now = Date.parse(STARTED_AT) + ageMs
+      const livenessBySessionId: Record<string, TabLiveness> = session ? { [SESSION_ID]: session } : {}
+      return decide([ticket], { [ticket.id]: tab }, now, appStartedAt, livenessBySessionId).length === 1
+    }
+
+    it('keeps a run whose process is found, whatever its tab says', () => {
+      expect(ends('alive', 'unknown', pastStale)).toBe(false)
+      expect(ends('alive', 'gone', pastStale, AFTER_RUN_STARTED)).toBe(false)
+    })
+
+    it('keeps a run without a process while its tab may still be opening', () => {
+      expect(ends('gone', 'unknown', inGrace)).toBe(false)
+      expect(ends('gone', 'gone', inGrace, AFTER_RUN_STARTED)).toBe(false)
+    })
+
+    it('ends a run without a process past the grace period, even with its tab open', () => {
+      expect(ends('gone', 'unknown', pastGrace)).toBe(true)
+      expect(ends('gone', 'alive', pastGrace)).toBe(true)
+    })
+
+    it.each(['unknown', undefined] as const)('falls back to the tab and age when the process answer is %s', (session) => {
+      expect(ends(session, 'unknown', pastGrace)).toBe(false)
+      expect(ends(session, 'unknown', pastStale)).toBe(true)
+      expect(ends(session, 'alive', pastStale)).toBe(false)
+    })
   })
 })

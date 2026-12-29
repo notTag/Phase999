@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toPlainJson } from '@/shared/plainJson'
 import {
   getBoard,
-  type Phase999State
+  type Phase999State,
+  type TicketAgentRun
 } from '@/shared/projectTypes'
 import { originSpaceId } from '@/stores/agentRuns'
 import { useMachinesStore } from '@/stores/machines'
@@ -12,6 +13,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 import {
   flushLaunches,
+  hideLane,
   mockEntityWrites,
   openedInProject,
   PROJECT_PATH,
@@ -453,6 +455,75 @@ describe('full auto handoff', () => {
     expect(store.notice).toBe('Full auto: #7 → In Development')
   })
 
+  const stateWithDevFullAuto = (laneId: string, fullAuto: boolean): Phase999State => {
+    const state = stateWithTicketIn(laneId)
+    const devLane = getBoard(state, PROJECT_PATH).lanes.find((lane) => lane.id === 'dev')!
+    devLane.fullAuto = fullAuto
+    return state
+  }
+
+  it('drops a queued handoff when its lane is turned off before the lane frees up (#396)', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    let finishFirstLaunch = () => {}
+    api.autoRunLane.mockReturnValueOnce(
+      new Promise((resolve) => (finishFirstLaunch = () => resolve({ runDirectories: [] })))
+    )
+    void store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false)
+    api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+    await store.refresh()
+    await flushLaunches()
+    expect(store.notice).toBe('Full auto queued #7: In Development Auto Run already running')
+
+    api.refreshProjectState.mockResolvedValue(stateWithDevFullAuto('dev', false))
+    await store.refresh()
+    finishFirstLaunch()
+    await flushLaunches()
+
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    { fullAutoOnReturn: false, launchCount: 1 },
+    { fullAutoOnReturn: true, launchCount: 2 }
+  ])(
+    'holds a queued handoff while a workflow hides its lane, then follows the lane (on: $fullAutoOnReturn) (#396)',
+    async ({ fullAutoOnReturn, launchCount }) => {
+      const store = useProjectsStore()
+      store.state = stateWithTicketIn('prd')
+      let finishFirstLaunch = () => {}
+      api.autoRunLane.mockReturnValueOnce(
+        new Promise((resolve) => (finishFirstLaunch = () => resolve({ runDirectories: [] })))
+      )
+      void store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false)
+      api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+      await store.refresh()
+      await flushLaunches()
+
+      store.state = hideLane(stateWithTicketIn('dev'), 'dev')
+      finishFirstLaunch()
+      await flushLaunches()
+      expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+
+      api.refreshProjectState.mockResolvedValue(stateWithDevFullAuto('dev', fullAutoOnReturn))
+      await store.refresh()
+      await flushLaunches()
+      expect(api.autoRunLane).toHaveBeenCalledTimes(launchCount)
+    }
+  )
+
+  it('starts nothing for a ticket already in a lane that is turned on (#396)', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    api.refreshProjectState.mockResolvedValue(stateWithDevFullAuto('dev', false))
+    await store.refresh()
+    api.refreshProjectState.mockResolvedValue(stateWithDevFullAuto('dev', true))
+    await store.refresh()
+    await flushLaunches()
+
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+  })
+
   it('is not blocked by a same-named lane launching in another project', async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('prd')
@@ -511,7 +582,39 @@ describe('mid-session failure recovery', () => {
     ], true)
 
     expect(runDuringLaunch!).toMatchObject({ status: 'running', mode: 'terminal', terminalId: 'ghostty' })
-    expect(storedRun(store)).toMatchObject({ status: 'running', cwd: '/code/app/.worktrees/t7' })
+    expect(runDuringLaunch!.launchedAt).toBeUndefined()
+    expect(storedRun(store)).toMatchObject({ status: 'running', cwd: '/code/app/.worktrees/t7', launchedAt: expect.any(String) })
+  })
+
+  it.each([
+    'Could not fetch origin — git got no answer within 60 seconds. Check your connection and try again.',
+    'Auto Run needs the project to be a git repository.'
+  ])('#383 shows a failed Auto Run without the IPC prefix: %s', async (reason) => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    const ticket = store.board(PROJECT_PATH).tickets[0]
+    const launch = { number: 7, branchName: 't7-add', command: 'claude' }
+    api.autoRunLane.mockRejectedValue(new Error(`Error invoking remote method 'lane:auto-run': Error: ${reason}`))
+
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'ghostty', 'Ghostty', [
+      { ticket, launch, agentId: 'claude-code', sessionId: '3b241101-e2bb-4255-8caf-4136c566a962' }
+    ], true)
+
+    expect(store.error).toBe(reason)
+    expect(storedRun(store)).toMatchObject({ status: 'failed', output: reason })
+  })
+
+  it('#383 shows a failed headless Auto Run without the IPC prefix', async () => {
+    const reason = 'Could not fetch origin — fatal: could not read from remote repository'
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    const ticket = store.board(PROJECT_PATH).tickets[0]
+    api.prepareTicketWorktrees.mockRejectedValue(new Error(`Error invoking remote method 'lane:prepare-worktrees': Error: ${reason}`))
+    const entry = { ticket, prompt: 'Build it.', branchName: 't7-add' }
+
+    await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', '', [entry], true)
+
+    expect(store.error).toBe(reason)
   })
 
   it.each([
@@ -596,6 +699,73 @@ describe('mid-session failure recovery', () => {
     expect(api.autoRunLane).not.toHaveBeenCalled()
   })
 
+  it('says full auto paused when the active workflow hides the lane (#396)', async () => {
+    const store = useProjectsStore()
+    const state = stateWithTicketIn('prd')
+    getBoard(state, PROJECT_PATH).tickets[0].agentRun = {
+      at: '2026-01-02T11:00:00.000Z',
+      laneId: 'prd',
+      output: '',
+      status: 'running',
+      mode: 'terminal',
+      terminalId: 'ghostty',
+      tabTitle: '7-PRD-Add the thing'
+    }
+    store.state = hideLane(state, 'prd')
+    api.terminalTabsAlive.mockResolvedValue(['gone'])
+
+    await store.reconcileAgentRuns()
+
+    expect(store.notice).toBe('Full auto paused on #7: agent interrupted')
+  })
+
+  describe('a run that ends after its PR merged (#372)', () => {
+    const storeWithMergedRun = () => {
+      const store = useProjectsStore()
+      const state = stateWithTicketIn('prd')
+      const board = getBoard(state, PROJECT_PATH)
+      board.lanes = board.lanes.map((lane) => (lane.id === 'prd' ? { ...lane, nextLaneId: 'idea' } : lane))
+      Object.assign(board.tickets[0], {
+        pullRequestState: 'merged',
+        pullRequestMergedAt: '2026-01-02T12:00:00Z',
+        laneVisits: [{ laneId: 'prd', enteredAt: '2026-01-02T10:00:00.000Z' }],
+        agentRun: {
+          at: '2026-01-02T11:00:00.000Z',
+          startedAt: '2026-01-02T11:00:00.000Z',
+          laneId: 'prd',
+          output: '',
+          status: 'running',
+          mode: 'terminal',
+          terminalId: 'ghostty',
+          sessionId: 'merged-session'
+        }
+      })
+      store.state = state
+      return store
+    }
+
+    it('moves the interrupted ticket and does not say full auto paused', async () => {
+      const store = storeWithMergedRun()
+      api.terminalTabsAlive.mockResolvedValue(['gone'])
+
+      await store.reconcileAgentRuns()
+
+      expect(store.board(PROJECT_PATH).tickets[0].laneId).toBe('idea')
+      expect(storedRun(store)?.status).toBe('interrupted')
+      expect(store.notice).toBe('Moved #7 to Idea.')
+    })
+
+    it('moves the killed ticket and says both', async () => {
+      const store = storeWithMergedRun()
+      api.killTicketAgentRun.mockResolvedValue({ outcome: 'killed' })
+
+      await store.killTicketAgentRun(PROJECT_PATH, store.board(PROJECT_PATH).tickets[0])
+
+      expect(store.board(PROJECT_PATH).tickets[0].laneId).toBe('idea')
+      expect(store.notice).toBe('Agent on #7 killed. Moved #7 to Idea.')
+    })
+  })
+
   it('looks for the title the tab opened with, not the ticket\'s current title', async () => {
     const store = useProjectsStore()
     const state = stateWithTicketIn('dev')
@@ -646,6 +816,91 @@ describe('mid-session failure recovery', () => {
 
     expect(storedRun(store)?.status).toBe('running')
     expect(api.updateTicket).not.toHaveBeenCalled()
+  })
+})
+
+describe('reconcileAgentRuns session check (#378)', () => {
+  const SESSION = '3b241101-e2bb-4255-8caf-4136c566a962'
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    api.appStartedAt.mockResolvedValue(minutesAgo(600))
+    api.terminalTabsAlive.mockResolvedValue(['unknown'])
+    api.agentSessionsAlive.mockResolvedValue(['gone'])
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
+  })
+
+  const reconciledRun = async (run: Partial<TicketAgentRun> = {}, isBeingKilled = false) => {
+    const store = useProjectsStore()
+    const state = stateWithTicketIn('dev')
+    const startedAt = run.startedAt ?? minutesAgo(10)
+    const ticket = getBoard(state, PROJECT_PATH).tickets[0]
+    ticket.agentRun = {
+      at: startedAt,
+      startedAt,
+      launchedAt: startedAt,
+      laneId: 'dev',
+      output: '',
+      status: 'running',
+      mode: 'terminal',
+      terminalId: 'ghostty',
+      agentId: 'claude-code',
+      sessionId: SESSION,
+      ...run
+    }
+    store.state = state
+    store.agentKilling[ticket.id] = isBeingKilled
+    await store.reconcileAgentRuns()
+    return getBoard(store.state, PROJECT_PATH).tickets[0].agentRun
+  }
+
+  it('interrupts a run in its lane, and closes out one whose ticket moved on', async () => {
+    expect(await reconciledRun()).toMatchObject({ status: 'interrupted', succeeded: false, sessionId: SESSION })
+    expect(await reconciledRun({ laneId: 'prd' })).toMatchObject({ status: 'succeeded', succeeded: true })
+    expect(api.agentSessionsAlive).toHaveBeenCalledWith([SESSION])
+  })
+
+  it('keeps a live run past the stale age, and one still inside the grace period', async () => {
+    expect(await reconciledRun({ startedAt: minutesAgo(2) })).toMatchObject({ status: 'running' })
+    api.agentSessionsAlive.mockResolvedValue(['alive'])
+    expect(await reconciledRun({ startedAt: minutesAgo(90) })).toMatchObject({ status: 'running' })
+  })
+
+  it('counts the grace period from the end of a slow launch', async () => {
+    expect(await reconciledRun({ launchedAt: minutesAgo(1) })).toMatchObject({ status: 'running' })
+    expect(await reconciledRun({ launchedAt: minutesAgo(4) })).toMatchObject({ status: 'interrupted' })
+  })
+
+  it('falls back to the tab title when the process check fails', async () => {
+    api.agentSessionsAlive.mockRejectedValue(new Error('ps failed'))
+    expect(await reconciledRun()).toMatchObject({ status: 'running' })
+    expect(await reconciledRun({ startedAt: minutesAgo(46) })).toMatchObject({ status: 'interrupted' })
+  })
+
+  it.each([
+    ['a remote run', { host: 'box' }],
+    ['a run without a session id', { sessionId: undefined }],
+    ['a custom agent', { agentId: 'my-agent' }],
+    ['a run whose tabs are still opening', { launchedAt: undefined }]
+  ])('never checks processes for %s', async (_name, run) => {
+    expect(await reconciledRun(run)).toMatchObject({ status: 'running' })
+    expect(api.agentSessionsAlive).not.toHaveBeenCalled()
+  })
+
+  it('leaves a run being killed to the kill', async () => {
+    expect(await reconciledRun({}, true)).toMatchObject({ status: 'running' })
+    expect(api.agentSessionsAlive).not.toHaveBeenCalled()
+  })
+
+  it('leaves a run restarted during the check alone', async () => {
+    api.agentSessionsAlive.mockImplementation(async () => {
+      const ticket = getBoard(useProjectsStore().state, PROJECT_PATH).tickets[0]
+      ticket.agentRun = { ...ticket.agentRun!, startedAt: minutesAgo(0), launchedAt: undefined }
+      return ['gone']
+    })
+    expect(await reconciledRun()).toMatchObject({ status: 'running' })
   })
 })
 

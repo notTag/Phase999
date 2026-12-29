@@ -1,4 +1,4 @@
-import { createSeedState, CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, type Phase999State, type Ticket } from '@/shared/projectTypes'
+import { createSeedState, CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, getBoard, type Phase999State, type Ticket } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 
@@ -17,6 +17,12 @@ export const mockEntityWrites = () => {
     ...allTickets().find((ticket) => ticket.id === id),
     ...patch
   }))
+  api.settleTicketWait.mockImplementation(async (id: string, awaited: number[], remaining: number[]) => {
+    const ticket = allTickets().find((candidate) => candidate.id === id)
+    if (JSON.stringify(ticket?.waitsFor) !== JSON.stringify(awaited)) return null
+    const clearedWait = { waitsFor: undefined, holdLaneId: undefined }
+    return { ...ticket, ...(remaining.length > 0 ? { waitsFor: remaining } : clearedWait) }
+  })
   api.createLane.mockImplementation(async (_path: string, lane: unknown) => lane)
   api.updateLane.mockImplementation(async (_path: string, laneId: string, patch: object) => ({
     ...allLanes().find((lane) => lane.id === laneId),
@@ -51,12 +57,21 @@ export const stateWithTicketIn = (laneId: string): Phase999State => {
         lanes: [
           { id: 'idea', name: 'Idea', agentPrompt: '', agentFilePath: '', fullAuto: true },
           { id: 'prd', name: 'PRD', agentPrompt: 'Write a PRD.', agentFilePath: '', fullAuto: true },
-          { id: 'dev', name: 'In Development', agentPrompt: 'Build it.', agentFilePath: '', autoRunTerminalId: 'iterm2' }
+          { id: 'dev', name: 'In Development', agentPrompt: 'Build it.', agentFilePath: '', autoRunTerminalId: 'iterm2', fullAuto: true }
         ],
         tickets: [ticket]
       }
     }
   }
+}
+
+export const hideLane = (state: Phase999State, laneId: string): Phase999State => {
+  const board = getBoard(state, PROJECT_PATH)
+  const hiddenWorkflow = { id: 'default', name: 'Development', lanes: board.lanes.map(({ id, name }) => ({ id, name })) }
+  const lanes = board.lanes.filter((lane) => lane.id !== laneId)
+  const activeWorkflow = { id: 'other', name: 'Other', lanes: lanes.map(({ id, name }) => ({ id, name })) }
+  const workflows = [hiddenWorkflow, activeWorkflow]
+  return { ...state, boards: { [PROJECT_PATH]: { ...board, lanes, workflows, activeWorkflowId: 'other' } } }
 }
 
 export const flushLaunches = () => new Promise((resolve) => setTimeout(resolve, 0))

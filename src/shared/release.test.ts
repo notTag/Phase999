@@ -122,6 +122,64 @@ describe('release wording', () => {
     expect(releaseRunSummary(run({ status: 'released' }), 'In Dev Env')).toBe('2 tickets moved to Done. 1 stays in In Dev Env.')
   })
 
+  describe('with tickets from several versions (#390)', () => {
+    const shipped = (number: number, shippedVersion: string, extra: Partial<ReleaseTicket> = {}) => ticket(number, { shippedVersion, ...extra })
+    const published = ['preflight', 'feature-map', 'build', 'publish'] as const
+    const built = ['preflight', 'feature-map', 'build'] as const
+    const stampOnly = (tickets: ReleaseTicket[]) => check({ position: 'stamp-only', stepsAlreadyDone: [...published], tickets })
+    const resume = (tickets: ReleaseTicket[]) => check({ position: 'resume', stepsAlreadyDone: [...built], tickets })
+
+    it('says that published tickets keep the version they shipped in', () => {
+      const mixed = stampOnly([shipped(1, '0.13.0'), shipped(2, '0.12.0')])
+      expect(releaseCheckSummary(mixed)).toBe(
+        'v0.13.0 is published, but 2 shipped tickets have not moved. Continues at step 5. Tickets are stamped with the version they shipped in.'
+      )
+      expect(releaseStepDetail('move-tickets', mixed)).toBe('2 tickets, each stamped with its own version')
+      expect(releaseCheckSummary(stampOnly([shipped(1, '0.12.0')]))).toContain('but 1 shipped ticket has not moved.')
+    })
+
+    it('names the one older version every ticket gets', () => {
+      const older = stampOnly([shipped(1, '0.12.0'), shipped(2, '0.12.0')])
+      expect(releaseStepDetail('move-tickets', older)).toBe('2 tickets, stamped 0.12.0')
+    })
+
+    it('leaves shipped tickets out of the count when the tag moves', () => {
+      const tickets = [ticket(1), ticket(2), shipped(3, '0.12.0'), shipped(4, '0.11.0', { hasOpenQuestions: true })]
+      const moving = check({ position: 'resume', movesTag: true, stepsAlreadyDone: ['preflight'], tickets })
+      expect(releaseCheckSummary(moving)).toMatch(
+        /builds from there\. 2 of 4 tickets ship\. 2 already shipped in earlier versions and only move to Done\.$/
+      )
+    })
+
+    it('leaves shipped tickets out of a built batch', () => {
+      expect(releaseCheckSummary(resume([ticket(1, { hasOpenQuestions: true }), shipped(2, '0.12.0')]))).toBe(
+        'v0.13.0 is built but not published. Continues at step 4 with the 1 ticket already in it. 1 has open questions and still ships. 1 already shipped in an earlier version and only moves to Done. Anything merged later waits for the next version.'
+      )
+      expect(releaseCheckSummary(resume([shipped(2, '0.12.0')]))).toContain('Continues at step 4. 1 already shipped')
+    })
+
+    it('does not claim that nothing moved when the move step fails', () => {
+      const tickets = [shipped(1, '0.13.0'), shipped(2, '0.12.0')]
+      const stopped = run({ status: 'failed', reached: 'published', tickets })
+      expect(releaseRunSummary(stopped, 'In Dev Env')).toBe('v0.13.0 is published. Some tickets may not have moved.')
+    })
+
+    it('keeps its wording when every ticket shipped in the run version', () => {
+      const single = stampOnly([shipped(1, '0.13.0')])
+      expect(releaseCheckSummary(single)).toBe(
+        'v0.13.0 is published, but its tickets have not moved. Continues at step 5 with the 1 ticket already in it.'
+      )
+      expect(releaseStepDetail('move-tickets', single)).toBe('1 ticket, stamped 0.13.0')
+      const stopped = run({ status: 'failed', reached: 'published', tickets: single.tickets })
+      expect(releaseRunSummary(stopped, 'In Dev Env')).toBe('v0.13.0 is published. No tickets moved.')
+    })
+
+    it('is the same release only while each ticket keeps its version', () => {
+      expect(isSameRelease(run({ tickets: [ticket(1)] }), check({ tickets: [shipped(1, '0.13.0')] }))).toBe(true)
+      expect(isSameRelease(run({ tickets: [ticket(1)] }), check({ tickets: [shipped(1, '0.12.0')] }))).toBe(false)
+    })
+  })
+
   it('formats elapsed time', () => {
     expect(formatElapsed(6_400)).toBe('0:06')
     expect(formatElapsed(588_000)).toBe('9:48')

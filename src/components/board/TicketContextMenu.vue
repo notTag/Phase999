@@ -4,6 +4,7 @@ import {
   boardWorkflows,
   hasKillableAgentRun,
   isAgentRunningOn,
+  isScriptRun,
   workflowLanes,
   workflowMoveSplit,
   type Ticket,
@@ -64,6 +65,12 @@ const workflowItems = computed(() =>
 )
 const offersWorkflows = computed(() => workflowItems.value.length > 1)
 const killTarget = computed(() => (props.tickets.length === 1 && hasKillableAgentRun(props.tickets[0]) ? props.tickets[0] : undefined))
+
+const killLabel = computed(() => {
+  const isStopping = killTarget.value !== undefined && store.agentKilling[killTarget.value.id]
+  if (isScriptRun(killTarget.value?.agentRun)) return isStopping ? 'Stopping…' : '■ Stop script'
+  return isStopping ? 'Killing agent…' : 'Kill agent'
+})
 
 const enabledItemsOf = (menuName: MenuName) => {
   const selector = `[data-menu="${menuName}"]:not(:disabled)`
@@ -234,7 +241,7 @@ onMounted(() => focusFirstItem('root'))
       @mouseenter="openSubmenu = null"
       @click="emit('killAgent')"
     >
-      <span class="theme-name">{{ store.agentKilling[killTarget.id] ? 'Killing agent…' : 'Kill agent' }}</span>
+      <span class="theme-name">{{ killLabel }}</span>
     </button>
   </div>
 </template>

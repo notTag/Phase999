@@ -9,7 +9,11 @@ import type {
   BackgroundAgentLaunch,
   TicketWorktreeRequest,
   Clearable,
+  HeadlessScriptRequest,
   LaneMarkdownKind,
+  LaneScriptLaunch,
+  LaneSection,
+  BoardVariable,
   LeadOrchestratorSettings,
   LaneStoreEntry,
   LaneStoreVersion,
@@ -21,6 +25,7 @@ import type {
   SavedMachine,
   ScanProgress,
   ScanResult,
+  ScriptRunRef,
   SessionWindowChoice,
   SwimLane,
   PublishMode,
@@ -76,6 +81,10 @@ export const phase999Api = {
   // The repository stamps updatedAt unless the patch names it.
   updateTicket(id: string, patch: TicketPatch): Promise<Ticket> {
     return bridge().updateTicket(id, toPlainJson(withNullClears(patch)))
+  },
+
+  settleTicketWait(id: string, awaited: number[], remaining: number[]): Promise<Ticket | null> {
+    return bridge().settleTicketWait(id, toPlainJson(awaited), toPlainJson(remaining))
   },
 
   deleteTicket(id: string): Promise<void> {
@@ -198,6 +207,10 @@ export const phase999Api = {
     return bridge().setGlobalRules(projectPath, kind, rules)
   },
 
+  setVariables(projectPath: string, variables: BoardVariable[]): Promise<Phase999State> {
+    return bridge().setVariables(projectPath, variables)
+  },
+
   setStandingAnswers(projectPath: string, answers: string[]): Promise<Phase999State> {
     return bridge().setStandingAnswers(projectPath, answers)
   },
@@ -308,7 +321,8 @@ export const phase999Api = {
     remotePaths?: Record<string, string>,
     leadOrchestrator?: TerminalTab,
     sessionWindows?: SessionWindowChoice,
-    isHandoff?: boolean
+    isHandoff?: boolean,
+    scripts?: LaneScriptLaunch
   ) {
     return bridge().autoRunLane(
       path,
@@ -320,8 +334,25 @@ export const phase999Api = {
       remotePaths,
       leadOrchestrator,
       sessionWindows,
-      isHandoff
+      isHandoff,
+      scripts
     )
+  },
+
+  laneScriptRefusal(path: string, laneId: string, sections: LaneSection[]) {
+    return bridge().laneScriptRefusal(path, laneId, sections)
+  },
+
+  runLaneScript(path: string, request: HeadlessScriptRequest) {
+    return bridge().runLaneScript(path, request)
+  },
+
+  stopLaneScript(runId: string) {
+    return bridge().stopLaneScript(runId)
+  },
+
+  scriptOutcomes(runs: ScriptRunRef[]) {
+    return bridge().scriptOutcomes(runs)
   },
 
   prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[], remote?: RemoteTarget) {
@@ -353,6 +384,10 @@ export const phase999Api = {
     return bridge().killTicketAgentRun(path, sessionId, remote)
   },
 
+  agentSessionsAlive(sessionIds: string[]) {
+    return bridge().agentSessionsAlive(sessionIds)
+  },
+
   runningBackgroundAgents(path: string, agentId: string, remote?: RemoteTarget) {
     return bridge().runningBackgroundAgents(path, agentId, remote)
   },
@@ -376,6 +411,12 @@ export const phase999Api = {
   },
   focusTerminalTab(targetId: string, title: string) {
     return bridge().focusTerminalTab!(targetId, title)
+  },
+  findTerminalTab(targetId: string, title: string) {
+    return bridge().findTerminalTab!(targetId, title)
+  },
+  closeTerminalTab(targetId: string, title: string, reference: string, isAgentEnded: boolean) {
+    return bridge().closeTerminalTab!(targetId, title, reference, isAgentEnded)
   },
 
   readProjectReadme(path: string) {

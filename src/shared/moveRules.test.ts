@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  type AgentRunStatus,
   type SwimLane,
   type Ticket
 } from './tickets'
@@ -17,6 +18,7 @@ import {
   isFullAuto,
   isReadyToMove,
   keptStandingAnswers,
+  laneOverridesFullAuto,
   makeRuleGlobal,
   makeRuleLaneOnly,
   moveRule,
@@ -43,6 +45,7 @@ describe('full auto', () => {
     name: id.toUpperCase(),
     agentPrompt: `Do the ${id} work.`,
     agentFilePath: '',
+    fullAuto: true,
     ...overrides
   })
 
@@ -58,20 +61,25 @@ describe('full auto', () => {
 
   const FULL_AUTO_SECTION = 'Full auto is on.'
 
-  it('follows the ticket value, off when absent', () => {
-    expect(isFullAuto(ticket())).toBe(false)
-    expect(isFullAuto(ticket({ fullAuto: false }))).toBe(false)
-    expect(isFullAuto(ticket({ fullAuto: true }))).toBe(true)
-  })
-
-  it.each([
+  const LANE_AND_TICKET_SETTINGS = [
     { laneFullAuto: true, ticketFullAuto: false },
     { laneFullAuto: false, ticketFullAuto: true },
     { laneFullAuto: true, ticketFullAuto: true },
-    { laneFullAuto: false, ticketFullAuto: false }
-  ])('prompts by the ticket: lane $laneFullAuto, ticket $ticketFullAuto', ({ laneFullAuto, ticketFullAuto }) => {
+    { laneFullAuto: false, ticketFullAuto: false },
+    { laneFullAuto: undefined, ticketFullAuto: true },
+    { laneFullAuto: true, ticketFullAuto: undefined }
+  ]
+
+  it.each(LANE_AND_TICKET_SETTINGS)('needs both on: lane $laneFullAuto, ticket $ticketFullAuto', ({ laneFullAuto, ticketFullAuto }) => {
+    const currentLane = lane('prd', { fullAuto: laneFullAuto })
+    const currentTicket = ticket({ fullAuto: ticketFullAuto })
+    expect(isFullAuto(currentTicket, currentLane)).toBe(laneFullAuto === true && ticketFullAuto === true)
+    expect(laneOverridesFullAuto(currentTicket, currentLane)).toBe(!laneFullAuto && ticketFullAuto === true)
+  })
+
+  it.each(LANE_AND_TICKET_SETTINGS)('prompts when both are on: lane $laneFullAuto, ticket $ticketFullAuto', ({ laneFullAuto, ticketFullAuto }) => {
     const prompt = ticketAgentPrompt(ticket({ fullAuto: ticketFullAuto }), lane('prd', { fullAuto: laneFullAuto }))
-    expect(prompt.includes(FULL_AUTO_SECTION)).toBe(ticketFullAuto)
+    expect(prompt.includes(FULL_AUTO_SECTION)).toBe(laneFullAuto === true && ticketFullAuto === true)
   })
 
   it('adds the full auto section last, only when on, and leaves the off prompt unchanged', () => {
@@ -125,12 +133,18 @@ describe('full auto', () => {
     expect(handoffTicketNumbers(before, after)).toEqual([])
   })
 
-  it('hands off a full auto ticket moved out of any lane', () => {
-    const before = boardWith([ticket({ fullAuto: true })])
-    const after = boardWith([ticket({ fullAuto: true, laneId: 'dev' })])
+  it('hands off a full auto ticket into an on lane, whatever the lane it left says', () => {
+    const before = boardWith([ticket({ fullAuto: true })], { fullAuto: false })
+    const after = boardWith([ticket({ fullAuto: true, laneId: 'dev' })], { fullAuto: false })
     const [handoff] = fullAutoHandoffs(before, after)
     expect(handoff.ticket).toBe(after.tickets[0])
     expect(handoff.toLane.name).toBe('DEV')
+  })
+
+  it('does not hand off a full auto ticket into a lane with Full auto off (#396)', () => {
+    const before = boardWith([ticket({ fullAuto: true, laneId: 'dev' })], { fullAuto: false })
+    const after = boardWith([ticket({ fullAuto: true })], { fullAuto: false })
+    expect(handoffTicketNumbers(before, after)).toEqual([])
   })
 
   it('does not hand off when full auto is off, the target has no prompt, or the target is unassigned', () => {
@@ -188,6 +202,12 @@ describe('full auto', () => {
     })
   })
 
+  it('resumes no parked move into a lane with Full auto off (#396)', () => {
+    const parked = [{ ticketId: 'ticket-1', fromLaneId: 'dev', toLaneId: 'prd' }]
+    const board = boardWith([ticket({ fullAuto: true })], { fullAuto: false })
+    expect(resumeOffViewMoves(board, parked)).toEqual({ handoffs: [], stillParked: [] })
+  })
+
   describe('completionMoves', () => {
     const steps = (...done: boolean[]) => done.map((isDone, index) => ({ text: `step ${index}`, done: isDone }))
     const armed = (overrides: Partial<Ticket> = {}) =>
@@ -235,7 +255,7 @@ describe('full auto', () => {
       expect(sameLane.board.tickets[0]).toBe(sameLaneAfter)
     })
 
-    it('ignores PR state: completion alone moves an armed ticket', () => {
+    it('ignores a merge with no known time: completion alone moves an armed ticket', () => {
       const openInPr = { pullRequestState: 'open' as const, laneId: 'in-pr' }
       const inPrBoard = (entry: Ticket): ProjectBoard => ({ lanes: [lane('in-pr'), lane('dev')], tickets: [entry] })
       const completedMoves = completionMoves(inPrBoard(armed(openInPr)), inPrBoard(completed(openInPr)), [])
@@ -293,6 +313,14 @@ describe('full auto', () => {
       expect(board.tickets[0]).toMatchObject({ laneId: 'prd', readyLaneId: 'prd', fullAuto: false })
     })
 
+    it('keeps a completed full auto ticket in a lane with Full auto off, ready to move (#396)', () => {
+      const laneOff = { nextLaneId: 'dev', fullAuto: false }
+      const { board, moves } = completionMoves(boardWith([armed()], laneOff), boardWith([completed()], laneOff))
+      expect(moves).toEqual([])
+      expect(board.tickets[0]).toMatchObject({ laneId: 'prd', readyLaneId: 'prd', fullAuto: true })
+      expect(isReadyToMove(board.tickets[0], board)).toBe('dev')
+    })
+
     it('does not move a ticket without Full auto even when its lane has a Next Lane', () => {
       const unarmed = { moveToLaneId: undefined, fullAuto: false }
       const { moves } = completionMoves(
@@ -300,6 +328,119 @@ describe('full auto', () => {
         boardWith([completed(unarmed)], { nextLaneId: 'dev' })
       )
       expect(moves).toEqual([])
+    })
+
+    describe('a PR merged outside its agent (#372)', () => {
+      const ENTERED_AT = '2026-02-01T10:00:00.000Z'
+      const MERGED_AFTER_ENTERING = '2026-02-01T10:00:01Z'
+      const MERGED_BEFORE_ENTERING = '2026-02-01T09:59:59Z'
+      const agentRun = (status: AgentRunStatus, laneId = 'prd') => ({ at: ENTERED_AT, laneId, output: '', status })
+      const merged = (overrides: Partial<Ticket> = {}) =>
+        ticket({
+          pullRequestState: 'merged',
+          pullRequestMergedAt: MERGED_AFTER_ENTERING,
+          laneVisits: [
+            { laneId: 'idea', enteredAt: '2026-01-01T00:00:00.000Z', leftAt: ENTERED_AT },
+            { laneId: 'prd', enteredAt: ENTERED_AT }
+          ],
+          ...overrides
+        })
+      const fullAutoMerged = (overrides: Partial<Ticket> = {}) => merged({ fullAuto: true, ...overrides })
+      const settle = (entry: Ticket, laneOverrides: Partial<SwimLane> = { nextLaneId: 'dev' }) => {
+        const board = boardWith([entry], laneOverrides)
+        return completionMoves(board, board)
+      }
+      const expectUntouched = (entry: Ticket, laneOverrides?: Partial<SwimLane>) => {
+        const { board, moves } = settle(entry, laneOverrides)
+        expect(moves).toEqual([])
+        expect(board.tickets[0]).toBe(entry)
+      }
+
+      it('marks a ticket without Full auto ready and leaves it in its lane', () => {
+        const { board, moves } = settle(merged())
+        expect(moves).toEqual([])
+        expect(board.tickets[0].laneId).toBe('prd')
+        expect(isReadyToMove(board.tickets[0], board)).toBe('dev')
+      })
+
+      it('moves a full auto ticket once: a second pass does nothing, before or after its new visit loads', () => {
+        const { board, moves } = settle(fullAutoMerged())
+        expect(moves.map((move) => move.toLane.id)).toEqual(['dev'])
+
+        const onwardLanes = board.lanes.map((entry) => (entry.id === 'dev' ? { ...entry, nextLaneId: 'empty' } : entry))
+        const movedBoard = { ...board, lanes: onwardLanes }
+        expect(completionMoves(movedBoard, movedBoard).board).toBe(movedBoard)
+
+        const [movedTicket] = movedBoard.tickets
+        const newVisit = { laneId: 'dev', enteredAt: '2026-02-01T10:05:00.000Z' }
+        const reloadedBoard = { ...movedBoard, tickets: [{ ...movedTicket, laneVisits: [newVisit] }] }
+        expect(completionMoves(reloadedBoard, reloadedBoard).board).toBe(reloadedBoard)
+      })
+
+      it.each(['prd', 'idea'])('waits while a run started in %s is running', (runLaneId) => {
+        expectUntouched(merged({ agentRun: agentRun('running', runLaneId) }))
+        expectUntouched(fullAutoMerged({ agentRun: agentRun('running', runLaneId) }))
+      })
+
+      it.each(['succeeded', 'failed', 'blocked', 'interrupted'] as const)('applies once the run has ended as %s', (status) => {
+        expect(settle(merged({ agentRun: agentRun(status) })).board.tickets[0].readyLaneId).toBe('prd')
+        expect(settle(fullAutoMerged({ agentRun: agentRun(status) })).moves).toHaveLength(1)
+      })
+
+      it('ignores a merge from before the ticket entered this lane', () => {
+        expectUntouched(fullAutoMerged({ pullRequestMergedAt: MERGED_BEFORE_ENTERING }))
+        expectUntouched(merged({ pullRequestMergedAt: MERGED_BEFORE_ENTERING }))
+      })
+
+      it('ignores a merged ticket dragged back to a lane it was in before', () => {
+        const laneVisits = [
+          { laneId: 'prd', enteredAt: ENTERED_AT, leftAt: '2026-02-01T11:00:00.000Z' },
+          { laneId: 'dev', enteredAt: '2026-02-01T11:00:00.000Z', leftAt: '2026-02-01T12:00:00.000Z' },
+          { laneId: 'prd', enteredAt: '2026-02-01T12:00:00.000Z' }
+        ]
+        expectUntouched(fullAutoMerged({ laneVisits }))
+      })
+
+      it('needs an open visit to the current lane', () => {
+        expectUntouched(fullAutoMerged({ laneVisits: undefined }))
+        expectUntouched(fullAutoMerged({ laneVisits: [{ laneId: 'idea', enteredAt: ENTERED_AT }] }))
+      })
+
+      it('does nothing in a lane that counts as closed, or without a reachable Next Lane', () => {
+        expectUntouched(fullAutoMerged(), { nextLaneId: 'dev', closesTicket: true })
+        for (const nextLaneId of [undefined, 'gone', 'prd']) {
+          expectUntouched(fullAutoMerged(), { nextLaneId })
+          expectUntouched(merged(), { nextLaneId })
+        }
+      })
+
+      it('does nothing in a lane hidden by the active workflow', () => {
+        const hidden = { ...boardWith([fullAutoMerged()]), lanes: [lane('dev')] }
+        expect(completionMoves(hidden, hidden).board).toBe(hidden)
+      })
+
+      it('does nothing for a PR that is open, closed without merging, or merged at an unknown time', () => {
+        expectUntouched(fullAutoMerged({ pullRequestState: 'open', pullRequestMergedAt: undefined }))
+        expectUntouched(fullAutoMerged({ pullRequestState: 'closed', pullRequestMergedAt: undefined }))
+        expectUntouched(fullAutoMerged({ pullRequestMergedAt: undefined }))
+      })
+
+      it("prefers the ticket's own Next Lane over the lane's", () => {
+        const { moves } = settle(fullAutoMerged({ moveToLaneId: 'empty' }))
+        expect(moves.map((move) => move.toLane.id)).toEqual(['empty'])
+      })
+
+      it('counts with unticked checklist items, and unticking one keeps the label', () => {
+        expect(settle(merged({ checklist: steps(true, false) })).board.tickets[0].readyLaneId).toBe('prd')
+
+        const allDone = boardWith([merged({ checklist: steps(true, true), readyLaneId: 'prd' })], { nextLaneId: 'dev' })
+        const unticked = boardWith([merged({ checklist: steps(true, false), readyLaneId: 'prd' })], { nextLaneId: 'dev' })
+        expect(completionMoves(allDone, unticked).board).toBe(unticked)
+      })
+
+      it('does not move a ticket whose Full auto is switched on after the label shows', () => {
+        expectUntouched(fullAutoMerged({ readyLaneId: 'prd' }))
+      })
     })
 
     describe('ready to move', () => {

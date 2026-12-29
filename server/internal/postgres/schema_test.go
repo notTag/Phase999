@@ -1,0 +1,431 @@
+package postgres_test
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/notTag/Phase999/server/internal/adapter"
+	"github.com/notTag/Phase999/server/internal/postgres"
+	"github.com/notTag/Phase999/server/internal/testsupport"
+)
+
+var ctx = context.Background()
+
+func openGateway(t *testing.T, databaseURL string) *postgres.Gateway {
+	t.Helper()
+	gateway, err := postgres.Open(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(gateway.Close)
+	return gateway
+}
+
+func newBoardDatabase(t *testing.T) *pgx.Conn {
+	t.Helper()
+	databaseURL := testsupport.NewPostgresURL(t)
+	if err := openGateway(t, databaseURL).EnsureSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return testsupport.ConnectPostgres(t, databaseURL)
+}
+
+func postgresLines(t *testing.T, connection *pgx.Conn, query string) []string {
+	t.Helper()
+	rows, err := connection.Query(ctx, query)
+	if err != nil {
+		t.Fatalf("#338: %s: %v", query, err)
+	}
+	lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatalf("#338: %s: %v", query, err)
+	}
+	return lines
+}
+
+func sqliteLines(t *testing.T, database *sql.DB, query string) []string {
+	t.Helper()
+	rows, err := database.Query(query)
+	if err != nil {
+		t.Fatalf("#338: %s: %v", query, err)
+	}
+	defer rows.Close()
+	var lines []string
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+func missingFrom(actual, expected []string) []string {
+	var missing []string
+	for _, line := range expected {
+		if !slices.Contains(actual, line) {
+			missing = append(missing, line)
+		}
+	}
+	return missing
+}
+
+const (
+	sqliteColumns = `
+		SELECT lower(printf('%s.%s %s %s %s', tables.name, columns.name,
+			columns.type, CASE WHEN columns."notnull" OR columns.pk THEN 'required' ELSE 'optional' END, coalesce(columns.dflt_value, '-')))
+		FROM sqlite_schema AS tables JOIN pragma_table_info(tables.name) AS columns
+		WHERE tables.type = 'table' AND tables.name NOT LIKE 'sqlite%'`
+	postgresColumns = `
+		SELECT lower(format('%s.%s %s %s %s', table_name, column_name,
+			CASE data_type WHEN 'bigint' THEN 'integer' ELSE data_type END,
+			CASE is_nullable WHEN 'NO' THEN 'required' ELSE 'optional' END,
+			coalesce(replace(column_default, '::text', ''), '-')))
+		FROM information_schema.columns WHERE table_schema = 'public'`
+	sqliteIndexes = `
+		SELECT printf('%s %s %d %s', indexes.name, tables.name, indexes."unique",
+			(SELECT group_concat(name, ',') FROM (SELECT name FROM pragma_index_info(indexes.name) ORDER BY seqno)))
+		FROM sqlite_schema AS tables JOIN pragma_index_list(tables.name) AS indexes
+		WHERE tables.type = 'table' AND indexes.origin = 'c'`
+	postgresIndexes = `
+		SELECT format('%s %s %s %s', index_class.relname, table_class.relname, indisunique::int,
+			(SELECT string_agg(attname, ',' ORDER BY ordinality) FROM unnest(indkey) WITH ORDINALITY AS keys (attnum, ordinality)
+			 JOIN pg_attribute ON attrelid = indrelid AND pg_attribute.attnum = keys.attnum))
+		FROM pg_index
+		JOIN pg_class AS index_class ON index_class.oid = indexrelid
+		JOIN pg_class AS table_class ON table_class.oid = indrelid
+		WHERE index_class.relnamespace = 'public'::regnamespace`
+	sqliteUniqueKeys = `
+		SELECT printf('%s %s %s', tables.name, indexes.origin,
+			(SELECT group_concat(name, ',') FROM (SELECT name FROM pragma_index_info(indexes.name) ORDER BY seqno)))
+		FROM sqlite_schema AS tables JOIN pragma_index_list(tables.name) AS indexes
+		WHERE tables.type = 'table' AND indexes.origin <> 'c'`
+	postgresUniqueKeys = `
+		SELECT format('%s %s %s', conrelid::regclass, CASE contype WHEN 'p' THEN 'pk' ELSE 'u' END,
+			(SELECT string_agg(attname, ',' ORDER BY ordinality) FROM unnest(conkey) WITH ORDINALITY AS keys (attnum, ordinality)
+			 JOIN pg_attribute ON attrelid = conrelid AND pg_attribute.attnum = keys.attnum))
+		FROM pg_constraint WHERE contype IN ('p', 'u')`
+	sqliteForeignKeys = `
+		SELECT lower(printf('%s.%s %s.%s %s', tables.name, keys."from", keys."table", keys."to", keys.on_delete))
+		FROM sqlite_schema AS tables JOIN pragma_foreign_key_list(tables.name) AS keys WHERE tables.type = 'table'`
+	postgresForeignKeys = `
+		SELECT format('%s.%s %s.%s %s', conrelid::regclass, child.attname, confrelid::regclass, parent.attname,
+			CASE confdeltype WHEN 'c' THEN 'cascade' WHEN 'n' THEN 'set null' ELSE 'no action' END)
+		FROM pg_constraint
+		JOIN pg_attribute AS child ON child.attrelid = conrelid AND child.attnum = conkey[1]
+		JOIN pg_attribute AS parent ON parent.attrelid = confrelid AND parent.attnum = confkey[1]
+		WHERE contype = 'f'`
+	sqliteTriggers   = `SELECT name || ' ' || tbl_name FROM sqlite_schema WHERE type = 'trigger'`
+	postgresTriggers = `SELECT tgname || ' ' || tgrelid::regclass FROM pg_trigger WHERE NOT tgisinternal`
+)
+
+func TestPostgresHasEverythingSQLiteHas(t *testing.T) {
+	board := newBoardDatabase(t)
+	source, _ := testsupport.NewSQLite(t)
+	comparisons := []struct {
+		name          string
+		sqliteQuery   string
+		postgresQuery string
+		count         int
+	}{
+		{"tables", "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite%'", "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public'", 15},
+		{"columns", sqliteColumns, postgresColumns, 0},
+		{"named indexes", sqliteIndexes, postgresIndexes, 9},
+		{"unique keys", sqliteUniqueKeys, postgresUniqueKeys, 0},
+		{"foreign keys", sqliteForeignKeys, postgresForeignKeys, 0},
+		{"triggers", sqliteTriggers, postgresTriggers, 7},
+	}
+	for _, comparison := range comparisons {
+		expected := sqliteLines(t, source, comparison.sqliteQuery)
+		actual := postgresLines(t, board, comparison.postgresQuery)
+		if missing := missingFrom(actual, expected); len(missing) > 0 {
+			t.Errorf("#338: Postgres lacks these %s: %q", comparison.name, missing)
+		}
+		if len(expected) == 0 || comparison.count > 0 && len(expected) != comparison.count {
+			t.Errorf("#338: SQLite has %d %s, want %d", len(expected), comparison.name, comparison.count)
+		}
+	}
+
+	testsupport.ExecSQLite(t, source, "ALTER TABLE tickets ADD COLUMN added_in_schema_ts_only TEXT")
+	drifted := missingFrom(postgresLines(t, board, postgresColumns), sqliteLines(t, source, sqliteColumns))
+	if len(drifted) != 1 {
+		t.Errorf("#338: the drift check found %q, want the one added column", drifted)
+	}
+}
+
+func TestPostgresTextSortsByByte(t *testing.T) {
+	board := newBoardDatabase(t)
+	otherCollations := postgresLines(t, board, `
+		SELECT table_name || '.' || column_name FROM information_schema.columns
+		WHERE table_schema = 'public' AND data_type = 'text' AND collation_name IS DISTINCT FROM 'C'`)
+	if len(otherCollations) > 0 {
+		t.Fatalf("#338: columns without the C collation: %q", otherCollations)
+	}
+	flags := postgresLines(t, board, `
+		SELECT table_name || '.' || column_name FROM information_schema.columns
+		WHERE table_schema = 'public' AND data_type = 'integer'`)
+	checks := postgresLines(t, board, "SELECT conname::text FROM pg_constraint WHERE contype = 'c' AND connamespace = 'public'::regnamespace")
+	if len(flags) != 17 || len(checks) != len(flags) {
+		t.Fatalf("#338: %d flags and %d checks, want 17 of each", len(flags), len(checks))
+	}
+}
+
+const boardRows = `
+	INSERT INTO projects (path, name, status, priority, notes, source, has_git, has_package_json, has_readme, last_scanned_at)
+	VALUES ('/p', 'p', 's', 'p', '', 's', 1, 0, 0, 'now');
+	INSERT INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position, closes_ticket)
+	VALUES ('todo', '/p', 'Todo', '', '', 0, 0), ('doing', '/p', 'Doing', '', '', 1, 0),
+	       ('done', '/p', 'Done', '', '', 2, 1), ('shipped', '/p', 'Shipped', '', '', 3, 1)`
+
+func insertTicket(id string, number int, lane, updatedAt string) string {
+	return fmt.Sprintf(`INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, lane_position, lane_position_lane_id)
+		VALUES ('%s', '/p', '%s', %d, 't', '', 'created', %s, 4, '%s')`, id, lane, number, updatedAt, lane)
+}
+
+func TestTriggersMatchSQLite(t *testing.T) {
+	board := newBoardDatabase(t)
+	source, _ := testsupport.NewSQLite(t)
+	steps := []string{
+		boardRows,
+		insertTicket("open", 1, "todo", "'updated'"),
+		insertTicket("closed", 2, "done", "NULL"),
+		insertTicket("waiting", 3, "unassigned", "'updated'"),
+		insertTicket("never-updated", 4, "unassigned", "NULL"),
+		"UPDATE tickets SET lane_id = 'doing' WHERE id = 'open'",
+		"UPDATE tickets SET lane_id = 'doing', title = 'same lane' WHERE id = 'open'",
+		"UPDATE tickets SET lane_id = 'done', lane_position = 7, lane_position_lane_id = 'done' WHERE id = 'open'",
+		"UPDATE tickets SET closed_at = 'kept' WHERE id = 'open'",
+		"UPDATE tickets SET lane_id = 'shipped' WHERE id = 'open'",
+		"UPDATE tickets SET lane_id = 'todo' WHERE id = 'open'",
+		"UPDATE tickets SET lane_id = 'shipped' WHERE lane_id IN ('todo', 'done')",
+		"UPDATE swim_lanes SET closes_ticket = 0 WHERE id = 'shipped'",
+		"UPDATE swim_lanes SET closes_ticket = 1 WHERE id = 'shipped'",
+		"UPDATE swim_lanes SET closes_ticket = 1, name = 'same flag' WHERE id = 'shipped'",
+		`INSERT INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position, closes_ticket, is_unassigned)
+		 VALUES ('unassigned', '/p', 'No status', '', '', 9, 1, 1)`,
+		"DELETE FROM tickets WHERE id = 'waiting'",
+	}
+	const ticketState = `SELECT id || '|' || lane_id || '|' || coalesce(closed_at, 'null') || '|' || coalesce(CAST(lane_position AS text), 'null')
+		|| '|' || coalesce(lane_position_lane_id, 'null') FROM tickets ORDER BY id`
+	const visitState = `SELECT ticket_id || '|' || lane_id || '|' || entered_at || '|' || coalesce(left_at, 'null') || '|' || CAST(backfilled AS text)
+		FROM ticket_lane_visits ORDER BY ticket_id, id`
+	testsupport.ExecSQLite(t, source, "PRAGMA foreign_keys = ON")
+
+	for _, step := range steps {
+		testsupport.ExecSQLite(t, source, step)
+		if _, err := board.Exec(ctx, step); err != nil {
+			t.Fatalf("#338: %s: %v", step, err)
+		}
+		for _, query := range []string{ticketState, visitState} {
+			expected := withoutTimes(sqliteLines(t, source, query))
+			actual := withoutTimes(postgresLines(t, board, query))
+			if !slices.Equal(expected, actual) {
+				t.Fatalf("#338: after %s\nSQLite:   %q\nPostgres: %q", step, expected, actual)
+			}
+		}
+	}
+}
+
+func withoutTimes(lines []string) []string {
+	triggerTime := regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z`)
+	replaced := triggerTime.ReplaceAllString(strings.Join(lines, "\n"), "<time>")
+	return strings.Split(replaced, "\n")
+}
+
+func TestMovesInOneTransactionGetTheirOwnTime(t *testing.T) {
+	board := newBoardDatabase(t)
+	for _, statement := range []string{
+		boardRows,
+		insertTicket("a", 1, "todo", "NULL"),
+		"BEGIN",
+		"UPDATE tickets SET lane_id = 'doing' WHERE id = 'a'",
+		"SELECT pg_sleep(0.02)",
+		"UPDATE tickets SET lane_id = 'done' WHERE id = 'a'",
+		"COMMIT",
+	} {
+		if _, err := board.Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	times := postgresLines(t, board, "SELECT entered_at FROM ticket_lane_visits ORDER BY id")
+	if len(times) != 3 || times[1] >= times[2] {
+		t.Fatalf("#338: visit times are %q", times)
+	}
+}
+
+func TestEnsureSchemaRunsOnceAcrossServers(t *testing.T) {
+	databaseURL := testsupport.NewPostgresURL(t)
+	var group sync.WaitGroup
+	for range 5 {
+		gateway := openGateway(t, databaseURL)
+		group.Go(func() {
+			if err := gateway.EnsureSchema(ctx); err != nil {
+				t.Errorf("#338: %v", err)
+			}
+		})
+	}
+	group.Wait()
+	board := testsupport.ConnectPostgres(t, databaseURL)
+	versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
+	users := postgresLines(t, board, "SELECT id || '|' || name || '|' || (created_at ~ '^[0-9-]{10}T[0-9:]{8}\\.[0-9]{3}Z$') FROM users")
+	if !slices.Equal(versions, []string{"13"}) || !slices.Equal(users, []string{"local|Local|true"}) {
+		t.Fatalf("#338: got versions %q and users %q", versions, users)
+	}
+}
+
+const dropLaneRunners = "ALTER TABLE swim_lanes DROP COLUMN agent_runner, DROP COLUMN orchestrator_runner, DROP COLUMN agent_script_path, DROP COLUMN orchestrator_script_path;"
+
+func TestEnsureSchemaAddsTheLaneRunnerColumns(t *testing.T) {
+	databaseURL := testsupport.NewPostgresURL(t)
+	if err := openGateway(t, databaseURL).EnsureSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+	testsupport.ExecPostgres(t, databaseURL, dropLaneRunners+boardRows)
+	for range 2 {
+		if err := openGateway(t, databaseURL).EnsureSchema(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	board := testsupport.ConnectPostgres(t, databaseURL)
+	added := postgresLines(t, board, "SELECT agent_runner || orchestrator_runner || agent_script_path || orchestrator_script_path || '|' || name FROM swim_lanes WHERE id = 'doing'")
+	if !slices.Equal(added, []string{"|Doing"}) {
+		t.Fatalf("#380: got %q", added)
+	}
+}
+
+func TestEnsureSchemaUpgradesVersion12(t *testing.T) {
+	const dropTicketWaits = "ALTER TABLE tickets DROP COLUMN waits_for_json, DROP COLUMN hold_lane_id; UPDATE schema_meta SET version = 12;"
+	wantColumns := []string{"agent_runner", "agent_script_path", "hold_lane_id", "orchestrator_runner", "orchestrator_script_path", "variables_json", "waits_for_json"}
+	cases := []struct{ name, statements string }{
+		{"with variables", dropTicketWaits},
+		{"without variables", dropTicketWaits + "ALTER TABLE projects DROP COLUMN variables_json"},
+		{"without lane runners", dropTicketWaits + dropLaneRunners},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			databaseURL := testsupport.NewPostgresURL(t)
+			gateway := openGateway(t, databaseURL)
+			if err := gateway.EnsureSchema(ctx); err != nil {
+				t.Fatal(err)
+			}
+			testsupport.ExecPostgres(t, databaseURL, testCase.statements)
+			if err := gateway.EnsureSchema(ctx); err != nil {
+				t.Fatalf("#392: %v", err)
+			}
+			board := testsupport.ConnectPostgres(t, databaseURL)
+			versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
+			columns := postgresLines(t, board, "SELECT DISTINCT column_name::text FROM information_schema.columns WHERE table_name IN ('projects', 'swim_lanes', 'tickets') AND column_name IN ('agent_runner', 'agent_script_path', 'hold_lane_id', 'orchestrator_runner', 'orchestrator_script_path', 'variables_json', 'waits_for_json') ORDER BY 1")
+			if !slices.Equal(versions, []string{"13"}) || !slices.Equal(columns, wantColumns) {
+				t.Fatalf("#392: got versions %q and columns %q", versions, columns)
+			}
+		})
+	}
+}
+
+func TestEnsureSchemaRefusesOtherDatabases(t *testing.T) {
+	cases := []struct{ name, statements, message string }{
+		{"older version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (11)", "[11]"},
+		{"newer version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (14)", "[14]"},
+		{"tables without a version", "CREATE TABLE other (id int)", "no schema version"},
+		{"empty version table", "CREATE TABLE schema_meta (version bigint)", "no schema version"},
+	}
+	for _, testCase := range cases {
+		t.Run("#338 "+testCase.name, func(t *testing.T) {
+			databaseURL := testsupport.NewPostgresURL(t)
+			testsupport.ExecPostgres(t, databaseURL, testCase.statements)
+			err := openGateway(t, databaseURL).EnsureSchema(ctx)
+			if err == nil || !strings.Contains(err.Error(), testCase.message) {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+	t.Run("#338 other encoding", func(t *testing.T) {
+		err := openGateway(t, testsupport.NewSQLASCIIPostgresURL(t)).EnsureSchema(ctx)
+		if err == nil || !strings.Contains(err.Error(), "SQL_ASCII") {
+			t.Fatalf("got %v", err)
+		}
+	})
+}
+
+func TestEnsureSchemaAddsVariablesToAnOlderDatabase(t *testing.T) {
+	databaseURL := testsupport.NewPostgresURL(t)
+	gateway := openGateway(t, databaseURL)
+	if err := gateway.EnsureSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+	testsupport.ExecPostgres(t, databaseURL, "ALTER TABLE projects DROP COLUMN variables_json")
+	for range 2 {
+		if err := gateway.EnsureSchema(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	board := testsupport.ConnectPostgres(t, databaseURL)
+	columns := postgresLines(t, board, "SELECT data_type || '|' || collation_name FROM information_schema.columns WHERE table_name = 'projects' AND column_name = 'variables_json'")
+	if !slices.Equal(columns, []string{"text|C"}) {
+		t.Fatalf("#397: got %q", columns)
+	}
+}
+
+func TestEnsureSchemaDoesNotWaitForReadersOnACurrentDatabase(t *testing.T) {
+	databaseURL := testsupport.NewPostgresURL(t)
+	gateway := openGateway(t, databaseURL)
+	if err := gateway.EnsureSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := testsupport.ConnectPostgres(t, databaseURL).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Rollback(ctx)
+	if _, err := reader.Exec(ctx, "LOCK TABLE projects IN ACCESS SHARE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	startupContext, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := gateway.EnsureSchema(startupContext); err != nil {
+		t.Fatalf("#397: got %v", err)
+	}
+}
+
+func TestUnreachableDatabaseIsUnavailable(t *testing.T) {
+	databaseURL := testsupport.NewPostgresURL(t)
+	gateway := openGateway(t, databaseURL)
+	if err := gateway.EnsureSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+	testsupport.DropPostgresURL(t, databaseURL)
+	for range 3 {
+		if _, err := gateway.SchemaVersion(ctx); !errors.Is(err, adapter.ErrDatabaseUnavailable) {
+			t.Fatalf("#338: got %v", err)
+		}
+	}
+}
+
+func TestConnectionErrorsHideThePassword(t *testing.T) {
+	for _, databaseURL := range []string{
+		"postgres://user:hunter2@127.0.0.1:1/none",
+		"postgres://user:hunter2@127.0.0.1:port/none",
+		"postgres://user:hunter2%zz@127.0.0.1/none",
+		"postgres://user:12/hunter2@127.0.0.1:1/none",
+	} {
+		gateway, err := postgres.Open(ctx, databaseURL)
+		if err == nil {
+			err = gateway.EnsureSchema(ctx)
+			gateway.Close()
+		}
+		if err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("#338: got %v", err)
+		}
+	}
+}

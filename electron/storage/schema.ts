@@ -2,7 +2,7 @@
 // edit by any member is immediately what every other member sees. Users attach
 // to that shared data two ways — membership (who can see a project) and
 // assignment (who is working a ticket) — never by owning a private copy.
-export const SCHEMA_VERSION = 12
+export const SCHEMA_VERSION = 13
 // First version with closing lanes; opening an older file seeds and backfills them once.
 export const CLOSING_LANES_SCHEMA_VERSION = 5
 export const CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 7
@@ -94,6 +94,10 @@ CREATE TABLE IF NOT EXISTS swim_lanes (
   auto_run_remote_paths_json TEXT,
   orchestrator_host TEXT NOT NULL DEFAULT '',
   next_lane_rules_json TEXT,
+  agent_runner TEXT NOT NULL DEFAULT '',
+  orchestrator_runner TEXT NOT NULL DEFAULT '',
+  agent_script_path TEXT NOT NULL DEFAULT '',
+  orchestrator_script_path TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (project_path, id)
 );
 
@@ -138,6 +142,8 @@ CREATE TABLE IF NOT EXISTS tickets (
   lane_position INTEGER,
   lane_position_lane_id TEXT,
   machine TEXT NOT NULL DEFAULT '',
+  waits_for_json TEXT,
+  hold_lane_id TEXT,
   UNIQUE (project_path, number)
 );
 
@@ -182,7 +188,7 @@ CREATE TABLE IF NOT EXISTS workflows (
 
 -- Global lane presets (#146), not tied to a board. lane_json holds a
 -- swim_lanes row minus project_path, position, graph_position_json,
--- stacks_below_previous and the machine-specific auto_run_host,
+-- stacks_below_previous, the script paths and the machine-specific auto_run_host,
 -- auto_run_remote_paths_json and orchestrator_host; the prompts travel as content because file paths are
 -- project-relative.
 CREATE TABLE IF NOT EXISTS lane_store (
@@ -297,12 +303,19 @@ export const ADDED_COLUMNS = [
   { table: 'swim_lanes', column: 'orchestrator_host', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'swim_lanes', column: 'next_lane_rules_json', definition: 'TEXT' },
   { table: 'tickets', column: 'next_lane_rules_json', definition: 'TEXT' },
+  { table: 'swim_lanes', column: 'agent_runner', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'swim_lanes', column: 'orchestrator_runner', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'swim_lanes', column: 'agent_script_path', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'swim_lanes', column: 'orchestrator_script_path', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'tickets', column: 'waits_for_json', definition: 'TEXT' },
+  { table: 'tickets', column: 'hold_lane_id', definition: 'TEXT' },
   // NULL until the board's first workflow swap or create materializes "Default".
   { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' },
   { table: 'projects', column: 'default_workflow_id', definition: 'TEXT' },
   { table: 'projects', column: 'global_agent_rules_json', definition: 'TEXT' },
   { table: 'projects', column: 'global_orchestrator_rules_json', definition: 'TEXT' },
   { table: 'projects', column: 'standing_answers_json', definition: 'TEXT' },
+  { table: 'projects', column: 'variables_json', definition: 'TEXT' },
   { table: 'projects', column: 'lead_orchestrator_prompt', definition: 'TEXT' },
   { table: 'projects', column: 'lead_orchestrator_file_path', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'projects', column: 'lead_orchestrator_poll_minutes', definition: 'INTEGER NOT NULL DEFAULT 2' },
