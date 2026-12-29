@@ -113,6 +113,11 @@ describe('warpTabConfigToml', () => {
     expect(commandValue(toml)).toBe('claude one\ntwo; exit 0')
   })
 
+  it('leaves a script tab open, so its output can be read (#380)', () => {
+    const scriptTab = { title: '380-Dev', command: '/bin/sh /marks/x.sh', staysOpen: true }
+    expect(commandValue(warpTabConfigToml('/code/app', scriptTab))).toBe('/bin/sh /marks/x.sh')
+  })
+
   // `; exit 0`, not `&& exit`: a SIGTERM'd agent exits 143 and must still close its tab.
   it('ends every tab, ticket and orchestrator alike, with its agent', () => {
     const ticketTab = warpTabConfigToml('/tmp/project', { command: 'claude hello', title: '12-In-Dev' })

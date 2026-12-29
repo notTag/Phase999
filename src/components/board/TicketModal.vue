@@ -37,6 +37,9 @@ import {
   findAgent,
   formatLabels,
   githubErrorMessage,
+  isScriptRun,
+  laneRunner,
+  NOTHING_RUNS_FOR_TICKETS_REASON,
   hasKillableAgentRun,
   isWebUrl,
   normalizeSemanticVersion,
@@ -492,9 +495,35 @@ const workflowOptions = computed(() =>
 const ticketAgentRunning = computed(() => isAgentRunningOn(store.agentRunning, props.ticket))
 const showsKillAgent = computed(() => hasKillableAgentRun(props.ticket))
 const killingAgent = computed(() => Boolean(store.agentKilling[props.ticket.id]))
-const agentRunStatusLabel = computed(() =>
-  killingAgent.value ? 'Stopping agent…' : `Agent running · ${props.ticket.agentRun?.mode ?? 'terminal'}`
+const isScriptTicketRun = computed(() => isScriptRun(props.ticket.agentRun))
+const agentRunStatusLabel = computed(() => {
+  const runnerName = isScriptTicketRun.value ? 'script' : 'agent'
+  if (killingAgent.value) return `Stopping ${runnerName}…`
+  return `${isScriptTicketRun.value ? 'Script' : 'Agent'} running · ${props.ticket.agentRun?.mode ?? 'terminal'}`
+})
+const killButtonLabel = computed(() => {
+  if (isScriptTicketRun.value) return killingAgent.value ? 'Stopping…' : '■ Stop script'
+  return killingAgent.value ? 'Killing…' : '■ Kill agent'
+})
+const lastRunLabel = computed(() => {
+  if (!isScriptTicketRun.value) return 'Last agent run'
+  const exitCode = props.ticket.agentRun?.exitCode
+  return exitCode === undefined ? 'Last script run' : `Last script run · exit code ${exitCode}`
+})
+const nothingRunsReason = computed(() =>
+  laneRunner(laneOfTicket(props.ticket), 'agent') === 'none' ? NOTHING_RUNS_FOR_TICKETS_REASON : undefined
 )
+const isTicketRunning = computed(() => store.agentRunning[props.ticket.id] || hasLiveAgentInLane(props.ticket))
+const runTooltip = computed(() => {
+  if (nothingRunsReason.value) return nothingRunsReason.value
+  if (openTicketRunBlocker.value) return openTicketRunBlocker.value
+  const isRunningElsewhere = !store.agentRunning[props.ticket.id] && hasLiveAgentInLane(props.ticket)
+  if (!isRunningElsewhere) return 'Open Auto Run for this ticket'
+  return `${isScriptTicketRun.value ? 'A script' : 'An agent'} is already running on this ticket in this lane`
+})
+const requestAutoRun = () => {
+  if (!nothingRunsReason.value) emit('autoRun', props.ticket)
+}
 
 const workflowMove = ref<WorkflowSummary | null>(null)
 watch(() => props.ticket.id, () => {
@@ -600,14 +629,10 @@ defineExpose({
             @toggle="editTicket(ticket, { fullAuto: !ticket.fullAuto })"
           />
           <button
-            :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket) || Boolean(openTicketRunBlocker)"
-            :title="
-              openTicketRunBlocker ??
-                (!store.agentRunning[ticket.id] && hasLiveAgentInLane(ticket)
-                  ? 'An agent is already running on this ticket in this lane'
-                  : 'Open Auto Run for this ticket')
-            "
-            @click="emit('autoRun', ticket)"
+            :disabled="isTicketRunning || (!nothingRunsReason && Boolean(openTicketRunBlocker))"
+            :aria-disabled="Boolean(nothingRunsReason)"
+            :title="runTooltip"
+            @click="requestAutoRun"
           >
             {{ store.agentRunning[ticket.id] ? 'Running…' : '▶ Run' }}
           </button>
@@ -974,7 +999,7 @@ defineExpose({
 
           <div v-if="ticket.agentRun && !showsLaunchFailure && !hidesModalField('lastAgentRun')" class="ticket-agent-run">
             <p class="eyebrow">
-              Last agent run · {{ laneName(ticket.agentRun.laneId) }} · {{ formatDateTime(ticket.agentRun.at) }}
+              {{ lastRunLabel }} · {{ laneName(ticket.agentRun.laneId) }} · {{ formatDateTime(ticket.agentRun.at) }}
               <template v-if="ticket.agentRun.status === 'blocked'"> · <span class="agent-status-blocked">Blocked</span></template>
             </p>
             <pre v-if="ticket.agentRun.output.trim()">{{ ticket.agentRun.output }}</pre>
@@ -1005,10 +1030,10 @@ defineExpose({
             <button
               class="secondary danger kill-agent"
               :disabled="killingAgent"
-              title="Stop this ticket's agent process"
+              :title="`Stop this ticket's ${isScriptTicketRun ? 'script' : 'agent process'}`"
               @click="emit('killAgent', ticket)"
             >
-              {{ killingAgent ? 'Killing…' : '■ Kill agent' }}
+              {{ killButtonLabel }}
             </button>
             <span class="agent-run-status" :class="{ 'is-stopping': killingAgent }" role="status">{{ agentRunStatusLabel }}</span>
           </template>

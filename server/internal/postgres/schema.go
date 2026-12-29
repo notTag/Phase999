@@ -19,6 +19,18 @@ const (
 	schemaAdvisoryLockID = 999338
 )
 
+const laneRunnerColumnsSQL = `
+ALTER TABLE swim_lanes
+  ADD COLUMN agent_runner text COLLATE "C" NOT NULL DEFAULT '',
+  ADD COLUMN orchestrator_runner text COLLATE "C" NOT NULL DEFAULT '',
+  ADD COLUMN agent_script_path text COLLATE "C" NOT NULL DEFAULT '',
+  ADD COLUMN orchestrator_script_path text COLLATE "C" NOT NULL DEFAULT ''`
+
+var columnAdditions = []struct{ table, column, statement string }{
+	{"projects", "variables_json", `ALTER TABLE projects ADD COLUMN variables_json text COLLATE "C"`},
+	{"swim_lanes", "agent_runner", laneRunnerColumnsSQL},
+}
+
 const addTicketWaits = `
 	ALTER TABLE tickets ADD COLUMN waits_for_json text COLLATE "C", ADD COLUMN hold_lane_id text COLLATE "C";
 	UPDATE schema_meta SET version = 13`
@@ -50,21 +62,6 @@ func ensureSchema(ctx context.Context, tx pgx.Tx) error {
 		return err
 	}
 	return addMissingColumns(ctx, tx)
-}
-
-func addMissingColumns(ctx context.Context, tx pgx.Tx) error {
-	const findVariablesColumn = `SELECT EXISTS (
-		SELECT 1 FROM pg_attribute
-		WHERE attrelid = 'projects'::regclass AND attname = 'variables_json' AND NOT attisdropped)`
-	var hasVariables bool
-	if err := tx.QueryRow(ctx, findVariablesColumn).Scan(&hasVariables); err != nil {
-		return err
-	}
-	if hasVariables {
-		return nil
-	}
-	_, err := tx.Exec(ctx, `ALTER TABLE projects ADD COLUMN variables_json text COLLATE "C"`)
-	return err
 }
 
 func requireUTF8(ctx context.Context, tx pgx.Tx) error {
@@ -105,6 +102,25 @@ func createSchema(ctx context.Context, tx pgx.Tx) error {
 		"INSERT INTO users (id, name, created_at) VALUES ($1, $2, statement_time_text())",
 		LocalUserID, localUserName)
 	return err
+}
+
+func addMissingColumns(ctx context.Context, tx pgx.Tx) error {
+	const findColumn = `SELECT EXISTS (
+		SELECT 1 FROM pg_attribute
+		WHERE attrelid = $1::text::regclass AND attname = $2 AND NOT attisdropped)`
+	for _, addition := range columnAdditions {
+		var hasColumn bool
+		if err := tx.QueryRow(ctx, findColumn, addition.table, addition.column).Scan(&hasColumn); err != nil {
+			return err
+		}
+		if hasColumn {
+			continue
+		}
+		if _, err := tx.Exec(ctx, addition.statement); err != nil {
+			return fmt.Errorf("add %s.%s: %w", addition.table, addition.column, err)
+		}
+	}
+	return nil
 }
 
 func requireCurrentVersion(ctx context.Context, tx pgx.Tx, tableNames map[string]bool) error {

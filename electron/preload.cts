@@ -5,7 +5,10 @@ import type {
   AutoRunTicketLaunch,
   BackgroundAgentLaunch,
   TicketWorktreeRequest,
+  HeadlessScriptRequest,
   LaneMarkdownKind,
+  LaneScriptLaunch,
+  LaneSection,
   LaneWritePatch,
   BoardVariable,
   LeadOrchestratorSettings,
@@ -15,6 +18,7 @@ import type {
   SavedMachine,
   NewProjectRequest,
   ScanProgress,
+  ScriptRunRef,
   SessionWindowChoice,
   SwimLane,
   TerminalTab,
@@ -150,7 +154,8 @@ contextBridge.exposeInMainWorld('phase999', {
     remotePaths?: Record<string, string>,
     leadOrchestrator?: TerminalTab,
     sessionWindows?: SessionWindowChoice,
-    isHandoff?: boolean
+    isHandoff?: boolean,
+    scripts?: LaneScriptLaunch
   ) =>
     invokePlain('lane:auto-run', {
       projectPath,
@@ -162,8 +167,15 @@ contextBridge.exposeInMainWorld('phase999', {
       remotePaths,
       leadOrchestrator,
       sessionWindows,
-      isHandoff
+      isHandoff,
+      scripts
     }),
+  laneScriptRefusal: (projectPath: string, laneId: string, sections: LaneSection[]) =>
+    invokePlain('lane:script-refusal', { projectPath, laneId, sections }),
+  runLaneScript: (projectPath: string, request: HeadlessScriptRequest) =>
+    invokePlain('script:run', { projectPath, ...request }),
+  stopLaneScript: (runId: string) => invokePlain('script:stop', { runId }),
+  scriptOutcomes: (runs: ScriptRunRef[]) => invokePlain('script:outcomes', { runs }),
   listMachines: () => invokePlain('machines:list'),
   saveMachine: (machine: Omit<SavedMachine, 'id'> & { id?: string }) => invokePlain('machines:save', machine),
   removeMachine: (machineId: string) => invokePlain('machines:remove', machineId),

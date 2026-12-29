@@ -3,6 +3,7 @@ import { toRaw, watch } from 'vue'
 
 import { phase999Api } from '@/services/phase999Api'
 import { projectFolderName } from '@/components/board/boardFormat'
+import * as laneScripts from '@/stores/laneScripts'
 import * as agentRuns from '@/stores/agentRuns'
 import { ipcErrorMessage } from '@/shared/ipcError'
 import * as githubSync from '@/stores/githubSync'
@@ -56,6 +57,7 @@ import {
   type BoardPreferences,
   type SessionWindowChoice,
   type LanePlacement,
+  type LaneScriptLaunch,
   type NewProjectRequest,
   type NextLaneRule,
   type ProjectBoard,
@@ -1389,7 +1391,8 @@ export const useProjectsStore = defineStore('projects', {
       leadOrchestrator?: TerminalTab,
       sessionWindows?: SessionWindowChoice,
       isHandoff?: boolean,
-      onFailure?: (failure: agentRuns.LaunchFailure) => void
+      onFailure?: (failure: agentRuns.LaunchFailure) => void,
+      scripts?: LaneScriptLaunch
     ): Promise<boolean> {
       return agentRuns.autoRunLane(
         this,
@@ -1405,7 +1408,8 @@ export const useProjectsStore = defineStore('projects', {
         leadOrchestrator,
         sessionWindows,
         isHandoff,
-        onFailure
+        onFailure,
+        scripts
       )
     },
 
@@ -1425,9 +1429,10 @@ export const useProjectsStore = defineStore('projects', {
       entries: HeadlessAutoRunEntry[],
       useWorktrees: boolean,
       orchestrator?: HeadlessOrchestratorLaunch,
-      leadOrchestrator?: HeadlessOrchestratorLaunch
+      leadOrchestrator?: HeadlessOrchestratorLaunch,
+      scripts?: LaneScriptLaunch
     ): Promise<boolean> {
-      return agentRuns.autoRunLaneHeadless(this, path, laneId, agentId, model, entries, useWorktrees, orchestrator, leadOrchestrator)
+      return agentRuns.autoRunLaneHeadless(this, path, laneId, agentId, model, entries, useWorktrees, orchestrator, leadOrchestrator, scripts)
     },
 
     isLeadOrchestratorRunning(path: string): Promise<boolean> {
@@ -1463,6 +1468,10 @@ export const useProjectsStore = defineStore('projects', {
       { model = ticket.model, cwd, remote, sessionName, spaceId }: agentRuns.TicketAgentRunOptions = {}
     ): Promise<void> {
       return agentRuns.runTicketAgent(this, projectPath, ticket, agentId, prompt, { model, cwd, remote, sessionName, spaceId })
+    },
+
+    runTicketScript(projectPath: string, ticket: Ticket, laneId: string, options?: { cwd?: string; spaceId?: number }): Promise<void> {
+      return laneScripts.runTicketScript(this, projectPath, ticket, laneId, options)
     },
 
     noteAgentRetry(retry: AgentRetryEvent): void {

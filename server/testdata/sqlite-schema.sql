@@ -72,7 +72,11 @@ CREATE TABLE swim_lanes (
   auto_run_host TEXT NOT NULL DEFAULT '',
   auto_run_remote_paths_json TEXT,
   orchestrator_host TEXT NOT NULL DEFAULT '',
-  next_lane_rules_json TEXT, store_entry_id TEXT, synced_at TEXT, synced_fingerprint TEXT,
+  next_lane_rules_json TEXT,
+  agent_runner TEXT NOT NULL DEFAULT '',
+  orchestrator_runner TEXT NOT NULL DEFAULT '',
+  agent_script_path TEXT NOT NULL DEFAULT '',
+  orchestrator_script_path TEXT NOT NULL DEFAULT '', store_entry_id TEXT, synced_at TEXT, synced_fingerprint TEXT,
   PRIMARY KEY (project_path, id)
 );
 

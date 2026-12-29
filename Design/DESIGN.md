@@ -298,6 +298,7 @@ These specifications govern appearance and interaction quality. Consult `feature
 - **Settings panel**: floating, draggable, sidebar of icon+label rows (selected = accent bar), grouped uppercase headings; content pane `surfaceOverlay`; pair appearance sliders with aligned numeric inputs.
 - **Find bar**: floating raised pill-ish bar, input 220px, stable match count and compact navigation/dismiss controls.
 - **View switch**: two 40×32 icon buttons in a bordered 9px-radius track with an `accent` slider.
+- **Runner switch**: three 36×26 icon buttons (Agent, Script, None) in a bordered 8px-radius track at the right of a section heading; the chosen one has a tinted `accent` slider with a 1px `text` border. It sits beside the `<details>`, never inside its `<summary>`.
 - **Stepper pill**: `−` · value · `+`; keep value width and hitboxes stable.
 - **Info tip ⓘ**: hover/focus bubble in the top layer, anchored to the icon.
 - **Graph node**: 180px, radius 12, 1px `textMuted` border, "Swim lane · N" caption; selected = accent ring; terminal lanes double border; edges with dots at both sides.

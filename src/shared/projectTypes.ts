@@ -1,6 +1,7 @@
 export * from './projects.js'
 export * from './tickets.js'
 export * from './board.js'
+export * from './laneRunner.js'
 export * from './moveRules.js'
 export * from './ticketWaits.js'
 export * from './agents.js'

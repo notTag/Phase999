@@ -159,7 +159,8 @@ export const webBridge = {
     remotePaths,
     leadOrchestrator,
     sessionWindows,
-    isHandoff
+    isHandoff,
+    scripts
   ) =>
     invoke('lane:auto-run', {
       projectPath,
@@ -171,8 +172,13 @@ export const webBridge = {
       remotePaths,
       leadOrchestrator,
       sessionWindows,
-      isHandoff
+      isHandoff,
+      scripts
     }),
+  laneScriptRefusal: (projectPath, laneId, sections) => invoke('lane:script-refusal', { projectPath, laneId, sections }),
+  runLaneScript: (projectPath, request) => invoke('script:run', { projectPath, ...request }),
+  stopLaneScript: (runId) => invoke('script:stop', { runId }),
+  scriptOutcomes: (runs) => invoke('script:outcomes', { runs }),
   listMachines: () => invoke('machines:list'),
   saveMachine: (machine) => invoke('machines:save', machine),
   removeMachine: (machineId) => invoke('machines:remove', machineId),

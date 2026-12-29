@@ -1,4 +1,4 @@
-import type { SwimLane, Ticket, TicketAgentRun } from './tickets.js'
+import { isScriptRun, type SwimLane, type Ticket, type TicketAgentRun } from './tickets.js'
 import {
   type Agent,
   type TicketPromptContext,
@@ -257,6 +257,7 @@ const runIsOver = (
   const startedBeforeApp = startedAt < appStartedAt
   const age = now - startedAt
   const isStale = age > STALE_RUN_MS
+  if (isScriptRun(run)) return false
   if (run.mode !== 'terminal') return startedBeforeApp
   const sessionLiveness = livenessBySessionId[run.sessionId ?? ''] ?? 'unknown'
   if (sessionLiveness === 'alive') return false
@@ -351,6 +352,7 @@ const ticketTabTitleWithoutSession = (
 export interface TerminalTab {
   title?: string
   command: string
+  staysOpen?: boolean
 }
 
 export const homeRelativeRemotePath = (remotePath: string) => (remotePath.startsWith('~/') ? remotePath.slice(2) || '.' : remotePath)
@@ -387,6 +389,8 @@ export interface HeadlessOrchestratorRun {
   status: HeadlessOrchestratorStatus
   output: string
   host?: string
+  runner?: 'script'
+  runId?: string
 }
 
 export interface BackgroundAgentLaunch {
@@ -411,6 +415,7 @@ export interface AutoRunLaunchEntry {
   launch: AutoRunTicketLaunch
   agentId?: string
   sessionId?: string
+  scriptRunId?: string
 }
 
 // With worktrees on, the branch goes into the ticket before its prompt is
@@ -463,6 +468,13 @@ export const buildAutoRunLaunch = (
   return { ticket, launch, agentId: agent.id, sessionId }
 }
 
+export const buildScriptLaunch = (ticket: Ticket, lane: SwimLane): AutoRunLaunchEntry => {
+  const scriptRunId = crypto.randomUUID()
+  const title = ticketTabTitle(ticket, lane, scriptRunId)
+  const launch = { number: ticket.number, branchName: ticketBranchName(ticket), command: '', title }
+  return { ticket, launch, scriptRunId }
+}
+
 export const launchOnMachine = (entry: AutoRunLaunchEntry, machineRef: string): AutoRunLaunchEntry =>
   isRemoteMachine(machineRef) ? { ...entry, launch: { ...entry.launch, machine: machineRef } } : entry
 
@@ -498,7 +510,8 @@ export const splitRunnable = (
 export const skippedRunsNotice = (skipped: Ticket[], laneName: string): string | null => {
   if (skipped.length === 0) return null
   const ticketNumbers = skipped.map((ticket) => `#${ticket.number}`).join(', ')
-  return `Skipped ${ticketNumbers}: agent already running in ${laneName}`
+  const runnerWord = skipped.every((ticket) => isScriptRun(ticket.agentRun)) ? 'script' : 'agent'
+  return `Skipped ${ticketNumbers}: ${runnerWord} already running in ${laneName}`
 }
 
 export const joinNotices = (...notices: (string | null)[]): string | null => {

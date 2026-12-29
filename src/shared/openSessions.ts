@@ -11,7 +11,7 @@ import {
 } from './board.js'
 import { isRemoteMachine } from './machines.js'
 import { orchestratorTabTitle } from './orchestrator.js'
-import type { Ticket } from './tickets.js'
+import { isScriptRun, type Ticket } from './tickets.js'
 
 export interface OpenTab {
   terminalId: string
@@ -21,7 +21,7 @@ export interface OpenTab {
 export type SessionOwner =
   | { kind: 'lead'; projectPath: string }
   | { kind: 'lane'; projectPath: string; laneId: string; laneName: string }
-  | { kind: 'ticket'; projectPath: string; ticketId: string; ticketNumber: number; runStartedAt?: string }
+  | { kind: 'ticket'; projectPath: string; ticketId: string; ticketNumber: number; runStartedAt?: string; runsScript?: boolean }
 
 export interface OpenSession {
   key: string
@@ -141,7 +141,8 @@ export const ticketSessions = (board: ProjectBoard, projectPath: string, openTab
       projectPath,
       ticketId: ticket.id,
       ticketNumber: ticket.number,
-      runStartedAt: run.startedAt
+      runStartedAt: run.startedAt,
+      ...(isScriptRun(run) && { runsScript: true })
     }
     return [
       {

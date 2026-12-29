@@ -384,5 +384,96 @@
     ],
     "prompts": {},
     "fingerprint": "fd7c86d9dfea53d0b0b77da8266709db5dff95a103618b2383691424d68322e7"
+  },
+  {
+    "name": "lanes that still run agents",
+    "lanes": [
+      {
+        "id": "idea",
+        "name": "Lane first",
+        "agent_prompt": "first",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 0,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"first\",\"laneId\":\"dev\"}]",
+        "agent_runner": "",
+        "orchestrator_runner": ""
+      },
+      {
+        "id": "in-dev",
+        "name": "Lane second",
+        "agent_prompt": "second",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 1,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"second\",\"laneId\":\"dev\"}]",
+        "agent_runner": "",
+        "orchestrator_runner": ""
+      },
+      {
+        "id": "0a-b",
+        "name": "Lane third",
+        "agent_prompt": "third",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 2,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"third\",\"laneId\":\"dev\"}]",
+        "agent_runner": "",
+        "orchestrator_runner": ""
+      }
+    ],
+    "prompts": {
+      "in-dev": {
+        "agent": "dev <agent>",
+        "orchestrator": ""
+      },
+      "idea": {
+        "agent": "",
+        "orchestrator": "idea & more"
+      },
+      "0a-b": {
+        "agent": "a",
+        "orchestrator": "b"
+      }
+    },
+    "fingerprint": "335c01a8598d7de17374942254b3a86b3235c82e2cad99f61cbdbef6ad653174"
+  },
+  {
+    "name": "a lane that runs a script",
+    "lanes": [
+      {
+        "id": "idea",
+        "name": "Lane first",
+        "agent_prompt": "first",
+        "agent_file_path": "",
+        "orchestrator_file_path": "",
+        "output_target": "",
+        "closes_ticket": 0,
+        "position": 0,
+        "is_unassigned": 0,
+        "auto_run_agent_id": null,
+        "orchestrator_poll_minutes": 2,
+        "next_lane_rules_json": "[{\"rule\":\"first\",\"laneId\":\"dev\"}]",
+        "agent_runner": "script",
+        "orchestrator_runner": ""
+      }
+    ],
+    "prompts": {},
+    "fingerprint": "3dd7cbc54ca4679f7d11699652d7e99e1bc03d32c323eb917d8d9820d07cf2db"
   }
 ]

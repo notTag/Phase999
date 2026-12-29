@@ -32,6 +32,8 @@ const laneRow = (id: string, position: number, text: string): Row => ({
 
 const withAutoRunColumn = (row: Row): Row => ({ ...row, auto_run_json: null })
 
+const withDefaultRunners = (row: Row): Row => ({ ...row, agent_runner: '', orchestrator_runner: '' })
+
 const fingerprintCase = (name: string, lanes: Row[], prompts: PromptsByLaneId) => ({
   name,
   lanes,
@@ -56,8 +58,17 @@ const cases = [
   fingerprintCase('several lanes', severalLanes, severalPrompts),
   fingerprintCase('several lanes with auto_run_json', severalLanes.map(withAutoRunColumn), severalPrompts),
   fingerprintCase('auto_run_json in one lane only', [withAutoRunColumn(severalLanes[0]), severalLanes[1]], severalPrompts),
-  fingerprintCase('a stored legacy default prompt column', [{ ...severalLanes[0], default_agent_orchestrator_prompt: 'kept' }], {})
+  fingerprintCase('a stored legacy default prompt column', [{ ...severalLanes[0], default_agent_orchestrator_prompt: 'kept' }], {}),
+  fingerprintCase('lanes that still run agents', severalLanes.map(withDefaultRunners), severalPrompts),
+  fingerprintCase('a lane that runs a script', [{ ...withDefaultRunners(severalLanes[0]), agent_runner: 'script' }], {})
 ]
+
+it('#380: a lane published before scripts keeps its fingerprint, and a changed choice gets a new one', () => {
+  const published = sharedLanesFingerprint(severalLanes, severalPrompts)
+  const scriptLanes = severalLanes.map((lane) => ({ ...withDefaultRunners(lane), agent_runner: 'script' }))
+  expect(sharedLanesFingerprint(severalLanes.map(withDefaultRunners), severalPrompts)).toBe(published)
+  expect(sharedLanesFingerprint(scriptLanes, severalPrompts)).not.toBe(published)
+})
 
 it('#340: the fingerprints the Go server tests against match sharedLanesFingerprint (refresh with bun run test -u)', async () => {
   await expect(JSON.stringify(cases, null, 2) + '\n').toMatchFileSnapshot(FIXTURE_PATH)

@@ -1,7 +1,12 @@
 import {
+  isLaneRunner,
+  isUuid,
   isNextLaneRule,
   isTicketNumberList,
   type AutoRunTicketLaunch,
+  type HeadlessScriptRequest,
+  type LaneScriptLaunch,
+  type LaneSection,
   type LaneWritePatch,
   type LeadOrchestratorSettings,
   type NewProjectRequest,
@@ -9,6 +14,7 @@ import {
   type ProjectStatus,
   type Phase999State,
   type ProjectWritePatch,
+  type ScriptRunRef,
   type SwimLane,
   type Ticket,
   type TicketWorktreeRequest,
@@ -40,6 +46,40 @@ export const isTicketWorktreeRequest = (value: unknown): value is TicketWorktree
 
 export const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((entry) => typeof entry === 'string')
+
+const LANE_SECTIONS: readonly unknown[] = ['agent', 'orchestrator'] satisfies LaneSection[]
+
+const isLaneSection = (value: unknown): value is LaneSection => LANE_SECTIONS.includes(value)
+
+export const isLaneSectionList = (value: unknown): value is LaneSection[] => Array.isArray(value) && value.every(isLaneSection)
+
+export const isLaneScriptLaunch = (value: unknown): value is LaneScriptLaunch => {
+  const candidate = value as Partial<LaneScriptLaunch> | null
+  return (
+    typeof candidate?.laneId === 'string' &&
+    typeof candidate.runsTickets === 'boolean' &&
+    typeof candidate.runsOrchestrator === 'boolean' &&
+    isStringArray(candidate.ticketIds)
+  )
+}
+
+export const isHeadlessScriptRequest = (value: unknown): value is HeadlessScriptRequest => {
+  const candidate = value as Partial<HeadlessScriptRequest> | null
+  return (
+    typeof candidate?.laneId === 'string' &&
+    isLaneSection(candidate.section) &&
+    isUuid(candidate.runId) &&
+    isStringArray(candidate.ticketIds) &&
+    (candidate.cwd === undefined || typeof candidate.cwd === 'string')
+  )
+}
+
+const isScriptRunRef = (value: unknown): value is ScriptRunRef => {
+  const candidate = value as Partial<ScriptRunRef> | null
+  return isUuid(candidate?.runId) || typeof candidate?.tabTitle === 'string'
+}
+
+export const isScriptRunRefList = (value: unknown): value is ScriptRunRef[] => Array.isArray(value) && value.every(isScriptRunRef)
 
 export const isNewProjectRequest = (value: unknown): value is NewProjectRequest => {
   const candidate = value as Partial<NewProjectRequest> | null
@@ -82,7 +122,7 @@ const LANE_PATCH_FIELDS: Record<keyof LaneWritePatch, true> = {
   orchestratorModel: true, autoRunWorktrees: true, fullAuto: true, closesTicket: true,
   nextLaneId: true, orchestratorPollMinutes: true, orchestratorPollActive: true, orchestratorFilePath: true,
   graphPosition: true, stacksBelowPrevious: true, autoRunHost: true, autoRunRemotePaths: true, orchestratorHost: true,
-  nextLaneRules: true
+  nextLaneRules: true, agentRunner: true, orchestratorRunner: true, agentScriptPath: true, orchestratorScriptPath: true
 }
 export const TICKET_PATCH_KEYS = new Set(Object.keys(TICKET_PATCH_FIELDS))
 export const LANE_PATCH_KEYS = new Set(Object.keys(LANE_PATCH_FIELDS))
@@ -97,8 +137,11 @@ const OPTIONAL_TEXT_KEYS = new Set([
   'autoRunHost',
   'machine',
   'orchestratorHost',
+  'agentScriptPath',
+  'orchestratorScriptPath',
   'holdLaneId'
 ])
+const LANE_RUNNER_KEYS = new Set(['agentRunner', 'orchestratorRunner'])
 const PROJECT_STATUSES: ProjectStatus[] = ['active', 'ongoing', 'paused', 'completed', 'archived', 'hidden', 'unknown']
 const PROJECT_PRIORITIES: ProjectPriority[] = ['high', 'medium', 'low', 'none']
 
@@ -115,6 +158,7 @@ const isPatchFieldValid = (allowedKeys: Set<string>, key: string, fieldValue: un
   const isString = typeof fieldValue === 'string'
   if (REQUIRED_TEXT_KEYS.has(key)) return isString
   if (OPTIONAL_TEXT_KEYS.has(key)) return isString || fieldValue == null
+  if (LANE_RUNNER_KEYS.has(key)) return fieldValue == null || isLaneRunner(fieldValue)
   if (key === 'graphPosition') return fieldValue == null || isGraphPosition(fieldValue)
   if (key === 'autoRunRemotePaths') return fieldValue == null || isTextRecord(fieldValue)
   if (key === 'waitsFor') return fieldValue == null || isTicketNumberList(fieldValue)

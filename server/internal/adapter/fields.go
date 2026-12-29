@@ -60,6 +60,7 @@ var ticketFields = []field{
 var agentRunFieldNames = []string{
 	"at", "laneId", "output", "succeeded", "seenAt", "status", "startedAt", "launchedAt", "mode",
 	"sessionId", "cwd", "attempts", "agentId", "terminalId", "tabTitle", "host", "spaceId",
+	"runner", "runId", "exitCode",
 }
 
 var laneFields = []field{
@@ -87,6 +88,10 @@ var laneFields = []field{
 	{"autoRunHost", "auto_run_host", textOrBlank},
 	{"autoRunRemotePaths", "auto_run_remote_paths_json", remotePaths},
 	{"orchestratorHost", "orchestrator_host", textOrBlank},
+	{"agentRunner", "agent_runner", laneRunner},
+	{"orchestratorRunner", "orchestrator_runner", laneRunner},
+	{"agentScriptPath", "agent_script_path", textOrBlank},
+	{"orchestratorScriptPath", "orchestrator_script_path", textOrBlank},
 	{"nextLaneRules", "next_lane_rules_json", rules},
 }
 

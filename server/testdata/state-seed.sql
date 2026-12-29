@@ -36,6 +36,9 @@ INSERT INTO swim_lanes (
    '{"x":1.5,"y":-2}', 1, 'mini', '{"/full":"/srv/full"}', 'mini', '[{"rule":"","laneId":"done","extra":1},{"rule":5}]', 'lane-entry', '2026-01-15T00:00:00.000Z'),
   ('done', '/full', 'Done', '', '', '', '', '', NULL, NULL, 1, 0, 1, 0, 0, 2, 1, '', NULL, '', NULL, NULL, 0, '', NULL, '', '{broken', 'deleted-entry', NULL);
 
+UPDATE swim_lanes SET agent_runner = 'script', orchestrator_runner = 'none', agent_script_path = '~/ticket.sh', orchestrator_script_path = '/lane.sh'
+WHERE id = 'dev';
+
 INSERT INTO workflows (id, project_path, name, position, lanes_json, store_entry_id, synced_at, locked, display_number) VALUES
   ('live', '/full', 'Live', 1, '[]', NULL, NULL, 1, '00000001'),
   ('held', '/full', 'Held', 0, '[{"id":"b","name":"B","position":1,"is_unassigned":0,"orchestrator_host":"mini"},{"id":"a","name":"A","position":1,"is_unassigned":0},{"id":"unassigned","name":"No status","position":-1,"is_unassigned":1}]',

@@ -48,6 +48,57 @@
   }
 }
 
+.runner-section { position: relative; }
+.runner-section > .modal-section > summary {
+  min-height: 32px;
+  padding-right: 122px;
+}
+.runner-switch {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 0;
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 8px;
+}
+.runner-switch button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text);
+}
+.runner-switch button:not(:disabled):hover { background: var(--color-hover); }
+.runner-switch button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.runner-switch-slider {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: 36px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-text);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  transition: transform .18s ease;
+}
+.runner-switch.is-script .runner-switch-slider { transform: translateX(36px); }
+.runner-switch.is-none .runner-switch-slider { transform: translateX(72px); }
+@media (prefers-reduced-motion: reduce) {
+  .runner-switch-slider { transition: none; }
+}
+.modal p.runner-note { margin: 0; color: var(--color-text); font-size: 0.85rem; }
+.auto-run-script-path { color: var(--color-text); overflow-wrap: anywhere; }
+.auto-run-button[aria-disabled='true'], .ticket-modal-header-group button[aria-disabled='true'] { cursor: not-allowed; opacity: .55; }
+
 /* Wider than the default modal: descriptions and the generated agent command
    are both long monospace blocks that wrap badly at 560px. */
 .ticket-modal {

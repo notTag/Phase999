@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createSeedState, UNASSIGNED_LANE_ID, type MachineSettings, type Phase999State, type SwimLane } from '../src/shared/projectTypes.js'
+import { createSeedState, UNASSIGNED_LANE_ID, type MachineSettings, type Phase999State, type SwimLane, type Ticket } from '../src/shared/projectTypes.js'
 import type { AutoRunLaunchResult } from '../src/shared/bridgeApi.js'
 import { assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { run as runCommand } from './launchers.js'
@@ -77,6 +77,7 @@ const setUp = async (sourceLanes: SwimLane[] = [reviewLane]) => {
     attachmentsRoot: path.join(root, 'attachments'),
     startedAt: new Date().toISOString(),
     databasePath: path.join(root, 'phase999.sqlite'),
+    scriptDatabasePath: usesApi ? undefined : path.join(root, 'phase999.sqlite'),
     tabExitMarkerDirectory: path.join(root, 'tab-exits'),
     pickDirectory: async () => null,
     writeClipboard: () => undefined,
@@ -1597,5 +1598,94 @@ describe('handlers that wait for storage (#341)', () => {
     ])
     const { machines } = await call('machines:list')
     expect(machines.map(({ name }: { name: string }) => name).sort()).toEqual(['First', 'Second'])
+  })
+})
+
+describe('lane scripts (#380)', () => {
+  const RUN_ID = '3b241101-e2bb-4255-8caf-4136c566a962'
+  const ticket: Ticket = {
+    id: 'ticket-1',
+    number: 42,
+    laneId: 'review',
+    title: 'Fix $(touch pwned)',
+    description: '',
+    createdAt: '2026-01-01T00:00:00.000Z'
+  }
+
+  const setUpScripts = async (laneFields: Partial<SwimLane> = {}) => {
+    const context = await setUp([{ ...reviewLane, agentRunner: 'script', orchestratorRunner: 'script', ...laneFields }])
+    const { repository, sourcePath, scanDirectory } = context
+    const scriptPath = path.join(path.dirname(scanDirectory), 'run it.sh')
+    writeFileSync(scriptPath, '#!/bin/sh\necho "$PHASE999_TICKET_TITLE|$PHASE999_TICKET_IDS|$(pwd -P)"\nexit 4\n', { mode: 0o755 })
+    await repository.updateSwimLane(sourcePath, 'review', { agentScriptPath: '~/run it.sh', orchestratorScriptPath: scriptPath })
+    await repository.createTicket(sourcePath, ticket)
+    const launch = { number: 42, branchName: 't42-fix', command: '', title: '42-In Review' }
+    const autoRun = (extra: Record<string, unknown> = {}) =>
+      context.call('lane:auto-run', {
+        projectPath: sourcePath,
+        targetId: 'iterm2',
+        tickets: [launch],
+        useWorktrees: false,
+        scripts: { laneId: 'review', runsTickets: true, runsOrchestrator: true, ticketIds: ['ticket-1'] },
+        ...extra
+      })
+    return { ...context, launch, autoRun }
+  }
+
+  it('builds both tabs from the saved lane, not from what the renderer sent', async () => {
+    const { autoRun, launch } = await setUpScripts()
+    await autoRun({ tickets: [{ ...launch, command: 'rm -rf /' }] })
+
+    const [, windowGroups] = openedTerminalTabs.mock.calls[0] as unknown as [string, { tabs: { command: string }[] }[]]
+    openedTerminalTabs.mockClear()
+    const commands = windowGroups.flatMap(({ tabs }) => tabs.map(({ command }) => command))
+    const launchers = commands.map((command) => readFileSync(command.replace(/^\/bin\/sh '(.+)'$/, '$1'), 'utf8'))
+    expect(launchers).toHaveLength(2)
+    expect(launchers.every((launcher) => launcher.includes('run it.sh'))).toBe(true)
+    expect([...commands, ...launchers].join()).not.toContain('rm -rf')
+  })
+
+  it.each([
+    [{ agentScriptPath: '' }, 'no script path set for the ticket script'],
+    [{ agentScriptPath: '~/gone.sh' }, 'script not found: ~/gone.sh'],
+    [{ orchestratorScriptPath: '/gone.sh' }, 'script not found: /gone.sh']
+  ])('refuses the whole launch for %j and opens nothing', async (laneFields, message) => {
+    const { autoRun, call, repository, sourcePath } = await setUpScripts()
+    await repository.updateSwimLane(sourcePath, 'review', laneFields)
+    await expect(autoRun({ useWorktrees: true })).rejects.toThrow(message)
+    expect(openedTerminalTabs).not.toHaveBeenCalled()
+    expect(existsSync(path.join(sourcePath, '.worktrees'))).toBe(false)
+    const sections = ['agent', 'orchestrator']
+    expect(await call('lane:script-refusal', { projectPath: sourcePath, laneId: 'review', sections })).toContain(message)
+  })
+
+  it('refuses a script on a remote machine', async () => {
+    const { autoRun, launch } = await setUpScripts()
+    const remoteLaunch = { tickets: [{ ...launch, machine: 'box' }], remotePaths: { box: '/srv/repo' } }
+    await expect(autoRun(remoteLaunch)).rejects.toThrow('scripts run only on this Mac')
+    expect(openedTerminalTabs).not.toHaveBeenCalled()
+  })
+
+  it('runs a ticket script headless in the project folder and remembers how it ended', async () => {
+    const { call, sourcePath } = await setUpScripts()
+    const request = { projectPath: sourcePath, laneId: 'review', section: 'agent', runId: RUN_ID, ticketIds: ['ticket-1'] }
+    const finish = await call('script:run', request)
+    expect(finish).toEqual({ exitCode: 4, output: `Fix $(touch pwned)||${realpathSync(sourcePath)}`, stopped: false })
+    expect(await call('script:outcomes', { runs: [{ runId: RUN_ID }] })).toEqual([finish])
+  })
+
+  it('refuses a project outside the scan directories', async () => {
+    const { call } = await setUpScripts()
+    const outside = { projectPath: '/etc', laneId: 'review', section: 'agent', sections: ['agent'], runId: RUN_ID, ticketIds: ['ticket-1'] }
+    await expect(call('lane:script-refusal', outside)).rejects.toThrow('outside configured scan directories')
+    await expect(call('script:run', outside)).rejects.toThrow('outside configured scan directories')
+  })
+
+  it('refuses malformed requests and an unknown choice', async () => {
+    const { call, sourcePath } = await setUpScripts()
+    await expect(call('script:run', { projectPath: sourcePath, laneId: 'review', section: 'lead', runId: RUN_ID, ticketIds: [] })).rejects.toThrow('Invalid script run.')
+    await expect(call('script:stop', { runId: 'x' })).rejects.toThrow('Invalid script run id.')
+    await expect(call('script:outcomes', { runs: [{ tabTitle: 5 }] })).rejects.toThrow('Invalid script check.')
+    await expect(call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { agentRunner: 'robot' } })).rejects.toThrow()
   })
 })

@@ -8798,3 +8798,135 @@ PRAGMA integrity_check;
 ```
 Copies only (deleted after): `.backup` of the live database, twice opened by this build for the 12 to 13 upgrade, one with `ALTER TABLE projects ADD COLUMN variables_json TEXT` first; then the `schema_meta`, `pragma_table_info` and `count(*)` reads above.
 Test data only: a throwaway SQLite database for the app run, written through the repository and `pt --user-data`.
+
+## 2026-12-28 — ticket #380 Idea lane (session f46cd47f)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `74b55c5e-bc6a-4f70-b5cb-5602366df165`. No app queries changed.
+```sql
+.schema tickets
+.schema swim_lanes
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,labels_json,checklist_json,branch_name,worktree_path,description FROM tickets WHERE project_path='<repo>' AND number IN (378,379);
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%script%' OR title LIKE '%orchestrator%' OR title LIKE '%swimlane%' OR title LIKE '%auto run%');
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=100;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["feature","swimlanes"]', branch_name='t380-swimlane-options', worktree_path='<repo>/.worktrees/t380', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-29 — ticket #380 Product Requirements Document (session 3c2b65bf)
+`<repo>` and `<ticket>` as in the Idea lane entry. No app queries changed; the PRD plans four new `swim_lanes` columns.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,title,substr(description,1,900) FROM tickets WHERE project_path='<repo>' AND number=303;
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-29 — ticket #380 PRD follow-up: assumptions (session 3c2b65bf)
+```sql
+SELECT lane_id, json_extract(agent_run_json,'$.laneId'), json_extract(agent_run_json,'$.status'), updated_at, instr(description,<heading>) FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=replace(description, char(10)||'## Related', char(10)||CAST(readfile('<scratchpad>/a.md') AS TEXT)||char(10)||'## Related'), updated_at='<now>' WHERE id='<ticket>' AND instr(description,'## Assumptions')=0 RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+```
+
+## 2026-12-29 — ticket #380 Design lane (session 247ae0eb)
+
+App database (`phase999.sqlite`), read-only:
+
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT t.lane_id, t.move_to_lane_id, t.full_auto, t.images_json, t.next_lane_rules_json, l.next_lane_id, l.next_lane_rules_json, length(t.description), t.updated_at FROM tickets t JOIN swim_lanes l ON l.id=t.lane_id AND l.project_path=t.project_path WHERE t.id='74b55c5e-bc6a-4f70-b5cb-5602366df165';
+SELECT number, images_json FROM tickets WHERE project_path='<repo>' AND number IN (385,379);
+SELECT lane_id, updated_at, images_json, description FROM tickets WHERE id='74b55c5e-bc6a-4f70-b5cb-5602366df165';
+```
+
+At the end, after a `.backup`. The description keeps its text, with the Design section replaced by the PRD's, and the lane move is a separate, last write:
+
+```sql
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='74b55c5e-bc6a-4f70-b5cb-5602366df165' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id, images_json, length(description), typeof(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='74b55c5e-bc6a-4f70-b5cb-5602366df165' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-29 — ticket #380 In Development lane (session ad187946)
+
+App queries changed: `swim_lanes` has four new columns, so every lane read, write, publish and clone carries them. Added when a database is opened, with no schema version change:
+
+```sql
+-- SQLite, each only when the column is missing
+ALTER TABLE swim_lanes ADD COLUMN agent_runner TEXT NOT NULL DEFAULT '';
+ALTER TABLE swim_lanes ADD COLUMN orchestrator_runner TEXT NOT NULL DEFAULT '';
+ALTER TABLE swim_lanes ADD COLUMN agent_script_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE swim_lanes ADD COLUMN orchestrator_script_path TEXT NOT NULL DEFAULT '';
+-- Postgres, server start, only when the column is missing
+SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'swim_lanes'::regclass AND attname = 'agent_runner' AND NOT attisdropped);
+ALTER TABLE swim_lanes ADD COLUMN agent_runner text COLLATE "C" NOT NULL DEFAULT '', ADD COLUMN orchestrator_runner text COLLATE "C" NOT NULL DEFAULT '', ADD COLUMN agent_script_path text COLLATE "C" NOT NULL DEFAULT '', ADD COLUMN orchestrator_script_path text COLLATE "C" NOT NULL DEFAULT '';
+```
+
+Manual test on a throwaway copy (`bun run test-app --ticket '#380'`), deleted afterwards. Live database, read-only, by the script: `.backup`, `SELECT count(*) FROM tickets`. The rest ran on the copy (`<board>` = its `test-board` project):
+
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+PRAGMA table_info(swim_lanes);
+SELECT id,name,position,agent_runner,orchestrator_runner,agent_script_path FROM swim_lanes WHERE project_path='<board>' ORDER BY position;
+INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at) VALUES ('t380-pass','<board>','in-development',380,'<hostile title>','','2026-12-29T00:00:00.000Z');
+UPDATE swim_lanes SET agent_runner=<choice>, orchestrator_runner=<choice>, agent_script_path='<script>', orchestrator_script_path='<script>', auto_run_worktrees=0, auto_run_terminal_id='ghostty', full_auto=1 WHERE project_path='<board>' AND id='in-development';
+UPDATE swim_lanes SET agent_runner='none', agent_prompt='Do it', full_auto=1 WHERE project_path='<board>' AND id='in-pr';
+UPDATE tickets SET lane_id=<lane>, full_auto=1, agent_run_json=NULL WHERE id='t380-pass';
+SELECT agent_run_json, lane_id FROM tickets WHERE id='t380-pass';
+```
+
+At the end, on the live database after a `.backup`; `<repo>` and `<ticket>` as in the Idea lane entry:
+
+```sql
+SELECT id, lane_id, title, pull_request_url FROM tickets WHERE project_path='<repo>' AND number=380;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-29 — ticket #380 Merge Request Review (session 7d31e385)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `74b55c5e-bc6a-4f70-b5cb-5602366df165`. No app queries changed in review.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=380;
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT pull_request_url, branch_name, worktree_path, next_lane_id FROM tickets WHERE id='<ticket>';  -- refused: no next_lane_id column
+SELECT * FROM schema_meta;
+PRAGMA user_version;
+SELECT count(*) FROM pragma_table_info('swim_lanes') WHERE name LIKE '%runner';
+SELECT count(*) FROM pragma_table_info('tickets') WHERE name IN ('waits_for_json','hold_lane_id');
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%headless%' OR title LIKE '%second orchestrator%' OR title LIKE '%duplicate orchestrator%' OR title LIKE '%twice%');
+.backup '<scratchpad>/db-backup.sqlite'
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) SELECT '<uuid>', '<repo>', 'af61e99e-30c1-407c-a215-d9b479ab84f9', COALESCE(MAX(number),0)+1, '<title>', CAST(readfile('<file>') AS TEXT), '<now>' FROM tickets WHERE project_path='<repo>';  -- #423
+SELECT number, lane_id, title FROM tickets WHERE id='<uuid>';
+SELECT pull_request_url FROM tickets WHERE id='<ticket>';
+-- before and after the merge
+SELECT lane_id, agent_run_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr';
+SELECT lane_id FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+```
+Copy only (deleted after), a version 12 file opened by this build's `test-app`:
+```sql
+SELECT version FROM schema_meta;  -- 13
+SELECT name FROM pragma_table_info('swim_lanes') WHERE name LIKE '%runner' OR name LIKE '%script_path';
+SELECT name FROM pragma_table_info('tickets') WHERE name IN ('waits_for_json','hold_lane_id');
+SELECT count(*) FROM swim_lanes WHERE agent_runner||orchestrator_runner||agent_script_path||orchestrator_script_path<>'';
+PRAGMA integrity_check;
+SELECT path, name FROM projects WHERE path LIKE '%test-board%';
+SELECT id, name, full_auto, closes_ticket, auto_run_terminal_id, agent_runner, orchestrator_runner, agent_script_path, orchestrator_script_path FROM swim_lanes WHERE project_path='<board>';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, full_auto, waits_for_json, hold_lane_id) VALUES (...);  -- tickets 1 to 6
+UPDATE swim_lanes SET full_auto=?, auto_run_terminal_id=?, auto_run_worktrees=?, agent_runner=?, orchestrator_runner=?, agent_script_path=?, agent_prompt=? WHERE project_path='<board>' AND id=?;
+UPDATE tickets SET lane_id=?, hold_lane_id=?, waits_for_json=?, updated_at=? WHERE project_path='<board>' AND number=?;
+SELECT number, lane_id, waits_for_json, agent_run_json FROM tickets WHERE project_path='<board>';
+```

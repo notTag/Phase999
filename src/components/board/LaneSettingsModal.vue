@@ -4,6 +4,8 @@ import { laneModalExpanded, laneModalSectionsOpen, lanePromptView, vEdgeResize }
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
+import RunnerSwitch from './RunnerSwitch.vue'
+import ScriptPathField from './ScriptPathField.vue'
 import OrchestratorPollStepper from './OrchestratorPollStepper.vue'
 import { contextFileError, markdownFileTip } from './markdownFileField'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
@@ -29,6 +31,7 @@ import {
   orchestratorPollMinutes,
   orchestratorPromptMissingTokens,
   laneOrchestratorPrompt,
+  laneRunner,
   laneUsesAppDefaultPrompt,
   orchestratorPromptPatch,
   agentPromptTokenHelp,
@@ -42,11 +45,14 @@ import {
   toggleLaneModalFieldInLane,
   updateLaneInBoard,
   LANE_MODAL_FIELDS,
+  LANE_RUNNER_FIELDS,
   UNASSIGNED_LANE_ID,
   UNASSIGNED_LANE_NAME,
   type LaneMarkdownKind,
   type LaneModalField,
   type LaneModalSection,
+  type LaneRunner,
+  type LaneSection,
   type SwimLane
 } from '@/shared/projectTypes'
 import { useBackdropPress } from './backdropPress'
@@ -115,6 +121,14 @@ const showsLaneField = (field: LaneModalField, laneId: string) =>
   laneFieldShownOnBoard(field) && !laneFieldHiddenInLane(field, laneId)
 const showsLaneSection = (section: LaneModalSection, laneId: string) =>
   LANE_MODAL_FIELDS.some((field) => field.section === section && showsLaneField(field.id, laneId))
+const showsRunnerSection = (section: LaneSection, lane: SwimLane) =>
+  laneRunner(lane, section) !== 'agent' || showsLaneSection(section, lane.id)
+const runsTicketAgents = computed(() => laneRunner(props.lane, 'agent') === 'agent')
+const runsForTickets = computed(() => laneRunner(props.lane, 'agent') !== 'none')
+const runsAnything = computed(() => runsForTickets.value || laneRunner(props.lane, 'orchestrator') !== 'none')
+const sendsScriptAway = computed(
+  () => laneRunner(props.lane, 'agent') === 'script' && isRemoteMachine(props.lane.autoRunHost ?? '')
+)
 const rememberLaneSectionOpen = (section: LaneModalSection, event: Event) => {
   const details = event.target as HTMLDetailsElement
   laneModalSectionsOpen[section] = details.open
@@ -168,6 +182,15 @@ const editLaneOrchestratorModel = (lane: SwimLane, orchestratorModel: string) =>
   editLane(lane, { ...agentPatch, orchestratorModel: orchestratorModel || undefined })
 }
 
+const inheritedOrchestratorAgentLabel = computed(() =>
+  runsTicketAgents.value ? 'Same as ticket agent' : `${autoRunAgent(props.lane).name} (default)`
+)
+const inheritedOrchestratorModelLabel = computed(() => {
+  if (props.lane.orchestratorAgentId) return 'CLI default'
+  if (runsTicketAgents.value) return 'Same as ticket model'
+  return props.lane.autoRunModel ? `${props.lane.autoRunModel} (default)` : 'CLI default'
+})
+
 const globalRuleCount = (kind: LaneMarkdownKind) => boardGlobalRules(board.value, kind).length
 const globalRulesNote = (kind: LaneMarkdownKind) => {
   const count = globalRuleCount(kind)
@@ -184,15 +207,24 @@ const openLaneOrchestratorPrompt = computed(() => laneOrchestratorPrompt(props.l
 
 const openLaneMissingOrchestratorTokens = computed(() => orchestratorPromptMissingTokens(openLaneOrchestratorPrompt.value))
 
-type LaneTextField = LaneMarkdownKind | 'agentFile' | 'orchestratorFile'
+type LaneTextField = LaneMarkdownKind | 'agentFile' | 'orchestratorFile' | 'agentScript' | 'orchestratorScript'
 const savedLaneText: Record<LaneTextField, () => string> = {
   agent: () => props.lane.agentPrompt ?? '',
   orchestrator: () => openLaneOrchestratorPrompt.value,
   agentFile: () => props.lane.agentFilePath,
-  orchestratorFile: () => props.lane.orchestratorFilePath ?? ''
+  orchestratorFile: () => props.lane.orchestratorFilePath ?? '',
+  agentScript: () => props.lane.agentScriptPath ?? '',
+  orchestratorScript: () => props.lane.orchestratorScriptPath ?? ''
 }
 const LANE_TEXT_FIELDS = Object.keys(savedLaneText) as LaneTextField[]
-const laneTextDraft = ref<Record<LaneTextField, string>>({ agent: '', orchestrator: '', agentFile: '', orchestratorFile: '' })
+const laneTextDraft = ref<Record<LaneTextField, string>>({
+  agent: '',
+  orchestrator: '',
+  agentFile: '',
+  orchestratorFile: '',
+  agentScript: '',
+  orchestratorScript: ''
+})
 const resetDraftsToSavedText = () => {
   for (const field of LANE_TEXT_FIELDS) laneTextDraft.value[field] = savedLaneText[field]()
 }
@@ -229,10 +261,19 @@ const laneTextPatch: Record<LaneTextField, (text: string) => LanePatch> = {
   agent: (text) => ({ agentPrompt: text }),
   orchestrator: (text) => orchestratorPromptPatch(text, appDefaultOrchestratorPrompt.value),
   agentFile: (text) => ({ agentFilePath: text }),
-  orchestratorFile: (text) => ({ orchestratorFilePath: text })
+  orchestratorFile: (text) => ({ orchestratorFilePath: text }),
+  agentScript: (text) => ({ agentScriptPath: text }),
+  orchestratorScript: (text) => ({ orchestratorScriptPath: text })
 }
 
-const savesInFlight: Record<LaneTextField, number> = { agent: 0, orchestrator: 0, agentFile: 0, orchestratorFile: 0 }
+const savesInFlight: Record<LaneTextField, number> = {
+  agent: 0,
+  orchestrator: 0,
+  agentFile: 0,
+  orchestratorFile: 0,
+  agentScript: 0,
+  orchestratorScript: 0
+}
 const textBeforeTyping = (field: LaneTextField): string | undefined => {
   const held = heldEdits[field]
   if (held) return held.textBeforeTyping
@@ -278,6 +319,11 @@ const commitHeldEdits = () => {
     delete heldEdits[field]
     if (!heldWorkflowIsLocked(held)) void saveHeldEdit(field, held)
   }
+}
+
+const switchRunner = (lane: SwimLane, section: LaneSection, runner: LaneRunner) => {
+  commitHeldEdits()
+  editLane(lane, { [LANE_RUNNER_FIELDS[section]]: runner })
 }
 
 watch(shownLaneKey, () => {
@@ -538,234 +584,274 @@ defineExpose({
         @change="editLane(lane, { name: ($event.target as HTMLInputElement).value })"
       />
 
-      <details
-        v-if="showsLaneSection('agent', lane.id)"
-        class="modal-section"
-        :open="laneModalSectionsOpen.agent"
-        @toggle="rememberLaneSectionOpen('agent', $event)"
-      >
-        <summary class="eyebrow">Agent</summary>
-        <div class="modal-section-body">
-          <label v-if="showsLaneField('agentPrompt', lane.id)" for="lane-agent-prompt">
-            <span class="lane-prompt-label-row">
-              <span class="label-with-tip">
-                <span id="lane-agent-prompt-label">Agent prompt</span>
-                <InfoTip :text="agentPromptTip" />
-              </span>
-              <PromptViewToggle v-model="lanePromptView.agent" label="Agent prompt" @before-switch="commitHeldEdits" />
-            </span>
-            <template v-if="lanePromptView.agent === 'rules'">
-              <PromptRulesEditor
-                :key="shownLaneKey"
-                :prompt="laneTextDraft.agent"
-                label="Agent prompt"
-                :locked-reason="activeWorkflowLockedReason"
-                :global-rules="boardGlobalRules(board, 'agent')"
-                v-bind="rulesEditorHandlers('agent')"
-                @save-global="store.setGlobalRules(projectPath, 'agent', $event)"
-              />
-              <span v-if="rulesEditRewritesPrompt(laneTextDraft.agent)" class="field-hint">
-                Editing here rewrites the prompt as a bullet list.
-              </span>
+      <div v-if="showsRunnerSection('agent', lane)" class="runner-section">
+        <RunnerSwitch
+          section="agent"
+          :runner="laneRunner(lane, 'agent')"
+          :locked-reason="activeWorkflowLockedReason"
+          @switch="switchRunner(lane, 'agent', $event)"
+        />
+        <details
+          class="modal-section"
+          :open="laneModalSectionsOpen.agent"
+          @toggle="rememberLaneSectionOpen('agent', $event)"
+        >
+          <summary class="eyebrow">Agent</summary>
+          <div class="modal-section-body">
+            <template v-if="laneRunner(lane, 'agent') === 'agent'">
+              <label v-if="showsLaneField('agentPrompt', lane.id)" for="lane-agent-prompt">
+                <span class="lane-prompt-label-row">
+                  <span class="label-with-tip">
+                    <span id="lane-agent-prompt-label">Agent prompt</span>
+                    <InfoTip :text="agentPromptTip" />
+                  </span>
+                  <PromptViewToggle v-model="lanePromptView.agent" label="Agent prompt" @before-switch="commitHeldEdits" />
+                </span>
+                <template v-if="lanePromptView.agent === 'rules'">
+                  <PromptRulesEditor
+                    :key="shownLaneKey"
+                    :prompt="laneTextDraft.agent"
+                    label="Agent prompt"
+                    :locked-reason="activeWorkflowLockedReason"
+                    :global-rules="boardGlobalRules(board, 'agent')"
+                    v-bind="rulesEditorHandlers('agent')"
+                    @save-global="store.setGlobalRules(projectPath, 'agent', $event)"
+                  />
+                  <span v-if="rulesEditRewritesPrompt(laneTextDraft.agent)" class="field-hint">
+                    Editing here rewrites the prompt as a bullet list.
+                  </span>
+                </template>
+                <textarea
+                  v-else
+                  id="lane-agent-prompt"
+                  aria-labelledby="lane-agent-prompt-label"
+                  class="agent-prompt"
+                  :value="laneTextDraft.agent"
+                  v-bind="lockedText(activeWorkflowLockedReason)"
+                  placeholder="Instructions for the agent that handles tickets in this lane — format, required sections, clarifying questions to ask..."
+                  @input="onLaneTextInput(lane, 'agent', $event)"
+                  @change="commitHeldEdits"
+                />
+                <span v-if="lanePromptView.agent !== 'rules' && globalRuleCount('agent')" class="field-hint">
+                  {{ globalRulesNote('agent') }}
+                </span>
+              </label>
+
+              <label v-if="showsLaneField('agentFile', lane.id)" for="lane-agent-file">
+                <span class="label-with-tip">
+                  <span id="lane-agent-file-label">Agent markdown file</span>
+                  <InfoTip :text="markdownFileTip" />
+                </span>
+                <input
+                  id="lane-agent-file"
+                  aria-labelledby="lane-agent-file-label"
+                  class="agent-file-path"
+                  :value="laneTextDraft.agentFile"
+                  v-bind="lockedText(activeWorkflowLockedReason)"
+                  placeholder="/Users/you/Projects/thing/docs/agent-prompt.md"
+                  @input="onLaneTextInput(lane, 'agentFile', $event)"
+                  @change="commitHeldEdits"
+                />
+                <span v-if="contextFileError(lane.agentFilePath)" class="field-hint field-error">
+                  {{ contextFileError(lane.agentFilePath) }}
+                </span>
+              </label>
             </template>
-            <textarea
-              v-else
-              id="lane-agent-prompt"
-              aria-labelledby="lane-agent-prompt-label"
-              class="agent-prompt"
-              :value="laneTextDraft.agent"
-              v-bind="lockedText(activeWorkflowLockedReason)"
-              placeholder="Instructions for the agent that handles tickets in this lane — format, required sections, clarifying questions to ask..."
-              @input="onLaneTextInput(lane, 'agent', $event)"
-              @change="commitHeldEdits"
-            />
-            <span v-if="lanePromptView.agent !== 'rules' && globalRuleCount('agent')" class="field-hint">
-              {{ globalRulesNote('agent') }}
-            </span>
-          </label>
-
-          <label v-if="showsLaneField('agentFile', lane.id)" for="lane-agent-file">
-            <span class="label-with-tip">
-              <span id="lane-agent-file-label">Agent markdown file</span>
-              <InfoTip :text="markdownFileTip" />
-            </span>
-            <input
-              id="lane-agent-file"
-              aria-labelledby="lane-agent-file-label"
-              class="agent-file-path"
-              :value="laneTextDraft.agentFile"
-              v-bind="lockedText(activeWorkflowLockedReason)"
-              placeholder="/Users/you/Projects/thing/docs/agent-prompt.md"
-              @input="onLaneTextInput(lane, 'agentFile', $event)"
-              @change="commitHeldEdits"
-            />
-            <span v-if="contextFileError(lane.agentFilePath)" class="field-hint field-error">
-              {{ contextFileError(lane.agentFilePath) }}
-            </span>
-          </label>
-        </div>
-      </details>
-
-      <details
-        v-if="showsLaneSection('orchestrator', lane.id)"
-        class="modal-section"
-        :open="laneModalSectionsOpen.orchestrator"
-        @toggle="rememberLaneSectionOpen('orchestrator', $event)"
-      >
-        <summary class="eyebrow">
-          Orchestrator
-          <span
-            v-if="openLaneMissingOrchestratorTokens.length && !laneModalSectionsOpen.orchestrator"
-            class="field-error"
-          >
-            · prompt missing {{ openLaneMissingOrchestratorTokens.join(', ') }}
-          </span>
-        </summary>
-        <div class="modal-section-body">
-          <label v-if="showsLaneField('orchestratorPrompt', lane.id)" for="lane-orchestrator-prompt">
-            <span class="lane-prompt-label-row">
-              <span class="label-with-tip">
-                <span id="lane-orchestrator-prompt-label">Orchestrator prompt</span>
-                <InfoTip :text="orchestratorPromptTip" />
-              </span>
-              <PromptViewToggle v-model="lanePromptView.orchestrator" label="Orchestrator prompt" @before-switch="commitHeldEdits" />
-            </span>
-            <span class="field-hint lane-prompt-source">
-              {{ openLaneUsesAppDefault ? 'Uses the app default' : "This lane's own prompt" }}
-            </span>
-            <template v-if="lanePromptView.orchestrator === 'rules'">
-              <PromptRulesEditor
-                :key="shownLaneKey"
-                :prompt="laneTextDraft.orchestrator"
-                label="Orchestrator prompt"
-                :locked-reason="activeWorkflowLockedReason"
-                :global-rules="boardGlobalRules(board, 'orchestrator')"
-                v-bind="rulesEditorHandlers('orchestrator')"
-                @save-global="store.setGlobalRules(projectPath, 'orchestrator', $event)"
-              />
-              <span v-if="rulesEditRewritesPrompt(laneTextDraft.orchestrator)" class="field-hint">
-                Editing here rewrites the prompt as a bullet list.
-              </span>
-            </template>
-            <textarea
-              v-else
-              id="lane-orchestrator-prompt"
-              aria-labelledby="lane-orchestrator-prompt-label"
-              class="agent-prompt orchestrator-prompt"
-              :value="laneTextDraft.orchestrator"
-              v-bind="lockedText(activeWorkflowLockedReason)"
-              spellcheck="false"
-              @input="onLaneTextInput(lane, 'orchestrator', $event)"
-              @change="commitHeldEdits"
-            />
-            <span v-if="lanePromptView.orchestrator !== 'rules' && globalRuleCount('orchestrator')" class="field-hint">
-              {{ globalRulesNote('orchestrator') }}
-            </span>
-          </label>
-          <span v-if="openLaneMissingOrchestratorTokens.length" class="field-hint field-error">
-            Missing {{ openLaneMissingOrchestratorTokens.join(', ') }}: the orchestrator won't know which tickets to watch.
-          </span>
-          <div
-            v-if="
-              showsLaneField('orchestratorPrompt', lane.id) &&
-              (openLaneOrchestratorDiffersFromAppDefault || !openLaneUsesAppDefault)
-            "
-            class="lane-prompt-actions"
-          >
-            <button
-              v-if="openLaneOrchestratorDiffersFromAppDefault"
-              class="secondary lane-prompt-save-default"
-              type="button"
-              title="Every lane without its own prompt uses this, in every project"
-              @mousedown.prevent
-              v-bind="lockedControl(activeWorkflowLockedReason)"
-              @click="saveOrchestratorPromptAsAppDefault(lane)"
-            >
-              Save as app default
-            </button>
-            <button
-              v-if="!openLaneUsesAppDefault"
-              class="secondary lane-prompt-restore-app-default"
-              type="button"
-              @mousedown.prevent
-              v-bind="lockedControl(activeWorkflowLockedReason)"
-              @click="restoreAppOrchestratorPrompt(lane)"
-            >
-              Restore app default
-            </button>
-          </div>
-
-          <label v-if="showsLaneField('orchestratorFile', lane.id)" for="lane-orchestrator-file">
-            <span class="label-with-tip">
-              <span id="lane-orchestrator-file-label">Agent Orchestrator markdown file</span>
-              <InfoTip :text="markdownFileTip" />
-            </span>
-            <input
-              id="lane-orchestrator-file"
-              aria-labelledby="lane-orchestrator-file-label"
-              class="agent-file-path"
-              :value="laneTextDraft.orchestratorFile"
-              v-bind="lockedText(activeWorkflowLockedReason)"
-              placeholder="/Users/you/Projects/thing/docs/orchestrator.md"
-              @input="onLaneTextInput(lane, 'orchestratorFile', $event)"
-              @change="commitHeldEdits"
-            />
-            <span v-if="contextFileError(lane.orchestratorFilePath)" class="field-hint field-error">
-              {{ contextFileError(lane.orchestratorFilePath) }}
-            </span>
-          </label>
-
-          <div class="field-row">
-            <OrchestratorPollStepper
-              v-if="showsLaneField('orchestratorPoll', lane.id)"
-              :settings="lane"
-              id-prefix="orchestrator"
-              poller="orchestrator"
-              :tooltip="orchestratorPollTooltip(lane)"
+            <ScriptPathField
+              v-else-if="laneRunner(lane, 'agent') === 'script'"
+              section="agent"
+              :path="laneTextDraft.agentScript"
               :locked-reason="activeWorkflowLockedReason"
-              @step="stepOrchestratorPoll(lane.id, $event)"
-              @set-minutes="editLane(lane, { orchestratorPollMinutes: $event })"
+              @input="onLaneTextInput(lane, 'agentScript', $event)"
+              @change="commitHeldEdits"
             />
-            <label v-if="showsLaneField('orchestratorAgent', lane.id)">
-              Agent
-              <select
-                :value="lane.orchestratorAgentId ?? ''"
-                v-bind="lockedControl(activeWorkflowLockedReason)"
-                @change="
-                  editLane(lane, {
-                    orchestratorAgentId: ($event.target as HTMLSelectElement).value || undefined,
-                    orchestratorModel: undefined
-                  })
-                "
-              >
-                <option value="">Same as ticket agent</option>
-                <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
-              </select>
-            </label>
-            <label v-if="showsLaneField('orchestratorModel', lane.id)">
-              Model
-              <ModelField
-                :model-value="lane.orchestratorModel ?? ''"
-                :agent="lane.orchestratorAgentId ? findAgent(agents, lane.orchestratorAgentId) : autoRunAgent(lane)"
-                :placeholder="lane.orchestratorAgentId ? 'CLI default' : 'Same as ticket model'"
-                v-bind="lockedControl(activeWorkflowLockedReason)"
-                @update:model-value="editLaneOrchestratorModel(lane, $event)"
-              />
-            </label>
+            <p v-else class="runner-note">No agent or script runs for tickets in this lane.</p>
           </div>
-        </div>
-      </details>
+        </details>
+      </div>
+
+      <div v-if="showsRunnerSection('orchestrator', lane)" class="runner-section">
+        <RunnerSwitch
+          section="orchestrator"
+          :runner="laneRunner(lane, 'orchestrator')"
+          :locked-reason="activeWorkflowLockedReason"
+          @switch="switchRunner(lane, 'orchestrator', $event)"
+        />
+        <details
+          class="modal-section"
+          :open="laneModalSectionsOpen.orchestrator"
+          @toggle="rememberLaneSectionOpen('orchestrator', $event)"
+        >
+          <summary class="eyebrow">
+            Orchestrator
+            <span
+              v-if="
+                laneRunner(lane, 'orchestrator') === 'agent' &&
+                openLaneMissingOrchestratorTokens.length &&
+                !laneModalSectionsOpen.orchestrator
+              "
+              class="field-error"
+            >
+              · prompt missing {{ openLaneMissingOrchestratorTokens.join(', ') }}
+            </span>
+          </summary>
+          <div class="modal-section-body">
+            <template v-if="laneRunner(lane, 'orchestrator') === 'agent'">
+              <label v-if="showsLaneField('orchestratorPrompt', lane.id)" for="lane-orchestrator-prompt">
+                <span class="lane-prompt-label-row">
+                  <span class="label-with-tip">
+                    <span id="lane-orchestrator-prompt-label">Orchestrator prompt</span>
+                    <InfoTip :text="orchestratorPromptTip" />
+                  </span>
+                  <PromptViewToggle v-model="lanePromptView.orchestrator" label="Orchestrator prompt" @before-switch="commitHeldEdits" />
+                </span>
+                <span class="field-hint lane-prompt-source">
+                  {{ openLaneUsesAppDefault ? 'Uses the app default' : "This lane's own prompt" }}
+                </span>
+                <template v-if="lanePromptView.orchestrator === 'rules'">
+                  <PromptRulesEditor
+                    :key="shownLaneKey"
+                    :prompt="laneTextDraft.orchestrator"
+                    label="Orchestrator prompt"
+                    :locked-reason="activeWorkflowLockedReason"
+                    :global-rules="boardGlobalRules(board, 'orchestrator')"
+                    v-bind="rulesEditorHandlers('orchestrator')"
+                    @save-global="store.setGlobalRules(projectPath, 'orchestrator', $event)"
+                  />
+                  <span v-if="rulesEditRewritesPrompt(laneTextDraft.orchestrator)" class="field-hint">
+                    Editing here rewrites the prompt as a bullet list.
+                  </span>
+                </template>
+                <textarea
+                  v-else
+                  id="lane-orchestrator-prompt"
+                  aria-labelledby="lane-orchestrator-prompt-label"
+                  class="agent-prompt orchestrator-prompt"
+                  :value="laneTextDraft.orchestrator"
+                  v-bind="lockedText(activeWorkflowLockedReason)"
+                  spellcheck="false"
+                  @input="onLaneTextInput(lane, 'orchestrator', $event)"
+                  @change="commitHeldEdits"
+                />
+                <span v-if="lanePromptView.orchestrator !== 'rules' && globalRuleCount('orchestrator')" class="field-hint">
+                  {{ globalRulesNote('orchestrator') }}
+                </span>
+              </label>
+              <span v-if="openLaneMissingOrchestratorTokens.length" class="field-hint field-error">
+                Missing {{ openLaneMissingOrchestratorTokens.join(', ') }}: the orchestrator won't know which tickets to watch.
+              </span>
+              <div
+                v-if="
+                  showsLaneField('orchestratorPrompt', lane.id) &&
+                  (openLaneOrchestratorDiffersFromAppDefault || !openLaneUsesAppDefault)
+                "
+                class="lane-prompt-actions"
+              >
+                <button
+                  v-if="openLaneOrchestratorDiffersFromAppDefault"
+                  class="secondary lane-prompt-save-default"
+                  type="button"
+                  title="Every lane without its own prompt uses this, in every project"
+                  @mousedown.prevent
+                  v-bind="lockedControl(activeWorkflowLockedReason)"
+                  @click="saveOrchestratorPromptAsAppDefault(lane)"
+                >
+                  Save as app default
+                </button>
+                <button
+                  v-if="!openLaneUsesAppDefault"
+                  class="secondary lane-prompt-restore-app-default"
+                  type="button"
+                  @mousedown.prevent
+                  v-bind="lockedControl(activeWorkflowLockedReason)"
+                  @click="restoreAppOrchestratorPrompt(lane)"
+                >
+                  Restore app default
+                </button>
+              </div>
+
+              <label v-if="showsLaneField('orchestratorFile', lane.id)" for="lane-orchestrator-file">
+                <span class="label-with-tip">
+                  <span id="lane-orchestrator-file-label">Agent Orchestrator markdown file</span>
+                  <InfoTip :text="markdownFileTip" />
+                </span>
+                <input
+                  id="lane-orchestrator-file"
+                  aria-labelledby="lane-orchestrator-file-label"
+                  class="agent-file-path"
+                  :value="laneTextDraft.orchestratorFile"
+                  v-bind="lockedText(activeWorkflowLockedReason)"
+                  placeholder="/Users/you/Projects/thing/docs/orchestrator.md"
+                  @input="onLaneTextInput(lane, 'orchestratorFile', $event)"
+                  @change="commitHeldEdits"
+                />
+                <span v-if="contextFileError(lane.orchestratorFilePath)" class="field-hint field-error">
+                  {{ contextFileError(lane.orchestratorFilePath) }}
+                </span>
+              </label>
+
+              <div class="field-row">
+                <OrchestratorPollStepper
+                  v-if="showsLaneField('orchestratorPoll', lane.id)"
+                  :settings="lane"
+                  id-prefix="orchestrator"
+                  poller="orchestrator"
+                  :tooltip="orchestratorPollTooltip(lane)"
+                  :locked-reason="activeWorkflowLockedReason"
+                  @step="stepOrchestratorPoll(lane.id, $event)"
+                  @set-minutes="editLane(lane, { orchestratorPollMinutes: $event })"
+                />
+                <label v-if="showsLaneField('orchestratorAgent', lane.id)">
+                  Agent
+                  <select
+                    :value="lane.orchestratorAgentId ?? ''"
+                    v-bind="lockedControl(activeWorkflowLockedReason)"
+                    @change="
+                      editLane(lane, {
+                        orchestratorAgentId: ($event.target as HTMLSelectElement).value || undefined,
+                        orchestratorModel: undefined
+                      })
+                    "
+                  >
+                    <option value="">{{ inheritedOrchestratorAgentLabel }}</option>
+                    <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
+                  </select>
+                </label>
+                <label v-if="showsLaneField('orchestratorModel', lane.id)">
+                  Model
+                  <ModelField
+                    :model-value="lane.orchestratorModel ?? ''"
+                    :agent="lane.orchestratorAgentId ? findAgent(agents, lane.orchestratorAgentId) : autoRunAgent(lane)"
+                    :placeholder="inheritedOrchestratorModelLabel"
+                    v-bind="lockedControl(activeWorkflowLockedReason)"
+                    @update:model-value="editLaneOrchestratorModel(lane, $event)"
+                  />
+                </label>
+              </div>
+            </template>
+            <ScriptPathField
+              v-else-if="laneRunner(lane, 'orchestrator') === 'script'"
+              section="orchestrator"
+              :path="laneTextDraft.orchestratorScript"
+              :locked-reason="activeWorkflowLockedReason"
+              @input="onLaneTextInput(lane, 'orchestratorScript', $event)"
+              @change="commitHeldEdits"
+            />
+            <p v-else class="runner-note">No orchestrator or script runs for this lane.</p>
+          </div>
+        </details>
+      </div>
 
       <details
-        v-if="showsLaneSection('autoRun', lane.id)"
+        v-if="showsLaneSection('autoRun', lane.id) || sendsScriptAway"
         class="modal-section"
         :open="laneModalSectionsOpen.autoRun"
         @toggle="rememberLaneSectionOpen('autoRun', $event)"
       >
         <summary class="eyebrow">Auto Run</summary>
         <div class="modal-section-body ticket-agent">
-          <div class="field-row">
-            <label v-if="showsLaneField('autoRunAgent', lane.id)">
+          <div v-if="runsAnything" class="field-row">
+            <label v-if="runsTicketAgents && showsLaneField('autoRunAgent', lane.id)">
               Agent
               <select
                 :value="autoRunAgent(lane).id"
@@ -788,7 +874,7 @@ defineExpose({
               </select>
             </label>
           </div>
-          <label v-if="showsLaneField('autoRunModel', lane.id)">
+          <label v-if="runsTicketAgents && showsLaneField('autoRunModel', lane.id)">
             Model
             <ModelField
               :model-value="lane.autoRunModel ?? ''"
@@ -798,7 +884,7 @@ defineExpose({
               @update:model-value="editLaneAutoRunModel(lane, $event)"
             />
           </label>
-          <template v-if="showsLaneField('autoRunMachine', lane.id)">
+          <template v-if="sendsScriptAway || (runsTicketAgents && showsLaneField('autoRunMachine', lane.id))">
             <label>
               Machine
               <MachineSelect
@@ -807,14 +893,15 @@ defineExpose({
                 v-bind="lockedControl(activeWorkflowLockedReason)"
                 @update:model-value="editLane(lane, { autoRunHost: $event })"
               />
+              <span v-if="sendsScriptAway" class="field-hint field-error">Scripts run only on this Mac. Choose Local.</span>
             </label>
             <RemotePathField
-              v-if="isRemoteMachine(lane.autoRunHost ?? '')"
+              v-if="!sendsScriptAway && isRemoteMachine(lane.autoRunHost ?? '')"
               :project-path="projectPath"
               :machine-ref="lane.autoRunHost ?? ''"
             />
           </template>
-          <label v-if="showsLaneField('worktrees', lane.id)" class="checkbox-label">
+          <label v-if="runsForTickets && showsLaneField('worktrees', lane.id)" class="checkbox-label">
             <input
               type="checkbox"
               :checked="autoRunUsesWorktrees(lane)"

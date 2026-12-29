@@ -435,6 +435,7 @@ const registerIpc = (storage: StateStorage) => {
     attachmentsRoot,
     startedAt: APP_STARTED_AT,
     databasePath,
+    scriptDatabasePath: usesApi ? undefined : databasePath,
     tabExitMarkerDirectory: path.join(app.getPath('userData'), 'tab-exits'),
     pickDirectory: async (caller) => {
       const options = {

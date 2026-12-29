@@ -33,6 +33,7 @@ var workflowLaneFields = slices.DeleteFunc(slices.Clone(laneFields), func(field 
 var laneTextFields = slices.DeleteFunc(slices.Clone(laneFields), func(field field) bool {
 	heldTextNames := []string{
 		"agentPrompt", "currentAgentOrchestratorPrompt", "orchestratorPrompt", "agentFilePath", "orchestratorFilePath",
+		"agentScriptPath", "orchestratorScriptPath",
 	}
 	return !slices.Contains(heldTextNames, field.name)
 })

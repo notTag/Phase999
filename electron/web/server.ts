@@ -171,6 +171,7 @@ export const startWebServer = async (options: WebServerOptions): Promise<Running
     attachmentsRoot,
     startedAt: new Date().toISOString(),
     databasePath,
+    scriptDatabasePath: backend.backend === 'api' ? undefined : databasePath,
     tabExitMarkerDirectory: path.join(options.userDataPath, 'tab-exits'),
     pickDirectory: options.pickDirectory ?? chooseFolderWithOsascript,
     writeClipboard: async (text) => {
@@ -405,7 +406,14 @@ const dataFromEnv = () => {
 
 const startupMessageOf = (error: unknown) => (error instanceof StartupError ? error.text : messageOf(error))
 
+const EXIT_CODE_BY_SIGNAL = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 } as const
+
+const runExitHandlersOnSignals = () => {
+  for (const [signal, exitCode] of Object.entries(EXIT_CODE_BY_SIGNAL)) process.once(signal, () => process.exit(exitCode))
+}
+
 const runFromCommandLine = async () => {
+  runExitHandlersOnSignals()
   const portSetting = appVariable(process.env, 'WEB_PORT')
   const port = portSetting ? Number(portSetting) : DEFAULT_WEB_PORT
   if (!Number.isInteger(port) || port < 1 || port > 65535) {

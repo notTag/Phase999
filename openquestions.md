@@ -2063,3 +2063,102 @@ None
 	- Answer (review agent): yes, or the lane couldn't be deleted. The ticket is then held in every lane, as the PRD says
 - What if the Go API's answer to the write that ends a wait is lost?
 	- Answer (review agent): the error names the ticket and says to start it with Run. The app can't tell its own write from another window's, so starting by itself could start two agents. #389 covers missed launches
+
+## Ticket #380, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does "url path" mean a web address or a file on this Mac?
+	- Answer (Idea agent, assumed): a local file path, like the markdown file fields. Running downloaded code for every ticket is a security risk; web addresses can be added later
+- Does the script only get saved, or does it run?
+	- Answer (Idea agent, from the ticket): it runs in place of the agent. The N/A note says "no agent or script will run"
+- Are the Agent and Orchestrator choices linked?
+	- Answer (Idea agent, from the ticket): no. Each section has its own control
+- Who moves the ticket after a script finishes?
+	- Answer (Idea agent, assumed): the script, as agents do today
+
+## Ticket #380, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How do the ticket's details reach the script?
+	- Answer (PRD agent): `PHASE999_*` environment variables, quoted because titles can come from GitHub issues
+- How does a terminal script report its exit code?
+	- Answer (PRD agent): the tab exit marker stores the code. Today it records only that the command ended
+- Do scripts run on remote machines?
+	- Answer (PRD agent): no, the launch is refused with a message
+- Which Auto Run settings hide for a script or nothing?
+	- Answer (PRD agent): agent, model and machine. A script keeps shell, worktree and next lane
+- Does a script that exits 0 move its ticket?
+	- Answer (PRD agent, following the Idea agent): no, in a tab or headless. A successful headless agent does complete its ticket (`runTicketAgent`), so scripts must skip that step
+- Can a published lane bring a script with it?
+	- Answer (PRD agent): no. The path is blanked like the markdown paths, so the lane won't launch until someone enters one
+
+## Ticket #380, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How does the control avoid toggling the section it sits on?
+	- Answer (Design agent): it is placed beside the `<details>`, over the heading row, not inside the `<summary>`
+- How does the user change a remote machine if Machine is hidden for scripts?
+	- Answer (Design agent): Machine shows again when a remote machine is saved, with a message to choose Local
+- Can the eye menu hide the script path?
+	- Answer (Design agent): no. On Script or None the section always shows
+- What does ▶ Run say on a lane whose Agent section is None?
+	- Answer (Design agent): that nothing runs for its tickets. "Nothing runs in this lane" would be wrong when the orchestrator still runs
+
+## Ticket #380, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Do the new columns need a schema version?
+	- Answer (In Development agent): no. They have defaults and are added when missing, so version 12 stays. #392 takes 13
+- How long may a script's command be in a terminal tab?
+	- Answer (In Development agent, from the Ghostty test): macOS drops a typed line over 1024 characters, and the variables pass that. The command goes in a file beside the exit marker and the tab runs that file, which deletes itself
+- Does a script's tab close when the script ends, as agent tabs do?
+	- Answer (In Development agent, from the PRD): no. "Terminal output stays in the tab", so the tab stays open
+- Does cloning a workflow on the same board blank the script paths?
+	- Answer (In Development agent, assumed): no. The PRD's "a cloned script lane refuses to launch" sits under publishing, where the path may not exist on the other board. A same-board clone already copies its prompts
+- Which tickets does an orchestrator script get when the Agent section is None?
+	- Answer (In Development agent, assumed): the ones the launch would have run, in `PHASE999_TICKET_IDS`
+- What does Ctrl-C in a terminal script's tab count as?
+	- Answer (In Development agent): failed, exit code 130. Closing the tab counts as interrupted
+- Does a script follow the machine a ticket last ran on in Full auto?
+	- Answer (In Development agent): no. Only a machine set on the ticket, the lane or the board counts, since scripts never run remotely
+- How long does a headless script run?
+	- Answer (In Development agent): until it ends, is stopped, or the app quits. Time limits are out of scope
+
+## Ticket #380, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What does an automatic start after a wait (#392) do in a lane set to Script or None?
+	- Answer (review agent, from the running app): Script runs the ticket's script. None ends the wait and starts nothing, with the notice "#N is ready to run"
+- Does a refused script launch end a held ticket's wait?
+	- Answer (review agent): no. The script is checked first, so the ticket keeps waiting
+- What happens to a finished orchestrator script's tab when the script starts again?
+	- Answer (review agent): it closes first, so a lane has one. It stays open when something runs in it
+- What does `PHASE999_DATABASE_PATH` hold when the board is on the API?
+	- Answer (review agent): nothing. The local file is not the board there, so a script's write would have been lost
+- Can Get update turn a lane to Script while an older path is still saved on it?
+	- Answer (review agent, from the PRD): yes, R11 keeps the local path. The publisher can't choose or change the file

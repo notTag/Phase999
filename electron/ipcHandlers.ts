@@ -19,6 +19,16 @@ import { killHeadlessRun, runAgentHeadlessWithRetry } from './agentRun.js'
 import { killAgentSession, localProcessHost, remoteProcessHost, sessionLiveness } from './agentSessionKill.js'
 import { isBackgroundId, runningBackgroundIds, startBackgroundAgent, stopBackgroundAgent } from './backgroundAgent.js'
 import { parseGithubRepo, resolveGithubToken } from './github.js'
+import {
+  checkedLaneScript,
+  headlessScriptOutcome,
+  laneScriptRefusal,
+  orchestratorScriptEnvironment,
+  runHeadlessScript,
+  scriptShellCommand,
+  stopHeadlessScript,
+  ticketScriptEnvironment
+} from './laneScripts.js'
 import { loadFolderLanes, promptFolderStatus, trashPromptFolder, type FolderLanes, type TrashItem } from './lanePromptFolder.js'
 import { createGithubRequest } from './githubRequest.js'
 import { findTicketPullRequest } from './ticketPullRequest.js'
@@ -27,9 +37,13 @@ import {
   TICKET_PATCH_KEYS,
   invalidPatchError,
   isAutoRunTicketLaunch,
+  isHeadlessScriptRequest,
+  isLaneScriptLaunch,
+  isLaneSectionList,
   isLeadOrchestratorSettingsPatch,
   isNewProjectRequest,
   isProjectPatch,
+  isScriptRunRefList,
   isPhase999State,
   isStringArray,
   isSwimLane,
@@ -71,7 +85,14 @@ import {
   testConnection
 } from './sshHosts.js'
 import { scanProjectDirectories } from './scanner/projectScanner.js'
-import { clearExitMarkers, commandMarkingExit, withExitMarkers } from './tabExitMarkers.js'
+import {
+  clearExitMarkers,
+  commandMarkingExit,
+  markedExitCode,
+  markerNameOf,
+  scriptMarkingExitCode,
+  withExitMarkers
+} from './tabExitMarkers.js'
 import type {
   CopiedPromptPaths,
   CopyLanePrompts,
@@ -136,12 +157,17 @@ import {
   isTicketNumberList,
   isUuid,
   needsOwnWindows,
+  orchestratorTabTitle,
   sessionWindowsFor,
   shellQuote,
   toPullRequestStatus,
   type Agent,
   type AgentRetryEvent,
   type AutoRunTicketLaunch,
+  type LaneSection,
+  type ScriptOutcome,
+  type ScriptRunRef,
+  type Ticket,
   type SessionWindowGroup,
   type TabClose,
   type TabFind,
@@ -180,6 +206,7 @@ export interface HandlerDependencies {
   // Runs recorded as running before this moment belong to a process that is gone.
   startedAt: string
   databasePath: string
+  scriptDatabasePath?: string
   tabExitMarkerDirectory: string
   // Absolute path of the chosen folder, or null when the user cancels.
   pickDirectory: (caller: CallContext) => Promise<string | null>
@@ -214,6 +241,8 @@ export type IpcHandler = (payload: unknown, context: CallContext) => unknown
 export const normalizePath = (value: string) => path.resolve(value).split(path.sep).join(path.posix.sep)
 
 const WARP_CONFIG_LIFETIME_MS = 60_000
+
+const SCRIPT_TAB_START_MS = 30_000
 
 const requestGithub = createGithubRequest(fetch, resolveGithubToken, APP_NAME)
 
@@ -584,6 +613,22 @@ const agentRunDirectory = async (repository: StateStorage, projectPath: string, 
   return requestedDirectory
 }
 
+const savedLane = async (repository: StateStorage, projectPath: string, laneId: string): Promise<SwimLane> => {
+  const lane = await repository.lane(projectPath, laneId)
+  if (!lane) throw new Error('That lane is no longer on the board.')
+  return lane
+}
+
+const savedTickets = async (repository: StateStorage, projectPath: string, ticketIds: string[]): Promise<Ticket[]> => {
+  const state = await repository.peekState()
+  const ticketById = new Map(state.boards?.[projectPath]?.tickets.map((ticket) => [ticket.id, ticket]))
+  return ticketIds.map((ticketId) => {
+    const ticket = ticketById.get(ticketId)
+    if (!ticket) throw new Error('That ticket is no longer on the board.')
+    return ticket
+  })
+}
+
 // Two lanes started back to back hand Warp two URIs at once, and Warp dropped
 // one of them in the #116 repro, so launches are queued the same way Ghostty's
 // are. A failed launch rejects to its caller without stalling the queue.
@@ -705,6 +750,29 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     const keepInFront = dependencies.keepCallerWindowInFront
     if (!keepInFront || !RUNNERS_THAT_HAND_FOCUS_BACK.has(targetId)) return launch()
     return keepInFront(caller, launch)
+  }
+
+  const scriptTabOpenedAt = new Map<string, number>()
+
+  const closeFinishedScriptTab = async (targetId: string, title: string) => {
+    if (markedExitCode(tabExitMarkerDirectory, title) === undefined) return
+    const find = await findTab(targetId, title, { runOsascript })
+    if (find.outcome === 'found') await closeEndedTab(targetId, title, find.reference, { runOsascript })
+  }
+
+  const checkedScriptPaths = (lane: SwimLane, sections: LaneSection[]): Partial<Record<LaneSection, string>> => {
+    const paths = sections.map((section) => [section, checkedLaneScript(lane, section, dependencies.homeDirectory)])
+    return Object.fromEntries(paths)
+  }
+
+  const scriptOutcomeOf = ({ runId, tabTitle }: ScriptRunRef, processList: string): ScriptOutcome => {
+    if (tabTitle === undefined) return runId ? headlessScriptOutcome(runId) : 'gone'
+    const exitCode = markedExitCode(tabExitMarkerDirectory, tabTitle)
+    if (exitCode !== undefined) return { exitCode, output: '', stopped: false }
+    const isListed = processList.includes(markerNameOf(tabExitMarkerDirectory, tabTitle))
+    const openedAt = scriptTabOpenedAt.get(tabTitle) ?? 0
+    const isStillStarting = Date.now() - openedAt < SCRIPT_TAB_START_MS
+    return isListed || isStillStarting ? 'running' : 'gone'
   }
 
   const { attachmentsRoot } = dependencies
@@ -1216,7 +1284,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     // resolved against the runner table, so only a known terminal is launched.
     'lane:auto-run': async (payload, caller) => {
       const { repository } = caller
-      const { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator, sessionWindows = {}, isHandoff } = (payload ?? {}) as {
+      const { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator, sessionWindows = {}, isHandoff, scripts } = (payload ?? {}) as {
         projectPath?: unknown
         targetId?: unknown
         tickets?: unknown
@@ -1227,14 +1295,19 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         leadOrchestrator?: unknown
         sessionWindows?: unknown
         isHandoff?: unknown
+        scripts?: unknown
       }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
       if (!Array.isArray(tickets)) throw new Error('No tickets to run.')
       if (!tickets.every(isAutoRunTicketLaunch)) throw new Error('Invalid Auto Run ticket.')
       if (!isSessionWindowChoice(sessionWindows)) throw new Error('Invalid Auto Run windows.')
+      if (scripts !== undefined && !isLaneScriptLaunch(scripts)) throw new Error('Invalid lane scripts.')
+      const runsTicketScripts = scripts?.runsTickets ?? false
+      const runsOrchestratorScript = scripts?.runsOrchestrator ?? false
+      if (runsTicketScripts && scripts?.ticketIds.length !== tickets.length) throw new Error('Invalid lane scripts.')
       const orchestratorLaunch = orchestratorTab(orchestrator)
       const leadOrchestratorLaunch = orchestratorTab(leadOrchestrator)
-      const opensOrchestrator = Boolean(orchestratorLaunch || leadOrchestratorLaunch)
+      const opensOrchestrator = Boolean(orchestratorLaunch || leadOrchestratorLaunch || runsOrchestratorScript)
       if (tickets.length === 0 && !opensOrchestrator) throw new Error('No tickets to run.')
       const orchestratorMachineRef = orchestratorMachine ?? LOCAL_MACHINE
       if (typeof orchestratorMachineRef !== 'string') throw new Error('Invalid Auto Run orchestrator.')
@@ -1246,6 +1319,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (!runCommands || typeof targetId !== 'string') throw new Error(`Auto Run cannot use terminal: ${targetId}`)
       const normalized = await assertScannedProjectPath(repository, projectPath)
       const prefersWorktrees = useWorktrees === true
+      const scriptSections: LaneSection[] = [
+        ...(runsTicketScripts ? (['agent'] as const) : []),
+        ...(runsOrchestratorScript ? (['orchestrator'] as const) : [])
+      ]
+      const scriptLane = scripts && (await savedLane(repository, normalized, scripts.laneId))
+      const scriptPaths = scriptLane && checkedScriptPaths(scriptLane, scriptSections)
+      const scriptTickets = runsTicketScripts && scripts ? await savedTickets(repository, normalized, scripts.ticketIds) : []
+      const scriptBoard = scriptLane && { projectPath: normalized, databasePath: dependencies.scriptDatabasePath, lane: scriptLane }
       const remotePathByMachine = (remotePaths ?? {}) as Record<string, unknown>
       const settings = await machineSettingsOf(repository)
 
@@ -1254,6 +1335,9 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const ticketIndexesOn = (machineRef: string) =>
         tickets.flatMap((ticket, index) => (machineRefOf(ticket) === machineRef ? [index] : []))
       const ticketMachineRefs = new Set(tickets.map(machineRefOf))
+      const sendsTicketScriptAway = runsTicketScripts && [...ticketMachineRefs].some(isRemoteMachine)
+      const sendsOrchestratorScriptAway = runsOrchestratorScript && isOrchestratorRemote
+      if (sendsTicketScriptAway || sendsOrchestratorScriptAway) throw new Error(`${scriptLane?.name}: scripts run only on this Mac.`)
       const remoteMachineRefs = [...ticketMachineRefs].filter(isRemoteMachine)
       const remoteRuns = remoteMachineRefs.map((machineRef) => ({
         machineRef,
@@ -1307,7 +1391,27 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         const localCommand = prefersWorktrees ? `cd ${shellQuote(directory)} && ${ticket.command}` : ticket.command
         return title ? commandMarkingExit(tabExitMarkerDirectory, title, localCommand) : localCommand
       }
+      const ticketScriptTab = (ticket: AutoRunTicketLaunch, index: number): TerminalTab => {
+        const title = usableTabTitle(ticket.title)
+        if (!title || !scriptBoard || !scriptPaths?.agent) throw new Error('Invalid lane scripts.')
+        const directory = runDirectories[index]
+        const placement = prefersWorktrees
+          ? { branchName: ticket.branchName, worktreePath: directory }
+          : { branchName: scriptTickets[index].branchName }
+        const environment = ticketScriptEnvironment(scriptBoard, scriptTickets[index], placement)
+        const command = scriptShellCommand(scriptPaths.agent, environment, directory)
+        return { command: scriptMarkingExitCode(tabExitMarkerDirectory, title, command), title, staysOpen: true }
+      }
+      const orchestratorScriptTabs = (): TerminalTab[] => {
+        if (!runsOrchestratorScript) return []
+        if (!scripts || !scriptBoard || !scriptPaths?.orchestrator) throw new Error('Invalid lane scripts.')
+        const title = orchestratorTabTitle(scriptBoard.lane, normalized)
+        const environment = orchestratorScriptEnvironment(scriptBoard, scripts.ticketIds)
+        const command = scriptShellCommand(scriptPaths.orchestrator, environment, normalized)
+        return [{ command: scriptMarkingExitCode(tabExitMarkerDirectory, title, command), title, staysOpen: true }]
+      }
       const ticketTabs = tickets.map((ticket, index) => {
+        if (runsTicketScripts) return ticketScriptTab(ticket, index)
         const title = usableTabTitle(ticket.title)
         return { command: tabCommandFor(ticket, runDirectories[index], title), title }
       })
@@ -1319,12 +1423,64 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       }
       const sessionTabs = {
         ticketTabs,
-        orchestratorTabs: onOrchestratorMachine(orchestratorLaunch),
+        orchestratorTabs: [...onOrchestratorMachine(orchestratorLaunch), ...orchestratorScriptTabs()],
         leadTabs: onOrchestratorMachine(leadOrchestratorLaunch)
+      }
+      if (runsOrchestratorScript) {
+        const orchestratorTitles = sessionTabs.orchestratorTabs.flatMap(({ title }) => title ?? [])
+        for (const title of orchestratorTitles) await closeFinishedScriptTab(targetId, title).catch(() => undefined)
       }
       const windowGroups = groupSessionTabs(sessionTabs, sessionWindowsFor(targetId, sessionWindows))
       await launchInFrontOf(caller, targetId, () => runCommands(normalized, windowGroups, isHandoff === true))
+      const scriptTabs = [...(runsTicketScripts ? ticketTabs : []), ...(runsOrchestratorScript ? sessionTabs.orchestratorTabs : [])]
+      for (const { title } of scriptTabs) if (title) scriptTabOpenedAt.set(title, Date.now())
       return { runDirectories }
+    },
+
+    'lane:script-refusal': async (payload, { repository }) => {
+      const { projectPath, laneId, sections } = (payload ?? {}) as { projectPath?: unknown; laneId?: unknown; sections?: unknown }
+      if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
+      if (typeof laneId !== 'string' || !isLaneSectionList(sections)) throw new Error('Invalid lane script check.')
+      const normalized = await assertScannedProjectPath(repository, projectPath)
+      const lane = await savedLane(repository, normalized, laneId)
+      const refusals = sections.map((section) => laneScriptRefusal(lane, section, dependencies.homeDirectory))
+      return refusals.find(Boolean) ?? null
+    },
+
+    'script:run': async (payload, { repository }) => {
+      const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
+      if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
+      if (!isHeadlessScriptRequest(payload)) throw new Error('Invalid script run.')
+      const { laneId, section, runId, ticketIds, cwd } = payload
+      const normalized = await assertScannedProjectPath(repository, projectPath)
+      const lane = await savedLane(repository, normalized, laneId)
+      const scriptPath = checkedLaneScript(lane, section, dependencies.homeDirectory)
+      const board = { projectPath: normalized, databasePath: dependencies.scriptDatabasePath, lane }
+      const launch = { runId, scriptPath, homeDirectory: dependencies.homeDirectory }
+      if (section === 'orchestrator') {
+        const environment = orchestratorScriptEnvironment(board, ticketIds)
+        return runHeadlessScript({ ...launch, environment, directory: normalized })
+      }
+      const [ticket] = await savedTickets(repository, normalized, ticketIds.slice(0, 1))
+      if (!ticket) throw new Error('Invalid script run.')
+      const directory = await agentRunDirectory(repository, normalized, cwd)
+      const worktreePath = directory === normalized ? undefined : directory
+      const environment = ticketScriptEnvironment(board, ticket, { branchName: ticket.branchName, worktreePath })
+      return runHeadlessScript({ ...launch, environment, directory })
+    },
+
+    'script:stop': async (payload) => {
+      const { runId } = (payload ?? {}) as { runId?: unknown }
+      if (!isUuid(runId)) throw new Error('Invalid script run id.')
+      return toPlainJson(await stopHeadlessScript(runId))
+    },
+
+    'script:outcomes': async (payload): Promise<ScriptOutcome[]> => {
+      const { runs } = (payload ?? {}) as { runs?: unknown }
+      if (!isScriptRunRefList(runs)) throw new Error('Invalid script check.')
+      const checksTabs = runs.some(({ tabTitle }) => tabTitle !== undefined)
+      const processList = checksTabs ? await localProcessHost.listProcesses() : ''
+      return runs.map((run) => scriptOutcomeOf(run, processList))
     },
 
     'lane:prepare-worktrees': async (payload, { repository }) => {

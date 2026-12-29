@@ -1,4 +1,4 @@
-import type { OpenSession } from '@/shared/openSessions'
+import type { OpenSession, SessionOwner } from '@/shared/openSessions'
 
 export interface CloseQuestion {
   action: string
@@ -6,8 +6,10 @@ export interface CloseQuestion {
   detail: string
 }
 
+const ticketRunnerName = (owner: SessionOwner) => (owner.kind === 'ticket' && owner.runsScript ? 'script' : 'agent')
+
 const agentName = ({ owner }: OpenSession): string => {
-  if (owner.kind === 'ticket') return `agent on #${owner.ticketNumber}`
+  if (owner.kind === 'ticket') return `${ticketRunnerName(owner)} on #${owner.ticketNumber}`
   return owner.kind === 'lead' ? 'Lead orchestrator' : `${owner.laneName} orchestrator`
 }
 
@@ -20,6 +22,9 @@ export const closeButtonLabel = (session: OpenSession, isClosing: boolean, isAge
 
 const closeDetail = ({ owner, tab }: OpenSession, isResumable: boolean): string => {
   const closesTab = tab ? ' and closes its tab' : ''
+  if (owner.kind === 'ticket' && owner.runsScript) {
+    return `Ends this ticket's script${closesTab}. The run is saved as interrupted; Run starts it again.`
+  }
   if (owner.kind === 'ticket') {
     const resumeNote = isResumable ? 'Resume stays available' : "it can't be resumed"
     return `Ends this ticket's agent session${closesTab}. The run is saved as interrupted; ${resumeNote}.`
@@ -40,12 +45,12 @@ export const closeQuestion = (
     return {
       action: 'Close tab',
       question: `Close the tab of the ${agentName(session)}${place}?`,
-      detail: "This agent's run is over. Its recorded result doesn't change."
+      detail: `This ${ticketRunnerName(session.owner)}'s run is over. Its recorded result doesn't change.`
     }
   }
   const verb = session.tab ? 'Close' : 'End'
   return {
-    action: `${verb} ${session.owner.kind === 'ticket' ? 'agent' : 'orchestrator'}`,
+    action: `${verb} ${session.owner.kind === 'ticket' ? ticketRunnerName(session.owner) : 'orchestrator'}`,
     question: `${verb} the ${agentName(session)}${place}?`,
     detail: closeDetail(session, isResumable)
   }

@@ -14,7 +14,10 @@ var (
 	storeLinkColumns   = []string{"store_entry_id", "synced_at", "synced_fingerprint"}
 	machineColumns     = []string{"auto_run_host", "auto_run_remote_paths_json", "orchestrator_host"}
 	promptPathColumns  = []string{"agent_file_path", "orchestrator_file_path"}
-	boardLaneColumns   = slices.Concat(machineColumns, promptPathColumns, storeLinkColumns)
+	scriptPathColumns  = []string{"agent_script_path", "orchestrator_script_path"}
+	unsharedColumns    = slices.Concat(machineColumns, scriptPathColumns, storeLinkColumns)
+	boardLaneColumns   = slices.Concat(unsharedColumns, promptPathColumns)
+	defaultLaneRunners = Row{"agent_runner": "", "orchestrator_runner": ""}
 	boardLayoutColumns = []string{"project_path", "position", "graph_position_json", "stacks_below_previous", "is_unassigned"}
 	otherLaneColumns   = []string{
 		"project_path", "output_target", "orchestrator_prompt_override", "is_unassigned", "agent_sets_version",
@@ -171,13 +174,13 @@ func withBlankPromptPaths(lane Row) Row {
 }
 
 func sharedLane(lane Row) Row {
-	portableLane := withoutColumns(lane, slices.Concat(boardLayoutColumns, machineColumns, storeLinkColumns)...)
+	portableLane := withoutColumns(lane, slices.Concat(boardLayoutColumns, unsharedColumns)...)
 	return withBlankPromptPaths(portableLane)
 }
 
 func sharedLanes(lanes []Row) []Row {
 	return mapRows(inOrder(namedLanes(lanes)), func(lane Row) Row {
-		portableLane := withoutColumns(lane, slices.Concat([]string{"project_path"}, machineColumns, storeLinkColumns)...)
+		portableLane := withoutColumns(lane, slices.Concat([]string{"project_path"}, unsharedColumns)...)
 		return withBlankPromptPaths(portableLane)
 	})
 }

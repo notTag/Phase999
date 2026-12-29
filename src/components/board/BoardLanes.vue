@@ -14,9 +14,12 @@ import {
   laneOverridesFullAuto,
   isReadyToMove,
   laneColumns,
+  laneScriptPath,
+  scriptFileName,
   UNASSIGNED_LANE_ID,
   waitExplanation,
   waitLabel,
+  type LaneLaunchPlan,
   type SwimLane,
   type Ticket
 } from '@/shared/projectTypes'
@@ -37,6 +40,7 @@ const props = defineProps<{
   visibleTickets: Ticket[]
   ticketsInLane: (laneId: string) => Ticket[]
   autoRunTicketCount: (lane: SwimLane) => number
+  autoRunPlan: (lane: SwimLane) => LaneLaunchPlan
   lanesNarrowed: boolean
   selectedTicketIds: Set<string>
 }>()
@@ -179,18 +183,34 @@ const handleHeadingKey = (lane: SwimLane, event: KeyboardEvent) => {
   emit('laneMenu', keyboardMenuPoint(event.currentTarget as Element), lane.id)
 }
 
+const startAutoRun = (lane: SwimLane) => {
+  if (!props.autoRunPlan(lane).blockedReason) emit('autoRun', lane)
+}
+
+const orchestratorScriptTooltip = (lane: SwimLane, terminalLabel: string) => {
+  const scriptName = scriptFileName(laneScriptPath(lane, 'orchestrator')) || 'no script yet'
+  const place = autoRunStartsHeadless(lane, autoRunDefaults.value) ? 'headless' : `in ${terminalLabel}`
+  return `Auto Run — runs the orchestrator script ${place}, running ${scriptName}`
+}
+
 const autoRunTooltip = (lane: SwimLane) => {
-  const agentName = autoRunAgent(lane).name
+  const plan = props.autoRunPlan(lane)
+  if (plan.blockedReason) return plan.blockedReason
+  const ticketScriptName = scriptFileName(laneScriptPath(lane, 'agent')) || 'no script yet'
+  const agentName = plan.tickets === 'script' ? ticketScriptName : autoRunAgent(lane).name
   const ticketCount = props.autoRunTicketCount(lane)
   const terminalLabel = autoRunTerminal(lane).label
-  if (ticketCount === 0) return orchestratorOnlyRunTooltip(lane, autoRunDefaults.value, agents.value, terminalLabel)
+  if (plan.tickets === 'none' && plan.orchestrator === 'script') return orchestratorScriptTooltip(lane, terminalLabel)
+  if (plan.tickets === 'none') return orchestratorOnlyRunTooltip(lane, autoRunDefaults.value, agents.value, terminalLabel)
   if (autoRunStartsHeadless(lane, autoRunDefaults.value)) return `Auto Run ${ticketCount} — headless, running ${agentName}`
   return `Auto Run ${ticketCount} — one ${terminalLabel} tab per ticket, running ${agentName}`
 }
 
 const autoRunLabel = (lane: SwimLane) => {
-  const ticketCount = props.autoRunTicketCount(lane)
-  return ticketCount === 0 ? `Start ${lane.name} orchestrator` : `Auto Run ${ticketCount} in ${lane.name}`
+  const plan = props.autoRunPlan(lane)
+  if (plan.blockedReason) return `Auto Run in ${lane.name}`
+  if (plan.tickets !== 'none') return `Auto Run ${props.autoRunTicketCount(lane)} in ${lane.name}`
+  return plan.orchestrator === 'script' ? `Run ${lane.name} orchestrator script` : `Start ${lane.name} orchestrator`
 }
 
 const {
@@ -317,7 +337,8 @@ defineExpose({
             class="icon-button auto-run-button"
             :title="autoRunTooltip(lane)"
             :aria-label="autoRunLabel(lane)"
-            @click="emit('autoRun', lane)"
+            :aria-disabled="Boolean(autoRunPlan(lane).blockedReason)"
+            @click="startAutoRun(lane)"
             @dblclick.stop
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

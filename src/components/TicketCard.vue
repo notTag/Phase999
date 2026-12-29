@@ -3,6 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import {
   agentRunBadge,
   checklistProgress,
+  isScriptRun,
   isWebUrl,
   pullRequestLabel,
   pullRequestStatusLabel,
@@ -120,7 +121,9 @@ const agentBadge = computed(() => {
   const showsAsLaunchProblem = Boolean(props.launchProblem) || props.launching
   if (showsAsLaunchProblem && isFailedLaunch(props.ticket.agentRun)) return null
   const badge = agentRunBadge(props.ticket, props.agentRunning)
-  return badge ? AGENT_BADGES[badge] : null
+  if (!badge) return null
+  const agentBadgeLook = AGENT_BADGES[badge]
+  return isScriptRun(props.ticket.agentRun) ? { ...agentBadgeLook, label: `Script ${badge}` } : agentBadgeLook
 })
 
 const checklist = computed(() => checklistProgress(props.ticket.checklist))

@@ -1,6 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite'
 
-import { isNextLaneRule, isTicketNumberList, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
+import { isLaneRunner, isNextLaneRule, isTicketNumberList, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type LaneRunner, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
 
 export type Row = Record<string, unknown>
 
@@ -33,6 +33,11 @@ export const parseJson = <T>(value: unknown, fallback: T): T => {
   }
 }
 export const jsonOrNull = (value: unknown) => (value ? JSON.stringify(value) : null)
+
+const DEFAULT_LANE_RUNNER: LaneRunner = 'agent'
+const laneRunnerFromColumn = (value: unknown): LaneRunner | undefined =>
+  isLaneRunner(value) && value !== DEFAULT_LANE_RUNNER ? value : undefined
+export const laneRunnerColumn = (runner: LaneRunner | undefined): string => laneRunnerFromColumn(runner) ?? ''
 
 export const nextLaneRulesFromJson = (value: unknown): NextLaneRule[] | undefined => {
   const parsed = parseJson<unknown>(value, undefined)
@@ -163,6 +168,10 @@ export const laneFromRow = (row: Row): SwimLane => ({
   autoRunHost: asNonEmptyText(row.auto_run_host),
   autoRunRemotePaths: parseJson<SwimLane['autoRunRemotePaths']>(row.auto_run_remote_paths_json, undefined),
   orchestratorHost: asNonEmptyText(row.orchestrator_host),
+  agentRunner: laneRunnerFromColumn(row.agent_runner),
+  orchestratorRunner: laneRunnerFromColumn(row.orchestrator_runner),
+  agentScriptPath: asNonEmptyText(row.agent_script_path),
+  orchestratorScriptPath: asNonEmptyText(row.orchestrator_script_path),
   nextLaneRules: nextLaneRulesFromJson(row.next_lane_rules_json)
 })
 
