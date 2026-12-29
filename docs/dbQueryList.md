@@ -7737,6 +7737,6 @@ PRAGMA integrity_check;
 ```
 ```
 pt ticket update 386 --description-file <scratchpad>/desc.md --branch t386-project-creation-modal --worktree <worktree>
-pt ticket get 386 --fields lane_id,branch_name,worktree_path,description
+pt ticket get 386 --fields laneId,description
 pt ticket move 386 --to prd --from idea
 ```
