@@ -900,3 +900,20 @@ None
 	- Answer (PRD agent, following the Idea agent): no, in a tab or headless. A successful headless agent does complete its ticket (`runTicketAgent`), so scripts must skip that step
 - Can a published lane bring a script with it?
 	- Answer (PRD agent): no. The path is blanked like the markdown paths, so the lane won't launch until someone enters one
+
+## Ticket #380, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How does the control avoid toggling the section it sits on?
+	- Answer (Design agent): it is placed beside the `<details>`, over the heading row, not inside the `<summary>`
+- How does the user change a remote machine if Machine is hidden for scripts?
+	- Answer (Design agent): Machine shows again when a remote machine is saved, with a message to choose Local
+- Can the eye menu hide the script path?
+	- Answer (Design agent): no. On Script or None the section always shows
+- What does ▶ Run say on a lane whose Agent section is None?
+	- Answer (Design agent): that nothing runs for its tickets. "Nothing runs in this lane" would be wrong when the orchestrator still runs

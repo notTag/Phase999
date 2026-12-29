@@ -4,8 +4,68 @@ Branch `t380-swimlane-options` · worktree `.worktrees/t380`
 
 ## Verdicts
 - PRD required: yes. It changes what every Auto Run and Full auto handoff launches, and it runs user scripts
-- Design: Needed. New control, three new icons and two new section states
-- Next lane: Design (Next Lane rule 1)
+- Design: done
+- Next lane: In Development (design done)
+
+## Design
+Mock: `Design/t380-swimlane-options.html`, on the app's real CSS, 13 frames. Its "NEW CSS" block goes in `src/styles/ticket-modal.css`, after the `.modal-section` rules. Attached to the ticket as "Design 1". Stitch timed out with no screen. Where this section differs from the rest of the PRD, this section wins.
+
+### The control
+- **Look:** the board's view switch, smaller: three 36×26 icon buttons in a bordered track, 32px tall. The chosen one has a tinted slider with a border, so it doesn't rely on color
+- **Icons:** new `SparkleIcon`, `ScriptIcon` (page with a prompt) and `NoneIcon` (circle with a slash) in `src/components/icons`, 16px. Paths are in the mock
+- **Placement:** in a `.runner-section` wrapper, before the `<details>` and outside it, positioned over the right end of the heading row. Its clicks and keys then can't toggle the section. Tab reaches the control, then the heading
+- **Names:** group "Agent section runs" / "Orchestrator section runs"; buttons "Agent", "Script", "None"
+- **Motion:** the slider moves in 180ms, like the view switch. None with reduced motion
+- **Before switching:** save held edits first, as `PromptViewToggle` does with `before-switch`. Focus stays on the pressed button
+- **Eye menu:** no new entries. On Script or None the section always shows, even with all its fields hidden, so a script path can't become unreachable
+
+| Button | Agent tooltip | Orchestrator tooltip |
+|---|---|---|
+| Agent | Agent: an agent works each ticket | Agent: an orchestrator watches the lane |
+| Script | Script: your script runs once per ticket | Script: your script runs once per launch |
+| None | None: nothing runs for tickets | None: no orchestrator runs |
+
+### Script path field
+- Styled like the markdown file fields, with an info tip listing the environment variables and saying that the script moves its own ticket
+- Hint, Agent: "Runs on this Mac once per ticket, in the ticket's worktree or the project folder."
+- Hint, Orchestrator: "Runs on this Mac once per launch, in the project folder."
+- Blank, replacing the hint: "Auto Run won't start until you set a path." Not red, since the user has only just switched
+- Not starting with `/` or `~`, in red: "Must start with / or ~." Whether the file exists and is executable is checked only at launch
+
+### Auto Run section
+| Field | Shown when |
+|---|---|
+| Agent, Model | Agent section is Agent |
+| Shell | Either section is Agent or Script |
+| Worktree and branch per ticket | Agent section is Agent or Script |
+| Machine | Agent section is Agent. On Script, only when a remote machine is saved, with "Scripts run only on this Mac. Choose Local." in red. Otherwise the user couldn't fix the refusal |
+| Next Lane, Counts as closed | Always. Next Lane also sets the card's ready label |
+
+With the ticket agent hidden, an orchestrator on "Same as ticket agent" / "Same as ticket model" reads "Claude Code (default)" / "CLI default", as the orchestrator-only dialog does today.
+
+### Auto Run dialog
+| Agent / Orchestrator | Title | Layout |
+|---|---|---|
+| Script / any | Run 3 ticket scripts, one per ticket | Left column "Ticket scripts": the path and "Runs on this Mac. Change it in lane settings." |
+| Any but None / Script | By the Agent section | Right column "Orchestrator script": the path and "Runs once, on this Mac. Change it in lane settings." |
+| Any but None / None | By the Agent section | One column, no Orchestrator |
+| None / Agent | Start In Dev orchestrator | One column. "Nothing runs for the tickets in this lane. Only the orchestrator starts." |
+| None / Script | Run In Dev orchestrator script | One column. "Nothing runs for the tickets in this lane. Only the orchestrator script starts." |
+
+- The path is text, not a field
+- The --yolo checkbox hides for scripts. The separate-window checkbox says "ticket scripts" or "orchestrator script" as needed, and hides when only one kind of session starts
+- Lead checkbox off: "Needs an orchestrator agent, and this lane's Orchestrator is set to Script. Change it in lane settings." (or "None")
+- A blank path, or a script set to a remote machine, shows its refusal above the buttons in red with Run disabled, like today's machine blockers. If the orchestrator script's machine is remote, its Machine field shows so it can be changed
+- Other refusals come back from launch as the error toast
+
+### Board and ticket
+- **Disabled Auto Run and ▶ Run:** `aria-disabled="true"` and ignore presses, not `disabled`, so the reason is reachable by keyboard. The reason is the tooltip
+- **▶ Run with None:** "No agent or script runs for tickets in this lane. Change it in lane settings." This replaces "the same reason" above, because the lane's orchestrator may still run
+- **Auto Run tooltip:** the script's file name replaces the agent name: "Auto Run 3 — one Ghostty tab per ticket, running release-ticket.sh"
+- **Card badges:** same dots and glyphs, labelled "Script running", "Script succeeded", "Script failed", "Script interrupted"
+- **Ticket modal and right-click menu, headless script:** "■ Stop script", then "Stopping…", with "Script running · headless" and "Stopping script…" beside it
+
+Checked as a static mock in headless Chrome, Solarized Light and Dark. Not checked: the running app, real focus and tooltips, high-contrast themes, a 960px window.
 
 ## What we're building
 A three-way control on the Agent and Orchestrator sections of lane settings. Each section independently picks what runs: an agent, a script, or nothing.

@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<!-- #380 Design: Agent / Script / None control on the lane's Agent and Orchestrator sections, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#380 Swimlane options</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style id="proposed">
+  /* NEW CSS: ticket-modal.css, after the .modal-section rules. */
+  /* The control sits beside <details>, not in <summary>, so its clicks and keys can't toggle the section. */
+  .runner-section { position: relative; }
+  .runner-section > .modal-section > summary {
+    min-height: 32px;
+    padding-right: 122px;
+  }
+  .runner-switch {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 0;
+    display: flex;
+    padding: 2px;
+    border: 1px solid var(--color-text-muted);
+    border-radius: 8px;
+  }
+  .runner-switch button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 26px;
+    min-height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--color-text);
+  }
+  .runner-switch button:not(:disabled):hover { background: var(--color-hover); }
+  .runner-switch button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .runner-switch-slider {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: 2px;
+    width: 36px;
+    box-sizing: border-box;
+    border: 1px solid var(--color-text);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+    transition: transform .18s ease;
+  }
+  .runner-switch.is-script .runner-switch-slider { transform: translateX(36px); }
+  .runner-switch.is-none .runner-switch-slider { transform: translateX(72px); }
+  @media (prefers-reduced-motion: reduce) {
+    .runner-switch-slider { transition: none; }
+  }
+  .modal p.runner-note { margin: 0; color: var(--color-text); font-size: 0.85rem; }
+  .auto-run-script-path { color: var(--color-text); overflow-wrap: anywhere; }
+  .auto-run-button[aria-disabled='true'], .ticket-modal-header-group button[aria-disabled='true'] { cursor: not-allowed; opacity: .55; }
+</style>
+<style>
+  /* Mock layout only */
+  .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-border: #DDD6C1; --color-destructive: #DC322F; --color-hover: #D3CBB880;
+    --agent-status-green: #22c55e; --agent-status-amber: #f59e0b; --agent-status-red: #ef4444;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-text-on-accent: #FFFFFF;
+    --color-accent: #2AA198; --color-border: #2b3c41; --color-destructive: #DC322F; --color-hover: #073642cc;
+    --agent-status-green: #22c55e; --agent-status-amber: #f59e0b; --agent-status-red: #ef4444;
+    color-scheme: dark;
+  }
+  body { margin: 0; width: 1704px; padding: 24px; box-sizing: border-box; background: #fff; }
+  main { display: grid; grid-template-columns: 808px 808px; gap: 24px 40px; align-items: start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #333; }
+  .stage { display: grid; gap: 16px; justify-items: center; padding: 24px; color: var(--color-text); background: color-mix(in srgb, var(--color-surface) 58%, #000); }
+  .stage.is-plain { background: var(--color-surface-raised); }
+  .stage .modal { min-width: 0; max-width: none; max-height: none; box-sizing: border-box; }
+  .lane-modal { width: 560px; }
+  .lane-modal > .ticket-modal-header, .modal-actions.lane-modal-footer { position: static; }
+  .shows-focus { outline: 2px solid var(--color-accent) !important; outline-offset: 1px; }
+  .shows-hover { background: var(--color-hover) !important; }
+  .tip { width: max-content; max-width: 300px; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface-overlay); color: var(--color-text); font-size: 12px; }
+  .states { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px 28px; width: 100%; justify-items: center; }
+  .states > div { display: grid; gap: 10px; justify-items: center; font-size: 12px; }
+  .states .runner-switch { position: relative; }
+  .big { zoom: 2; }
+  .lanes { display: grid; grid-template-columns: 300px 300px; gap: 16px; }
+  .lanes .lane { height: auto; min-height: 0; width: auto; }
+  .toast-mock { width: 360px; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--color-destructive); border-radius: 8px; background: color-mix(in srgb, var(--color-destructive) 14%, var(--color-surface)); font-size: 14px; }
+</style>
+</head>
+<body>
+<script>
+const icon = (paths, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
+/* NEW icons: src/components/icons/{SparkleIcon,ScriptIcon,NoneIcon}.vue */
+const SPARKLE = icon('<path d="M10 3l2.1 5.9L18 11l-5.9 2.1L10 19l-2.1-5.9L2 11l5.9-2.1z"/><path d="M19 15v6M16 18h6"/>', 16)
+const SCRIPT = icon('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 12l2.5 2.5L8 17M13 17h3"/>', 16)
+const NONE = icon('<circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/>', 16)
+const EXPAND = icon('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>')
+const EYE_OFF = icon('<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>')
+const TRASH = icon('<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/>')
+const LOCK = icon('<rect x="4" y="11" width="16" height="10" rx="2" fill="currentColor"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', 14)
+const FAST_FORWARD = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5v13a1 1 0 0 0 1.55.83L13 13.2V18.5a1 1 0 0 0 1.55.83l9-6.5a1 1 0 0 0 0-1.66l-9-6.5A1 1 0 0 0 13 5.5v5.3L4.55 4.67A1 1 0 0 0 3 5.5z"/></svg>'
+
+const RUNNERS = [['agent', 'Agent', SPARKLE], ['script', 'Script', SCRIPT], ['none', 'None', NONE]]
+const TIPS = {
+  Agent: { agent: 'Agent: an agent works each ticket', script: 'Script: your script runs once per ticket', none: 'None: nothing runs for tickets' },
+  Orchestrator: { agent: 'Agent: an orchestrator watches the lane', script: 'Script: your script runs once per launch', none: 'None: no orchestrator runs' }
+}
+const runnerSwitch = (section, chosen, { locked, focus, hover } = {}) => `<div class="runner-switch is-${chosen}" role="group" aria-label="${section} section runs">
+  <span class="runner-switch-slider" aria-hidden="true"></span>
+  ${RUNNERS.map(([id, name, glyph]) => `<button type="button" aria-label="${name}" title="${locked ? 'Default is locked' : TIPS[section][id]}" aria-pressed="${id === chosen}" ${locked ? 'disabled' : ''} class="${focus === id ? 'shows-focus' : ''} ${hover === id ? 'shows-hover' : ''}">${glyph}</button>`).join('')}
+</div>`
+
+const NOTES = { Agent: 'No agent or script runs for tickets in this lane.', Orchestrator: 'No orchestrator or script runs for this lane.' }
+const HINTS = {
+  Agent: "Runs on this Mac once per ticket, in the ticket's worktree or the project folder.",
+  Orchestrator: 'Runs on this Mac once per launch, in the project folder.'
+}
+const infoTip = '<span class="info-tip"><button type="button" class="info-tip-button" aria-label="More info">ⓘ</button></span>'
+const scriptField = (section, path, error, readonly) => `<label><span class="label-with-tip"><span>Script path</span>${infoTip}</span>
+  <input class="agent-file-path" value="${path}" placeholder="/Users/you/bin/${section === 'Agent' ? 'ticket' : 'lane'}-script.sh" ${readonly}>
+  ${error ? `<span class="field-hint field-error">${error}</span>` : `<span class="field-hint">${path ? HINTS[section] : "Auto Run won't start until you set a path."}</span>`}</label>`
+
+const agentBody = (section, readonly) => `<label><span class="lane-prompt-label-row"><span class="label-with-tip"><span>${section} prompt</span>${infoTip}</span>
+    <span class="prompt-view-toggle"><button class="secondary" aria-pressed="true">Text</button><button class="secondary" aria-pressed="false">Rules</button></span></span>
+  <textarea class="agent-prompt" rows="3" ${readonly}>${section === 'Agent' ? 'Work on the ticket in its own worktree.\nRun the tests before you open a pull request.' : 'Watch these tickets until each one is done:\n{{tickets}}'}</textarea></label>
+  <label><span class="label-with-tip"><span>${section === 'Agent' ? 'Agent' : 'Agent Orchestrator'} markdown file</span>${infoTip}</span><input class="agent-file-path" value="SwimlaneAgentPrompt/In-Dev/${section === 'Agent' ? 'AgentPrompt' : 'AgentOrchestratorPrompt'}.md" ${readonly}></label>`
+
+const runnerSection = (section, { runner, path = '', error = '', open = true, warning = '', locked, focus }) => {
+  const readonly = locked ? 'readonly' : ''
+  const body = { agent: () => agentBody(section, readonly), script: () => scriptField(section, path, error, readonly), none: () => `<p class="runner-note">${NOTES[section]}</p>` }[runner]()
+  return `<div class="runner-section">${runnerSwitch(section, runner, { locked, focus })}
+    <details class="modal-section" ${open ? 'open' : ''}><summary class="eyebrow">${section}${warning ? ` <span class="field-error">· ${warning}</span>` : ''}</summary>
+    <div class="modal-section-body">${body}</div></details></div>`
+}
+
+const select = (label, value, disabled) => `<label>${label}<select ${disabled ? 'disabled' : ''}><option>${value}</option></select></label>`
+const autoRunSection = ({ agent, orchestrator, machineError, locked }) => {
+  const agentRuns = agent.runner === 'agent'
+  const somethingRuns = agent.runner !== 'none' || orchestrator.runner !== 'none'
+  return `<details class="modal-section" open><summary class="eyebrow">Auto Run</summary><div class="modal-section-body ticket-agent">
+    ${agentRuns || somethingRuns ? `<div class="field-row">${agentRuns ? select('Agent', 'Claude Code', locked) : ''}${somethingRuns ? select('Shell', 'Ghostty', locked) : ''}</div>` : ''}
+    ${agentRuns ? select('Model', 'CLI default', locked) : ''}
+    ${machineError ? `<label>Machine<select><option>studio</option></select><span class="field-hint field-error">Scripts run only on this Mac. Choose Local.</span></label>` : ''}
+    ${agent.runner !== 'none' ? `<label class="checkbox-label"><input type="checkbox" checked ${locked ? 'disabled' : ''}> Worktree and branch per ticket</label>` : ''}
+    ${select('Next Lane', 'Release', locked)}
+  </div></details>`
+}
+
+const laneModal = (options) => `<section class="modal lane-modal">
+  <div class="ticket-modal-header"><p class="eyebrow">Swim lane</p>
+    <button class="full-auto-toggle" aria-pressed="false" ${options.locked ? 'disabled' : ''}>Full auto: Off</button>
+    <button class="icon-button" aria-label="Settings shown">${EYE_OFF}</button><button class="icon-button" aria-label="Expand">${EXPAND}</button>
+    ${options.locked ? `<div class="lane-modal-status"><span class="lane-modal-locked">${LOCK}Default is locked</span></div>` : ''}</div>
+  <input class="ticket-title-input" value="In Dev" ${options.locked ? 'readonly' : ''}>
+  ${runnerSection('Agent', { ...options.agent, locked: options.locked })}
+  ${runnerSection('Orchestrator', { ...options.orchestrator, locked: options.locked })}
+  ${options.autoRun === false ? '' : autoRunSection(options)}
+  <div class="modal-actions lane-modal-footer"><button class="icon-button secondary ticket-delete" aria-label="Delete In Dev" ${options.locked ? 'disabled' : ''}>${TRASH}</button>
+    <div class="ticket-modal-header-group is-actions"><button class="secondary">Cancel</button><button class="secondary">Done</button></div></div>
+</section>`
+
+const pathLine = (path, note) => `<p class="auto-run-script-path agent-file-path">${path}</p><p class="field-hint">${note}</p>`
+const dialog = ({ title, ticketColumn, orchestratorColumn, session, windowLabel, placement, lead, leadLocked, single }) => `<section class="modal auto-run-modal ${single ? '' : 'is-two-column'}" style="width:${single ? 560 : 760}px">
+  <p class="eyebrow">Auto Run · In Dev</p><p class="auto-run-title">${title}</p>
+  <div class="auto-run-columns">${ticketColumn ? `<section class="auto-run-column">${ticketColumn}</section>` : ''}<section class="auto-run-column">${orchestratorColumn}</section></div>
+  <section class="auto-run-sessions"><p class="eyebrow">${single ? 'Session' : 'Sessions'}</p>
+    <label>${session} <span class="auto-run-shell"><select><option>Ghostty</option></select> tab.</span></label>
+    ${placement ? `<p class="field-hint">${placement}</p>` : ''}
+    ${windowLabel ? `<label class="checkbox-label"><input type="checkbox" checked> ${windowLabel}</label>` : ''}
+    <label class="checkbox-label"><input type="checkbox" ${leadLocked ? 'disabled' : ''}> Start a Lead orchestrator</label><p class="field-hint">${lead}</p></section>
+  <div class="modal-actions"><button class="secondary">Cancel</button><button>Run</button></div></section>`
+
+const WORKTREES = 'Each runs in .worktrees/tN on its own branch, cut from freshly fetched main.'
+const LEAD = 'One board-wide session that watches every lane orchestrator. Uses the Orchestrator agent, model and machine. Prompt: Settings → Lead Orchestrator.'
+const leadOff = (choice) => `Needs an orchestrator agent, and this lane's Orchestrator is set to ${choice}. Change it in lane settings.`
+
+const ticketModal = ({ header, footer }) => `<section class="modal ticket-modal" style="width:760px">
+  <div class="ticket-modal-header ticket-modal-actions-header"><p class="eyebrow">#42 · In Dev</p><div class="ticket-modal-header-group is-actions"><button class="full-auto-toggle" aria-pressed="false">Full auto: Off</button>${header}</div></div>
+  <input class="ticket-title-input" value="Tag the 0.9.2 release">
+  <div class="modal-actions"><button class="icon-button secondary ticket-delete" aria-label="Delete ticket">${TRASH}</button><p class="ticket-timestamps">Created Dec 28, 2026</p>
+    <div class="ticket-modal-header-group is-actions">${footer}<button class="secondary">Cancel</button><button class="secondary">Done</button></div></div></section>`
+
+const lane = (name, count, disabled, cards) => `<section class="lane"><header class="lane-heading"><h2>${name}</h2><span class="lane-count">${count}</span>
+  <button class="icon-button auto-run-button" ${disabled ? 'aria-disabled="true"' : ''}>${FAST_FORWARD}</button><button class="icon-button">⚙</button></header>${cards}</section>`
+const card = (number, title, status, glyph) => `<article class="ticket"><input type="checkbox" class="ticket-select"><h3>${status ? `<span class="agent-status agent-status-${status}">${glyph}</span>` : ''}<span class="ticket-number">#${number}</span> ${title}</h3></article>`
+
+const frame = (name, content, theme = 'light', plain = '') => `<div class="${theme}"><p class="frame-name">${name}</p><div class="stage ${plain}">${content}</div></div>`
+const state = (label, control) => `<div>${control}<span>${label}</span></div>`
+
+document.body.innerHTML = `<main>
+  ${frame('1 · The control, at 2x: chosen, hover, keyboard focus, locked', `<div class="states">
+    ${state('Agent (default)', `<div class="big">${runnerSwitch('Agent', 'agent')}</div>`)}
+    ${state('Script', `<div class="big">${runnerSwitch('Agent', 'script')}</div>`)}
+    ${state('None', `<div class="big">${runnerSwitch('Agent', 'none')}</div>`)}
+    ${state('Agent chosen, Script hovered', `<div class="big">${runnerSwitch('Agent', 'agent', { hover: 'script' })}</div><div class="tip">${TIPS.Agent.script}</div>`)}
+    ${state('Script chosen, None focused', `<div class="big">${runnerSwitch('Orchestrator', 'script', { focus: 'none' })}</div><div class="tip">${TIPS.Orchestrator.none}</div>`)}
+    ${state('Locked workflow', `<div class="big">${runnerSwitch('Agent', 'script', { locked: true })}</div><div class="tip">Default is locked</div>`)}</div>`, 'light', 'is-plain')}
+  ${frame('2 · Collapsed: the control stays. The prompt warning shows only for Agent', laneModal({ autoRun: false, agent: { runner: 'script', open: false }, orchestrator: { runner: 'agent', open: false, warning: 'prompt missing {{tickets}}' } }))}
+  ${frame('3 · Agent and Agent: same fields as today', laneModal({ agent: { runner: 'agent' }, orchestrator: { runner: 'agent' } }))}
+  ${frame('4 · Script and None: agent and model leave Auto Run', laneModal({ agent: { runner: 'script', path: '~/bin/release-ticket.sh' }, orchestrator: { runner: 'none' } }))}
+  ${frame('5 · Dark. None, and an orchestrator script with no path yet', laneModal({ agent: { runner: 'none' }, orchestrator: { runner: 'script' } }), 'dark')}
+  ${frame('6 · Dark, locked', laneModal({ locked: true, agent: { runner: 'script', path: '~/bin/release-ticket.sh' }, orchestrator: { runner: 'script', path: '~/bin/release-lane.sh' } }), 'dark')}
+  ${frame('7 · Bad path, and a remote machine saved earlier: Machine comes back so it can be changed', laneModal({ machineError: true, agent: { runner: 'script', path: 'bin/release-ticket.sh', error: 'Must start with / or ~.' }, orchestrator: { runner: 'none' } }))}
+  ${frame('8 · None and None: Next Lane stays, since it also sets the ready label', laneModal({ agent: { runner: 'none' }, orchestrator: { runner: 'none' } }))}
+  ${frame('9 · Dialog, Script and Agent', dialog({ title: 'Run 3 ticket scripts, one per ticket', session: 'Each opens in its own', placement: WORKTREES, windowLabel: 'Open ticket scripts in a separate window from the orchestrator', lead: LEAD,
+    ticketColumn: `<p class="eyebrow">Ticket scripts</p>${pathLine('~/bin/release-ticket.sh', 'Runs on this Mac. Change it in lane settings.')}`,
+    orchestratorColumn: `<p class="eyebrow">Orchestrator</p>${select('Agent', 'Claude Code (default)')}${select('Model', 'CLI default')}${select('Machine', 'Local')}` }))}
+  ${frame('10 · Dialog, Agent and Script: no Lead', dialog({ title: 'Run 3 ticket agents, one per ticket', session: 'Each opens in its own', placement: WORKTREES, windowLabel: 'Open ticket agents in a separate window from the orchestrator script', leadLocked: true, lead: leadOff('Script'),
+    ticketColumn: `<p class="eyebrow">Ticket agents</p>${select('Agent', 'Claude Code')}${select('Model', 'CLI default')}${select('Ticket agents run on', 'Local')}`,
+    orchestratorColumn: `<p class="eyebrow">Orchestrator script</p>${pathLine('~/bin/release-lane.sh', 'Runs once, on this Mac. Change it in lane settings.')}` }))}
+  ${frame('11 · Dialog, None and Script: one column', dialog({ single: true, title: 'Run In Dev orchestrator script', session: 'Opens in its own', leadLocked: true, lead: leadOff('Script'),
+    orchestratorColumn: `<p class="field-hint">Nothing runs for the tickets in this lane. Only the orchestrator script starts.</p>${pathLine('~/bin/release-lane.sh', 'Runs once, on this Mac. Change it in lane settings.')}` }))}
+  ${frame('12 · Ticket modal: headless script running, and a lane set to None', `${ticketModal({ header: '<button disabled>Running…</button>', footer: '<button class="secondary danger kill-agent">■ Stop script</button><span class="agent-run-status" role="status">Script running · headless</span>' })}
+    ${ticketModal({ header: '<button aria-disabled="true">▶ Run</button>', footer: '' })}<div class="tip">No agent or script runs for tickets in this lane. Change it in lane settings.</div>`)}
+  ${frame('13 · Board: Auto Run off with its reason, script results, a refused launch', `<div class="lanes">
+    ${lane('Parked', 1, true, card(40, 'Rename the release job'))}
+    ${lane('In Dev', 3, false, card(42, 'Tag the 0.9.2 release', 'running', '') + card(43, 'Notarize the build', 'done', '✓') + card(44, 'Upload the appcast', 'failed', '✕'))}</div>
+    <div class="tip">Nothing runs in this lane. Change it in lane settings.</div>
+    <div class="toast-mock">In Dev: script isn't executable. Run chmod +x ~/bin/release-ticket.sh</div>`)}
+</main>`
+</script>
+</body>
+</html>

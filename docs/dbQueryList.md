@@ -7026,3 +7026,23 @@ SELECT lane_id, json_extract(agent_run_json,'$.laneId'), json_extract(agent_run_
 UPDATE tickets SET description=replace(description, char(10)||'## Related', char(10)||CAST(readfile('<scratchpad>/a.md') AS TEXT)||char(10)||'## Related'), updated_at='<now>' WHERE id='<ticket>' AND instr(description,'## Assumptions')=0 RETURNING number, lane_id, typeof(description), length(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-29 — ticket #380 Design lane (session 247ae0eb)
+
+App database (`phase999.sqlite`), read-only:
+
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT t.lane_id, t.move_to_lane_id, t.full_auto, t.images_json, t.next_lane_rules_json, l.next_lane_id, l.next_lane_rules_json, length(t.description), t.updated_at FROM tickets t JOIN swim_lanes l ON l.id=t.lane_id AND l.project_path=t.project_path WHERE t.id='74b55c5e-bc6a-4f70-b5cb-5602366df165';
+SELECT number, images_json FROM tickets WHERE project_path='<repo>' AND number IN (385,379);
+SELECT lane_id, updated_at, images_json, description FROM tickets WHERE id='74b55c5e-bc6a-4f70-b5cb-5602366df165';
+```
+
+At the end, after a `.backup`. The description keeps its text, with the Design section replaced by the PRD's, and the lane move is a separate, last write:
+
+```sql
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='74b55c5e-bc6a-4f70-b5cb-5602366df165' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id, images_json, length(description), typeof(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='74b55c5e-bc6a-4f70-b5cb-5602366df165' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
