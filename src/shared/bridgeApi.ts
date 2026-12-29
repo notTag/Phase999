@@ -146,6 +146,11 @@ export type PageFindResult = { activeMatchOrdinal: number; matches: number; fina
 
 // window.phase999. The preload and src/services/webBridge.ts both
 // `satisfies` this, so neither can drift from what the renderer calls.
+export interface AutoRunLaunchResult {
+  runDirectories: string[]
+  passingFailure?: string
+}
+
 export interface Phase999Bridge {
   // Electron-only: the web build leaves them out and the browser's own find and
   // theme handling take over.
@@ -251,7 +256,7 @@ export interface Phase999Bridge {
     leadOrchestrator?: TerminalTab,
     sessionWindows?: SessionWindowChoice,
     isHandoff?: boolean
-  ): Promise<{ runDirectories: string[] }>
+  ): Promise<AutoRunLaunchResult>
   listMachines(): Promise<MachineSettings>
   saveMachine(machine: Omit<SavedMachine, 'id'> & { id?: string }): Promise<MachineSettings>
   removeMachine(machineId: string): Promise<MachineSettings>

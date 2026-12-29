@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<!-- #367: open tab button on every lane heading, and the Open Tab modal limited to that lane,
+     on the app's real CSS. Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#367 Lane Open Tab</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style id="new-css">
+  /* CHANGED CSS: board.css. gap was 8px */
+  .lane-heading { gap: 4px; }
+  /* NEW CSS: board.css, after the .lane-heading rules */
+  .lane-heading h2 { margin-right: 4px; }
+  .lane-heading .icon-button { width: 28px; min-width: 28px; height: 28px; min-height: 28px; border-radius: 6px; padding: 0; font-size: 1rem; }
+  .lane-heading .icon-button svg { width: 16px; height: 16px; }
+  .lane-heading .icon-button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .lane-heading .open-tab-glyph { font-size: 0.8125rem; }
+  /* NEW CSS: modal.css, after .open-tab-header h2 */
+  .open-tab-header { gap: 12px; }
+  .open-tab-header h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1380px; padding: 24px; }
+  .frames { display: grid; grid-template-columns: repeat(2, 640px); gap: 28px 48px; align-items: start; }
+  .wide { grid-column: 1 / -1; width: 1380px; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .stage { position: relative; overflow: hidden; outline: 1px solid var(--color-border); background: var(--color-surface); }
+  .stage .modal-backdrop { position: absolute; }
+  .stage.bare .modal-backdrop { position: static; padding: 16px 40px; }
+  .stage.bare .open-tab-modal { margin-top: 0; max-height: none; }
+  .lanes { display: flex; align-items: flex-start; gap: 12px; padding: 16px; }
+  .lanes .lane { box-sizing: border-box; }
+  .lanes .ticket { padding: 10px; }
+  .forced-focus { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const FAILED = "Couldn't check. Reopen this window to try again."
+
+  const pill = (text) => (text ? `<span class="open-tab-pill" title="${text}">${text}</span>` : '')
+  const error = (text) => (text ? `<p class="open-tab-note field-error" role="alert">${text}</p>` : '')
+
+  const row = ({ number, name, machine, headless, missing }) => {
+    const content = `${number ? `<span class="open-tab-number">#${number}</span>` : ''}<span class="open-tab-name" title="${name}">${name}</span>${pill(headless && 'headless')}${pill(machine)}`
+    const element = headless
+      ? `<div class="open-tab-row">${content}<span class="open-tab-go"></span></div>`
+      : `<button type="button" class="open-tab-row">${content}<span class="open-tab-go" aria-hidden="true">↗</span></button>`
+    return `<li>${element}${error(missing)}</li>`
+  }
+  const ticket = (number, name, extra) => row({ number, name, ...extra })
+  const LEAD_RUNNING = [row({ name: 'Running' })]
+  const LEAD_STOPPED = ['<li><div class="open-tab-row has-action"><span class="open-tab-name">Not running</span><button type="button">Run</button></div></li>']
+
+  const section = (heading, rows, { hasCount, isIncomplete } = {}) => {
+    const isMessage = typeof rows === 'string'
+    const count = hasCount && !isMessage ? `<span>${rows.length}</span>` : ''
+    const body = isMessage ? `<p class="open-tab-empty" role="status">${rows}</p>` : `<ul>${rows.join('')}</ul>`
+    return `<section class="open-tab-list"><h3 class="eyebrow"><span>${heading}</span>${count}</h3>${body}${isIncomplete ? error(FAILED) : ''}</section>`
+  }
+  const modal = ({ lane, lead = LEAD_RUNNING, orchestrator, tickets, isIncomplete }) => {
+    const title = `Open Tab: ${lane}`
+    return `<div class="modal-backdrop"><section class="modal open-tab-modal" role="dialog" aria-modal="true" aria-label="${title}">
+      <header class="open-tab-header"><h2 title="${title}">${title}</h2><button type="button" class="secondary icon-button" title="Close (Esc)" aria-label="Close">×</button></header>
+      <div class="open-tab-lists">${section('Lead orchestrator', lead)}${section('Lane orchestrator', orchestrator)}${section('Ticket tabs', tickets, { hasCount: true, isIncomplete })}</div></section></div>`
+  }
+
+  const AUTO_RUN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5v13a1 1 0 0 0 1.55.83L13 13.2V18.5a1 1 0 0 0 1.55.83l9-6.5a1 1 0 0 0 0-1.66l-9-6.5A1 1 0 0 0 13 5.5v5.3L4.55 4.67A1 1 0 0 0 3 5.5z"/></svg>'
+  const lane = ({ name, count, unseen, width = 260, focused, unassigned, noTabs, cards = [] }) => `<section class="lane${unassigned ? ' lane-unassigned' : ''}" style="width:${width}px">
+    <header class="lane-heading"><h2>${name}</h2><span class="lane-count">${count}</span>${unseen ? `<span class="lane-unseen-count">${unseen}</span>` : ''}
+      ${noTabs ? '' : `<button class="icon-button${focused ? ' forced-focus' : ''}" title="See and jump to this lane's running agent tabs" aria-label="Open tabs in ${name}"><span class="open-tab-glyph" aria-hidden="true">&gt;_</span></button>`}
+      <button class="icon-button auto-run-button" aria-label="Auto Run">${AUTO_RUN}</button><button class="icon-button" aria-label="Lane settings">⚙</button></header>
+    ${cards.map((card) => `<article class="ticket">${card}</article>`).join('')}</section>`
+
+  const BOARD = `<div class="lanes">${[
+    { name: 'No status', count: 1, unassigned: true, cards: ['#9 Investigate slow page load'] },
+    { name: 'Idea', count: 2, cards: ['#3 Write onboarding copy', '#4 Dark mode toggle'] },
+    { name: 'In Development', count: 3, focused: true, cards: ['#12 Offline mode', '#41 Retry failed loads', '#88 Checkout redesign'] },
+    { name: 'Merge Request Review', count: 12, unseen: 2, cards: ['#6 Upgrade build tooling'] },
+    { name: 'Release', count: 0 }
+  ].map(lane).join('')}</div>`
+  const NARROW = `<div class="lanes">${[
+    { name: 'Design', count: 4, width: 200 },
+    { name: 'Merge Request Review', count: 12, unseen: 3, width: 200 },
+    { name: 'Done', count: 128, unseen: 14, width: 200 }
+  ].map(lane).join('')}</div>`
+  const NO_TABS = `<div class="lanes">${lane({ name: 'In Development', count: 3, noTabs: true })}${lane({ name: 'Merge Request Review', count: 12, unseen: 2, noTabs: true })}</div>`
+
+  const DEV_TICKETS = [ticket(88, 'Checkout redesign'), ticket(41, 'Retry failed loads when the connection drops during a long import'), ticket(12, 'Offline mode', { headless: true, machine: 'mac-mini' })]
+  const FRAMES = [
+    { name: '1 · Lane headings at the default 260px, including "No status" and an empty lane. In Development\'s button shows keyboard focus', wide: true, before: BOARD },
+    { name: '2 · Opened from In Development', wide: true, height: 560, before: BOARD, modal: { lane: 'In Development', orchestrator: [row({ name: 'In Development' })], tickets: DEV_TICKETS } },
+    { name: '3 · Minimum lane width, 200px: every button stays visible with the count and badge', before: NARROW },
+    { name: "4 · Terminal tabs can't be focused: no button, like the header's", before: NO_TABS },
+    { name: '5 · Just opened', modal: { lane: 'Design', lead: 'Checking…', orchestrator: 'Checking…', tickets: 'Checking…' } },
+    { name: '6 · Nothing running in the lane; the Lead can still be started', modal: { lane: 'No status', lead: LEAD_STOPPED, orchestrator: 'None active', tickets: 'None active' } },
+    { name: "7 · This lane's headless check failed, and a terminal didn't list its tabs", modal: { lane: 'Design', orchestrator: FAILED, tickets: [ticket(366, 'Add "Open Tab" to the Project Dashboard')], isIncomplete: true } },
+    { name: '8 · Dark; long lane name; clicked tab is gone', dark: true, modal: { lane: 'Waiting for the platform team to sign off on the security review', orchestrator: [row({ name: 'Waiting for the platform team to sign off on the security review', headless: true, machine: 'mac-mini' })], tickets: [ticket(1204, 'Move the scheduling rules into the shared package', { missing: 'That tab is no longer open.' })] } },
+    { name: '9 · Dark lane headings', dark: true, before: `<div class="lanes">${lane({ name: 'In Development', count: 3 })}${lane({ name: 'Merge Request Review', count: 12, unseen: 2 })}</div>` }
+  ]
+  const frame = ({ name, wide, height, dark, before = '', modal: content }) => `<div class="${wide ? 'wide' : ''}"><p class="frame-name">${name}</p>
+    <div class="stage${dark ? ' dark' : ''}${height ? '' : ' bare'}" style="${height ? `height:${height}px` : ''}">${before}${content ? modal(content) : ''}</div></div>`
+  document.querySelector('.frames').innerHTML = FRAMES.map(frame).join('')
+
+  // Name widths with this design, then with today's CSS and two buttons, for comparison.
+  const measure = () => [...document.querySelectorAll('.lane-heading')].map((heading) => {
+    const name = heading.querySelector('h2')
+    const fits = heading.scrollWidth <= heading.clientWidth
+    return `${name.textContent} ${name.clientWidth}/${name.scrollWidth}${fits ? '' : ' OVERFLOW'}`
+  }).join(' | ')
+  document.body.dataset.designed = measure()
+  const newCss = document.getElementById('new-css')
+  newCss.disabled = true
+  document.body.dataset.threeButtonsWithoutNewCss = measure()
+  const openTabButtons = document.querySelectorAll('.lane-heading [aria-label^="Open tabs"]')
+  openTabButtons.forEach((button) => (button.style.display = 'none'))
+  document.body.dataset.today = measure()
+  openTabButtons.forEach((button) => (button.style.display = ''))
+  newCss.disabled = false
+</script>
+</body>
+</html>

@@ -13,9 +13,10 @@ import { checkOpenSessions, type SessionList } from '@/stores/openSessions'
 import { useBoardContext } from './boardContext'
 import { useLeadLaunch } from './leadLaunch'
 
+const props = defineProps<{ laneId?: string }>()
 const emit = defineEmits<{ close: [] }>()
 
-const { store, projectPath } = useBoardContext()
+const { store, projectPath, laneName } = useBoardContext()
 const machines = useMachinesStore()
 const { leadRunBlocker, startLead } = useLeadLaunch()
 
@@ -62,12 +63,13 @@ const sections = computed(() => [
     isIncomplete: false
   },
   ...[
-    { heading: 'Lane orchestrators', list: laneList.value },
-    { heading: 'Ticket tabs', list: ticketList.value }
-  ].map(({ heading, list }) => {
+    { heading: props.laneId ? 'Lane orchestrator' : 'Lane orchestrators', list: laneList.value, showsCount: !props.laneId },
+    { heading: 'Ticket tabs', list: ticketList.value, showsCount: true }
+  ].map(({ heading, list, showsCount }) => {
     const sessions = list?.sessions ?? []
     const isIncomplete = Boolean(list?.isIncomplete) && sessions.length > 0
-    return { heading, message: listMessage(list), sessions, count: sessions.length || null, isIncomplete }
+    const count = showsCount && sessions.length > 0 ? sessions.length : null
+    return { heading, message: listMessage(list), sessions, count, isIncomplete }
   })
 ])
 
@@ -89,7 +91,7 @@ const FAILED_LIST: SessionList = { sessions: [], isIncomplete: true }
 
 const checkSessions = async () => {
   await store.refresh()
-  const check = checkOpenSessions(store, projectPath.value)
+  const check = checkOpenSessions(store, projectPath.value, undefined, props.laneId)
   check.lead.then(showLead, () => (leadStatus.value = 'unchecked'))
   check.lanes.catch(() => FAILED_LIST).then((list) => (laneList.value = list))
   check.tickets.catch(() => FAILED_LIST).then((list) => (ticketList.value = list))
@@ -117,7 +119,7 @@ const runLead = async () => {
 </script>
 
 <template>
-  <OpenTabDialog @close="emit('close')">
+  <OpenTabDialog :lane-name="laneId && laneName(laneId)" @close="emit('close')">
     <section v-for="section in sections" :key="section.heading" class="open-tab-list">
       <h3 class="eyebrow">
         <span>{{ section.heading }}</span>

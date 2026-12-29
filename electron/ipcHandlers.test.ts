@@ -7,6 +7,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSeedState, UNASSIGNED_LANE_ID, type MachineSettings, type Phase999State, type SwimLane } from '../src/shared/projectTypes.js'
+import type { AutoRunLaunchResult } from '../src/shared/bridgeApi.js'
 import { assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { run as runCommand } from './launchers.js'
 import { readMachineSettings } from './machines.js'
@@ -855,7 +856,9 @@ describe('machines (#162)', () => {
       useWorktrees: true,
       remotePaths: { [machineRef]: '/srv/repo' }
     }
-    await expect(call('lane:auto-run', payload)).rejects.toThrow('Cannot reach Closed port over SSH')
+    const result = (await call('lane:auto-run', payload)) as AutoRunLaunchResult
+    expect(result.passingFailure).toContain('Cannot reach Closed port over SSH')
+    expect(result.runDirectories).toEqual([])
     expect(existsSync(path.join(sourcePath, '.worktrees'))).toBe(false)
   })
 

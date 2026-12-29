@@ -266,7 +266,11 @@ const runIsOver = (
   }
   const liveness = livenessByTicketId[ticket.id] ?? 'unknown'
   if (liveness === 'alive') return false
-  if (liveness === 'gone') return startedBeforeApp || isStale || (run.agentId === 'hermes' && age > HERMES_EXIT_GRACE_MS)
+  if (liveness === 'gone') {
+    const timeSinceLaunch = run.launchedAt === undefined ? 0 : now - Date.parse(run.launchedAt)
+    const hermesExited = run.agentId === 'hermes' && timeSinceLaunch > HERMES_EXIT_GRACE_MS
+    return startedBeforeApp || isStale || hermesExited
+  }
   return isStale
 }
 

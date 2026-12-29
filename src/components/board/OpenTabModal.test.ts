@@ -48,6 +48,7 @@ vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
     store,
     projectPath: computed(() => '/code/app'),
+    laneName: (laneId: string) => (laneId === 'dev' ? 'In Development' : laneId),
     agents: computed(() => [
       { id: 'claude-code', name: 'Claude Code', command: 'claude', modelArgs: ['--model'], sessionNameArgs: ['--name'], backgroundArgs: ['--bg'], backgroundStopArgs: ['stop'], backgroundListArgs: ['agents'] },
       { id: 'codex', name: 'Codex', command: 'codex' }
@@ -76,13 +77,14 @@ const ticketSession: OpenSession = {
 }
 const leadTabSession: OpenSession = { key: 'lead', owner: { kind: 'lead', projectPath: PATH }, name: 'Running', tab: { terminalId: 'ghostty', title: 'LEAD' } }
 
-const mountModal = async ({ lead = Promise.resolve(undefined), lanes = NOTHING, tickets = NOTHING }: {
+const mountModal = async ({ lead = Promise.resolve(undefined), lanes = NOTHING, tickets = NOTHING, laneId }: {
   lead?: Promise<OpenSession | undefined>
   lanes?: SessionList
   tickets?: SessionList
+  laneId?: string
 } = {}) => {
   vi.mocked(checkOpenSessions).mockReturnValue({ lead, lanes: Promise.resolve(lanes), tickets: Promise.resolve(tickets) })
-  const modal = mount(OpenTabModal, { attachTo: document.body })
+  const modal = mount(OpenTabModal, { props: { laneId }, attachTo: document.body })
   await flushPromises()
   return modal
 }
@@ -106,6 +108,21 @@ describe('OpenTabModal', () => {
     const modal = mount(OpenTabModal, { attachTo: document.body })
     expect(modal.findAll('.open-tab-empty').map((message) => message.text())).toEqual(['Checking…', 'Checking…', 'Checking…'])
     expect(document.activeElement).toBe(modal.get('[aria-label="Close"]').element)
+  })
+
+  it('covers the whole project when no lane is given', async () => {
+    const modal = await mountModal({ lanes: { sessions: [leadTabSession], isIncomplete: false } })
+    expect(modal.get('h2').text()).toBe('Open Tab')
+    expect(section(modal, 1).get('h3').text()).toBe('Lane orchestrators1')
+    expect(vi.mocked(checkOpenSessions).mock.lastCall?.[3]).toBeUndefined()
+  })
+
+  it('names the lane it is limited to and asks only for that lane', async () => {
+    const modal = await mountModal({ laneId: 'dev', lanes: { sessions: [leadTabSession], isIncomplete: false } })
+    expect(modal.get('h2').text()).toBe('Open Tab: In Development')
+    expect(modal.get('h2').attributes('title')).toBe('Open Tab: In Development')
+    expect(section(modal, 1).get('h3').text()).toBe('Lane orchestrator')
+    expect(vi.mocked(checkOpenSessions).mock.lastCall?.[3]).toBe('dev')
   })
 
   it('says None active for empty lists', async () => {

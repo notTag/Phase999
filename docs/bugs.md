@@ -2,7 +2,7 @@
 
 ## Found Patterns
 
-- Raw IPC error text reaches the user (#239, #263, #309). Each catch block has to strip the `Error invoking remote method` prefix itself. Mitigation: #311, strip it once at the bridge.
+- Raw IPC error text reaches the user (#239, #263, #309, #383). Each catch block has to strip the `Error invoking remote method` prefix itself. Mitigation: #311, strip it once at the bridge.
 - Renderer and main apply different rules to the same action (#263, #309). The UI offers something main then refuses. Mitigation: #312, use main's running-agents check for the workflow actions that stay blocked.
 - A lane id alone does not name a workflow, because clones share lane ids (#308, both causes and the review finding below). A window that has not refreshed can write to the wrong workflow. Mitigation: #313, send the workflow id with every lane write and refuse stale ones.
 - Workflows on one board share prompt files (by lane name) and machine choices (by lane id), so a change made through one shows up in another (#308 clones, #321 review: both get around the workflow lock; #351: a leftover folder refused a whole workflow). Mitigation: #323, decide whether each belongs to the workflow or the board.
@@ -18,6 +18,9 @@
 - An in-progress flag lives in one window's memory while the run it guards is saved for every window (#378 review: a second window could end runs still launching; #241: a headless run stays running when its window misses the result). Mitigation: save the state on the run, as #378 does with `launchedAt`. #381 covers the remaining launch and kill flags, #384 the resume flag (#372 review).
 - Code that relied on SQLite answering at once breaks when storage takes time (#341 review: saves before the first load, during a reload, after a lost answer and at quit). Mitigation: a new storage call needs a test with a slow, failed or lost answer, using the proxy in `electron/storage/apiStorage.api.test.ts`. No ticket needed: the pattern only exists on the API, and #341 fixed the known cases.
 - A rule written again in Go drifts from the TypeScript one (#339 review: a blank append and a lane no longer on the board were refused; #338 review: rows SQLite accepts were refused; #340 review: `[] [...]` in stored lanes was read as an empty list). Mitigation: put each shared case in `scripts/ticket-cli-suite.mjs`, which runs against both CLIs. No ticket needed: CI runs it.
+- Killing a local `ssh` leaves the git command running on the machine (#383: the first fetch can overlap its retry; #389 review: a retry could accept a half-cloned repository). Mitigation: treat a cut-off remote command as still running. #408 clones into a temporary folder and renames it when done.
+- One action's message wipes another's, because the store has a single `error` and a single `notice` slot that every save and scan resets (#386 review: three cases). Mitigation: #399, keep an error until it is dismissed or the same action succeeds.
+- A lane hidden by the active workflow is missing from the board, so a lookup falls back to No status or an old copy (#396 review, both findings). Mitigation: #400, handle a hidden lane as its own case in the remaining lookups.
 - The same terminal tab is identified by different properties in different places (#275, #299, #378, #385 review: Ghostty tabs are listed by name but closed by title override). One place then calls a live tab gone. Mitigation: #387, one matching rule per terminal.
 
 ## #385 — Close from Open Tab review findings (2026-12-28, never released)
@@ -30,6 +33,19 @@
 - The confirmation promised Resume for runs that can't be resumed. Fix: it says which applies.
 - Closing a project's last row on the Dashboard dropped keyboard focus. Fix: focus goes to the modal's Close button.
 - Tests: `src/stores/closeSession.test.ts`, `electron/terminalTabClose.test.ts`, `src/components/board/OpenTabModal.test.ts`, `src/components/DashboardOpenTabModal.test.ts`
+
+## #396 — Lane Full auto review findings (2026-12-29, never released)
+
+- A handoff queued for a lane that was turned off and then hidden by a workflow switch still started an agent. Fix: it is parked and checks the lane once it is visible again.
+- The "Full auto paused" notice was missing for a ticket whose lane was hidden. Fix: a hidden lane counts the ticket's own Full auto.
+- Tests: `src/stores/agentRuns.test.ts`.
+
+## #386 — New Project modal review findings (2026-12-29, never released)
+
+- A failed rescan after Create cleared an unrelated notice, such as the one saying tickets were moved. Fix: only a cancelled scan's notice is taken over.
+- Recreating a project whose old card was still listed hid the rescan's error, because saving the status and priority cleared it. Fix: the scan error is put back after the save.
+- A scan that started while the folder was being created made Create skip its own rescan, and its save then cleared the "weren't saved" banner. Fix: Create waits for that scan, then rescans.
+- Tests: `src/stores/projects.test.ts`
 
 ## #341 — App on the API review findings (2026-12-28, never released)
 
@@ -200,3 +216,19 @@
 - Cause: electron-builder 26.15.2 wrote corrupt 16 px and 32 px entries when converting `assets/app-icon.png` to `.icns`.
 - Fix: electron-builder 26.18.0, and `build.mac.icon` points at a committed `assets/app-icon.icns` built with `sips` and `iconutil`.
 - Check: the packaged smoke test looks at the icon in Finder list view.
+
+## #383 — Auto Run fails with "Command failed" when the fetch from origin hangs (2026-12-29)
+
+- Symptom: moving a ticket into a lane with Auto Run on showed `Error invoking remote method 'lane:auto-run': Error: Could not fetch origin — Error: Command failed: git … fetch --quiet --prune origin`. No agent started and no reason was given.
+- Cause: most likely the fetch hung and was killed at the 60-second limit, which leaves git no error text to show. The original failure was not captured. `fetchOrigin` retried only ref-lock races. The Auto Run stores also showed the raw IPC prefix.
+- Fix: a fetch killed by the time limit is retried once. A second timeout says git got no answer within 60 seconds. `src/stores/agentRuns.ts` strips the IPC prefix from every error it shows or saves.
+- Found in review, never released: the retry could keep a launch going past the 60-second Hermes exit limit, which counted from the start of the run. The run was then marked interrupted while its tab was about to open. Fix: `runIsOver` counts that limit from `launchedAt`.
+- Tests: `electron/ticketWorktree.fetch.test.ts`, `src/stores/agentRuns.test.ts`, `src/shared/agentSession.test.ts`
+
+## #389 — Full auto stops when a move arrives with a save, or a launch fails once (2026-12-29)
+
+- Symptom: a ticket moved into a Full auto lane and no agent started, with no error. Or one failed fetch left it on "Agent failed" until someone started it by hand.
+- Cause: a save copies the whole stored ticket back into the board, including a lane an agent just changed, and nothing compared lanes after that. The next refresh saw no difference. The reload after a failed save had the same gap. Failed launches were never tried again.
+- Fix: `writeBoard` and `reloadAfterFailedWrite` compare stored lanes with the lanes this window held or wrote, and hand off outside moves. Launches that fail for a passing reason retry after 1, 5 and 15 minutes. Tickets show "Launch failed" or "No agent started" with a button.
+- Tests: `src/stores/launchRetries.test.ts`, `src/shared/launchProblem.test.ts`, `electron/passingFailure.test.ts`, `src/components/TicketCard.test.ts`, `src/components/board/TicketModal.test.ts`
+- Found in review, never released: a launch cleared the "launching" flag another lane had set, so a second agent could start; Retry and Start didn't re-check the ticket after the refresh; an automatic retry ran even when that refresh failed; a blocked launch replaced the ticket's last machine; the toast asked for Retry on tickets that had moved; a clone cut off by its time limit was retried and its half-finished folder accepted. All fixed, with tests in `src/stores/launchRetries.test.ts` and `electron/passingFailure.test.ts`.
