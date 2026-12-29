@@ -7590,3 +7590,9 @@ SELECT group_concat(id) FROM swim_lanes WHERE project_path='<repo>';
 UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/notes.md') AS TEXT), pull_request_url='<pr url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id, typeof(description), pull_request_url;
 PRAGMA integrity_check;
 ```
+After the user's answer:
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=substr(description,1,instr(description,'## Development notes (2026-12-28)')-1) || CAST(readfile('<scratchpad>/notes.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' AND instr(description,'## Development notes (2026-12-28)')>0 RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+```

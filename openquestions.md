@@ -1154,11 +1154,12 @@ None
 
 ### Open
 
-- May `CLAUDE.md` be committed to this repo?
-	- Why: the PRD puts its edit in the PR, but `~/.gitignore_global` ignores the file and it was never tracked. The context-mode plugin writes its own template, which says to use grep, into every new worktree without a `CLAUDE.md`
-	- Recommended: yes, `git add -f` the main checkout's copy with the new section. The plugin leaves a file that already mentions context-mode alone, so new worktrees get the right text
-	- Otherwise: edit only the main checkout's copy. New worktrees keep getting the grep text, and the board rule and the parent `CLAUDE.md` have to outweigh it
+- Which rule ships to every user, and where?
+	- Recommended rule: "Run each required step (ticket update, file read, commit) as a command of its own, so one refused command can't take the others with it."
+	- Recommended place: the built-in Full Auto text in `src/shared/agents.ts`. The default workflow's lanes ship with empty agent prompts, so there is no default lane prompt to add it to
+	- The grep ban stays out: it comes from one user's RTK hook and deny rule
 
 ### Answered
 
-None
+- May `CLAUDE.md` be committed to this repo?
+	- Answer (user): no. App functionality must not depend on `CLAUDE.md` rules, because a new user has a different setup. If a rule is needed, decide what it is and whether it belongs in a default workflow lane prompt. Both `CLAUDE.md` edits were undone
