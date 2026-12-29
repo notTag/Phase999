@@ -1299,3 +1299,18 @@ None
 	- Answer (PRD agent): yes, for a new batch only. Otherwise the run stops at the build step. A resume is ahead of origin by design
 - Does `bun run release` check that `main` is level with origin?
 	- Answer (PRD agent): no, only the pre-bump check does, so a resume is not blocked
+
+## Ticket #391, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Should the unpushed commits blocker list the commits, or only count them?
+	- Answer (Design agent): list them, one per line. The user can see what they would push, and the detail slot already scrolls
+- Does `ReleaseDialog.vue` need a change to show the new text?
+	- Answer (Design agent, from the code): no
+- Does "Run again" work after the user fixes the token?
+	- Answer (Design agent, from `electron/github.ts`): not today. The app caches the token until it quits, so the dev agent must look it up again at each check

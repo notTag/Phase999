@@ -72,9 +72,51 @@ It prints only when the tag exists. bun and mise add their own "exited with code
 - Resuming from the terminal
 
 ## Design
-Needed. The Release dialog gets a new blocker and a changed failure message, both visible text.
+Mock: `Design/t391-release-check-before-bump.html` (Design 1). Wording only: no new layout, controls or CSS, and `ReleaseDialog.vue` needs no change.
 
-For the Design lane: the wording of both, using the dialog's existing blocker and failure styles. No new controls or layout expected.
+### Release dialog
+
+| Case | Slot | Text |
+|---|---|---|
+| A: ahead | Title | Local main has 2 commits that are not on origin: |
+| A | Detail | One line per commit: `4be1d07 Update the README` |
+| A | Fix | Run git push origin main, then check again. |
+| B: diverged | Title | Local main has 2 commits that are not on origin, and is 94 behind: |
+| B | Detail | The unpushed commits, as in A |
+| B | Fix | Run git pull --no-rebase and git push origin main, then check again. |
+| C: pre-bump check stopped the run | Title | The check before the version bump did not pass: |
+| C | Detail | The reasons the check printed, one per line |
+| C | Fix | The version was not bumped, committed or tagged. |
+
+- One commit: "Local main has 1 commit that is not on origin:"
+- A and B: `git log --format='%h %s' origin/main..main` gives the list and the count. The detail box already scrolls after 6 lines
+- The new blocker comes right after the uncommitted changes one, so both git fixes sit together
+- C: the existing "Run again to start from step 1." follows the fix, so the fix does not repeat it
+- Any other failure of `mise run release:minor` keeps today's title and detail
+
+### What the check prints
+Same text in the terminal and in C. Header stays `Release aborted before building:`. Each reason is one line.
+
+| Problem | Text |
+|---|---|
+| Unfinished release | The resume line, alone |
+| Not on `main` | On branch `<branch>`, not main. Run git switch main. |
+| Ahead | Local main has 2 commits that are not on origin. Run git push origin main. |
+| Behind | Local main is 94 commits behind origin. Run git pull --ff-only. |
+| Diverged | Local main has 2 commits that are not on origin, and is 94 behind. Run git pull --no-rebase and git push origin main. |
+| No token | No GitHub token. Run gh auth login, or set GITHUB_TOKEN. |
+| Token rejected (401) | `<source>` was rejected by GitHub. Replace it. For a gh login, run gh auth login. |
+| Token can't write (403) | `<source>` can't write to notTag/Phase999. It needs the repo scope, or Contents: read and write if it is fine-grained. For a gh login, run gh auth refresh -s repo. |
+| Origin unreachable | Could not reach origin, so main was not checked. Check the connection and try again. |
+| GitHub unreachable | Could not reach GitHub, so the token was not checked. Check the connection and try again. |
+
+`<source>` is the variable name, or "The token from gh auth token".
+
+### For the dev agent
+- **`<source>` in the dialog is always a variable.** The app passes its own token as `GH_TOKEN`, even when it came from `gh`. That is why both token texts end with the gh fix
+- **"Run again" after a token fix needs a fresh token.** `resolveGithubToken` (`electron/github.ts`) caches the token until the app quits, so a run after `gh auth refresh` would send the old one. Look it up again when a release is checked
+- **Cut the reasons at npm's own lines.** After the check fails, npm adds lines starting with `npm error` (seen with a failing `preversion`). They must not show in C's detail
+- **Blank lines don't reach the dialog.** `createLineSplitter` drops them, so a reason can't rely on one to stand apart
 
 ## Acceptance criteria
 - [ ] With no token, a token that can't write, or `main` ahead, behind or diverged, `mise run release:minor` exits non-zero, names the problem and the fix, and leaves `package.json`, commits and tags unchanged

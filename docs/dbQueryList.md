@@ -7750,3 +7750,18 @@ pt ticket update 391 --append-description-file docs/prd/t391-release-check-befor
 pt ticket get 391 --fields laneId,moveToLaneId,branchName,worktreePath,description
 pt ticket move 391 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
 ```
+
+## 2026-12-29 — ticket #391 Design lane (session 71d047cf)
+Same database and `<repo>` as the sections above. No app queries changed. Writes go through `pt`. Attaches "Design 1.png", the HTML mock `Design/t391-release-check-before-bump.html`; the Stitch generation timed out and left no screen.
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt lanes list
+pt ticket get 391 --fields laneId,moveToLaneId,images,branchName
+pt ticket get 379 --fields images
+pt ticket update 391 --append-description-file <scratchpad>/design.md --images-file <scratchpad>/images.json
+pt ticket get 391 --fields laneId,images,description
+pt ticket move 391 --to in-development --from 85cbe823-60ff-4ab2-9268-6e025800da00
+```
