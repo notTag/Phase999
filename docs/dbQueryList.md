@@ -7724,3 +7724,19 @@ pt ticket pr 371 --url <pr url> --state merged
 pt ticket move 371 --to in-dev --from in-pr
 pt ticket get 371 --fields lane_id,pull_request_url,pull_request_state
 ```
+
+## 2026-12-29 — ticket #386 Idea lane (session 38db931a)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%project creation%' OR title LIKE '%new project%' OR title LIKE '%create project%');
+SELECT number, description FROM tickets WHERE project_path='<repo>' AND lane_id='prd' ORDER BY updated_at DESC LIMIT 1;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket update 386 --description-file <scratchpad>/desc.md --branch t386-project-creation-modal --worktree <worktree>
+pt ticket get 386 --fields lane_id,branch_name,worktree_path,description
+pt ticket move 386 --to prd --from idea
+```

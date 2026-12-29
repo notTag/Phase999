@@ -1267,3 +1267,16 @@ None
 	- Answer (Merge Request Review agent): no. The denials came from the user's own Claude Code setup, not from a bug in the app
 - Does the feature map need an entry?
 	- Answer (Merge Request Review agent): no. No app behavior changed
+
+## Ticket #386, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Which status and priority should the New Project modal start on?
+	- Answer (Idea agent): Active and None. A project you just created is one you are working on. Today it starts as Unknown and None
+- Should the modal offer every status?
+	- Answer (Idea agent): all except Hidden, because the project would disappear as soon as it was created
