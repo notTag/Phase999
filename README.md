@@ -129,7 +129,7 @@ taken the server exits with a message instead of picking one.
 
 ## API server
 
-A local Go server over Postgres, in `server/`. It is not packaged with the app, and the app doesn't use it yet: SQLite stays the live database. Needs Go 1.27 and Docker.
+A local Go server over Postgres, in `server/`. It is not packaged with the app or started by it. SQLite stays the default; [a config file](#running-the-app-on-the-api) switches the app to the server. Needs Go 1.27 and Docker.
 
 ```bash
 cd server
@@ -156,6 +156,32 @@ go run . serve
 - `migrate-sqlite` only reads the SQLite file. It copies everything or nothing, and each refusal says how to fix it.
 - `docker compose down` stops Postgres and keeps its data; add `-v` to delete the data too.
 
+### Running the app on the API
+
+For trying the API out, not for real boards with agents. Until #342, the prompts that agents get still name the SQLite file, so a ticket an agent moves there is lost to the app.
+
+1. Build the server and start it (above), with the data folder the app uses.
+2. Save `backend.json` in that folder, next to `launch-settings.json`:
+
+   ```json
+   { "backend": "api", "url": "http://127.0.0.1:7338", "cliPath": "/absolute/path/to/server/server" }
+   ```
+
+3. Quit and reopen the app, or restart `bun run web`. The file is read once at launch.
+
+| Field | Value |
+|-------|-------|
+| `backend` | `sqlite` or `api`. No file means `sqlite`, and `sqlite` ignores the other fields |
+| `url` | `https`, or `http` on this Mac only, because every request carries the token |
+| `cliPath` | Full path to the built server binary, which is also the [Go ticket CLI](#go-ticket-cli) |
+
+- The token comes from `api-token` in the same folder, never from the config.
+- A broken config, an unreachable server, a rejected token or another schema version stops the launch with the reason. The app never falls back to SQLite, and never opens or creates the SQLite file in this mode.
+- If the server stops while the app runs, actions fail with a notice. The app reconnects by itself and reloads.
+- `bun run pt` and `bun run set-version` run the CLI at `cliPath`. It only reaches a server on this Mac.
+- **Backups:** the app's snapshots are SQLite only, so both backup items in the File menu are disabled. Use `pg_dump`: `docker compose exec postgres pg_dump -U phase999 phase999 > backup.sql`, from `server/`.
+- **Going back to SQLite:** set `"backend": "sqlite"` or remove the file, then relaunch. The SQLite file is as you left it, so it lacks everything you changed on the API. Nothing copies those changes back.
+
 Run the Go tests, which create and drop their own databases:
 
 ```bash
@@ -168,9 +194,11 @@ TEST_DATABASE_URL=postgres://phase999:phase999@127.0.0.1:55432/phase999 go test 
 TEST_DATABASE_URL=postgres://phase999:phase999@127.0.0.1:55432/phase999 bun run test:go-cli
 ```
 
+With `TEST_DATABASE_URL` set, `bun run test` also runs the storage, handler and web server tests against the API. Each test file gets its own database, server and token folder. Without it those runs are skipped, except in CI, where they fail.
+
 ### Go ticket CLI
 
-The server binary is also a ticket CLI that talks to the running server. It reads and writes Postgres, so the app doesn't show its changes yet. Until the app uses the server, agents keep using [`bun run pt`](#ticket-cli).
+The server binary is also a ticket CLI that talks to the running server. It reads and writes Postgres, so the app only shows its changes when it [runs on the API](#running-the-app-on-the-api). Agents keep using [`bun run pt`](#ticket-cli), which runs this CLI in that mode.
 
 ```bash
 go build -o server . && ./server --help

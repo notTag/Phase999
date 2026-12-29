@@ -1168,3 +1168,151 @@ None.
 	- Answer (Design agent): the PRD's proposed wording, unchanged
 - Should the `Error invoking remote method 'lane:auto-run': Error:` prefix go?
 	- Answer (Design agent, default): yes, with the existing `ipcErrorMessage`. The PRD left this to Design
+
+## Ticket #341, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- What if the config file is broken or names an unknown backend?
+	- Answer (Idea agent): launch stops with the error dialog. Falling back to SQLite would split the data, the same as with an unreachable server
+- Should a timed-out write be sent again?
+	- Answer (Idea agent): no. It may have been committed, so report the failure and reload
+- Can agents use a board in API mode before #342?
+	- Answer (Idea agent): not for real work. Their prompts still name the SQLite file, so the README says so
+- Do all storage tests run against both backends?
+	- Answer (Idea agent): the behavior tests do. Migration, backfill and snapshot tests are about the SQLite file and stay SQLite-only
+
+## Ticket #341, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- When can development start?
+	- Answer (Lead orchestrator): only after #340 is merged. Order: #338, #339, #340, #341, #342
+- Does `bun run pt` follow the backend setting?
+	- Answer (PRD agent): yes. #339 leaves it on SQLite and expects this ticket to switch it, so API mode runs the Go CLI. `set-ticket-version` does the same
+- Does Show Backups in Finder stay on in API mode?
+	- Answer (PRD agent): no. Its snapshots are of the stale SQLite file, so it is disabled along with Back Up Database Now
+- How does a window reload after a failed write, a reconnect or an outside change?
+	- Answer (PRD agent): all three set the same "changed" mark, and the existing poll retries until the state is read
+
+## Ticket #341, Design lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Does the startup dialog suggest deleting `backend.json` to get back in?
+	- Answer (Design agent): no. That opens the stale SQLite file and splits the data. The README covers going back
+- How do the disabled backup items explain themselves?
+	- Answer (Design agent): a visible second line under each (`sublabel`, macOS 14.4 or later), because DESIGN.md UX-09 rules out relying on hover
+- May an error quote the bad value from the config?
+	- Answer (Design agent): no. Someone could have pasted the token there, so the text names only the field
+
+## Ticket #341, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How is a forgotten `await` on a path check caught?
+	- Answer (Development agent): twice. The checked path is a promise, so using it unawaited fails typecheck, and `electron/floatingPromises.test.ts` fails on any promise nothing waits for. A third test calls every handler that checks a path with one outside the scan directories, on both backends
+- Do path checks need a cached copy of the scan directories?
+	- Answer (Development agent): no. The request takes about 3 ms on a local server
+- What does a window do after a save whose answer never came?
+	- Answer (Development agent): it reports the failure, then reloads and shows what the server has
+	- Changed in review: the baseline no longer takes the sent state. The renderer goes back to its old state after a failed save, so the next save would have sent the old values over newer ones
+- Can `bun run pt` use a server on another machine?
+	- Answer (Development agent): no. The Go CLI only connects to `127.0.0.1`, so with another address in `url` both scripts stop and say so. The app itself can use an `https` address
+- Does the server check that image paths are inside the attachments folder (from #339's review)?
+	- Answer (Development agent): still no, and #341 doesn't need it to. The app opens and serves only files inside its attachments folder, on both backends. Another caller with the token can still store any path
+- Does the server check link schemes (from #339's review)?
+	- Answer (Development agent): still no. The desktop app only opens `http` and `https` links. `TicketModal.vue` shows `externalUrl` as a link without checking it, which matters in the web app and is the same on SQLite. Needs its own ticket
+- Do the two backends differ anywhere?
+	- Answer (Development agent): in four small ways. The API refuses a new ticket in a lane the board doesn't have, refuses a blank ticket title, refuses a store update for a workflow whose saved lanes can't be read (SQLite treats them as empty), and keeps a retired default prompt that SQLite drops. The app never sends the first. Clearing a title in the ticket window saves on SQLite, but on the API it shows an error and the old title comes back
+
+## Ticket #341, Merge Request Review lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do the unchecked image paths and link schemes from #339's review belong in this PR?
+	- Answer (Merge Request Review agent): no. This PR changes neither, and both behave the same on SQLite. Image paths are contained by the app: it opens and serves only files inside its attachments folder. The unchecked `externalUrl` link in `TicketModal.vue` needs its own ticket, and this one may not change `src/`
+- Does SQLite delete live lanes when a workflow store entry's lanes can't be read (from #340's review)?
+	- Answer (Merge Request Review agent): from the code, yes. `applyWorkflowStoreEntry` reads them through `parseLaneRows`, which returns an empty list, and `replaceLiveLanes` then writes that list. It predates this PR and needs its own ticket
+- What if the server is still unreachable when the app asks whether a store write landed?
+	- Answer (Merge Request Review agent): the old files go back, as the ticket asks for any failure. The error is shown, and the update can be taken again with force
+- Which small gaps stay after review?
+	- Answer (Merge Request Review agent): three. Quitting waits only for writes that reached the main process, not for edits still queued in the page. It also doesn't wait for a release's ticket moves. And if a store write is lost while another client edits the same board, the new prompt files stay although the update wasn't saved
+
+## Ticket #371, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- May agents use grep in shell commands, or does the ban stay?
+	- Answer (user): the ban stays. grep and rg are blocked because fff is faster than both, so agents use fff
+- Would project allow rules have prevented the denials on #354 and #362?
+	- Answer (Idea agent, from the transcripts): no. Both commands contained a grep, which the RTK hook turns into the denied `rtk grep`, and a deny rule wins over an allow rule
+- Should the app check lane prompt commands when Auto Run starts?
+	- Answer (Idea agent): no. It would not have caught these cases, and the app cannot predict the commands an agent writes
+- Does RTK's `exclude_commands` also cover a grep after a pipe?
+	- Answer (Idea agent, dry run of `rtk hook claude` 0.48.0 with a throwaway config): yes, and after `&&` and `;` too. Other commands in the same line are still rewritten
+
+## Ticket #371, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do orchestrators need the no-grep rule too?
+	- Answer (PRD agent, from the code and transcripts): yes. They have their own rules list, so the agent rule never reaches them, and an orchestrator command with a search word was denied too
+- Is fixing the repo's `CLAUDE.md` enough?
+	- Answer (PRD agent): no. Agents also load `/Users/nicktag/Code/Projects/Phase999/CLAUDE.md`, an identical copy outside git, so both get the same edit
+
+## Ticket #371, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- May `CLAUDE.md` be committed to this repo?
+	- Answer (user): no. App functionality must not depend on `CLAUDE.md` rules, because a new user has a different setup. Both project `CLAUDE.md` edits were undone
+- Should the search rule ship to every user, and where does it go?
+	- Answer (user): it does not ship. It goes in the user's global `CLAUDE.md`, so it was also taken off this board's rules lists
+- Should the rule say what to use before what not to use, and does it need a reason?
+	- Answer (In Development agent): what to use first, then the ban with a short reason. The reason covers cases the rule doesn't name
+
+## Ticket #371, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does `docs/bugs.md` need a new pattern or mitigation ticket for this?
+	- Answer (Merge Request Review agent): no. The denials came from the user's own Claude Code setup, not from a bug in the app
+- Does the feature map need an entry?
+	- Answer (Merge Request Review agent): no. No app behavior changed
