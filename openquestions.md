@@ -1758,3 +1758,18 @@ None
 	- Answer (review agent): nothing is closed, and the row says to reopen the window
 - What does × do on a headless run without a session id?
 	- Answer (review agent): it says the app can't end it. #388 covers ending those
+
+## Ticket #391, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What does the pre-bump check do when GitHub answers 404 for the release but the repo may be hidden from the token?
+	- Answer (Development agent): it also asks for the repo. Only a visible repo makes the 404 mean unpublished. Otherwise the check stops on the token, or says the release was not checked
+- Can the dialog tell a pre-bump stop from the same check failing inside `bun run release`?
+	- Answer (Development agent): yes, by the tag. With the new version's tag present, the dialog keeps the usual "failed" message
+- Does the write check refuse a fine-grained token with read-only Contents?
+	- Not tested: only the user can create such a token. Checked against GitHub: a `gh` token passes on this repo and gets 403 on one it can't write to, and an invalid token gets 401

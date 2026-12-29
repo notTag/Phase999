@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createApiKeyStore, isApiKeyProvider } from './apiKeys.js'
 import { startUpdateCheck } from './autoUpdate.js'
 import { readBackendConfig, StartupError } from './backendConfig.js'
-import { resolveGithubToken } from './github.js'
+import { refreshGithubToken, resolveGithubToken } from './github.js'
 import { createGithubAssetUpload, createGithubRequest } from './githubRequest.js'
 import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { readLaunchSettings, writeLaunchSettings } from './launchSettings.js'
@@ -325,6 +325,7 @@ const registerReleaseIpc = (storage: StateStorage) => {
     requestGithub: createGithubRequest(fetch, resolveGithubToken, APP_NAME),
     uploadAsset: createGithubAssetUpload(fetch, resolveGithubToken, APP_NAME),
     resolveToken: resolveGithubToken,
+    refreshToken: refreshGithubToken,
     repository: storage,
     onProgress: (run) => {
       sendToEveryWindow('release:progress', run)

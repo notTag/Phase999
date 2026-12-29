@@ -8411,3 +8411,12 @@ PRAGMA integrity_check;
 pt ticket pr 389 --url <pr url> --state merged
 pt ticket move 389 --to in-dev --from in-pr
 ```
+
+## 2026-12-29 — ticket #391 In Development lane (session 7492c79d)
+No app queries changed.
+```
+pt ticket get 391 --fields laneId,pullRequestUrl,pullRequestState,nextLaneRules
+pt ticket pr 391 --url <pr url> --state open
+pt ticket move 391 --to in-pr --from <current lane id>
+pt ticket get 391 --fields laneId,pullRequestUrl,pullRequestState,nextLaneRules
+```

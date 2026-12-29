@@ -123,6 +123,8 @@ describe('release service', { timeout: 30_000 }, () => {
   let releases: GithubRelease[]
   let mergeCommits: Record<number, string>
   let token: string | undefined
+  let refreshToken: ReturnType<typeof vi.fn<() => Promise<string | undefined>>>
+  let commandOutput: string[]
   let commandFailures: Partial<Record<ReleaseCommand, string>>
   let commandsRun: ReleaseCommand[]
   let githubWrites: string[]
@@ -170,9 +172,14 @@ describe('release service', { timeout: 30_000 }, () => {
     ...extra
   })
 
-  const mergeTicket = (number: number) => {
+  const mergeTicketLocally = (number: number) => {
     mergeCommits[number] = commitFile('feature-map.md', `entry ${number}`, `docs: feature map for #${number}`)
     tickets.push(ticket(number))
+  }
+
+  const mergeTicket = (number: number) => {
+    mergeTicketLocally(number)
+    git('push')
   }
 
   const cloneOrigin = () => {
@@ -246,6 +253,7 @@ describe('release service', { timeout: 30_000 }, () => {
       runCommand: async (_path, command, githubToken, onLine) => {
         commandsRun.push(command)
         onLine(`using ${githubToken}`)
+        commandOutput.forEach(onLine)
         const failure = commandFailures[command]
         if (failure) throw new Error(failure)
         fakeCommands[command]()
@@ -258,6 +266,7 @@ describe('release service', { timeout: 30_000 }, () => {
         releases.find((release) => release.id === releaseId)!.assets.push(...uploaded(fileName))
       },
       resolveToken: async () => token,
+      refreshToken,
       repository: {
         peekState: async () => ({ boards: { [projectPath]: { lanes, tickets } } }) as unknown as Phase999State,
         moveReleasedTickets: async (_path, ticketIds, version) => {
@@ -319,6 +328,8 @@ describe('release service', { timeout: 30_000 }, () => {
     mergeCommits = {}
     mergedInto = {}
     token = TOKEN
+    refreshToken = vi.fn(async () => token)
+    commandOutput = []
     commandFailures = {}
     commandsRun = []
     githubWrites = []
@@ -402,8 +413,75 @@ describe('release service', { timeout: 30_000 }, () => {
     expect(blockerTitles(withoutToken)).toContain('No GitHub token found.')
   })
 
+  it('#391 blocks a new batch while local main has commits that are not on origin', async () => {
+    mergeTicket(1)
+    commitFile('code.ts', 'one', 'feat: one')
+    const firstLine = git('log', '-1', '--format=%h %s')
+    expect((await createService().check(projectPath)).blockers).toEqual([
+      { title: 'Local main has 1 commit that is not on origin:', detail: firstLine, fix: 'Run git push origin main, then check again.' }
+    ])
+    commitFile('code.ts', 'two', 'feat: two')
+    const secondLine = git('log', '-1', '--format=%h %s')
+    mergeOnGithub(2)
+    writeFileSync(path.join(projectPath, 'new.txt'), '')
+    commandFailures = { [RELEASE_COMMANDS.checkCredentials]: 'Exit code 1' }
+    const { blockers } = await createService().check(projectPath)
+    expect(blockers[1]).toEqual({
+      title: 'Local main has 2 commits that are not on origin, and is 1 behind:',
+      detail: `${secondLine}\n${firstLine}`,
+      fix: 'Run git pull --no-rebase and git push origin main, then check again.'
+    })
+    expect(blockers.map(({ title }) => title)).toEqual([
+      expect.stringContaining('uncommitted changes'),
+      expect.stringContaining('Local main has'),
+      expect.stringContaining('Apple release credentials')
+    ])
+  })
+
+  it('#391 does not block a resume for being ahead of origin', async () => {
+    mergeTicket(1)
+    setVersion('1.1.0')
+    expect(await createService().check(projectPath)).toMatchObject({ position: 'resume', blockers: [] })
+  })
+
+  it('#391 shows what the check before the bump printed, without npm lines', async () => {
+    mergeTicket(1)
+    commandFailures = { [RELEASE_COMMANDS.releaseMinor]: 'Exit code 1: npm error command failed' }
+    commandOutput = ['> preversion', 'Release aborted before building:', 'First reason.', `Second ${TOKEN}.`, 'npm error code 1', 'after']
+    const { run } = await releaseNow()
+    expect(failedStepOf(run)).toBe('build')
+    expect(run).toMatchObject({
+      reached: 'nothing',
+      failure: {
+        title: 'The check before the version bump did not pass:',
+        detail: 'First reason.\nSecond ***.',
+        fix: 'The version was not bumped, committed or tagged.'
+      }
+    })
+  })
+
+  it('#391 does not claim the version was not bumped when the check failed after the tag', async () => {
+    mergeTicket(1)
+    vi.spyOn(fakeCommands, RELEASE_COMMANDS.releaseMinor).mockImplementation(() => {
+      setVersion('1.1.0')
+      throw new Error('Exit code 1')
+    })
+    commandOutput = ['Release aborted before building:', 'No GitHub token.']
+    const { run } = await releaseNow()
+    vi.restoreAllMocks()
+    expect(run).toMatchObject({ reached: 'tagged', failure: { title: 'mise run release:minor failed', detail: 'Exit code 1' } })
+  })
+
+  it('#391 looks the token up again on every check', async () => {
+    const service = createService()
+    await service.check(projectPath)
+    await service.check(projectPath)
+    expect(refreshToken).toHaveBeenCalledTimes(2)
+  })
+
   it('stops before the bump when a ticket has no feature map entry', async () => {
     mergeCommits[1] = commitFile('code.ts', '1', 'feat: #1')
+    git('push')
     tickets.push(ticket(1))
     const { run } = await releaseNow()
     expect(failedStepOf(run)).toBe('feature-map')
@@ -419,6 +497,7 @@ describe('release service', { timeout: 30_000 }, () => {
     const otherClone = cloneOrigin()
     gitIn(otherClone, 'commit', '--allow-empty', '-m', 'elsewhere')
     gitIn(otherClone, 'push')
+    commitFile('code.ts', 'local', 'feat: local')
     await service.start(projectPath, id)
     const run = service.status(projectPath).run!
     expect(failedStepOf(run)).toBe('preflight')
@@ -514,6 +593,7 @@ describe('release service', { timeout: 30_000 }, () => {
     writeFileSync(path.join(projectPath, 'feature-map.md'), 'both')
     git('add', 'feature-map.md')
     git('commit', '--amend', '--no-edit')
+    git('push')
     mergeCommits[1] = git('rev-parse', 'HEAD')
     tickets.push(ticket(1))
     const { run } = await releaseNow()
@@ -553,7 +633,6 @@ describe('release service', { timeout: 30_000 }, () => {
   describe('a pending release with newer merges', () => {
     const bumpWithTicketOne = () => {
       mergeTicket(1)
-      git('push')
       setVersion('1.1.0')
     }
     const pushTag = () => git('push', 'origin', 'refs/tags/v1.1.0')
@@ -571,7 +650,7 @@ describe('release service', { timeout: 30_000 }, () => {
 
     it.each([
       ['only on origin', () => mergeOnGithub(2)],
-      ['already in local main', () => mergeTicket(2)]
+      ['already in local main', () => mergeTicketLocally(2)]
     ])('moves the tag and ships every ticket when nothing was built and the merge is %s', async (_place, mergeNewer) => {
       bumpWithTicketOne()
       const bumpCommit = taggedCommit()
@@ -650,8 +729,8 @@ describe('release service', { timeout: 30_000 }, () => {
     it.each([
       ['only on origin, tag not pushed', false, () => mergeOnGithub(2)],
       ['only on origin, tag pushed', true, () => mergeOnGithub(2)],
-      ['already in local main, tag not pushed', false, () => mergeTicket(2)],
-      ['already in local main, tag pushed', true, () => mergeTicket(2)]
+      ['already in local main, tag not pushed', false, () => mergeTicketLocally(2)],
+      ['already in local main, tag pushed', true, () => mergeTicketLocally(2)]
     ])('publishes the built commit and keeps later tickets when the merge is %s', async (_place, isTagPushed, mergeNewer) => {
       bumpWithTicketOne()
       addDraft('1.1.0')
