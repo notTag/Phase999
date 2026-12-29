@@ -7772,3 +7772,34 @@ pt ticket update 396 --append-description-file <scratchpad>/append.md --images-f
 pt ticket get 396 --fields laneId,images,description
 pt ticket move 396 --to in-development --from 85cbe823-60ff-4ab2-9268-6e025800da00
 ```
+
+## 2026-12-29 — ticket #396 In Development lane (session 55121dbf)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. Ticket writes go through `bun run pt`.
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket get 396 --fields laneId,version,fullAuto
+pt lanes list
+pt ticket pr 396 <pr-url>
+pt ticket move 396 --to in-pr --from in-development
+```
+Isolated test-app copy only (`bun run test-app --ticket <ticket>`, deleted afterwards), `<board>` = its throwaway `test-board`:
+```sql
+SELECT project_path, lane_id, COUNT(*) FROM tickets WHERE project_path LIKE '%test-board%' GROUP BY 1,2;
+SELECT id,name,full_auto,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,full_auto,title FROM tickets WHERE project_path='<repo>' AND full_auto=1 AND lane_id IN ('in-pr','in-dev') LIMIT 5;
+SELECT path FROM projects LIMIT 20;
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT sql FROM sqlite_master WHERE name IN ('swim_lanes','tickets');
+DELETE FROM swim_lanes WHERE project_path='<board>';
+INSERT INTO swim_lanes (id,project_path,name,agent_prompt,agent_file_path,position,full_auto,next_lane_id) VALUES <three t396 lanes>;
+INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at,full_auto,checklist_json) VALUES <four t396 tickets>;
+UPDATE tickets SET checklist_json='<all done>', updated_at='<now>' WHERE id='t396-b';
+UPDATE tickets SET lane_id='t396-off', updated_at='<now>' WHERE id='t396-a';
+SELECT id,name,full_auto FROM swim_lanes WHERE project_path='<board>';
+SELECT id,lane_id,full_auto,agent_run_json,ready_lane_id FROM tickets WHERE project_path='<board>';
+SELECT id,lane_id,full_auto FROM tickets WHERE id='t396-b';
+SELECT id,full_auto FROM swim_lanes WHERE project_path='<board>';
+```

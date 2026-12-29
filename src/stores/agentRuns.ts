@@ -796,8 +796,9 @@ export function startDeferredHandoffs(store: ProjectsStore, runKey: string): voi
   const board = getBoard(store.state, deferred.projectPath)
   const stillWaiting = deferred.handoffs.flatMap((handoff) => {
     const currentTicket = board.tickets.find((ticket) => ticket.id === handoff.ticket.id)
-    const isStillInLane = currentTicket?.laneId === handoff.toLane.id
-    return isStillInLane ? [{ ...handoff, ticket: currentTicket }] : []
+    if (currentTicket?.laneId !== handoff.toLane.id) return []
+    const toLane = boardLaneById(board, handoff.toLane.id) ?? handoff.toLane
+    return isFullAuto(currentTicket, toLane) ? [{ ...handoff, ticket: currentTicket, toLane }] : []
   })
   if (stillWaiting.length === 0) return
   void store.startFullAutoHandoffs([{ projectPath: deferred.projectPath, handoffs: stillWaiting }])
@@ -1037,9 +1038,10 @@ export async function reconcileAgentRuns(store: ProjectsStore): Promise<void> {
         return stillRunning ? { ...ticket, agentRun: endRun(seenRun) } : ticket
       })
     }))
-    const ticketsAfterEnding = getBoard(store.state, projectPath).tickets
+    const boardAfterEnding = getBoard(store.state, projectPath)
     const stayedInLane = ({ id, laneId }: Ticket) => laneIdBeforeEnding.get(id) === laneId
-    const pausedTickets = ticketsAfterEnding.filter((ticket) => isFullAuto(ticket) && stayedInLane(ticket))
+    const wasOnFullAuto = (ticket: Ticket) => isFullAuto(ticket, currentLaneOf(boardAfterEnding, ticket))
+    const pausedTickets = boardAfterEnding.tickets.filter((ticket) => wasOnFullAuto(ticket) && stayedInLane(ticket))
     const pausedNumbers = pausedTickets.map((ticket) => `#${ticket.number}`)
     if (pausedNumbers.length > 0) store.notice = `Full auto paused on ${pausedNumbers.join(', ')}: agent interrupted`
   }

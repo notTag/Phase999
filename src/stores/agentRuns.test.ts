@@ -454,6 +454,46 @@ describe('full auto handoff', () => {
     expect(store.notice).toBe('Full auto: #7 → In Development')
   })
 
+  const stateWithDevFullAuto = (laneId: string, fullAuto: boolean): Phase999State => {
+    const state = stateWithTicketIn(laneId)
+    const devLane = getBoard(state, PROJECT_PATH).lanes.find((lane) => lane.id === 'dev')!
+    devLane.fullAuto = fullAuto
+    return state
+  }
+
+  it('drops a queued handoff when its lane is turned off before the lane frees up (#396)', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    let finishFirstLaunch = () => {}
+    api.autoRunLane.mockReturnValueOnce(
+      new Promise((resolve) => (finishFirstLaunch = () => resolve({ runDirectories: [] })))
+    )
+    void store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false)
+    api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+    await store.refresh()
+    await flushLaunches()
+    expect(store.notice).toBe('Full auto queued #7: In Development Auto Run already running')
+
+    api.refreshProjectState.mockResolvedValue(stateWithDevFullAuto('dev', false))
+    await store.refresh()
+    finishFirstLaunch()
+    await flushLaunches()
+
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts nothing for a ticket already in a lane that is turned on (#396)', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    api.refreshProjectState.mockResolvedValue(stateWithDevFullAuto('dev', false))
+    await store.refresh()
+    api.refreshProjectState.mockResolvedValue(stateWithDevFullAuto('dev', true))
+    await store.refresh()
+    await flushLaunches()
+
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+  })
+
   it('is not blocked by a same-named lane launching in another project', async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('prd')

@@ -1316,3 +1316,16 @@ None
 	- Answer (Design agent): yes, while the lane overrides it. It is the only visible text in the ticket window that names the lane
 - Does the "ready" badge replace the overridden badge once the work is done?
 	- Answer (Design agent): no, both show. One says why the ticket stopped, the other where it goes next
+
+## Ticket #396, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens to a queued handoff whose lane the active workflow hides when the queue frees up?
+	- Answer (In Development agent): it starts as before, using the lane as it was when queued. The board can't show whether a hidden lane was turned off
+- Where does the release note go, since no version is set yet?
+	- Answer (In Development agent): in the pull request body under Release notes, for the Release lane to copy
