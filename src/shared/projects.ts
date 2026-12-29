@@ -6,6 +6,23 @@ export type ProjectStatus = 'active' | 'ongoing' | 'paused' | 'completed' | 'arc
 
 export type ProjectPriority = 'high' | 'medium' | 'low' | 'none'
 
+export const statusOptions: Array<{ value: ProjectStatus; label: string }> = [
+  { value: 'active', label: 'Active' },
+  { value: 'ongoing', label: 'Ongoing' },
+  { value: 'paused', label: 'Paused' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'archived', label: 'Archived' },
+  { value: 'hidden', label: 'Hidden' },
+  { value: 'unknown', label: 'Unknown' }
+]
+
+export const priorityOptions: Array<{ value: ProjectPriority; label: string }> = [
+  { value: 'high', label: 'High' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'low', label: 'Low' },
+  { value: 'none', label: 'None' }
+]
+
 export type ProjectSource = 'first-party' | 'third-party'
 
 export interface ProjectGithubData {

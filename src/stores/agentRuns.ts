@@ -460,7 +460,7 @@ export async function autoRunLane(
     }))
     return true
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = ipcErrorMessage(error)
     // An earlier lane's success line would read as this lane's result.
     store.notice = null
     // No tab ever ran, so there is no session to resume.
@@ -553,7 +553,7 @@ export async function autoRunLaneHeadless(
     if (failures.length > 0) store.error = failures.join(' ')
     return true
   } catch (error) {
-    store.error = error instanceof Error ? error.message : String(error)
+    store.error = ipcErrorMessage(error)
     store.notice = null
     return false
   } finally {
@@ -562,8 +562,6 @@ export async function autoRunLaneHeadless(
     store.startDeferredHandoffs(runKey)
   }
 }
-
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 const remoteOfRun = (path: string, run: Pick<HeadlessOrchestratorRun, 'host'>) =>
   useMachinesStore().remoteTarget(path, run.host ?? LOCAL_MACHINE)
@@ -588,7 +586,7 @@ export async function startHeadlessOrchestrator(
   const startedAt = new Date().toISOString()
   const start = await phase999Api
     .startBackgroundAgent(path, backgroundLaunch, remote)
-    .catch((error: unknown) => ({ started: false, backgroundId: undefined, output: errorText(error) }))
+    .catch((error: unknown) => ({ started: false, backgroundId: undefined, output: ipcErrorMessage(error) }))
   const run: HeadlessOrchestratorRun = {
     agentId: launch.agentId,
     backgroundId: start.backgroundId,
@@ -626,7 +624,7 @@ const headlessOrchestratorStart = async (
     const alreadyRunning = await isOrchestratorAlive(path, previousRun)
     if (alreadyRunning) return { note: ' (handed to the headless orchestrator already running)', wasAlreadyRunning: true }
   } catch (error) {
-    return { note: '', failure: `Headless orchestrator not started: could not check the one already on this lane: ${errorText(error)}` }
+    return { note: '', failure: `Headless orchestrator not started: could not check the one already on this lane: ${ipcErrorMessage(error)}` }
   }
   const run = await startHeadlessOrchestrator(store, path, laneId, launch)
   if (run.status === 'running') return { note: ' plus a headless orchestrator' }
@@ -645,7 +643,7 @@ const headlessLeadOrchestratorStart = async (
     const alreadyRunning = await isLeadOrchestratorRunning(store, path)
     if (alreadyRunning) return { note: LEAD_ALREADY_RUNNING_NOTE }
   } catch (error) {
-    return { note: '', failure: `Lead orchestrator not started: could not check the one already running: ${errorText(error)}` }
+    return { note: '', failure: `Lead orchestrator not started: could not check the one already running: ${ipcErrorMessage(error)}` }
   }
   const run = await startHeadlessOrchestrator(store, path, LEAD_ORCHESTRATOR_RUN_KEY, launch)
   if (run.status === 'running') return { note: ' Started a headless Lead orchestrator.' }
@@ -749,7 +747,7 @@ export async function stopHeadlessOrchestrator(store: ProjectsStore, path: strin
     }
     await store.saveHeadlessOrchestratorRun(path, laneId, { ...run, status: 'stopped', at: new Date().toISOString() })
   } catch (error) {
-    store.error = `Headless orchestrator did not stop: ${errorText(error)}`
+    store.error = `Headless orchestrator did not stop: ${ipcErrorMessage(error)}`
   }
 }
 
@@ -872,7 +870,7 @@ export async function runTicketAgent(
     const result = await phase999Api
       .runTicketAgent(projectPath, agentId, prompt, model, runningRecord.sessionId, cwd, remote, sessionName)
       .catch((error: unknown) => ({
-        output: error instanceof Error ? error.message : String(error),
+        output: ipcErrorMessage(error),
         succeeded: false,
         blocked: false,
         attempts: 1,
@@ -910,7 +908,7 @@ export async function runTicketAgent(
     const movedOnCompletion = storedTicket()?.laneId !== laneBeforeSave
     if (!movedOnCompletion) store.notice = `Agent finished #${ticket.number}.`
   } catch (error) {
-    store.error = error instanceof Error ? error.message : String(error)
+    store.error = ipcErrorMessage(error)
   } finally {
     store.agentRunning[ticket.id] = false
   }

@@ -17,6 +17,7 @@ export const api = {
   reorderLanes: vi.fn(),
   deleteLane: vi.fn(),
   updateProject: vi.fn(),
+  createProject: vi.fn(),
   autoRunLane: vi.fn(),
   openProjectIn: vi.fn(),
   listMachines: vi.fn(async (): Promise<MachineSettings> => ({ machines: [], sshConfigPath: '', configHosts: [], remoteRepoPaths: {} })),

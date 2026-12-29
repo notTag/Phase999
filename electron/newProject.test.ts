@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { createProject, resolveNewProjectTarget, type ScanScope } from './newProject.js'
+import { scanProjectDirectories } from './scanner/projectScanner.js'
 
 const createdRoots: string[] = []
 
@@ -57,6 +58,31 @@ describe('createProject', () => {
     const created = await createProject({ name: ' demo ', parentDirectory: scanDirectory }, scope)
     expect(created).toEqual({ path: path.join(scanDirectory, 'demo') })
     expect(existsSync(path.join(scanDirectory, 'demo', '.git'))).toBe(true)
+  })
+
+  const scannedPaths = async (scanDirectories: string[]) => {
+    const { snapshot } = await scanProjectDirectories(scanDirectories, [], [])
+    return snapshot.projects.map((project) => project.path)
+  }
+
+  it.each(['', 'nested'])('returns the path Scan records below a symlinked scan directory, in subfolder %j', async (subfolder) => {
+    const { root, scanDirectory, scope } = setUp()
+    const linkedDirectory = path.join(root, 'link')
+    symlinkSync(scanDirectory, linkedDirectory)
+    mkdirSync(path.join(scanDirectory, subfolder), { recursive: true })
+    const linkedScope = { ...scope, scanDirectories: [`${linkedDirectory}/`] }
+    const created = await createProject({ name: 'demo', parentDirectory: path.join(linkedDirectory, subfolder) }, linkedScope)
+    expect(created.path).toBe(path.join(linkedDirectory, subfolder, 'demo'))
+    expect(await scannedPaths(linkedScope.scanDirectories)).toEqual([created.path])
+  })
+
+  it('returns the path Scan records when the parent is typed in another case', async ({ skip }) => {
+    const { scanDirectory, scope } = setUp()
+    mkdirSync(path.join(scanDirectory, 'nested'))
+    const parentInOtherCase = path.join(scanDirectory, 'NESTED')
+    if (!existsSync(parentInOtherCase)) skip()
+    const created = await createProject({ name: 'demo', parentDirectory: parentInOtherCase }, scope)
+    expect(await scannedPaths(scope.scanDirectories)).toEqual([created.path])
   })
 
   it('refuses an existing target and leaves it alone', async () => {

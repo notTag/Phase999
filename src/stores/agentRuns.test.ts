@@ -595,6 +595,37 @@ describe('mid-session failure recovery', () => {
   })
 
   it.each([
+    'Could not fetch origin — git got no answer within 60 seconds. Check your connection and try again.',
+    'Auto Run needs the project to be a git repository.'
+  ])('#383 shows a failed Auto Run without the IPC prefix: %s', async (reason) => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    const ticket = store.board(PROJECT_PATH).tickets[0]
+    const launch = { number: 7, branchName: 't7-add', command: 'claude' }
+    api.autoRunLane.mockRejectedValue(new Error(`Error invoking remote method 'lane:auto-run': Error: ${reason}`))
+
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'ghostty', 'Ghostty', [
+      { ticket, launch, agentId: 'claude-code', sessionId: '3b241101-e2bb-4255-8caf-4136c566a962' }
+    ], true)
+
+    expect(store.error).toBe(reason)
+    expect(storedRun(store)).toMatchObject({ status: 'failed', output: reason })
+  })
+
+  it('#383 shows a failed headless Auto Run without the IPC prefix', async () => {
+    const reason = 'Could not fetch origin — fatal: could not read from remote repository'
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    const ticket = store.board(PROJECT_PATH).tickets[0]
+    api.prepareTicketWorktrees.mockRejectedValue(new Error(`Error invoking remote method 'lane:prepare-worktrees': Error: ${reason}`))
+    const entry = { ticket, prompt: 'Build it.', branchName: 't7-add' }
+
+    await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', '', [entry], true)
+
+    expect(store.error).toBe(reason)
+  })
+
+  it.each([
     [36, 36],
     [null, undefined]
   ])('records the Space the Auto Run started on (%j → %j)', async (activeSpace, recordedSpace) => {
