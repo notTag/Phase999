@@ -1427,6 +1427,26 @@ describe('terminal:tabs-alive when the terminal does not list its tabs', () => {
   })
 })
 
+describe('closing a terminal tab', () => {
+  it.each([
+    ['terminal:find-tab', { targetId: 'ghostty' }, 'Invalid tab search.'],
+    ['terminal:find-tab', { targetId: 'zed', title: 't' }, 'Invalid tab search.'],
+    ['terminal:close-tab', { targetId: 'constructor', title: 't', reference: 'r' }, 'Invalid tab close.'],
+    ['terminal:close-tab', { targetId: 'ghostty', title: 't' }, 'Invalid tab close.'],
+    ['terminal:close-tab', { targetId: 'ghostty', title: 't', reference: '' }, 'Invalid tab close.']
+  ] as const)('refuses %s with %j', async (channel, payload, message) => {
+    await expect(setUp().call(channel, payload)).rejects.toThrow(message)
+  })
+
+  it('finds a tab through osascript', async () => {
+    vi.mocked(runCommand).mockResolvedValueOnce('tab-1|/dev/ttys001|1')
+    expect(await setUp().call('terminal:find-tab', { targetId: 'ghostty', title: '7-Dev' })).toEqual({
+      outcome: 'found',
+      reference: 'tab-1'
+    })
+  })
+})
+
 describe('internal reads leave outside edits visible to the window (#361)', () => {
   const setUpOutsideEdit = () => {
     const context = setUp()

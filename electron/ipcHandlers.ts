@@ -79,6 +79,7 @@ import type {
   StateRepository,
   WorkflowPromptFiles
 } from './storage/stateRepository.js'
+import { endAndCloseTab, findTab } from './terminalTabClose.js'
 import {
   WARP_LAUNCH_CONFIG_PREFIX,
   WARP_TAB_CONFIG_PREFIX,
@@ -140,6 +141,8 @@ import {
   type AgentRetryEvent,
   type AutoRunTicketLaunch,
   type SessionWindowGroup,
+  type TabClose,
+  type TabFind,
   type TabFocusResult,
   type TerminalTab,
   type SwimLane,
@@ -569,6 +572,15 @@ const agentRunDirectory = async (repository: StateRepository, projectPath: strin
 // one of them in the #116 repro, so launches are queued the same way Ghostty's
 // are. A failed launch rejects to its caller without stalling the queue.
 let warpLaunchQueue: Promise<unknown> = Promise.resolve()
+
+const runOsascript = (args: string[]): Promise<string> => run('osascript', args)
+
+const terminalTabOf = (payload: unknown, invalidMessage: string): { targetId: string; title: string } => {
+  const { targetId, title } = (payload ?? {}) as { targetId?: unknown; title?: unknown }
+  const isTerminalTarget = TERMINAL_TARGETS.some((target) => target.id === targetId)
+  if (!isTerminalTarget || typeof targetId !== 'string' || typeof title !== 'string') throw new Error(invalidMessage)
+  return { targetId, title }
+}
 
 const isTerminalRunning = async (targetId: string): Promise<boolean> => {
   const terminal = TERMINAL_TARGETS.find((target) => target.id === targetId)
@@ -1427,11 +1439,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'terminal:focus-tab': async (payload): Promise<TabFocusResult> => {
-      const { targetId, title } = (payload ?? {}) as { targetId?: unknown; title?: unknown }
-      const isTerminalTarget = TERMINAL_TARGETS.some((target) => target.id === targetId)
-      if (!isTerminalTarget || typeof targetId !== 'string' || typeof title !== 'string') {
-        throw new Error('Invalid tab focus.')
-      }
+      const { targetId, title } = terminalTabOf(payload, 'Invalid tab focus.')
       if (process.platform !== 'darwin') return 'unsupported'
       if (targetId === 'warp') {
         const warpRunning = await run('osascript', appRunningOsascriptArgs('Warp'))
@@ -1443,6 +1451,18 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (!focusArgs) return 'unsupported'
       const focusResult = await run('osascript', focusArgs)
       return focusResult === 'focused' ? 'focused' : 'not-found'
+    },
+
+    'terminal:find-tab': async (payload): Promise<TabFind> => {
+      const { targetId, title } = terminalTabOf(payload, 'Invalid tab search.')
+      return findTab(targetId, title, { runOsascript })
+    },
+
+    'terminal:close-tab': async (payload): Promise<TabClose> => {
+      const { targetId, title } = terminalTabOf(payload, 'Invalid tab close.')
+      const { reference } = payload as { reference?: unknown }
+      if (typeof reference !== 'string' || !reference) throw new Error('Invalid tab close.')
+      return toPlainJson(await endAndCloseTab(targetId, title, reference, { runOsascript }))
     },
 
     // Computed live on every call: nothing is cached or stored, so an open of the

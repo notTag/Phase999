@@ -110,26 +110,26 @@ describe('ticketSessions', () => {
       ticket(4, { agentRun: terminalRun('d'), updatedAt: '2026-02-05T00:00:00.000Z' }),
       ticket(5, { agentRun: terminalRun('e') })
     ]
-    const sessions = ticketSessions(boardWith({ tickets }), ['a', 'b', 'c', 'd', 'e'].map((title) => openTab(title)))
+    const sessions = ticketSessions(boardWith({ tickets }), PATH, ['a', 'b', 'c', 'd', 'e'].map((title) => openTab(title)))
     expect(sessions.map(({ ticketNumber }) => ticketNumber)).toEqual([3, 2, 4, 1, 5])
   })
 
   it('lists a finished run whose tab is open, with its current lane and machine', () => {
     const tickets = [ticket(1, { agentRun: terminalRun('a', { status: 'succeeded', host: 'box' }) })]
-    expect(ticketSessions(boardWith({ tickets }), [openTab('a')])).toMatchObject([
+    expect(ticketSessions(boardWith({ tickets }), PATH, [openTab('a')])).toMatchObject([
       { ticketNumber: 1, name: 'Ticket 1', laneName: 'Dev', machineRef: 'box', tab: openTab('a') }
     ])
   })
 
   it('leaves out a closed tab and the same title in another terminal', () => {
     const tickets = [ticket(1, { agentRun: terminalRun('a') }), ticket(2, { agentRun: terminalRun('b') })]
-    expect(ticketSessions(boardWith({ tickets }), [openTab('b', 'iterm2')])).toEqual([])
+    expect(ticketSessions(boardWith({ tickets }), PATH, [openTab('b', 'iterm2')])).toEqual([])
   })
 
   it('lists headless runs only while they run', () => {
     const headless = (status: TicketAgentRun['status']) => terminalRun(undefined, { mode: 'headless', status })
     const tickets = [ticket(1, { agentRun: headless('running') }), ticket(2, { agentRun: headless('succeeded') })]
-    const sessions = ticketSessions(boardWith({ tickets }), [])
+    const sessions = ticketSessions(boardWith({ tickets }), PATH, [])
     expect(sessions).toMatchObject([{ ticketNumber: 1, tab: undefined }])
   })
 
@@ -138,6 +138,6 @@ describe('ticketSessions', () => {
     const board = boardWith({ tickets: [oldTicket] })
     const title = ticketTabTitle(oldTicket, { id: 'idea', name: 'Idea' })
     expect(sessionTabTitles(board, PATH)).toContain(title)
-    expect(ticketSessions(board, [openTab(title)])).toHaveLength(1)
+    expect(ticketSessions(board, PATH, [openTab(title)])).toHaveLength(1)
   })
 })

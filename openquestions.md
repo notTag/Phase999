@@ -1174,3 +1174,20 @@ None
 	- Answer (Design agent): the confirmation names the project
 - Should the confirm button be red?
 	- Answer (Design agent): `ConfirmDeleteModal` means it to be, but `button.secondary` overrides `.danger`. Left alone because it also affects the delete and Kill agent dialogs
+
+## Ticket #385, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- How is a Terminal tab recognised after its agent ends?
+	- Answer (Development agent): by window id and tty, not by title. The shell can rename the tab once the agent is gone. A finished tab also keeps its old tty name, which macOS gives to the next new tab, so a tab with no processes is never signalled
+- What happens when an iTerm2 tab can't be found by name?
+	- Answer (Development agent): its row stays with a message, because the agent may have renamed it. The PRD said the row goes away
+- Where does a failure show when the modal was closed before the close finished?
+	- Answer (Development agent): in the app's error banner, as a failed Lead start does. There is no row left to show it under
+- Does closing the local tab end an orchestrator on another machine?
+	- Answer (Development agent): not checked. No SSH host could be logged in to on 2026-12-28

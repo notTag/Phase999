@@ -18,8 +18,14 @@ export interface OpenTab {
   title: string
 }
 
+export type SessionOwner =
+  | { kind: 'lead'; projectPath: string }
+  | { kind: 'lane'; projectPath: string; laneId: string; laneName: string }
+  | { kind: 'ticket'; projectPath: string; ticketId: string; ticketNumber: number; runStartedAt?: string }
+
 export interface OpenSession {
   key: string
+  owner: SessionOwner
   name: string
   ticketNumber?: number
   laneName?: string
@@ -42,6 +48,13 @@ export const lanesFurthestFirst = (board: ProjectBoard): WorkflowLane[] => {
   return [...laneById.values()]
 }
 
+const laneOwner = (projectPath: string, lane: WorkflowLane): SessionOwner => ({
+  kind: 'lane',
+  projectPath,
+  laneId: lane.id,
+  laneName: lane.name
+})
+
 const laneTabSessions = (
   board: ProjectBoard,
   projectPath: string,
@@ -56,7 +69,8 @@ const laneTabSessions = (
     if (!tab || listedTitles.has(title)) continue
     listedTitles.add(title)
     const machineRef = remoteMachineRef(lane.orchestratorHost || defaultMachineRef)
-    sessionByLaneId.set(lane.id, { key: `tab:${lane.id}`, name: lane.name, tab, machineRef })
+    const owner = laneOwner(projectPath, lane)
+    sessionByLaneId.set(lane.id, { key: `tab:${lane.id}`, owner, name: lane.name, tab, machineRef })
   }
   return sessionByLaneId
 }
@@ -74,6 +88,7 @@ export const laneSessions = (
     const aliveRun = aliveRunByLaneId.get(lane.id)
     const headlessSession = aliveRun && {
       key: `headless:${lane.id}`,
+      owner: laneOwner(projectPath, lane),
       name: lane.name,
       machineRef: remoteMachineRef(aliveRun.host)
     }
@@ -104,7 +119,7 @@ const lastMovedAt = (ticket: Ticket): number => {
 const byLastMovedFirst = (first: Ticket, second: Ticket): number =>
   lastMovedAt(second) - lastMovedAt(first) || second.number - first.number
 
-export const ticketSessions = (board: ProjectBoard, openTabs: OpenTab[]): OpenSession[] => {
+export const ticketSessions = (board: ProjectBoard, projectPath: string, openTabs: OpenTab[]): OpenSession[] => {
   const laneNameById = new Map(lanesFurthestFirst(board).map((lane) => [lane.id, lane.name]))
   const openTabOf = (ticket: Ticket): OpenTab | undefined => {
     const title = runTabTitle(board, ticket)
@@ -116,9 +131,17 @@ export const ticketSessions = (board: ProjectBoard, openTabs: OpenTab[]): OpenSe
     const tab = hasTerminalRun(ticket) ? openTabOf(ticket) : undefined
     const isRunningHeadless = !hasTerminalRun(ticket) && run.status === 'running'
     if (!tab && !isRunningHeadless) return []
+    const owner: SessionOwner = {
+      kind: 'ticket',
+      projectPath,
+      ticketId: ticket.id,
+      ticketNumber: ticket.number,
+      runStartedAt: run.startedAt
+    }
     return [
       {
         key: ticket.id,
+        owner,
         name: ticket.title,
         ticketNumber: ticket.number,
         laneName: laneNameById.get(ticket.laneId) ?? getUnassignedLane(board).name,

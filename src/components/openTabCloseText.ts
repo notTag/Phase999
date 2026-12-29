@@ -1,0 +1,50 @@
+import type { OpenSession } from '@/shared/openSessions'
+
+export interface CloseQuestion {
+  action: string
+  question: string
+  detail: string
+}
+
+const agentName = ({ owner }: OpenSession): string => {
+  if (owner.kind === 'ticket') return `agent on #${owner.ticketNumber}`
+  return owner.kind === 'lead' ? 'Lead orchestrator' : `${owner.laneName} orchestrator`
+}
+
+export const closeButtonLabel = (session: OpenSession, isClosing: boolean, isAgentEnded: boolean): string => {
+  const closeVerb = isClosing ? 'Closing' : 'Close'
+  const endVerb = isClosing ? 'Ending' : 'End'
+  const target = isAgentEnded ? `tab of the ${agentName(session)}` : agentName(session)
+  return `${session.tab ? closeVerb : endVerb} ${target}`
+}
+
+const closeDetail = ({ owner, tab }: OpenSession): string => {
+  const closesTab = tab ? ' and closes its tab' : ''
+  if (owner.kind === 'ticket') {
+    return `Ends this ticket's agent session${closesTab}. The run is saved as interrupted; Resume stays available.`
+  }
+  if (owner.kind === 'lead') return `Ends the Lead${closesTab}. Lane orchestrators and ticket agents keep running.`
+  return `Ends the orchestrator${closesTab}. Its ticket agents keep running with nothing watching them.`
+}
+
+export const closeQuestion = (
+  session: OpenSession,
+  isRunOver: boolean,
+  projectName: string | undefined,
+  machineLabel: string | undefined
+): CloseQuestion => {
+  const place = [projectName && ` in ${projectName}`, machineLabel && ` on ${machineLabel}`].filter(Boolean).join('')
+  if (isRunOver && session.tab) {
+    return {
+      action: 'Close tab',
+      question: `Close the tab of the ${agentName(session)}${place}?`,
+      detail: "This agent's run is over. Its recorded result doesn't change."
+    }
+  }
+  const verb = session.tab ? 'Close' : 'End'
+  return {
+    action: `${verb} ${session.owner.kind === 'ticket' ? 'agent' : 'orchestrator'}`,
+    question: `${verb} the ${agentName(session)}${place}?`,
+    detail: closeDetail(session)
+  }
+}

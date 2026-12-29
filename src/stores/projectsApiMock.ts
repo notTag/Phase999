@@ -35,6 +35,8 @@ export const api = {
   appStartedAt: vi.fn(async () => '2026-01-02T12:00:00.000Z'),
   getDatabasePath: vi.fn(async () => '/tmp/x y/phase999.sqlite'),
   terminalTabsAlive: vi.fn(),
+  findTerminalTab: vi.fn(),
+  closeTerminalTab: vi.fn(),
   readLaneMarkdownContext: vi.fn(),
   ensureLaneMarkdownFiles: vi.fn(),
   activateWorkflow: vi.fn(),

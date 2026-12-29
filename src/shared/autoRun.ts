@@ -195,6 +195,14 @@ export const HERMES_EXIT_GRACE_MS = 60 * 1000
 export type TabLiveness = 'alive' | 'gone' | 'unknown'
 export type TabFocusResult = 'focused' | 'not-found' | 'unsupported'
 
+export type TabFind = { outcome: 'found'; reference: string } | { outcome: 'not-found' | 'ambiguous' | 'split-panes' }
+
+export interface TabClose {
+  outcome: 'closed' | 'not-ended' | 'still-open' | 'needs-accessibility'
+  isStillRunning?: boolean
+  error?: string
+}
+
 // Sent by main when a headless run hit a transient failure and is about to retry.
 export interface AgentRetryEvent {
   sessionId?: string

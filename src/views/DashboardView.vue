@@ -49,6 +49,7 @@ const newProjectBlockedReason = computed(() => {
 const titlebarActionsCollapsed = ref(false)
 const showsOpenTab = phase999Api.canFocusTerminalTab()
 const openTabModalOpen = ref(false)
+const openTabModalComponent = ref<InstanceType<typeof DashboardOpenTabModal> | null>(null)
 const openTabButton = ref<HTMLButtonElement | null>(null)
 const overflowMenu = ref<InstanceType<typeof TitlebarOverflow> | null>(null)
 const focusOpenTab = () => (titlebarActionsCollapsed.value ? overflowMenu.value?.focus() : openTabButton.value?.focus())
@@ -257,7 +258,7 @@ const handleDashboardKeydown = (event: KeyboardEvent) => {
   if (newProjectOpen.value) return
   if (openTabModalOpen.value) {
     if (event.key !== 'Escape') return
-    openTabModalOpen.value = false
+    if (!openTabModalComponent.value?.closeConfirmOnEscape()) openTabModalOpen.value = false
     event.preventDefault()
     return
   }
@@ -542,7 +543,12 @@ const renderMarkdown = (markdown: string | null) => {
 
     <NewProjectModal v-if="newProjectOpen" @close="newProjectOpen = false" />
 
-    <DashboardOpenTabModal v-if="openTabModalOpen" :projects="openTabProjects" @close="openTabModalOpen = false" />
+    <DashboardOpenTabModal
+      v-if="openTabModalOpen"
+      ref="openTabModalComponent"
+      :projects="openTabProjects"
+      @close="openTabModalOpen = false"
+    />
 
     <section class="metrics">
       <button class="metric" :class="{ selected: activeMetric === 'total' }" @click="setMetricFilter('total')">

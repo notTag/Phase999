@@ -150,7 +150,8 @@ The board's Open Tab modal (3.1a) for several projects at once. Same window, row
 - Each terminal is asked once for all projects. Until they answer, one "Checking…" line shows. A project still waiting on a headless check then keeps its place with a "Checking…" line above the rows already found
 - "None active" when nothing is found or no project matches the filters
 - A terminal that doesn't list its tabs shows "Couldn't check. Reopen this window to try again." once, above the list. A machine that doesn't answer shows it under its own project's heading. Rows that were found stay
-- While it is open, Esc closes only the modal and arrow keys don't move between cards
+- **×** works as on the board, and its confirmation also names the project: "Close the Design orchestrator in acme-web?"
+- While it is open, Esc closes only the modal (or only the confirmation on top of it) and arrow keys don't move between cards
 
 (`src/components/DashboardOpenTabModal.vue`; shared with the board: `OpenTabDialog.vue`, `OpenTabRows.vue`, `openTabFocus.ts`)
 
@@ -307,11 +308,19 @@ Answers "which agents are running on this project, and where?" and takes you to 
 - **Lane orchestrators**: only lanes with an open tab or a live headless run, the furthest lane first, the active workflow's lanes before other workflows'. Lanes that share a name share a tab title, so they show as one row
 - **Ticket tabs**: tickets whose latest run's tab is still open, even if the run has finished, or whose headless run is running. `#number`, title, pills, current lane. The most recently moved ticket is first (when it entered its current lane, whoever moved it); ties go to the highest number
 - Clicking a row brings that tab to the front and closes the modal. If the tab is gone, the modal stays open with Go to tab's message in red under the row
+- **×** at the right of every running row, headless too, ends that agent and closes its tab. It never triggers go-to-tab
+  - A confirmation names the agent first. Headless rows say "End" instead of "Close" and don't mention a tab. A row on another machine adds "on <machine>". Esc, Cancel and the backdrop close only the confirmation, with focus back on ×
+  - Order: find the tab, end the session, close the tab. A ticket run with a session id ends like Kill agent (this Mac or over ssh). Everything else in a tab ends through the processes on its tty: TERM, 3 seconds, then KILL, never the login shell
+  - A running ticket is saved as `interrupted`, with Resume offered, and stays in its lane. A finished ticket's result doesn't change. Headless orchestrators are saved as `stopped`
+  - While closing, the row shows "Closing…" ("Ending…" for headless) and ignores presses. Other rows stay usable
+  - Afterwards the row goes away, the count drops and the modal stays open. Focus moves to the next row's ×, else the previous one, else Run for the Lead, else the modal's Close
+  - A failure stays in red under its row. If the agent couldn't be ended, its tab is left open. If only the tab stayed open, × retries the tab without asking again. Two tabs with the same name, or split panes in a Ghostty tab, are left alone. If the modal was closed meanwhile, the failure shows as an app error
+  - An iTerm2 tab that can't be found by name keeps its row, because the agent may have renamed it, unless its command is known to have exited or the run was ended by session id
 - Remote sessions show their machine's name, except a Lead running in a tab, whose machine isn't recorded. A lane orchestrator's tab shows the lane's orchestrator machine, else the board's Auto-Run one
 - An empty list says "None active". A failed check says "Couldn't check. Reopen this window to try again.", next to any rows that were found
 - Each terminal is asked once for all titles. A terminal that is running but doesn't list its tabs counts as a failed check, and Run stays unavailable. Warp can't list its tabs, so sessions there never appear: a Lead started in Warp shows as "Not running" the next time, and Run would start another
 
-(`OpenTabModal.vue`, `OpenTabDialog.vue`, `OpenTabRows.vue`, `openTabFocus.ts`, `leadLaunch.ts`, `src/shared/openSessions.ts`, `src/stores/openSessions.ts`)
+(`OpenTabModal.vue`, `OpenTabDialog.vue`, `OpenTabRows.vue`, `openTabFocus.ts`, `leadLaunch.ts`, `src/shared/openSessions.ts`, `src/stores/openSessions.ts`; closing: `openTabClose.ts`, `openTabCloseText.ts`, `OpenTabCloseConfirm.vue`, `src/stores/closeSession.ts`, `electron/terminalTabClose.ts`)
 
 ### 3.2 Notices and errors
 
@@ -680,7 +689,7 @@ One section, two captioned groups laid out in wrapping rows that span the modal 
   - **Agent** select, plus **Model** select (same picker as the ticket's). Full auto handoffs into the lane use both.
 - **Machine** select (Ticket's last machine, Local, then each machine) under Model, with the remote repo path input when remote: where Auto Run and Full auto handoffs run this lane's tickets unless a ticket picks its own. Ticket's last machine (the default) runs Auto Run locally, and a Full auto handoff keeps each ticket on the machine its last run used, so work started on a remote machine continues in its remote worktree; a last machine that's gone or unreachable falls back to Local. Local always runs locally. A lane's machines belong to the board, not the workflow: swapping workflows keeps them and they never mark a workflow unsaved. Hideable as **Machine** in field visibility.
   - **Terminal** select: Warp, Terminal, Ghostty or iTerm2. With no saved choice, it uses the Open In app if that's a terminal, otherwise Warp.
-  - Note: Terminal needs Accessibility permission to open tabs.
+  - Note: Terminal needs Accessibility permission to open tabs, and to close one that shares its window (3.1a).
   - **Next Lane rules** table, the lane's only routing control (same table as the ticket modal's, 3.8; also on No status): rows of free-text rule → lane, checked after the ticket's own rules. Same placeholder row and validation, except every lane rule needs text (the Otherwise row is the unconditional route), so the ⓘ tip leaves out "one rule with no text" and ends "No match → the Otherwise lane."
     - Fixed last row **Otherwise → [lane]** (lane tables only): static "Otherwise" text, a lane select (None, No status, or any other lane, never the lane itself), no delete button, never validated. It is the lane's Next Lane: where its tickets go when no rule matches. Saved per lane (`swim_lanes.next_lane_id`), the same value graph view edges draw and edit, so changes show up in both. Deleting the target lane resets it to None. Saved per lane (`swim_lanes.next_lane_rules_json`), carried by workflow save / clone / switch, and by Published Swimlanes Publish; adding a stored lane keeps only rows whose lane is on the target board.
   - No built-in PR-merge gate: the lane-level "Wait for PR merge" setting was removed. To hold tickets until a merge, write it into the lane's agent prompt or the ticket's Move Rules. The old `swim_lanes.waits_for_pull_request_merge` column stays in the schema, unread and unwritten.

@@ -8,17 +8,23 @@ import type { BoardAutoRunDefaults } from '@/shared/autoRun'
 import type { OpenSession } from '@/shared/openSessions'
 import type { LeadOrchestratorSettings } from '@/shared/projectTypes'
 import { useMachinesStore } from '@/stores/machines'
+import { closeSession, type SessionClose } from '@/stores/closeSession'
 import { checkOpenSessions, type SessionList } from '@/stores/openSessions'
 import OpenTabModal from './OpenTabModal.vue'
 
 vi.mock('@/stores/openSessions', () => ({ checkOpenSessions: vi.fn() }))
+vi.mock('@/stores/closeSession', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/stores/closeSession')>()),
+  closeSession: vi.fn()
+}))
 
 const autoRunDefaults = ref<BoardAutoRunDefaults>({})
 const leadSettings = ref<LeadOrchestratorSettings>({})
+const boardTickets = ref([{ id: 't1', agentRun: { status: 'running', startedAt: 'then' } }])
 const startLeadOrchestrator = vi.fn()
 const store = {
   refresh: async () => undefined,
-  board: () => ({ leadOrchestratorSettings: leadSettings.value }),
+  board: () => ({ leadOrchestratorSettings: leadSettings.value, tickets: boardTickets.value }),
   headlessOrchestratorRun: () => ({ host: 'mac-mini', status: 'running' }),
   readLeadMarkdownContext: async () => undefined,
   lanesWithAgentFileText: async () => [],
@@ -47,14 +53,16 @@ vi.mock('./boardContext', () => ({
 }))
 
 const NOTHING: SessionList = { sessions: [], isIncomplete: false }
+const PATH = '/code/app'
 const ticketSession: OpenSession = {
   key: 't1',
+  owner: { kind: 'ticket', projectPath: PATH, ticketId: 't1', ticketNumber: 7, runStartedAt: 'then' },
   name: 'Add it',
   ticketNumber: 7,
   laneName: 'Dev',
   tab: { terminalId: 'ghostty', title: '7-Dev' }
 }
-const leadTabSession: OpenSession = { key: 'lead', name: 'Running', tab: { terminalId: 'ghostty', title: 'LEAD' } }
+const leadTabSession: OpenSession = { key: 'lead', owner: { kind: 'lead', projectPath: PATH }, name: 'Running', tab: { terminalId: 'ghostty', title: 'LEAD' } }
 
 const mountModal = async ({ lead = Promise.resolve(undefined), lanes = NOTHING, tickets = NOTHING }: {
   lead?: Promise<OpenSession | undefined>
@@ -100,7 +108,7 @@ describe('OpenTabModal', () => {
 
   it('keeps the rows it found beside the failed-check message', async () => {
     const modal = await mountModal({ lanes: { sessions: [{ ...leadTabSession, name: 'Dev' }], isIncomplete: true } })
-    expect(section(modal, 1).findAll('button')).toHaveLength(1)
+    expect(section(modal, 1).findAll('.open-tab-row')).toHaveLength(1)
     expect(section(modal, 1).text()).toContain("Couldn't check.")
   })
 
@@ -128,7 +136,7 @@ describe('OpenTabModal', () => {
   it('labels a headless session and gives it no action', async () => {
     const headless = { ...ticketSession, tab: undefined, machineRef: 'mac-mini' }
     const modal = await mountModal({ tickets: { sessions: [headless], isIncomplete: false } })
-    expect(section(modal, 2).find('button').exists()).toBe(false)
+    expect(section(modal, 2).find('button.open-tab-row').exists()).toBe(false)
     expect(section(modal, 2).findAll('.open-tab-pill').map((pill) => pill.text())).toEqual(['headless', 'mac-mini'])
   })
 
@@ -192,5 +200,174 @@ describe('OpenTabModal', () => {
     const reasonId = button.attributes('aria-describedby')
     expect(button.attributes('disabled')).toBeDefined()
     expect(modal.get(`[id="${reasonId}"]`).text()).toContain("Codex can't be messaged there")
+  })
+
+  describe('closing an agent', () => {
+    const secondTicket: OpenSession = {
+      ...ticketSession,
+      key: 't2',
+      name: 'Next',
+      ticketNumber: 8,
+      owner: { kind: 'ticket', projectPath: PATH, ticketId: 't2', ticketNumber: 8, runStartedAt: 'then' },
+      tab: { terminalId: 'ghostty', title: '8-Dev' }
+    }
+    const laneSession: OpenSession = {
+      key: 'tab:dev',
+      name: 'Dev',
+      owner: { kind: 'lane', projectPath: PATH, laneId: 'dev', laneName: 'Dev' },
+      tab: { terminalId: 'ghostty', title: 'DEV' }
+    }
+    const listOf = (...sessions: OpenSession[]): SessionList => ({ sessions, isIncomplete: false })
+    const closeButtons = (modal: VueWrapper, index: number) => section(modal, index).findAll<HTMLElement>('.open-tab-close')
+    const dialog = (modal: VueWrapper) => modal.get('[role="alertdialog"]')
+    const press = async (button: { element: HTMLElement; trigger: (event: string) => Promise<void> }) => {
+      button.element.focus()
+      await button.trigger('click')
+    }
+    const confirm = (modal: VueWrapper) => dialog(modal).get('.danger').trigger('click')
+    const holdClose = () => {
+      let settle = (_result: SessionClose) => undefined as void
+      vi.mocked(closeSession).mockReturnValueOnce(new Promise((resolve) => (settle = resolve)))
+      return (result: SessionClose) => settle(result)
+    }
+
+    beforeEach(() => {
+      vi.mocked(closeSession).mockReset()
+      boardTickets.value = [{ id: 't1', agentRun: { status: 'running', startedAt: 'then' } }]
+      store.error = null
+    })
+
+    it('asks first, naming the agent, and never goes to the tab', async () => {
+      const focusTerminalTab = vi.spyOn(phase999Api, 'focusTerminalTab')
+      const modal = await mountModal({ tickets: listOf(ticketSession) })
+      const [closeButton] = closeButtons(modal, 2)
+      expect(closeButton.attributes('aria-label')).toBe('Close agent on #7')
+      await press(closeButton)
+      expect(dialog(modal).get('#close-agent-question').text()).toBe('Close the agent on #7?')
+      expect(dialog(modal).get('.field-hint').text()).toBe(
+        "Ends this ticket's agent session and closes its tab. The run is saved as interrupted; Resume stays available."
+      )
+      expect(document.activeElement?.textContent).toBe('Cancel')
+      expect(focusTerminalTab).not.toHaveBeenCalled()
+      expect(closeSession).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [{ lanes: listOf(laneSession) }, 1, 'Close the Dev orchestrator?', 'Close orchestrator'],
+      [{ lead: Promise.resolve(leadTabSession) }, 0, 'Close the Lead orchestrator?', 'Close orchestrator'],
+      [{ tickets: listOf(secondTicket) }, 2, 'Close the tab of the agent on #8?', 'Close tab'],
+      [{ tickets: listOf({ ...ticketSession, tab: undefined }) }, 2, 'End the agent on #7?', 'End agent'],
+      [
+        { lanes: listOf({ ...laneSession, tab: undefined, machineRef: 'mac-mini' }) },
+        1,
+        'End the Dev orchestrator on mac-mini?',
+        'End orchestrator'
+      ]
+    ])('words the question for each kind of row %#', async (lists, index, question, action) => {
+      const modal = await mountModal(lists)
+      await press(closeButtons(modal, index)[0])
+      expect(dialog(modal).get('#close-agent-question').text()).toBe(question)
+      expect(dialog(modal).get('.danger').text()).toBe(action)
+      const mentionsTab = dialog(modal).get('.field-hint').text().includes('tab')
+      if (action.startsWith('End')) expect(mentionsTab).toBe(false)
+    })
+
+    it('Escape closes only the confirmation and puts focus back on ×', async () => {
+      const modal = await mountModal({ tickets: listOf(ticketSession) })
+      await press(closeButtons(modal, 2)[0])
+      const { closeConfirmOnEscape } = modal.vm as unknown as { closeConfirmOnEscape: () => boolean }
+      expect(closeConfirmOnEscape()).toBe(true)
+      await flushPromises()
+      expect(modal.find('[role="alertdialog"]').exists()).toBe(false)
+      expect(document.activeElement).toBe(closeButtons(modal, 2)[0].element)
+      expect(closeConfirmOnEscape()).toBe(false)
+      expect(modal.emitted('close')).toBeUndefined()
+    })
+
+    it('shows the row closing, keeps others usable, then removes it and moves focus on', async () => {
+      const settle = holdClose()
+      const modal = await mountModal({ tickets: listOf(ticketSession, secondTicket) })
+      await press(closeButtons(modal, 2)[0])
+      await confirm(modal)
+      const [closingRow, otherRow] = section(modal, 2).findAll('li')
+      expect(closingRow.text()).toContain('Closing…')
+      expect(closingRow.get('.open-tab-row').attributes('disabled')).toBeDefined()
+      expect(closingRow.get('.open-tab-close').attributes()).toMatchObject({ 'aria-disabled': 'true', 'aria-label': 'Closing agent on #7' })
+      expect(otherRow.get('.open-tab-row').attributes('disabled')).toBeUndefined()
+      await closingRow.get('.open-tab-close').trigger('click')
+      expect(modal.find('[role="alertdialog"]').exists()).toBe(false)
+
+      settle({ closed: true })
+      await flushPromises()
+      expect(section(modal, 2).get('h3').text()).toBe('Ticket tabs1')
+      expect(document.activeElement).toBe(closeButtons(modal, 2)[0].element)
+      expect(modal.emitted('close')).toBeUndefined()
+    })
+
+    it('leaves focus alone when it moved elsewhere meanwhile', async () => {
+      const settle = holdClose()
+      const modal = await mountModal({ tickets: listOf(ticketSession, secondTicket) })
+      await press(closeButtons(modal, 2)[0])
+      await confirm(modal)
+      const closeModalButton = modal.get<HTMLElement>('.open-tab-header button').element
+      closeModalButton.focus()
+      settle({ closed: true })
+      await flushPromises()
+      expect(document.activeElement).toBe(closeModalButton)
+    })
+
+    it('shows Not running with focus on Run once the Lead is closed, and None active for the last ticket', async () => {
+      vi.mocked(closeSession).mockResolvedValue({ closed: true })
+      const modal = await mountModal({ lead: Promise.resolve(leadTabSession), tickets: listOf(ticketSession) })
+      await press(closeButtons(modal, 2)[0])
+      await confirm(modal)
+      await flushPromises()
+      expect(section(modal, 2).text()).toContain('None active')
+      expect(document.activeElement).toBe(modal.get('.open-tab-header button').element)
+      await press(closeButtons(modal, 0)[0])
+      await confirm(modal)
+      await flushPromises()
+      expect(section(modal, 0).text()).toContain('Not running')
+      expect(document.activeElement).toBe(runButton(modal).element)
+    })
+
+    it('keeps each reason under its own row and out of the app banner', async () => {
+      vi.mocked(closeSession).mockResolvedValue({ closed: false, message: 'Nope.' })
+      const modal = await mountModal({ lanes: listOf(laneSession), tickets: listOf(ticketSession) })
+      for (const index of [1, 2]) {
+        await press(closeButtons(modal, index)[0])
+        await confirm(modal)
+        await flushPromises()
+      }
+      expect(section(modal, 1).get('[role="alert"]').text()).toBe('Nope.')
+      expect(section(modal, 2).get('[role="alert"]').text()).toBe('Nope.')
+      expect(document.activeElement).toBe(closeButtons(modal, 2)[0].element)
+      expect(store.error).toBeNull()
+    })
+
+    it('retries a tab that stayed open without asking again', async () => {
+      vi.mocked(closeSession).mockResolvedValueOnce({ closed: false, message: 'Still open.', endedTabReference: 'tab-1' })
+      vi.mocked(closeSession).mockResolvedValueOnce({ closed: true })
+      const modal = await mountModal({ tickets: listOf(ticketSession) })
+      await press(closeButtons(modal, 2)[0])
+      await confirm(modal)
+      await flushPromises()
+      expect(closeButtons(modal, 2)[0].attributes('aria-label')).toBe('Close tab of the agent on #7')
+      await press(closeButtons(modal, 2)[0])
+      await flushPromises()
+      expect(vi.mocked(closeSession).mock.lastCall?.[2]).toBe('tab-1')
+      expect(section(modal, 2).text()).toContain('None active')
+    })
+
+    it('reports a failed close on the board when the modal was closed meanwhile', async () => {
+      const settle = holdClose()
+      const modal = await mountModal({ tickets: listOf(ticketSession) })
+      await press(closeButtons(modal, 2)[0])
+      await confirm(modal)
+      modal.unmount()
+      settle({ closed: false, message: 'Nope.' })
+      await flushPromises()
+      expect(store.error).toBe('Close agent on #7: Nope.')
+    })
   })
 })

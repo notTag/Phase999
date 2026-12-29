@@ -673,8 +673,9 @@ export const checkTabsAmong = async (titles: string[]): Promise<TabCheck> => {
   return { openTabs, hasFailedCheck }
 }
 
-const leadSessionIn = (place: Pick<OpenSession, 'tab' | 'machineRef'>): OpenSession => ({
+const leadSessionIn = (projectPath: string, place: Pick<OpenSession, 'tab' | 'machineRef'>): OpenSession => ({
   key: LEAD_ORCHESTRATOR_RUN_KEY,
+  owner: { kind: 'lead', projectPath },
   name: 'Running',
   ...place
 })
@@ -687,10 +688,10 @@ export async function runningLeadSession(
   const leadTitle = leadOrchestratorTabTitle(path)
   const { openTabs, hasFailedCheck } = await tabCheck
   const tab = openTabs.find((openTab) => openTab.title === leadTitle)
-  if (tab) return leadSessionIn({ tab })
+  if (tab) return leadSessionIn(path, { tab })
   const headlessRun = store.headlessOrchestratorRun(path, LEAD_ORCHESTRATOR_RUN_KEY)
   const isHeadlessAlive = await isOrchestratorAlive(path, headlessRun)
-  if (isHeadlessAlive) return leadSessionIn({ machineRef: headlessRun?.host })
+  if (isHeadlessAlive) return leadSessionIn(path, { machineRef: headlessRun?.host })
   if (hasFailedCheck) throw new Error('a terminal did not list its tabs, so one may already be running.')
   return undefined
 }
@@ -709,12 +710,12 @@ const launchLead = async (store: ProjectsStore, path: string, launch: LeadOrches
     await assertMachinesReachable([launch.headless.machine])
     const run = await startHeadlessOrchestrator(store, path, LEAD_ORCHESTRATOR_RUN_KEY, launch.headless)
     if (run.status !== 'running') throw new Error(run.output)
-    return leadSessionIn({ machineRef: run.host })
+    return leadSessionIn(path, { machineRef: run.host })
   }
   const { tab, terminalId, machine, remotePaths } = launch
   const sessionWindows = knownSessionWindows(store.boardPreferences(path).sessionWindows)
   await phase999Api.autoRunLane(path, terminalId, [], false, undefined, machine, remotePaths, tab, sessionWindows)
-  return leadSessionIn({ tab: { terminalId, title: leadOrchestratorTabTitle(path) } })
+  return leadSessionIn(path, { tab: { terminalId, title: leadOrchestratorTabTitle(path) } })
 }
 
 export async function startLeadOrchestrator(
@@ -738,19 +739,32 @@ export async function startLeadOrchestrator(
   }
 }
 
-export async function stopHeadlessOrchestrator(store: ProjectsStore, path: string, laneId: string): Promise<void> {
+export type AgentEnd =
+  | { ended: true }
+  | { ended: false; cause: 'still-running' | 'machine-silent' | 'other'; reason: string }
+
+const machineSilentOrOther = (host: string | undefined) => (host && isRemoteMachine(host) ? 'machine-silent' : 'other')
+
+export async function endHeadlessOrchestrator(store: ProjectsStore, path: string, laneId: string): Promise<AgentEnd> {
   const run = store.headlessOrchestratorRun(path, laneId)
-  if (!run?.backgroundId || run.status !== 'running') return
+  if (!run?.backgroundId || run.status !== 'running') return { ended: true }
   try {
     const stop = await phase999Api.stopBackgroundAgent(path, run.agentId, run.backgroundId, remoteOfRun(path, run))
-    if (!stop.stopped) {
-      store.error = `Headless orchestrator did not stop: ${stop.output}`
-      return
-    }
-    await store.saveHeadlessOrchestratorRun(path, laneId, { ...run, status: 'stopped', at: new Date().toISOString() })
+    if (!stop.stopped) return { ended: false, cause: 'other', reason: stop.output }
   } catch (error) {
-    store.error = `Headless orchestrator did not stop: ${errorText(error)}`
+    return { ended: false, cause: machineSilentOrOther(run.host), reason: errorText(error) }
   }
+  try {
+    await store.saveHeadlessOrchestratorRun(path, laneId, { ...run, status: 'stopped', at: new Date().toISOString() })
+    return { ended: true }
+  } catch (error) {
+    return { ended: false, cause: 'other', reason: errorText(error) }
+  }
+}
+
+export async function stopHeadlessOrchestrator(store: ProjectsStore, path: string, laneId: string): Promise<void> {
+  const end = await endHeadlessOrchestrator(store, path, laneId)
+  if (!end.ended) store.error = `Headless orchestrator did not stop: ${end.reason}`
 }
 
 const reconcileHeadlessOrchestrators = async (store: ProjectsStore, path: string): Promise<void> => {
@@ -912,34 +926,59 @@ export async function runTicketAgent(
 const killFailureNotice = (ticket: Ticket, reason: string) =>
   `Couldn't kill the agent on #${ticket.number}: ${reason.replace(/\.$/, '')}. The run is still marked running.`
 
-export async function killTicketAgentRun(store: ProjectsStore, projectPath: string, ticket: Ticket): Promise<void> {
+export async function saveRunAsKilled(store: ProjectsStore, projectPath: string, ticket: Ticket): Promise<void> {
   const run = ticket.agentRun
-  if (!run?.sessionId || !hasKillableAgentRun(ticket) || store.agentKilling[ticket.id]) return
+  if (!run) return
+  const at = new Date().toISOString()
+  const isStillThisRun = (entry: Ticket) => isSameRun(entry, run) && entry.agentRun?.status === 'running'
+  await store.updateBoard(projectPath, (board) => ({
+    ...board,
+    tickets: board.tickets.map((entry) =>
+      entry.id === ticket.id && isStillThisRun(entry) ? { ...entry, agentRun: killedRun(run, at) } : entry
+    )
+  }))
+}
+
+export async function endTicketAgentRun(
+  store: ProjectsStore,
+  projectPath: string,
+  ticket: Ticket,
+  onProcessEnded: () => void = () => undefined
+): Promise<AgentEnd> {
+  const run = ticket.agentRun
+  if (!run?.sessionId) return { ended: false, cause: 'other', reason: 'its run has no session id' }
+  if (store.agentKilling[ticket.id]) return { ended: false, cause: 'other', reason: 'it is already being ended' }
   store.agentKilling[ticket.id] = true
-  store.error = null
   try {
     const remote = run.host ? { machine: run.host } : undefined
     const kill = await phase999Api.killTicketAgentRun(projectPath, run.sessionId, remote)
     if (kill.outcome === 'failed') {
-      store.error = killFailureNotice(ticket, kill.error ?? 'unknown error')
-      return
+      const cause = kill.isStillRunning ? 'still-running' : machineSilentOrOther(run.host)
+      return { ended: false, cause, reason: kill.error ?? 'unknown error' }
     }
-    const at = new Date().toISOString()
-    const isStillThisRun = (entry: Ticket) => isSameRun(entry, run) && entry.agentRun?.status === 'running'
-    const currentLaneId = () => store.board(projectPath).tickets.find((entry) => entry.id === ticket.id)?.laneId
-    const laneIdBeforeKill = currentLaneId()
-    await store.updateBoard(projectPath, (board) => ({
-      ...board,
-      tickets: board.tickets.map((entry) => (isStillThisRun(entry) ? { ...entry, agentRun: killedRun(run, at) } : entry))
-    }))
-    const movedAfterKill = currentLaneId() !== laneIdBeforeKill
-    const killedNotice = `Agent on #${ticket.number} killed.`
-    store.notice = movedAfterKill && store.notice ? `${killedNotice} ${store.notice}` : killedNotice
+    onProcessEnded()
+    await saveRunAsKilled(store, projectPath, ticket)
+    return { ended: true }
   } catch (error) {
-    store.error = killFailureNotice(ticket, ipcErrorMessage(error))
+    return { ended: false, cause: 'other', reason: ipcErrorMessage(error) }
   } finally {
     store.agentKilling[ticket.id] = false
   }
+}
+
+export async function killTicketAgentRun(store: ProjectsStore, projectPath: string, ticket: Ticket): Promise<void> {
+  if (!hasKillableAgentRun(ticket) || store.agentKilling[ticket.id]) return
+  store.error = null
+  const currentLaneId = () => store.board(projectPath).tickets.find((entry) => entry.id === ticket.id)?.laneId
+  let laneIdBeforeSave: string | undefined
+  const end = await endTicketAgentRun(store, projectPath, ticket, () => (laneIdBeforeSave = currentLaneId()))
+  if (!end.ended) {
+    store.error = killFailureNotice(ticket, end.reason)
+    return
+  }
+  const movedAfterKill = currentLaneId() !== laneIdBeforeSave
+  const killedNotice = `Agent on #${ticket.number} killed.`
+  store.notice = movedAfterKill && store.notice ? `${killedNotice} ${store.notice}` : killedNotice
 }
 
 export function noteAgentRetry(store: ProjectsStore, retry: AgentRetryEvent): void {

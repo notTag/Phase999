@@ -7582,3 +7582,34 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-28 — ticket #385 In Development lane (session 45646905)
+
+Scratch copy of the app database, made by `bun run test-app` and deleted afterwards:
+
+```sql
+SELECT path, name FROM projects WHERE path LIKE '%test-board%';
+SELECT path FROM projects WHERE archived=0;
+UPDATE projects SET status='active' WHERE path='<test-board>';
+SELECT id, name FROM swim_lanes WHERE project_path='<test-board>' ORDER BY position;
+SELECT count(*) FROM tickets WHERE project_path LIKE '%test-board%';
+PRAGMA table_info(tickets);
+SELECT sql FROM sqlite_master WHERE name='tickets';
+DELETE FROM tickets WHERE project_path='<test-board>';
+INSERT INTO tickets(id, project_path, lane_id, number, title, description, created_at, agent_run_json) VALUES (...);
+SELECT number, lane_id, json_extract(agent_run_json,'$.status'), json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.output') FROM tickets WHERE project_path='<test-board>';
+```
+
+App database (`phase999.sqlite`):
+
+```sql
+SELECT name FROM sqlite_master WHERE name LIKE '%machine%' OR name LIKE '%setting%';
+SELECT t.lane_id, t.move_to_lane_id, t.updated_at, l.id, l.name FROM tickets t JOIN swim_lanes l ON l.project_path=t.project_path WHERE t.id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95' ORDER BY l.position;
+```
+
+At the end, after a `.backup`:
+
+```sql
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr>', updated_at='<now>' WHERE id='bc4bb3a6-a368-4ec8-b2ec-de8ef9d93b95' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
