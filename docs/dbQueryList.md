@@ -8467,3 +8467,21 @@ pt ticket get 397 --fields laneId,moveToLaneId,branchName,pullRequestUrl
 pt ticket pr 397 --url <pr url> --state open
 pt ticket move 397 --to in-pr --from in-development
 ```
+
+## Ticket #397, Merge Request Review lane, 2026-12-29
+
+On the live database, read only:
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path = '<main-checkout-path>' AND number = 397;
+PRAGMA table_info(tickets);
+SELECT id, name FROM swim_lanes WHERE project_path = '<main-checkout-path>' ORDER BY position;
+```
+On an isolated `bun run test-app` copy, never the live database:
+```sql
+PRAGMA integrity_check;
+SELECT group_concat(name) FROM pragma_table_info('projects') WHERE name = 'variables_json';
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT path FROM projects WHERE path LIKE '%pt-test%';
+SELECT variables_json FROM projects WHERE path LIKE '%test-board%';
+SELECT id, name FROM swim_lanes WHERE project_path LIKE '%test-board%';
+```
