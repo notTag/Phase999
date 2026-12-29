@@ -2143,3 +2143,22 @@ None
 	- Answer (In Development agent): no. Only a machine set on the ticket, the lane or the board counts, since scripts never run remotely
 - How long does a headless script run?
 	- Answer (In Development agent): until it ends, is stopped, or the app quits. Time limits are out of scope
+
+## Ticket #380, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What does an automatic start after a wait (#392) do in a lane set to Script or None?
+	- Answer (review agent, from the running app): Script runs the ticket's script. None ends the wait and starts nothing, with the notice "#N is ready to run"
+- Does a refused script launch end a held ticket's wait?
+	- Answer (review agent): no. The script is checked first, so the ticket keeps waiting
+- What happens to a finished orchestrator script's tab when the script starts again?
+	- Answer (review agent): it closes first, so a lane has one. It stays open when something runs in it
+- What does `PHASE999_DATABASE_PATH` hold when the board is on the API?
+	- Answer (review agent): nothing. The local file is not the board there, so a script's write would have been lost
+- Can Get update turn a lane to Script while an older path is still saved on it?
+	- Answer (review agent, from the PRD): yes, R11 keeps the local path. The publisher can't choose or change the file

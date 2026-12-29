@@ -8894,3 +8894,39 @@ SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-29 — ticket #380 Merge Request Review (session 7d31e385)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `74b55c5e-bc6a-4f70-b5cb-5602366df165`. No app queries changed in review.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=380;
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT pull_request_url, branch_name, worktree_path, next_lane_id FROM tickets WHERE id='<ticket>';  -- refused: no next_lane_id column
+SELECT * FROM schema_meta;
+PRAGMA user_version;
+SELECT count(*) FROM pragma_table_info('swim_lanes') WHERE name LIKE '%runner';
+SELECT count(*) FROM pragma_table_info('tickets') WHERE name IN ('waits_for_json','hold_lane_id');
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%headless%' OR title LIKE '%second orchestrator%' OR title LIKE '%duplicate orchestrator%' OR title LIKE '%twice%');
+.backup '<scratchpad>/db-backup.sqlite'
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) SELECT '<uuid>', '<repo>', 'af61e99e-30c1-407c-a215-d9b479ab84f9', COALESCE(MAX(number),0)+1, '<title>', CAST(readfile('<file>') AS TEXT), '<now>' FROM tickets WHERE project_path='<repo>';  -- #423
+SELECT number, lane_id, title FROM tickets WHERE id='<uuid>';
+SELECT pull_request_url FROM tickets WHERE id='<ticket>';
+-- before and after the merge
+SELECT lane_id, agent_run_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr';
+SELECT lane_id FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+```
+Copy only (deleted after), a version 12 file opened by this build's `test-app`:
+```sql
+SELECT version FROM schema_meta;  -- 13
+SELECT name FROM pragma_table_info('swim_lanes') WHERE name LIKE '%runner' OR name LIKE '%script_path';
+SELECT name FROM pragma_table_info('tickets') WHERE name IN ('waits_for_json','hold_lane_id');
+SELECT count(*) FROM swim_lanes WHERE agent_runner||orchestrator_runner||agent_script_path||orchestrator_script_path<>'';
+PRAGMA integrity_check;
+SELECT path, name FROM projects WHERE path LIKE '%test-board%';
+SELECT id, name, full_auto, closes_ticket, auto_run_terminal_id, agent_runner, orchestrator_runner, agent_script_path, orchestrator_script_path FROM swim_lanes WHERE project_path='<board>';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, full_auto, waits_for_json, hold_lane_id) VALUES (...);  -- tickets 1 to 6
+UPDATE swim_lanes SET full_auto=?, auto_run_terminal_id=?, auto_run_worktrees=?, agent_runner=?, orchestrator_runner=?, agent_script_path=?, agent_prompt=? WHERE project_path='<board>' AND id=?;
+UPDATE tickets SET lane_id=?, hold_lane_id=?, waits_for_json=?, updated_at=? WHERE project_path='<board>' AND number=?;
+SELECT number, lane_id, waits_for_json, agent_run_json FROM tickets WHERE project_path='<board>';
+```
