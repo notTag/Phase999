@@ -1209,3 +1209,61 @@ None
 	- Answer (Merge Request Review agent): the old files go back, as the ticket asks for any failure. The error is shown, and the update can be taken again with force
 - Which small gaps stay after review?
 	- Answer (Merge Request Review agent): three. Quitting waits only for writes that reached the main process, not for edits still queued in the page. It also doesn't wait for a release's ticket moves. And if a store write is lost while another client edits the same board, the new prompt files stay although the update wasn't saved
+
+## Ticket #371, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- May agents use grep in shell commands, or does the ban stay?
+	- Answer (user): the ban stays. grep and rg are blocked because fff is faster than both, so agents use fff
+- Would project allow rules have prevented the denials on #354 and #362?
+	- Answer (Idea agent, from the transcripts): no. Both commands contained a grep, which the RTK hook turns into the denied `rtk grep`, and a deny rule wins over an allow rule
+- Should the app check lane prompt commands when Auto Run starts?
+	- Answer (Idea agent): no. It would not have caught these cases, and the app cannot predict the commands an agent writes
+- Does RTK's `exclude_commands` also cover a grep after a pipe?
+	- Answer (Idea agent, dry run of `rtk hook claude` 0.48.0 with a throwaway config): yes, and after `&&` and `;` too. Other commands in the same line are still rewritten
+
+## Ticket #371, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do orchestrators need the no-grep rule too?
+	- Answer (PRD agent, from the code and transcripts): yes. They have their own rules list, so the agent rule never reaches them, and an orchestrator command with a search word was denied too
+- Is fixing the repo's `CLAUDE.md` enough?
+	- Answer (PRD agent): no. Agents also load `/Users/nicktag/Code/Projects/Phase999/CLAUDE.md`, an identical copy outside git, so both get the same edit
+
+## Ticket #371, In Development lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- May `CLAUDE.md` be committed to this repo?
+	- Answer (user): no. App functionality must not depend on `CLAUDE.md` rules, because a new user has a different setup. Both project `CLAUDE.md` edits were undone
+- Should the search rule ship to every user, and where does it go?
+	- Answer (user): it does not ship. It goes in the user's global `CLAUDE.md`, so it was also taken off this board's rules lists
+- Should the rule say what to use before what not to use, and does it need a reason?
+	- Answer (In Development agent): what to use first, then the ban with a short reason. The reason covers cases the rule doesn't name
+
+## Ticket #371, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does `docs/bugs.md` need a new pattern or mitigation ticket for this?
+	- Answer (Merge Request Review agent): no. The denials came from the user's own Claude Code setup, not from a bug in the app
+- Does the feature map need an entry?
+	- Answer (Merge Request Review agent): no. No app behavior changed
