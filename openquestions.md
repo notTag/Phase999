@@ -879,3 +879,24 @@ None
 	- Answer (Idea agent, from the ticket): no. Each section has its own control
 - Who moves the ticket after a script finishes?
 	- Answer (Idea agent, assumed): the script, as agents do today
+
+## Ticket #380, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How do the ticket's details reach the script?
+	- Answer (PRD agent): `PHASE999_*` environment variables, quoted because titles can come from GitHub issues
+- How does a terminal script report its exit code?
+	- Answer (PRD agent): the tab exit marker stores the code. Today it records only that the command ended
+- Do scripts run on remote machines?
+	- Answer (PRD agent): no, the launch is refused with a message
+- Which Auto Run settings hide for a script or nothing?
+	- Answer (PRD agent): agent, model and machine. A script keeps shell, worktree and next lane
+- Does a script that exits 0 move its ticket?
+	- Answer (PRD agent, following the Idea agent): no, in a tab or headless. A successful headless agent does complete its ticket (`runTicketAgent`), so scripts must skip that step
+- Can a published lane bring a script with it?
+	- Answer (PRD agent): no. The path is blanked like the markdown paths, so the lane won't launch until someone enters one
