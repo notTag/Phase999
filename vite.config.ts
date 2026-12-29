@@ -6,7 +6,7 @@ import { configDefaults, defineConfig } from 'vitest/config'
 // `--mode web` builds the browser app served by electron/web/server.ts: absolute
 // asset paths (served from /) and its own outDir so it never overwrites the
 // desktop renderer.
-const API_ONLY_TESTS = ['electron/**/*.api.test.ts']
+const API_ONLY_TESTS = ['electron/**/*.api.test.ts', 'evals/static/**/*.api.test.ts']
 const API_TESTS = [
   'electron/ipcHandlers.test.ts',
   'electron/lanePromptFolder.test.ts',

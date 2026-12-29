@@ -49,7 +49,7 @@ import type {
 import type { ReportRequest, ReportResult } from './metricsReport.js'
 import type { ApiKeyProvider, ApiKeyStatus } from './apiKeys.js'
 import type { HardwareAccelerationStatus } from './launchSettings.js'
-import type { ModelDetection } from './agents.js'
+import type { ModelDetection, TicketTracker } from './agents.js'
 import type { ReleaseCheck, ReleaseRun, ReleaseStatus } from './release.js'
 
 // Channels both transports carry: Electron IPC (preload.cts) and the local web
@@ -127,7 +127,7 @@ export const IPC_CHANNELS = [
   'agent:sessions-alive',
   'agent:running-background',
   'app:started-at',
-  'app:database-path',
+  'app:ticket-tracker',
   'terminal:tabs-alive',
   'terminal:focus-tab',
   'terminal:find-tab',
@@ -305,7 +305,7 @@ export interface Phase999Bridge {
   runningBackgroundAgents(path: string, agentId: string, remote?: RemoteTarget): Promise<string[]>
   onAgentRetry(callback: (notice: AgentRetryEvent) => void): () => void
   appStartedAt(): Promise<string>
-  getDatabasePath(): Promise<string>
+  getTicketTracker(): Promise<TicketTracker>
   terminalTabsAlive(targetId: string, titles: string[], requiresListing?: boolean): Promise<TabLiveness[]>
   readProjectReadme(path: string): Promise<{ content: string | null; fileName: string | null }>
   readLaneMarkdownContext(

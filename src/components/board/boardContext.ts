@@ -106,7 +106,7 @@ export const useBoardContext = () => {
     globalAgentRules: board.value.globalAgentRules,
     standingAnswers: board.value.standingAnswers,
     variables: board.value.variables,
-    databasePath: store.databasePath
+    ...store.ticketTracker
   })
 
   const autoRunTerminal = (lane: SwimLane) => autoRunTerminalFor(lane, autoRunDefaults.value, openInStore.selectedId)
@@ -114,7 +114,7 @@ export const useBoardContext = () => {
   const autoRunAgent = (lane: SwimLane) => autoRunAgentFor(lane, autoRunDefaults.value, agents.value)
 
   const orchestratorContextFor = (terminal: Pick<OpenInTarget, 'id' | 'label'>) => ({
-    ...orchestratorPromptContext(board.value, projectPath.value, terminal, store.state.defaultAgentOrchestratorPrompt ?? '', store.databasePath),
+    ...orchestratorPromptContext(board.value, projectPath.value, terminal, store.state.defaultAgentOrchestratorPrompt ?? '', store.ticketTracker),
     projectName: projectName.value
   })
 

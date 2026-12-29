@@ -1,4 +1,5 @@
 import type { ApiKeyProvider } from '@/shared/apiKeys'
+import type { TicketTracker } from '@/shared/agents'
 import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import type { ReportRequest } from '@/shared/metricsReport'
 import { toPlainJson } from '@/shared/plainJson'
@@ -399,8 +400,8 @@ export const phase999Api = {
   appStartedAt(): Promise<string> {
     return bridge().appStartedAt()
   },
-  getDatabasePath(): Promise<string> {
-    return bridge().getDatabasePath()
+  getTicketTracker(): Promise<TicketTracker> {
+    return bridge().getTicketTracker()
   },
 
   terminalTabsAlive(targetId: string, titles: string[], requiresListing = false) {

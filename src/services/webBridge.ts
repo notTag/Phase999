@@ -198,7 +198,7 @@ export const webBridge = {
   runningBackgroundAgents: (projectPath, agentId, remote) => invoke('agent:running-background', { projectPath, agentId, ...remote }),
   onAgentRetry: (callback) => subscribe('agent-retry', (notice) => callback(notice as AgentRetryEvent)),
   appStartedAt: () => invoke('app:started-at'),
-  getDatabasePath: () => invoke('app:database-path'),
+  getTicketTracker: () => invoke('app:ticket-tracker'),
   terminalTabsAlive: (targetId, titles, requiresListing) => invoke('terminal:tabs-alive', { targetId, titles, requiresListing }),
   readProjectReadme: (projectPath) => invoke('project:read-readme', projectPath),
   readLaneMarkdownContext: (kind, projectPath, laneName, filePath) =>

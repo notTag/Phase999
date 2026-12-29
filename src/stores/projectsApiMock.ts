@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 
+import type { TicketTracker } from '@/shared/agents'
 import { GITHUB_UNREACHABLE_MESSAGE, type MachineSettings, type ScanProgress, type ScriptOutcome, type ScriptRunRef, type TabLiveness } from '@/shared/projectTypes'
 
 export const api = {
@@ -39,7 +40,7 @@ export const api = {
   fetchProjectGithubIssues: vi.fn(),
   fetchTicketPullRequest: vi.fn(),
   appStartedAt: vi.fn(async () => '2026-01-02T12:00:00.000Z'),
-  getDatabasePath: vi.fn(async () => '/tmp/x y/phase999.sqlite'),
+  getTicketTracker: vi.fn(async (): Promise<TicketTracker> => ({ databasePath: '/tmp/x y/phase999.sqlite' })),
   terminalTabsAlive: vi.fn(),
   findTerminalTab: vi.fn(),
   closeTerminalTab: vi.fn(),

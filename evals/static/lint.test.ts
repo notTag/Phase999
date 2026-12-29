@@ -15,6 +15,8 @@ const fixtureLaneIds = new Set(fixtureLanes.map((lane) => lane.id))
 // would also point eval runs at the real board.
 const REAL_DATABASE_PATH_PATTERN = /(phase999|project999|project-tracker)\.sqlite|Library\/Application Support\/(Phase999|Project999|Project Tracker)/
 
+const SQL_PATTERN = /\bsqlite3\b|\bSELECT\b.*\bFROM\b|\bUPDATE\b.*\bSET\b|\bINSERT INTO\b|\bDELETE FROM\b/
+
 // Only hyphenated tokens count as lane ids: plain words like `main` or "idea"
 // are as likely to be prose, and display names aren't checked at all.
 const LANE_ID_TOKEN = '[a-z0-9]+(?:-[a-z0-9]+)+'
@@ -41,6 +43,10 @@ describe('agent prompt lint', () => {
     it('names only lane ids that exist on the fixture board', () => {
       const unknownLaneIds = mentionedLaneIds(content).filter((laneId) => !fixtureLaneIds.has(laneId))
       expect(unknownLaneIds).toEqual([])
+    })
+
+    it('contains no SQL', () => {
+      expect(content).not.toMatch(SQL_PATTERN)
     })
 
     it('hard-codes no real database path', () => {

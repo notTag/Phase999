@@ -26,6 +26,7 @@ import { prepareStorage, type OpenStorage } from './storage/backend.js'
 import { DATABASE_FILE_NAME, StateRepository } from './storage/stateRepository.js'
 import { sqliteStorage, type StateStorage } from './storage/storage.js'
 import { assertTrustedSenderUrl, isAppPageUrl } from './trustedSender.js'
+import { ticketTrackerOf } from './ticketTracker.js'
 import { addTicketImages, attachmentsRootOf, resolveAttachmentPath } from './ticketImages.js'
 import { assertDatabaseRenamed, migrateLegacyUserData } from './userDataMigration.js'
 import { API_KEY_PROVIDERS } from '../src/shared/apiKeys.js'
@@ -434,7 +435,7 @@ const registerIpc = (storage: StateStorage) => {
     homeDirectory: app.getPath('home'),
     attachmentsRoot,
     startedAt: APP_STARTED_AT,
-    databasePath,
+    ticketTracker: () => ticketTrackerOf(backend, app.getPath('userData')),
     scriptDatabasePath: usesApi ? undefined : databasePath,
     tabExitMarkerDirectory: path.join(app.getPath('userData'), 'tab-exits'),
     pickDirectory: async (caller) => {

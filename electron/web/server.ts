@@ -23,6 +23,7 @@ import { ApiError } from '../storage/apiClient.js'
 import { prepareStorage, type OpenStorage } from '../storage/backend.js'
 import { DATABASE_FILE_NAME } from '../storage/stateRepository.js'
 import type { StateStorage } from '../storage/storage.js'
+import { ticketTrackerOf } from '../ticketTracker.js'
 import { attachmentsRootOf, resolveAttachmentPath } from '../ticketImages.js'
 import { assertDatabaseRenamed, migrateLegacyUserData } from '../userDataMigration.js'
 import { IPC_CHANNELS, type IpcChannel } from '../../src/shared/bridgeApi.js'
@@ -170,7 +171,7 @@ export const startWebServer = async (options: WebServerOptions): Promise<Running
     homeDirectory: homedir(),
     attachmentsRoot,
     startedAt: new Date().toISOString(),
-    databasePath,
+    ticketTracker: () => ticketTrackerOf(backend, options.userDataPath),
     scriptDatabasePath: backend.backend === 'api' ? undefined : databasePath,
     tabExitMarkerDirectory: path.join(options.userDataPath, 'tab-exits'),
     pickDirectory: options.pickDirectory ?? chooseFolderWithOsascript,

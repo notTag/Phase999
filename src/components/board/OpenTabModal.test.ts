@@ -33,6 +33,7 @@ const RUNNING_TICKET = {
 }
 const boardTickets = ref([RUNNING_TICKET])
 const startLeadOrchestrator = vi.fn()
+const ticketTrackerProblem = vi.fn(async (_notStarted: string): Promise<string | undefined> => undefined)
 const store = {
   state: {},
   refresh: async () => undefined,
@@ -41,6 +42,7 @@ const store = {
   readLeadMarkdownContext: async () => undefined,
   lanesWithAgentFileText: async () => [],
   startLeadOrchestrator,
+  ticketTrackerProblem,
   error: null as string | null
 }
 
@@ -208,6 +210,15 @@ describe('OpenTabModal', () => {
     await flushPromises()
     expect(section(modal, 0).get('[role="alert"]').text()).toBe("Couldn't start the Lead: claude was not found")
     expect(runButton(modal).attributes('disabled')).toBeUndefined()
+  })
+
+  it('starts no Lead while the ticket tracker is unknown (#342)', async () => {
+    ticketTrackerProblem.mockImplementationOnce(async (notStarted) => `${notStarted} not started: no answer`)
+    const modal = await mountModal()
+    await runButton(modal).trigger('click')
+    await flushPromises()
+    expect(section(modal, 0).get('[role="alert"]').text()).toBe('Lead orchestrator not started: no answer')
+    expect(startLeadOrchestrator).not.toHaveBeenCalled()
   })
 
   it('reports a failed start on the board when the modal was closed meanwhile', async () => {

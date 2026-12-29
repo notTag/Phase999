@@ -717,9 +717,12 @@ None
 
 ### Open
 
-- Who moves #342 to In Development once #341 is merged? The design is done, and the ticket is held in Design until then
+None
 
 ### Answered
+
+- Who moves #342 to In Development once #341 is merged? The design is done, and the ticket is held in Design until then
+	- Answer (2026-12-29): #341 was merged as PR #400 and the ticket was then moved to In Development
 
 - Where do the "not live" lines go in a prompt?
 	- Answer (Design agent): right after the project lines for orchestrators and right after the ticket details for ticket agents

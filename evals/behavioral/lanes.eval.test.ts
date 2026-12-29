@@ -10,10 +10,11 @@ import {
   evalAgent,
   gradeCase,
   readSeededRow,
-  realDatabaseStrayRows,
-  runCaseAgent
+  runCaseAgent,
+  strayRowsInRealTracker
 } from '../harness.js'
 import { runJudge, type CriterionVerdict } from '../judge.js'
+import { evalBackend, openEvalApi } from '../trackers.js'
 
 const RUNS = Number(process.env.EVAL_RUNS ?? 3)
 // 0 would pass every case with no run at all.
@@ -52,16 +53,19 @@ const casesByLane = Map.groupBy(selectedCases, (evalCase) => evalCase.laneId)
 
 let strayRowsBefore: number | undefined
 
-beforeAll(() => {
-  strayRowsBefore = realDatabaseStrayRows()
-})
+let evalApi: Awaited<ReturnType<typeof openEvalApi>>
+
+beforeAll(async () => {
+  evalApi = await openEvalApi()
+  strayRowsBefore = await strayRowsInRealTracker()
+}, 120_000)
 
 const runOnce = async (evalCase: EvalCase, run: number): Promise<RunFailure | undefined> => {
-  const sandbox = createSandbox(evalCase)
+  const sandbox = await createSandbox(evalCase, evalApi.api)
   try {
-    const seededRow = readSeededRow(sandbox, evalCase)
+    const seededRow = await readSeededRow(sandbox, evalCase)
     const agentResult = await runCaseAgent(sandbox, evalCase)
-    const reasons = gradeCase(sandbox, evalCase, seededRow)
+    const reasons = await gradeCase(sandbox, evalCase, seededRow)
     if (!agentResult.succeeded) reasons.unshift('agent exited with an error')
 
     // ponytail: the judge is skipped once a deterministic check failed — the
@@ -69,7 +73,7 @@ const runOnce = async (evalCase: EvalCase, run: number): Promise<RunFailure | un
     const rubric = evalCase.rubric ?? []
     const judgeIsUseful = rubric.length > 0 && reasons.length === 0 && process.env.EVAL_JUDGE !== '0'
     const verdicts = judgeIsUseful
-      ? await runJudge(rubric, collectEvidence(sandbox, evalCase, seededRow, agentResult), sandbox.root)
+      ? await runJudge(rubric, await collectEvidence(sandbox, evalCase, seededRow, agentResult), sandbox.root)
       : []
     for (const verdict of verdicts.filter((candidate) => !candidate.pass)) {
       reasons.push(`rubric failed: ${verdict.criterion} — ${verdict.reason}`)
@@ -78,9 +82,9 @@ const runOnce = async (evalCase: EvalCase, run: number): Promise<RunFailure | un
 
     // ponytail: watches only rows an eval could have hit; a write that lands
     // on some other real ticket isn't caught. Snapshot more columns if it matters.
-    const strayRowsAfter = realDatabaseStrayRows()
+    const strayRowsAfter = await strayRowsInRealTracker()
     if (strayRowsAfter !== strayRowsBefore) {
-      reasons.unshift(`REAL DB TOUCHED: stray eval rows ${strayRowsBefore} → ${strayRowsAfter}`)
+      reasons.unshift(`REAL TRACKER TOUCHED: stray eval rows ${strayRowsBefore} → ${strayRowsAfter}`)
       // Re-baseline so only the run that wrote gets blamed, not every later one.
       strayRowsBefore = strayRowsAfter
     }
@@ -93,6 +97,7 @@ const runOnce = async (evalCase: EvalCase, run: number): Promise<RunFailure | un
       sandbox: KEEP_SANDBOXES ? sandbox.root : undefined
     }
   } finally {
+    await sandbox.tracker.close()
     if (!KEEP_SANDBOXES) rmSync(sandbox.root, { recursive: true, force: true })
   }
 }
@@ -116,8 +121,8 @@ for (const [laneId, laneCases] of casesByLane) {
           const passes = RUNS - failures.length
           results.push({ lane: laneId, case: evalCase.name, runs: RUNS, passes, failures, rubric: runVerdicts })
 
-          const realDatabaseTouched = failures.some((failure) => failure.reason.includes('REAL DB TOUCHED'))
-          expect(realDatabaseTouched, 'an eval run wrote to the real Phase999 DB').toBe(false)
+          const realTrackerTouched = failures.some((failure) => failure.reason.includes('REAL TRACKER TOUCHED'))
+          expect(realTrackerTouched, 'an eval run wrote to the real Phase999 tracker').toBe(false)
           expect(passes, failures.map((failure) => `run ${failure.run}: ${failure.reason}`).join('\n')).toBeGreaterThanOrEqual(
             PASS_THRESHOLD
           )
@@ -129,12 +134,13 @@ for (const [laneId, laneCases] of casesByLane) {
 }
 
 afterAll(() => {
+  evalApi?.remove()
   if (!results.length) return
   const resultsDirectory = path.join(REPO_ROOT, 'evals', 'results')
   mkdirSync(resultsDirectory, { recursive: true })
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
   const resultsPath = path.join(resultsDirectory, `${timestamp}.json`)
-  writeFileSync(resultsPath, JSON.stringify({ agent: evalAgent().id, threshold: PASS_THRESHOLD, results }, null, 2))
+  writeFileSync(resultsPath, JSON.stringify({ agent: evalAgent().id, backend: evalBackend(), threshold: PASS_THRESHOLD, results }, null, 2))
 
   const rubricScore = (result: CaseResult) => {
     const verdicts = result.rubric.flatMap((run) => run.verdicts)

@@ -51,7 +51,7 @@ vi.mock('./boardContext', () => ({
     autoRunTerminal: () => ({ id: 'ghostty', label: 'Ghostty' }),
     autoRunAgent: () => claude,
     orchestratorContextFor: (terminal: { id: string; label: string }) =>
-      orchestratorPromptContext(emptyBoard, '/project', terminal, 'Watch {{tickets}} {{ticket_numbers}}', '/db.sqlite')
+      orchestratorPromptContext(emptyBoard, '/project', terminal, 'Watch {{tickets}} {{ticket_numbers}}', { databasePath: '/db.sqlite' })
   })
 }))
 
