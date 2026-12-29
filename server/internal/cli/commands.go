@@ -19,7 +19,7 @@ type edit map[string]any
 
 var updateOptions = []string{
 	"title", "description-file", "append-description-file", "branch", "worktree",
-	"labels", "images-file", "next-lane", "to", "from",
+	"labels", "images-file", "next-lane", "waits-for", "hold-lane", "to", "from",
 }
 
 var checklistOptions = []string{"add", "done", "undone", "file"}
@@ -227,6 +227,9 @@ func createTicket(ctx context.Context, board board, options options, _ []string)
 	if labels := splitList(options["labels"]); len(labels) > 0 {
 		fields["labels"] = labels
 	}
+	if err := board.addWait(ctx, edit(fields), options); err != nil {
+		return nil, err
+	}
 	var created ticket
 	if err := board.client.send(ctx, http.MethodPost, "/v1/tickets", fields, &created); err != nil {
 		return nil, err
@@ -248,7 +251,7 @@ func updateTicket(ctx context.Context, board board, options options, positionals
 	if options.has("next-lane") && options.has("to") {
 		return nil, errors.New("--next-lane cannot be combined with --to: the move clears it.")
 	}
-	edit, err := board.editFrom(options)
+	edit, err := board.editFrom(ctx, options)
 	if err != nil {
 		return nil, err
 	}
@@ -258,7 +261,7 @@ func updateTicket(ctx context.Context, board board, options options, positionals
 	return board.saveEdit(ctx, edit, options, positionals)
 }
 
-func (board board) editFrom(options options) (edit, error) {
+func (board board) editFrom(ctx context.Context, options options) (edit, error) {
 	edit := edit{}
 	var err error
 	if options.has("title") {
@@ -298,7 +301,36 @@ func (board board) editFrom(options options) (edit, error) {
 			}
 		}
 	}
-	return edit, nil
+	return edit, board.addWait(ctx, edit, options)
+}
+
+func (board board) addWait(ctx context.Context, edit edit, options options) error {
+	if options.has("waits-for") {
+		edit["waitsFor"] = nil
+		if len(splitList(options["waits-for"])) > 0 {
+			numbers, err := parseTicketNumbers([]string{options["waits-for"]})
+			if err != nil {
+				return err
+			}
+			for _, number := range numbers {
+				if _, err := board.ticketFields(ctx, strconv.FormatInt(number, 10), []string{"id"}); err != nil {
+					return err
+				}
+			}
+			edit["waitsFor"] = numbers
+		}
+	}
+	if options.has("hold-lane") {
+		edit["holdLaneId"] = nil
+		if options["hold-lane"] != "" {
+			laneID, err := board.laneIDOf(options["hold-lane"])
+			if err != nil {
+				return err
+			}
+			edit["holdLaneId"] = laneID
+		}
+	}
+	return nil
 }
 
 func textOrNull(text string) any {

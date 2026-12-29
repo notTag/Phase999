@@ -1,6 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite'
 
-import { isLaneRunner, isNextLaneRule, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type LaneRunner, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
+import { isLaneRunner, isNextLaneRule, isTicketNumberList, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type LaneRunner, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
 
 export type Row = Record<string, unknown>
 
@@ -49,6 +49,12 @@ export const nextLaneRulesJson = (rules: NextLaneRule[] | undefined) => {
   const storedRows = rules.map(({ rule, laneId }) => ({ rule, laneId }))
   return JSON.stringify(storedRows)
 }
+
+const ticketNumbersFromJson = (value: unknown): number[] | undefined => {
+  const parsed = parseJson<unknown>(value, undefined)
+  return isTicketNumberList(parsed) && parsed.length > 0 ? parsed : undefined
+}
+const ticketNumbersJson = (numbers: number[] | undefined) => (numbers?.length ? JSON.stringify(numbers) : null)
 
 export const LEGACY_DEFAULT_ORCHESTRATOR_PROMPT_COLUMN = 'default_agent_orchestrator_prompt'
 
@@ -125,6 +131,8 @@ export const ticketFromRow = (row: Row): Ticket => ({
   lanePosition: row.lane_position == null ? undefined : Number(row.lane_position),
   lanePositionLaneId: asText(row.lane_position_lane_id),
   machine: asNonEmptyText(row.machine),
+  waitsFor: ticketNumbersFromJson(row.waits_for_json),
+  holdLaneId: asText(row.hold_lane_id),
   nextLaneRules: nextLaneRulesFromJson(row.next_lane_rules_json)
 })
 
@@ -218,5 +226,7 @@ export const ticketValues = (projectPath: string, ticket: Ticket): SQLInputValue
   ticket.lanePosition ?? null,
   ticket.lanePositionLaneId ?? null,
   ticket.machine ?? '',
-  nextLaneRulesJson(ticket.nextLaneRules)
+  nextLaneRulesJson(ticket.nextLaneRules),
+  ticketNumbersJson(ticket.waitsFor),
+  ticket.holdLaneId ?? null
 ]

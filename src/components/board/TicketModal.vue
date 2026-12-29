@@ -4,6 +4,7 @@ import { graphPanelStyle, ticketModalExpanded, ticketModalSectionsOpen, vEdgeRes
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import GraphPanelResizeHandle from '@/components/GraphPanelResizeHandle.vue'
 import ModelField from '@/components/ModelField.vue'
+import TicketWaitFields from './TicketWaitFields.vue'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
 import FullAutoToggle from './FullAutoToggle.vue'
 import HeadlessOrchestratorStatus from './HeadlessOrchestratorStatus.vue'
@@ -198,6 +199,13 @@ const editTicket = (ticket: Ticket, patch: TicketPatch) => {
   if (editsOpenTicket) rememberValuesBeforeEdit(ticket, patch)
   const saving = store.updateTicket(projectPath.value, ticket.id, patch)
   void trackFieldSave(saving)
+}
+
+const saveTicketWait = (patch: TicketPatch) => {
+  rememberValuesBeforeEdit(props.ticket, patch)
+  const saving = store.updateTicket(projectPath.value, props.ticket.id, patch)
+  void trackFieldSave(saving)
+  return saving
 }
 
 type DraftField =
@@ -970,6 +978,8 @@ defineExpose({
             :project-path="projectPath"
             :machine-ref="openTicketMachine"
           />
+
+          <TicketWaitFields v-if="!hidesModalField('waitsFor')" :ticket="ticket" :save="saveTicketWait" />
 
           <template v-if="!hidesModalField('nextLane')">
             <p class="field-group-caption">When it's done</p>

@@ -279,18 +279,19 @@ func TestEnsureSchemaRunsOnceAcrossServers(t *testing.T) {
 	board := testsupport.ConnectPostgres(t, databaseURL)
 	versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
 	users := postgresLines(t, board, "SELECT id || '|' || name || '|' || (created_at ~ '^[0-9-]{10}T[0-9:]{8}\\.[0-9]{3}Z$') FROM users")
-	if !slices.Equal(versions, []string{"12"}) || !slices.Equal(users, []string{"local|Local|true"}) {
+	if !slices.Equal(versions, []string{"13"}) || !slices.Equal(users, []string{"local|Local|true"}) {
 		t.Fatalf("#338: got versions %q and users %q", versions, users)
 	}
 }
+
+const dropLaneRunners = "ALTER TABLE swim_lanes DROP COLUMN agent_runner, DROP COLUMN orchestrator_runner, DROP COLUMN agent_script_path, DROP COLUMN orchestrator_script_path;"
 
 func TestEnsureSchemaAddsTheLaneRunnerColumns(t *testing.T) {
 	databaseURL := testsupport.NewPostgresURL(t)
 	if err := openGateway(t, databaseURL).EnsureSchema(ctx); err != nil {
 		t.Fatal(err)
 	}
-	testsupport.ExecPostgres(t, databaseURL, `ALTER TABLE swim_lanes
-		DROP COLUMN agent_runner, DROP COLUMN orchestrator_runner, DROP COLUMN agent_script_path, DROP COLUMN orchestrator_script_path;`+boardRows)
+	testsupport.ExecPostgres(t, databaseURL, dropLaneRunners+boardRows)
 	for range 2 {
 		if err := openGateway(t, databaseURL).EnsureSchema(ctx); err != nil {
 			t.Fatal(err)
@@ -303,10 +304,39 @@ func TestEnsureSchemaAddsTheLaneRunnerColumns(t *testing.T) {
 	}
 }
 
+func TestEnsureSchemaUpgradesVersion12(t *testing.T) {
+	const dropTicketWaits = "ALTER TABLE tickets DROP COLUMN waits_for_json, DROP COLUMN hold_lane_id; UPDATE schema_meta SET version = 12;"
+	wantColumns := []string{"agent_runner", "agent_script_path", "hold_lane_id", "orchestrator_runner", "orchestrator_script_path", "variables_json", "waits_for_json"}
+	cases := []struct{ name, statements string }{
+		{"with variables", dropTicketWaits},
+		{"without variables", dropTicketWaits + "ALTER TABLE projects DROP COLUMN variables_json"},
+		{"without lane runners", dropTicketWaits + dropLaneRunners},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			databaseURL := testsupport.NewPostgresURL(t)
+			gateway := openGateway(t, databaseURL)
+			if err := gateway.EnsureSchema(ctx); err != nil {
+				t.Fatal(err)
+			}
+			testsupport.ExecPostgres(t, databaseURL, testCase.statements)
+			if err := gateway.EnsureSchema(ctx); err != nil {
+				t.Fatalf("#392: %v", err)
+			}
+			board := testsupport.ConnectPostgres(t, databaseURL)
+			versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
+			columns := postgresLines(t, board, "SELECT DISTINCT column_name::text FROM information_schema.columns WHERE table_name IN ('projects', 'swim_lanes', 'tickets') AND column_name IN ('agent_runner', 'agent_script_path', 'hold_lane_id', 'orchestrator_runner', 'orchestrator_script_path', 'variables_json', 'waits_for_json') ORDER BY 1")
+			if !slices.Equal(versions, []string{"13"}) || !slices.Equal(columns, wantColumns) {
+				t.Fatalf("#392: got versions %q and columns %q", versions, columns)
+			}
+		})
+	}
+}
+
 func TestEnsureSchemaRefusesOtherDatabases(t *testing.T) {
 	cases := []struct{ name, statements, message string }{
 		{"older version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (11)", "[11]"},
-		{"newer version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (13)", "[13]"},
+		{"newer version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (14)", "[14]"},
 		{"tables without a version", "CREATE TABLE other (id int)", "no schema version"},
 		{"empty version table", "CREATE TABLE schema_meta (version bigint)", "no schema version"},
 	}

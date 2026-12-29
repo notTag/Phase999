@@ -47,6 +47,7 @@ import {
   type WorkflowStoreEntry,
   type WorkflowStoreVersion,
   type WorkflowSummary,
+  waitRefusal,
   withoutLaneVisits,
   workflowAfterDeleting
 } from '../../src/shared/projectTypes.js'
@@ -724,6 +725,7 @@ export class StateRepository {
     // get distinct numbers. UNIQUE (project_path, number) is the backstop.
     const created = this.transaction(() => {
       const numbered = { ...ticket, number: this.nextTicketNumber(projectPath) }
+      this.assertWaitAllowed(projectPath, numbered)
       this.insertTicketRow(projectPath, numbered)
       return this.readTicket(ticket.id)
     })
@@ -740,11 +742,45 @@ export class StateRepository {
       const patch = patchFor(patchSource, current)
       const stamp = 'updatedAt' in patch ? {} : { updatedAt: new Date().toISOString() }
       const merged = { ...current, ...patch, ...stamp } as Ticket
+      this.assertWaitAllowed(projectPath, merged, current)
       this.updateTicketRow(projectPath, merged)
       return { ticket: this.readTicket(id), projectPath }
     })
     this.patchBaseline((baseline) => withStoredTicket(baseline, updated.projectPath, updated.ticket))
     return updated.ticket
+  }
+
+  settleTicketWait(id: string, awaited: number[], remaining: number[]): Ticket | null {
+    const settled = this.transaction(() => {
+      const [row] = this.select('SELECT project_path FROM tickets WHERE id = ?', [id])
+      if (!row) return null
+      const { ticket: current, projectPath } = this.readTicketWithProject(id)
+      if (!sameRow(current.waitsFor ?? [], awaited)) return null
+      const holdLaneId = remaining.length > 0 ? current.holdLaneId : undefined
+      const updatedAt = new Date().toISOString()
+      this.updateTicketRow(projectPath, { ...current, waitsFor: remaining, holdLaneId, updatedAt })
+      return { ticket: this.readTicket(id), projectPath }
+    })
+    if (!settled) return null
+    this.patchBaseline((baseline) => withStoredTicket(baseline, settled.projectPath, settled.ticket))
+    return settled.ticket
+  }
+
+  private assertWaitAllowed(projectPath: string, next: Ticket, previous?: Ticket) {
+    const { waitsFor, holdLaneId } = previous ?? {}
+    const isWaitChanged = !sameRow([next.waitsFor, next.holdLaneId], [waitsFor, holdLaneId])
+    if (!isWaitChanged) return
+    const ticketRows = this.select('SELECT * FROM tickets WHERE project_path = ?', [projectPath])
+    const lanes = this.lanesOf(projectPath).map(({ lane }) => lane)
+    const refusal = waitRefusal({
+      ticketNumber: next.number,
+      previous: { waitsFor, holdLaneId },
+      next,
+      tickets: ticketRows.map(ticketFromRow),
+      lanes,
+      projectPath
+    })
+    if (refusal) throw new Error(refusal)
   }
 
   moveTicket(id: string, { toLaneId, fromLaneId, patch = {} }: TicketMove): { ticket: Ticket; fromLaneId: string } {
@@ -760,6 +796,7 @@ export class StateRepository {
       const laneExists = toLaneId === UNASSIGNED_LANE_ID || this.lane(projectPath, toLaneId) !== undefined
       if (!laneExists) throw new Error(`Lane ${toLaneId} does not exist.`)
       const patched = { ...current, ...patchFor(patch, current) } as Ticket
+      this.assertWaitAllowed(projectPath, patched, current)
       const landed = ticketLandedInLane(patched, toLaneId, new Date().toISOString())
       this.updateTicketRow(projectPath, landed)
       return { ticket: this.readTicket(id), projectPath, fromLaneId: current.laneId }
@@ -2456,8 +2493,8 @@ export class StateRepository {
          branch_name, labels_json, checklist_json, agent_run_json, external_id, external_url,
          worktree_path, pull_request_url, pull_request_state, pull_request_merged_at, full_auto, external_links_json, move_to_lane_id, version,
          agent_id, model, images_json, move_rules, move_rules_passed_lane_id, ready_lane_id,
-         lane_position, lane_position_lane_id, machine, next_lane_rules_json, id
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         lane_position, lane_position_lane_id, machine, next_lane_rules_json, waits_for_json, hold_lane_id, id
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [...ticketValues(projectPath, ticketWithFullAuto), ticket.id]
     )
   }
@@ -2472,7 +2509,7 @@ export class StateRepository {
          pull_request_state = ?, pull_request_merged_at = ?, full_auto = ?, external_links_json = ?, move_to_lane_id = ?,
          version = ?, agent_id = ?, model = ?, images_json = ?, move_rules = ?,
          move_rules_passed_lane_id = ?, ready_lane_id = ?, lane_position = ?, lane_position_lane_id = ?, machine = ?,
-         next_lane_rules_json = ?
+         next_lane_rules_json = ?, waits_for_json = ?, hold_lane_id = ?
        WHERE id = ?`,
       [...ticketValues(projectPath, ticket), ticket.id]
     )

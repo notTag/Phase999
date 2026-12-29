@@ -2,6 +2,7 @@ import {
   isLaneRunner,
   isUuid,
   isNextLaneRule,
+  isTicketNumberList,
   type AutoRunTicketLaunch,
   type HeadlessScriptRequest,
   type LaneScriptLaunch,
@@ -111,7 +112,8 @@ const TICKET_PATCH_FIELDS: Record<keyof TicketWritePatch, true> = {
   assigneeId: true, checklist: true, agentId: true, model: true, agentRun: true, externalId: true,
   externalUrl: true, fullAuto: true, externalLinks: true, moveToLaneId: true, version: true,
   images: true, moveRules: true, moveRulesPassedLaneId: true, readyLaneId: true,
-  lanePosition: true, lanePositionLaneId: true, machine: true, nextLaneRules: true
+  lanePosition: true, lanePositionLaneId: true, machine: true, nextLaneRules: true,
+  waitsFor: true, holdLaneId: true
 }
 const LANE_PATCH_FIELDS: Record<keyof LaneWritePatch, true> = {
   name: true, agentPrompt: true, agentFilePath: true, orchestratorPrompt: true,
@@ -136,7 +138,8 @@ const OPTIONAL_TEXT_KEYS = new Set([
   'machine',
   'orchestratorHost',
   'agentScriptPath',
-  'orchestratorScriptPath'
+  'orchestratorScriptPath',
+  'holdLaneId'
 ])
 const LANE_RUNNER_KEYS = new Set(['agentRunner', 'orchestratorRunner'])
 const PROJECT_STATUSES: ProjectStatus[] = ['active', 'ongoing', 'paused', 'completed', 'archived', 'hidden', 'unknown']
@@ -158,6 +161,7 @@ const isPatchFieldValid = (allowedKeys: Set<string>, key: string, fieldValue: un
   if (LANE_RUNNER_KEYS.has(key)) return fieldValue == null || isLaneRunner(fieldValue)
   if (key === 'graphPosition') return fieldValue == null || isGraphPosition(fieldValue)
   if (key === 'autoRunRemotePaths') return fieldValue == null || isTextRecord(fieldValue)
+  if (key === 'waitsFor') return fieldValue == null || isTicketNumberList(fieldValue)
   if (key === 'nextLaneRules') return fieldValue == null || isNextLaneRuleList(fieldValue)
   return true
 }

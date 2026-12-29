@@ -7,7 +7,7 @@ import { isScriptPathRooted, type LaneSection } from '@/shared/projectTypes'
 const props = defineProps<{ section: LaneSection; path: string; lockedReason?: string }>()
 const emit = defineEmits<{ input: [event: Event]; change: [] }>()
 
-const SHARED_VARIABLES = ['PHASE999_PROJECT_PATH', 'PHASE999_DATABASE_PATH', 'PHASE999_LANE_ID', 'PHASE999_LANE_NAME']
+const SHARED_VARIABLES = ['PHASE999_PROJECT_PATH', 'PHASE999_DATABASE_PATH (empty when the board is on a server)', 'PHASE999_LANE_ID', 'PHASE999_LANE_NAME']
 const TICKET_VARIABLES = [
   'PHASE999_TICKET_ID',
   'PHASE999_TICKET_NUMBER',

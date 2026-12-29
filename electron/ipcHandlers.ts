@@ -154,6 +154,7 @@ import {
   isRemoteMachine,
   isSessionWindowChoice,
   LOCAL_MACHINE,
+  isTicketNumberList,
   isUuid,
   needsOwnWindows,
   orchestratorTabTitle,
@@ -205,6 +206,7 @@ export interface HandlerDependencies {
   // Runs recorded as running before this moment belong to a process that is gone.
   startedAt: string
   databasePath: string
+  scriptDatabasePath?: string
   tabExitMarkerDirectory: string
   // Absolute path of the chosen folder, or null when the user cancels.
   pickDirectory: (caller: CallContext) => Promise<string | null>
@@ -752,6 +754,12 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
   const scriptTabOpenedAt = new Map<string, number>()
 
+  const closeFinishedScriptTab = async (targetId: string, title: string) => {
+    if (markedExitCode(tabExitMarkerDirectory, title) === undefined) return
+    const find = await findTab(targetId, title, { runOsascript })
+    if (find.outcome === 'found') await closeEndedTab(targetId, title, find.reference, { runOsascript })
+  }
+
   const checkedScriptPaths = (lane: SwimLane, sections: LaneSection[]): Partial<Record<LaneSection, string>> => {
     const paths = sections.map((section) => [section, checkedLaneScript(lane, section, dependencies.homeDirectory)])
     return Object.fromEntries(paths)
@@ -810,6 +818,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const rejection = patchRejection(TICKET_PATCH_KEYS, patch)
       if (rejection !== undefined) throw invalidPatchError('ticket', rejection)
       return toPlainJson(await repository.updateTicket(id, patch as TicketWritePatch))
+    },
+
+    'ticket:settle-wait': async (payload, { repository }) => {
+      const { id, awaited, remaining } = (payload ?? {}) as { id?: unknown; awaited?: unknown; remaining?: unknown }
+      const areNumberLists = isTicketNumberList(awaited) && isTicketNumberList(remaining)
+      const onlyShortens = areNumberLists && remaining.every((number) => awaited.includes(number))
+      if (typeof id !== 'string' || !onlyShortens) throw new Error('Invalid ticket wait payload.')
+      return toPlainJson(await repository.settleTicketWait(id, awaited, remaining))
     },
 
     'ticket:delete': async (payload, { repository }) => {
@@ -1310,7 +1326,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const scriptLane = scripts && (await savedLane(repository, normalized, scripts.laneId))
       const scriptPaths = scriptLane && checkedScriptPaths(scriptLane, scriptSections)
       const scriptTickets = runsTicketScripts && scripts ? await savedTickets(repository, normalized, scripts.ticketIds) : []
-      const scriptBoard = scriptLane && { projectPath: normalized, databasePath: dependencies.databasePath, lane: scriptLane }
+      const scriptBoard = scriptLane && { projectPath: normalized, databasePath: dependencies.scriptDatabasePath, lane: scriptLane }
       const remotePathByMachine = (remotePaths ?? {}) as Record<string, unknown>
       const settings = await machineSettingsOf(repository)
 
@@ -1410,6 +1426,10 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         orchestratorTabs: [...onOrchestratorMachine(orchestratorLaunch), ...orchestratorScriptTabs()],
         leadTabs: onOrchestratorMachine(leadOrchestratorLaunch)
       }
+      if (runsOrchestratorScript) {
+        const orchestratorTitles = sessionTabs.orchestratorTabs.flatMap(({ title }) => title ?? [])
+        for (const title of orchestratorTitles) await closeFinishedScriptTab(targetId, title).catch(() => undefined)
+      }
       const windowGroups = groupSessionTabs(sessionTabs, sessionWindowsFor(targetId, sessionWindows))
       await launchInFrontOf(caller, targetId, () => runCommands(normalized, windowGroups, isHandoff === true))
       const scriptTabs = [...(runsTicketScripts ? ticketTabs : []), ...(runsOrchestratorScript ? sessionTabs.orchestratorTabs : [])]
@@ -1435,7 +1455,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const normalized = await assertScannedProjectPath(repository, projectPath)
       const lane = await savedLane(repository, normalized, laneId)
       const scriptPath = checkedLaneScript(lane, section, dependencies.homeDirectory)
-      const board = { projectPath: normalized, databasePath: dependencies.databasePath, lane }
+      const board = { projectPath: normalized, databasePath: dependencies.scriptDatabasePath, lane }
       const launch = { runId, scriptPath, homeDirectory: dependencies.homeDirectory }
       if (section === 'orchestrator') {
         const environment = orchestratorScriptEnvironment(board, ticketIds)

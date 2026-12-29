@@ -713,6 +713,11 @@
   width: 100%;
 }
 
+.ticket-waits > select {
+  width: 100%;
+  font-size: 0.85rem;
+}
+
 .ticket-links li a {
   flex: 1;
   min-width: 0;
@@ -1098,6 +1103,16 @@ span.ticket-image-thumb {
 
 .auto-run-modal.is-two-column {
   width: min(760px, 100%);
+}
+
+.modal p.held-explanation {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 0.85rem;
+}
+
+.auto-run-modal p.held-explanation {
+  margin: -8px 0 16px;
 }
 
 .auto-run-title {

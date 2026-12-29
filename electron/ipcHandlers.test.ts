@@ -77,6 +77,7 @@ const setUp = async (sourceLanes: SwimLane[] = [reviewLane]) => {
     attachmentsRoot: path.join(root, 'attachments'),
     startedAt: new Date().toISOString(),
     databasePath: path.join(root, 'phase999.sqlite'),
+    scriptDatabasePath: usesApi ? undefined : path.join(root, 'phase999.sqlite'),
     tabExitMarkerDirectory: path.join(root, 'tab-exits'),
     pickDirectory: async () => null,
     writeClipboard: () => undefined,

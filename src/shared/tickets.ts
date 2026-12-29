@@ -209,6 +209,8 @@ export interface Ticket {
   lanePosition?: number
   lanePositionLaneId?: string
   machine?: string
+  waitsFor?: number[]
+  holdLaneId?: string
   laneVisits?: LaneVisit[]
 }
 

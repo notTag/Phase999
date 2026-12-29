@@ -22,7 +22,7 @@ import { endProcesses, type KillSignal } from './agentSessionKill.js'
 const MAX_OUTPUT_CHARACTERS = 1024 * 1024
 const DROPPED_OUTPUT_NOTE = '[earlier output dropped]\n'
 const INHERITED_OUTPUT_GRACE_MS = 1000
-const FINISHED_SCRIPT_LIFETIME_MS = 10 * 60 * 1000
+const MAX_KEPT_FINISHES = 100
 const SIGNAL_EXIT_CODE_BASE = 128
 
 export type ScriptEnvironment = Record<string, string>
@@ -66,7 +66,7 @@ export const checkedLaneScript = (lane: SwimLane, section: LaneSection, homeDire
 
 export interface ScriptBoard {
   projectPath: string
-  databasePath: string
+  databasePath?: string
   lane: SwimLane
 }
 
@@ -120,6 +120,12 @@ interface HeadlessScript {
 }
 
 const headlessScripts = new Map<string, HeadlessScript>()
+
+const dropOldestFinishes = () => {
+  const finishedRunIds = [...headlessScripts].flatMap(([runId, { finish }]) => (finish ? [runId] : []))
+  const surplusCount = Math.max(0, finishedRunIds.length - MAX_KEPT_FINISHES)
+  for (const runId of finishedRunIds.slice(0, surplusCount)) headlessScripts.delete(runId)
+}
 
 const signalGroup = (child: ChildProcess, signal: NodeJS.Signals | 0): boolean => {
   if (child.pid === undefined) return false
@@ -194,7 +200,7 @@ export const runHeadlessScript = ({
     const finishWith = (exitCode: number) => {
       if (script.finish) return
       script.finish = { exitCode, output: collectedOutput(), stopped: script.stopRequested }
-      setTimeout(() => headlessScripts.delete(runId), FINISHED_SCRIPT_LIFETIME_MS).unref()
+      dropOldestFinishes()
       resolve(script.finish)
     }
     child.on('error', (error) => {

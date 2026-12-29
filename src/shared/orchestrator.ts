@@ -2,6 +2,7 @@ import type { SwimLane } from './tickets.js'
 import { type BoardVariable, type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } from './board.js'
 import { isFullAuto, laneHasAgentWork, promptRules, rulesToPrompt, withGlobalRules } from './moveRules.js'
 import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, filledStandingAnswersSection, fillTokens, fillVariables, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext, withDatabasePathReplaced, withLiveDatabasePath } from './agents.js'
+import { DEFAULT_HOLD_LANE_ID } from './ticketWaits.js'
 import { plural } from './github.js'
 import { laneRunner } from './laneRunner.js'
 import { RELEASE_LANE_ID } from './release.js'
@@ -408,9 +409,11 @@ export const orchestratorPromptTokenHelp = (): string => {
   return ['Variables:', ...tokenLines].join('\n')
 }
 
-const ticketStateQuery = (where: string, quotedDatabasePath: string): string => {
+const ticketStateQuery = (where: string, quotedDatabasePath: string, extraColumns: string[] = []): string => {
+  const selectedExtraColumns = extraColumns.map((column) => `${column}, `).join('')
   const ticketSql = [
-    "SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '$.tabTitle') AS tab_title, description FROM tickets",
+    "SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '$.tabTitle') AS tab_title, " +
+      `${selectedExtraColumns}description FROM tickets`,
     where
   ].join(' ')
   const ticketQuery = `sqlite3 -readonly ${quotedDatabasePath} ${shellQuote(ticketSql)}`
@@ -421,11 +424,20 @@ export const ticketStateSection = (
   laneId: string,
   projectPath: string,
   quotedDatabasePath: string,
-  placement?: MachinePlacement
+  placement?: MachinePlacement,
+  extraColumns: string[] = []
 ): string => {
   if (orchestratorIsRemote(placement)) return `Ticket state: ${reachableFromOrchestrator(placement)}`
-  const ticketState = ticketStateQuery(watchedTicketsWhere(projectPath, laneId), quotedDatabasePath)
+  const ticketState = ticketStateQuery(watchedTicketsWhere(projectPath, laneId), quotedDatabasePath, extraColumns)
   return laneId === RELEASE_LANE_ID ? [ticketState, MERGED_WITHOUT_RUN_NOTE].join('\n') : ticketState
+}
+
+const heldTicketsRule = `Held tickets: a ticket whose waits_for_json is set doesn't start in its hold_lane_id lane (no value means ${DEFAULT_HOLD_LANE_ID}) or any later lane. It has no agent there on purpose. The app starts it once the tickets it waits for are finished, so don't report it as missing an agent, start it, or ask the user to move it.`
+
+const ticketStateWithWaits = (...[laneId, projectPath, quotedDatabasePath, placement]: Parameters<typeof ticketStateSection>): string => {
+  const waitColumns = ['waits_for_json', 'hold_lane_id']
+  const ticketState = ticketStateSection(laneId, projectPath, quotedDatabasePath, placement, waitColumns)
+  return orchestratorIsRemote(placement) ? ticketState : [ticketState, heldTicketsRule].join('\n')
 }
 
 const orchestratorPollStep = (lane: SwimLane): string => {
@@ -492,7 +504,7 @@ const orchestratorPromptParts = (
     machine: placementFacts(context.placement, context.terminalLabel),
     projectPath: context.projectPath,
     projectName: context.projectName || context.projectPath,
-    ticketState: ticketStateSection(lane.id, context.projectPath, databasePath, context.placement),
+    ticketState: ticketStateWithWaits(lane.id, context.projectPath, databasePath, context.placement),
     laneInstructions: laneInstructionsSection(lane.orchestratorPrompt),
     ...nextLaneTokenValues(lane.nextLaneId, context.lanes)
   }

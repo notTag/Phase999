@@ -11,6 +11,7 @@ export const api = {
   cancelScan: vi.fn(async () => undefined),
   createTicket: vi.fn(),
   updateTicket: vi.fn(),
+  settleTicketWait: vi.fn(),
   deleteTicket: vi.fn(),
   createLane: vi.fn(),
   updateLane: vi.fn(),

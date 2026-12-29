@@ -20,6 +20,12 @@ import { useLaneClock } from './board/laneClock'
 import LaunchProblemBlock from './board/LaunchProblemBlock.vue'
 import type { TicketLaunchProblem } from './board/useLaunchProblems'
 
+interface TicketWait {
+  label: string
+  explanation: string
+  held: boolean
+}
+
 const props = defineProps<{
   ticket: Ticket
   cardFields: TicketCardField[]
@@ -32,6 +38,7 @@ const props = defineProps<{
   assigneeName: string
   launching?: boolean
   launchProblem?: TicketLaunchProblem
+  wait?: TicketWait
 }>()
 
 const machines = useMachinesStore()
@@ -179,6 +186,12 @@ const showsLaneTime = computed(() => showsField('laneTime') && timeInLane.value 
         class="full-auto-badge ready-badge"
         :title="`Finished in this lane. Ready to move to ${readyLaneName}`"
       >ready → {{ readyLaneName }}</span>
+      <span
+        v-if="wait"
+        class="full-auto-badge waits-badge"
+        :class="{ 'is-held': wait.held }"
+        :title="wait.explanation"
+      >{{ wait.label }}</span>
     </h3>
     <LaunchProblemBlock
       v-if="launchProblem"

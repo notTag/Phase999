@@ -49,14 +49,21 @@ export const laneScriptRefusal = async ({
   }
 }
 
-export const isOrchestratorScriptTabRunning = async (lane: SwimLane, projectPath: string): Promise<boolean> => {
-  const [outcome] = await phase999Api.scriptOutcomes([{ tabTitle: orchestratorTabTitle(lane, projectPath) }])
-  return outcome === 'running'
-}
-
 export const isHeadlessScriptRunning = async (run: Pick<HeadlessOrchestratorRun, 'runId'>): Promise<boolean> => {
   const [outcome] = await phase999Api.scriptOutcomes([{ runId: run.runId }])
   return outcome === 'running'
+}
+
+export const isOrchestratorScriptRunning = async (
+  lane: SwimLane,
+  projectPath: string,
+  headlessRun: HeadlessOrchestratorRun | undefined
+): Promise<boolean> => {
+  const tabRef = { tabTitle: orchestratorTabTitle(lane, projectPath) }
+  const isHeadlessScript = isScriptRun(headlessRun) && headlessRun?.status === 'running'
+  const runRefs = isHeadlessScript ? [tabRef, { runId: headlessRun.runId }] : [tabRef]
+  const outcomes = await phase999Api.scriptOutcomes(runRefs)
+  return outcomes.includes('running')
 }
 
 export const finishedScriptRun = (run: TicketAgentRun, finish: ScriptFinish, at: string): TicketAgentRun => {
@@ -127,7 +134,7 @@ const finishedOrchestratorStatus = ({ exitCode, stopped }: ScriptFinish): Headle
   return exitCode === 0 ? 'ended' : 'failed'
 }
 
-export const finishedOrchestratorScriptRun = (run: HeadlessOrchestratorRun, finish: ScriptFinish): HeadlessOrchestratorRun => ({
+const finishedOrchestratorScriptRun = (run: HeadlessOrchestratorRun, finish: ScriptFinish): HeadlessOrchestratorRun => ({
   ...run,
   at: new Date().toISOString(),
   status: finishedOrchestratorStatus(finish),
@@ -175,10 +182,26 @@ const interruptedScriptRun = (run: TicketAgentRun, at: string): TicketAgentRun =
   output: run.output || SCRIPT_INTERRUPTED_OUTPUT
 })
 
+const isPastLaunch = (startedAt: string, checkedAt: number, appStartedAt: number): boolean => {
+  const startedAtMs = Date.parse(startedAt)
+  return startedAtMs < appStartedAt || checkedAt - startedAtMs > STALE_RUN_MS
+}
+
 const isGoneScriptOver = (run: TicketAgentRun, checkedAt: number, appStartedAt: number): boolean => {
   if (run.mode === 'terminal' && run.launchedAt !== undefined) return true
-  const startedAt = Date.parse(run.startedAt ?? run.at)
-  return startedAt < appStartedAt || checkedAt - startedAt > STALE_RUN_MS
+  return isPastLaunch(run.startedAt ?? run.at, checkedAt, appStartedAt)
+}
+
+export const endedOrchestratorScriptRun = async (
+  run: HeadlessOrchestratorRun,
+  checkedAt: number,
+  appStartedAt: number
+): Promise<HeadlessOrchestratorRun | undefined> => {
+  const [outcome] = await phase999Api.scriptOutcomes([{ runId: run.runId }]).catch((): ScriptOutcome[] => [])
+  if (outcome === undefined || outcome === 'running') return undefined
+  if (outcome !== 'gone') return finishedOrchestratorScriptRun(run, outcome)
+  const isOver = isPastLaunch(run.startedAt, checkedAt, appStartedAt)
+  return isOver ? { ...run, status: 'ended', at: new Date(checkedAt).toISOString() } : undefined
 }
 
 const endedScriptRun = (run: TicketAgentRun, outcome: ScriptOutcome, checkedAt: number, appStartedAt: number) => {

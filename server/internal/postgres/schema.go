@@ -10,8 +10,10 @@ import (
 )
 
 const (
-	CurrentSchemaVersion = 12
+	CurrentSchemaVersion = 13
 	LocalUserID          = "local"
+
+	ticketWaitsSchemaVersion = 13
 
 	localUserName        = "Local"
 	schemaAdvisoryLockID = 999338
@@ -28,6 +30,10 @@ var columnAdditions = []struct{ table, column, statement string }{
 	{"projects", "variables_json", `ALTER TABLE projects ADD COLUMN variables_json text COLLATE "C"`},
 	{"swim_lanes", "agent_runner", laneRunnerColumnsSQL},
 }
+
+const addTicketWaits = `
+	ALTER TABLE tickets ADD COLUMN waits_for_json text COLLATE "C", ADD COLUMN hold_lane_id text COLLATE "C";
+	UPDATE schema_meta SET version = 13`
 
 //go:embed schema.sql
 var schemaSQL string
@@ -132,6 +138,10 @@ func requireCurrentVersion(ctx context.Context, tx pgx.Tx, tableNames map[string
 	}
 	if len(versions) == 0 {
 		return errNoVersion
+	}
+	if len(versions) == 1 && versions[0] == ticketWaitsSchemaVersion-1 {
+		_, err := tx.Exec(ctx, addTicketWaits)
+		return err
 	}
 	if len(versions) > 1 || versions[0] != CurrentSchemaVersion {
 		return fmt.Errorf("the Postgres schema version is %v, but this server needs %d: run the server build that matches the database, or point DATABASE_URL at an empty one", versions, CurrentSchemaVersion)

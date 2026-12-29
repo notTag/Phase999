@@ -1,7 +1,16 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { NOTHING_RUNS_REASON, laneLaunchPlan, type Phase999State, type SwimLane, type TicketAgentRun } from '@/shared/projectTypes'
+import {
+  NOTHING_RUNS_REASON,
+  laneLaunchPlan,
+  type HeadlessOrchestratorRun,
+  type Phase999State,
+  type ScriptOutcome,
+  type ScriptRunRef,
+  type SwimLane,
+  type TicketAgentRun
+} from '@/shared/projectTypes'
 import { scriptLaunchOf } from '@/stores/agentRuns'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
@@ -78,6 +87,43 @@ describe('#380 Full auto handoffs', () => {
     api.scriptOutcomes.mockResolvedValue(['running'])
     await handOff({ orchestratorRunner: 'script', orchestratorScriptPath: '~/o.sh' })
     expect(api.autoRunLane.mock.calls[0].at(-1)).toBeUndefined()
+  })
+})
+
+describe('#380 headless orchestrator scripts', () => {
+  const orchestratorFields: Partial<SwimLane> = { orchestratorRunner: 'script', orchestratorScriptPath: '~/o.sh' }
+  const runStartedAt = (startedAt: string): HeadlessOrchestratorRun => ({
+    agentId: '', sessionName: 'orchestrator', startedAt, at: startedAt, status: 'running', output: '', runner: 'script', runId: RUN_ID
+  })
+  const withRun = (state: Phase999State, run: HeadlessOrchestratorRun): Phase999State => {
+    const preferences = { ...useProjectsStore().boardPreferences(PROJECT_PATH), headlessOrchestrators: { dev: run } }
+    return { ...state, boardPreferences: { [PROJECT_PATH]: preferences } }
+  }
+  const headlessOutcome = (outcome: ScriptOutcome) =>
+    api.scriptOutcomes.mockImplementation(async (runs: ScriptRunRef[]) => runs.map(({ runId }) => (runId ? outcome : 'gone')))
+
+  it('keeps a Full auto launch from opening a second copy in a tab', async () => {
+    const run = runStartedAt(new Date().toISOString())
+    headlessOutcome('running')
+    const store = useProjectsStore()
+    store.state = withRun(stateWithDevLane('prd', orchestratorFields), run)
+    api.refreshProjectState.mockResolvedValue(withRun(stateWithDevLane('dev', orchestratorFields), run))
+    await store.refresh()
+    await flushLaunches()
+    await flushLaunches()
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(api.autoRunLane.mock.calls[0].at(-1)).toBeUndefined()
+  })
+
+  it.each([
+    ['a script the main process has not registered yet', new Date().toISOString(), 'running'],
+    ['a script from before the app started', '2020-01-01T00:00:00.000Z', 'ended']
+  ])('reconciles %s', async (_case, startedAt, status) => {
+    headlessOutcome('gone')
+    const store = useProjectsStore()
+    store.state = withRun(stateWithDevLane('prd', orchestratorFields), runStartedAt(startedAt))
+    await store.reconcileAgentRuns()
+    expect(store.headlessOrchestratorRun(PROJECT_PATH, 'dev')?.status).toBe(status)
   })
 })
 

@@ -51,6 +51,8 @@ var ticketFields = []field{
 	{"lanePosition", "lane_position", number},
 	{"lanePositionLaneId", "lane_position_lane_id", optionalText},
 	{"machine", "machine", textOrBlank},
+	{"waitsFor", "waits_for_json", ticketNumbers},
+	{"holdLaneId", "hold_lane_id", optionalText},
 	{"nextLaneRules", "next_lane_rules_json", rules},
 	{"laneVisits", LaneVisitsColumn, laneVisits},
 }

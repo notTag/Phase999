@@ -11,6 +11,7 @@ import { resolveAutoRunTerminal, TERMINAL_TARGETS } from '@/shared/openInTargets
 import { useMachinesStore } from '@/stores/machines'
 import { useOpenInStore } from '@/stores/openIn'
 import type { ProjectHandoffs, ProjectsStore } from '@/stores/projects'
+import { withoutHeldTickets } from '@/stores/ticketWaits'
 import {
   agentResumeCommand,
   agentSupportsResume,
@@ -76,12 +77,12 @@ import {
   type Ticket,
   type TicketAgentRun
 } from '@/shared/projectTypes'
-import { launchKey } from '@/shared/launchProblem'
+import { autoRunKey, launchKey } from '@/shared/launchProblem'
 import {
+  endedOrchestratorScriptRun,
   endedScriptRuns,
-  finishedOrchestratorScriptRun,
   isHeadlessScriptRunning,
-  isOrchestratorScriptTabRunning,
+  isOrchestratorScriptRunning,
   laneScriptRefusal,
   SCRIPT_INTERRUPTED_OUTPUT,
   startHeadlessOrchestratorScript
@@ -123,9 +124,6 @@ const groupByMachine = (entries: HeadlessAutoRunEntry[]) => {
   }
   return groups
 }
-
-// Lane ids repeat across projects (every board has `in-pr`), so a run is keyed by both.
-const autoRunKey = (projectPath: string, laneId: string) => `${projectPath}\n${laneId}`
 
 // Handoffs that arrived while their lane was launching. The move is already in
 // state, so no later diff would see it again: they run when the lane frees up.
@@ -380,9 +378,12 @@ const launchHandoffGroup = async (
   return laneHandoffs
 }
 
-export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoffs: ProjectHandoffs[]): Promise<void> {
-  if (projectHandoffs.length === 0) return
+export async function startFullAutoHandoffs(store: ProjectsStore, requestedHandoffs: ProjectHandoffs[]): Promise<void> {
+  const projectHandoffs = withoutHeldTickets(store, requestedHandoffs)
+  const requestedKeys = requestedHandoffs.flatMap(({ handoffs }) => handoffLaunchKeys(handoffs))
   const launchKeys = projectHandoffs.flatMap(({ handoffs }) => handoffLaunchKeys(handoffs))
+  unmarkLaunching(store, requestedKeys.filter((key) => !launchKeys.includes(key)))
+  if (projectHandoffs.length === 0) return
   const underWayKeys = new Set<string>()
   markLaunching(store, launchKeys)
   try {
@@ -517,7 +518,7 @@ export async function autoRunLane(
     const leadOrchestratorLaunch = launchesLead ? leadOrchestrator : undefined
     const wantsOrchestratorScript = scripts?.runsOrchestrator ?? false
     const isScriptAlreadyRunning =
-      wantsOrchestratorScript && lane !== undefined && (await isOrchestratorScriptTabRunning(lane, path))
+      wantsOrchestratorScript && lane !== undefined && (await isOrchestratorScriptRunning(lane, path, store.headlessOrchestratorRun(path, laneId)))
     const runsOrchestratorScript = wantsOrchestratorScript && !isScriptAlreadyRunning
     const opensScripts = scripts !== undefined && (scripts.runsTickets || runsOrchestratorScript)
     const scriptLaunch = opensScripts ? { ...scripts, runsOrchestrator: runsOrchestratorScript } : undefined
@@ -756,7 +757,7 @@ const headlessOrchestratorOnlyNotice = (start: HeadlessOrchestratorStart, laneNa
   if (start.failure) return null
   if (start.isScript) {
     return start.wasAlreadyRunning
-      ? `The ${laneName} headless orchestrator is still running, so its script was not started.`
+      ? `The ${laneName} orchestrator is still running, so its script was not started.`
       : 'Auto Run started the headless orchestrator script.'
   }
   if (start.wasAlreadyRunning) return `The ${laneName} headless orchestrator is already running.`
@@ -790,7 +791,9 @@ const headlessOrchestratorScriptStart = async (
   const lane = boardLaneById(store.board(path), laneId)
   if (!lane) return { note: '', isScript: true, failure: 'Orchestrator script not started: its lane is no longer on the board.' }
   try {
-    const alreadyRunning = await isOrchestratorAlive(path, store.headlessOrchestratorRun(path, laneId))
+    const headlessRun = store.headlessOrchestratorRun(path, laneId)
+    const isScriptRunning = await isOrchestratorScriptRunning(lane, path, headlessRun)
+    const alreadyRunning = isScriptRunning || (await isOrchestratorAlive(path, headlessRun))
     if (alreadyRunning) {
       const note = ' (its orchestrator is still running, so the script was not started)'
       return { note, isScript: true, wasAlreadyRunning: true }
@@ -975,21 +978,21 @@ const reconcileOrchestratorScript = async (
   store: ProjectsStore,
   path: string,
   laneId: string,
-  run: HeadlessOrchestratorRun
+  run: HeadlessOrchestratorRun,
+  startedAt: number
 ): Promise<void> => {
   if (run.status !== 'running') return
-  const [outcome] = await phase999Api.scriptOutcomes([{ runId: run.runId }]).catch(() => [])
-  if (outcome === undefined || outcome === 'running') return
-  const endedRun: HeadlessOrchestratorRun =
-    outcome === 'gone' ? { ...run, status: 'ended', at: new Date().toISOString() } : finishedOrchestratorScriptRun(run, outcome)
-  await store.saveHeadlessOrchestratorRun(path, laneId, endedRun)
+  const endedRun = await endedOrchestratorScriptRun(run, Date.now(), startedAt)
+  const storedRun = store.headlessOrchestratorRun(path, laneId)
+  const isStillMarkedRunning = storedRun?.runId === run.runId && storedRun?.status === 'running'
+  if (endedRun && isStillMarkedRunning) await store.saveHeadlessOrchestratorRun(path, laneId, endedRun)
 }
 
-const reconcileHeadlessOrchestrators = async (store: ProjectsStore, path: string): Promise<void> => {
+const reconcileHeadlessOrchestrators = async (store: ProjectsStore, path: string, startedAt: number): Promise<void> => {
   const runsByLaneId = store.boardPreferences(path).headlessOrchestrators ?? {}
   for (const [laneId, run] of Object.entries(runsByLaneId)) {
     if (isScriptRun(run)) {
-      await reconcileOrchestratorScript(store, path, laneId, run)
+      await reconcileOrchestratorScript(store, path, laneId, run, startedAt)
       continue
     }
     if (run.status !== 'running' || !run.backgroundId) continue
@@ -1289,7 +1292,7 @@ export async function reconcileAgentRuns(store: ProjectsStore): Promise<void> {
   const checkedAt = Date.now()
   const livenessBySessionId = await checkLocalSessions(store)
   for (const projectPath of Object.keys(store.state.boards ?? {})) {
-    await reconcileHeadlessOrchestrators(store, projectPath)
+    await reconcileHeadlessOrchestrators(store, projectPath, startedAt)
     const board = getBoard(store.state, projectPath)
     const markedRunning = [...runningAgentRuns(board.tickets), ...leftLaneAgentRuns(board.tickets)]
     const candidates = markedRunning.filter((ticket) => !store.agentRunning[ticket.id])

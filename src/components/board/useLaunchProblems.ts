@@ -1,6 +1,6 @@
 import { computed, watch } from 'vue'
 import { launchKey, launchProblemIn, type LaunchProblem, type PendingLaunchRetry } from '@/shared/launchProblem'
-import { boardLaneById, boardLanesWithUnassigned, type Ticket } from '@/shared/projectTypes'
+import { boardLaneById, boardLanesWithUnassigned, isHeld, type Ticket } from '@/shared/projectTypes'
 import { useBoardContext } from './boardContext'
 import { useLaneClock } from './laneClock'
 
@@ -33,7 +33,7 @@ export const useLaunchProblems = () => {
   const isLaunching = ({ id, laneId }: Ticket) => Boolean(store.launching[launchKey(id, laneId)])
 
   const launchProblemOf = (ticket: Ticket): TicketLaunchProblem | undefined => {
-    if (isLaunching(ticket) || store.agentRunning[ticket.id]) return undefined
+    if (isLaunching(ticket) || store.agentRunning[ticket.id] || isHeld(ticket, board.value)) return undefined
     const lane = boardLaneById(board.value, ticket.laneId)
     const problem = launchProblemIn(ticket, lane, agentFileLaneIds.value.has(ticket.laneId), laneClock.value)
     if (problem !== 'launch-failed') return problem && { problem }

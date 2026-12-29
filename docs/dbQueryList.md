@@ -8692,6 +8692,113 @@ pt ticket pr 397 --url <pr url> --state merged
 pt ticket move 397 --to in-dev --from in-pr
 ```
 
+## 2026-12-29 — ticket #392 Idea lane (session 0ad8f2d9)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. Ticket writes go through `bun run pt`.
+```sql
+.schema tickets
+.schema swim_lanes
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number,lane_id,title,description FROM tickets WHERE project_path='<repo>' AND number IN (372,384);
+SELECT number,lane_id,title,pull_request_state,full_auto FROM tickets WHERE project_path='<repo>' AND (number BETWEEN 338 AND 342 OR title LIKE '%depend%' OR title LIKE '%wait%' OR title LIKE '%block%');
+SELECT description FROM tickets WHERE number=342 AND project_path='<repo>';
+SELECT description FROM tickets WHERE number IN (127,389) AND project_path='<repo>';
+SELECT id,next_lane_id,full_auto,closes_ticket,waits_for_pull_request_merge,length(auto_run_json) FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket update 392 --append-description-file <scratchpad>/notes.md --branch t392-ticket-dependencies-a --worktree <repo>/.worktrees/t392
+pt ticket get 392 --fields lane_id,branch_name,worktree_path,description
+pt ticket move 392 --to prd --from idea
+```
+
+## 2026-12-29 — ticket #392 Product Requirements Document lane (session f0a17bae)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. Ticket writes go through `bun run pt`, except the Next Lane pick.
+```sql
+SELECT lane_id, move_to_lane_id, updated_at, length(description) FROM tickets WHERE id='<ticket>';
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (372,384,389,127);
+SELECT id,closes_ticket,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT count(DISTINCT project_path), sum(id='in-development'), sum(closes_ticket) FROM swim_lanes;
+SELECT number,lane_id,pull_request_state,pull_request_merged_at FROM tickets WHERE project_path='<repo>' AND number BETWEEN 338 AND 342;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+PRAGMA integrity_check;
+```
+```
+pt ticket update 392 --append-description-file <scratchpad>/prd-section.md --branch t392-ticket-dependencies-a --worktree <repo>/.worktrees/t392
+pt ticket get 392 --fields lane_id,move_to_lane_id,branch_name,worktree_path,description
+pt ticket move 392 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
+```
+
+## 2026-12-29 — ticket #392 Design lane (session 2302e95d)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. Ticket writes go through `bun run pt`.
+```sql
+SELECT lane_id,move_to_lane_id,full_auto,images_json,updated_at,length(description) FROM tickets WHERE id='<ticket>';
+SELECT id,name,closes_ticket,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT images_json FROM tickets WHERE project_path='<repo>' AND number=372;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket update 392 --images-file <scratchpad>/images.json --append-description-file <scratchpad>/design-section.md
+pt ticket get 392 --fields laneId,images,description
+pt ticket move 392 --to in-development --from <design>
+```
+
+## 2026-12-29 — ticket #392 In Development lane (session 2d9c1e0e)
+Schema version 13 adds two `tickets` columns, in SQLite and Postgres. A Postgres database on version 12 is upgraded when the server starts.
+```sql
+ALTER TABLE tickets ADD COLUMN waits_for_json TEXT;
+ALTER TABLE tickets ADD COLUMN hold_lane_id TEXT;
+-- Postgres
+ALTER TABLE tickets ADD COLUMN waits_for_json text COLLATE "C", ADD COLUMN hold_lane_id text COLLATE "C";
+UPDATE schema_meta SET version = 13;
+```
+App queries (`stateRepository.ts`, `waits.go`):
+```sql
+-- settleTicketWait: read, compare, then the full-row ticket UPDATE, in one IMMEDIATE transaction
+SELECT project_path FROM tickets WHERE id = ?;
+SELECT * FROM tickets WHERE id = ?;
+UPDATE tickets SET ..., waits_for_json = ?, hold_lane_id = ? WHERE id = ?;
+-- assertWaitAllowed, only when a write changes a wait
+SELECT * FROM tickets WHERE project_path = ?;
+SELECT * FROM swim_lanes WHERE project_path = ? ORDER BY position;
+-- The Go API, only when a write changes a wait
+SELECT path FROM projects WHERE path = $1 FOR NO KEY UPDATE;
+SELECT number, waits_for_json FROM tickets WHERE project_path = $1;
+SELECT id, full_auto FROM swim_lanes WHERE project_path = $1 AND id = $2 FOR KEY SHARE;
+-- Orchestrator ticket query: two more columns
+SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '$.tabTitle') AS tab_title, waits_for_json, hold_lane_id, description FROM tickets WHERE ...;
+```
+Live tracker, by this agent (`<repo>` and `<ticket>` as above; the ticket had left Design by then):
+```sql
+SELECT lane_id, move_to_lane_id, full_auto, pull_request_url FROM tickets WHERE id='<ticket>';
+SELECT version FROM schema_meta;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, ready_lane_id=NULL, branch_name='t392-ticket-dependencies-a', worktree_path='<repo>/.worktrees/t392', pull_request_url='<pr>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development';
+PRAGMA integrity_check;
+```
+Test data only: a throwaway SQLite database for the browser check, and Postgres test databases that the suites create and drop.
+
+## Ticket #392, Merge Request Review lane, 2026-12-29
+
+Live tracker, by this agent (`<repo>` = the main checkout path):
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=392; -- at start and before merging
+SELECT version FROM schema_meta;
+SELECT name FROM pragma_table_info('projects') WHERE name='variables_json';
+SELECT name FROM pragma_table_info('tickets') WHERE name IN ('waits_for_json','hold_lane_id');
+SELECT id, pull_request_url, pull_request_state FROM tickets WHERE project_path='<repo>' AND number=392;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, worktree_path=NULL, pull_request_state='merged', pull_request_merged_at='<merged at>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr'; -- after the merge
+PRAGMA integrity_check;
+```
+Copies only (deleted after): `.backup` of the live database, twice opened by this build for the 12 to 13 upgrade, one with `ALTER TABLE projects ADD COLUMN variables_json TEXT` first; then the `schema_meta`, `pragma_table_info` and `count(*)` reads above.
+Test data only: a throwaway SQLite database for the app run, written through the repository and `pt --user-data`.
+
 ## 2026-12-28 — ticket #380 Idea lane (session f46cd47f)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `74b55c5e-bc6a-4f70-b5cb-5602366df165`. No app queries changed.
 ```sql

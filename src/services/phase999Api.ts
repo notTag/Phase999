@@ -83,6 +83,10 @@ export const phase999Api = {
     return bridge().updateTicket(id, toPlainJson(withNullClears(patch)))
   },
 
+  settleTicketWait(id: string, awaited: number[], remaining: number[]): Promise<Ticket | null> {
+    return bridge().settleTicketWait(id, toPlainJson(awaited), toPlainJson(remaining))
+  },
+
   deleteTicket(id: string): Promise<void> {
     return bridge().deleteTicket(id)
   },

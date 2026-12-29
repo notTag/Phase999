@@ -121,6 +121,8 @@ CREATE TABLE tickets (
   lane_position INTEGER,
   lane_position_lane_id TEXT,
   machine TEXT NOT NULL DEFAULT '',
+  waits_for_json TEXT,
+  hold_lane_id TEXT,
   UNIQUE (project_path, number)
 );
 
@@ -283,4 +285,4 @@ BEGIN
   WHERE project_path = NEW.project_path AND lane_id = NEW.id;
 END;
 
-INSERT INTO schema_meta (version) VALUES (12);
+INSERT INTO schema_meta (version) VALUES (13);
