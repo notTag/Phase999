@@ -23,7 +23,7 @@ func sharedLanesFingerprint(sharedLanes []Row, prompts PromptsByLane) string {
 	canonicalLanes := make([]Row, 0, len(sharedLanes))
 	for _, lane := range sharedLanes {
 		canonicalLane := Row{legacyDefaultPromptColumn: ""}
-		maps.Copy(canonicalLane, lane)
+		maps.Copy(canonicalLane, withoutDefaultRunners(lane))
 		canonicalLanes = append(canonicalLanes, canonicalLane)
 	}
 	canonicalPrompts := make([][]string, 0, len(prompts))
@@ -32,6 +32,15 @@ func sharedLanesFingerprint(sharedLanes []Row, prompts PromptsByLane) string {
 		canonicalPrompts = append(canonicalPrompts, []string{laneID, lanePrompts.Agent, lanePrompts.Orchestrator})
 	}
 	return hashOf([]any{canonicalLanes, canonicalPrompts})
+}
+
+func withoutDefaultRunners(lane Row) Row {
+	chosen := maps.Clone(lane)
+	maps.DeleteFunc(chosen, func(column string, runner any) bool {
+		_, isRunnerColumn := defaultLaneRunners[column]
+		return isRunnerColumn && runner == ""
+	})
+	return chosen
 }
 
 func hashOf(value any) string {

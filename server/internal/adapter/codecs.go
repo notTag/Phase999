@@ -26,6 +26,10 @@ const (
 
 var PullRequestStates = []string{"open", "draft", "merged", "closed"}
 
+const defaultLaneRunner = "agent"
+
+var laneRunners = []string{defaultLaneRunner, "script", "none"}
+
 var semanticVersion = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$`)
 
 var jsonEscape = regexp.MustCompile(`\\(?:u202[89]|.)`)
@@ -36,6 +40,7 @@ var (
 	errNeedsWholeNumber = errors.New("must be a whole number")
 	errNeedsFlag        = errors.New("must be true or false")
 	errNeedsTextList    = errors.New("must be a list of text")
+	errNeedsLaneRunner  = errors.New("must be one of " + strings.Join(laneRunners, ", "))
 	errNeedsState       = errors.New("must be one of " + strings.Join(PullRequestStates, ", "))
 )
 
@@ -57,6 +62,7 @@ var (
 
 	textOrEmpty   = codec{read: readValue, store: storeTextOrBlank}
 	flagUnlessOff = codec{read: readFlag, store: storeFlagUnlessOff}
+	laneRunner    = codec{read: readFilledText, store: storeLaneRunner}
 	pollMinutes   = codec{read: readValue, store: storePollMinutes}
 	graphPoint    = storedJSON(isGraphPoint, "must be an object like {\"x\": 0, \"y\": 0}")
 	remotePaths   = storedJSON(decodes[map[string]string], "must be an object of text values")
@@ -190,6 +196,20 @@ func storeFlagUnlessOff(value json.RawMessage) (any, error) {
 		return int64(1), nil
 	}
 	return storeFlag(value)
+}
+
+func storeLaneRunner(value json.RawMessage) (any, error) {
+	if isNull(value) {
+		return "", nil
+	}
+	runner, _ := decode[string](value)
+	if !slices.Contains(laneRunners, runner) {
+		return nil, errNeedsLaneRunner
+	}
+	if runner == defaultLaneRunner {
+		return "", nil
+	}
+	return runner, nil
 }
 
 func storePollMinutes(value json.RawMessage) (any, error) {

@@ -4,8 +4,10 @@ import { findOpenInTarget } from '@/shared/openInTargets'
 import type { OpenSession, OpenTab } from '@/shared/openSessions'
 import {
   availableAgents,
+  canEndRunProcess,
   canResume,
   findAgent,
+  hasKillableAgentRun,
   LEAD_ORCHESTRATOR_RUN_KEY,
   type TabClose,
   type TabFind,
@@ -54,7 +56,7 @@ export const closeRefusal = (store: ProjectsStore, session: OpenSession): string
   const run = runningTicketOf(store, session)?.agentRun
   if (owner.kind !== 'ticket' || !run) return undefined
   if (run.startedAt !== owner.runStartedAt) return RUN_RESTARTED
-  return tab || run.sessionId ? undefined : NO_SESSION_ID
+  return tab || canEndRunProcess(run) ? undefined : NO_SESSION_ID
 }
 
 export const canResumeOnceClosed = (store: ProjectsStore, session: OpenSession): boolean => {
@@ -121,7 +123,7 @@ const closeTabSession = async (
 
   const isTabFound = find.outcome === 'found'
   const runningTicket = runningTicketOf(store, session)
-  const endsBySession = Boolean(runningTicket?.agentRun?.sessionId)
+  const endsBySession = runningTicket !== undefined && hasKillableAgentRun(runningTicket)
   if (!isTabFound && !endsBySession && !(await isTabGone(tab))) return notClosed(TAB_MISSING)
 
   if (runningTicket && endsBySession) {

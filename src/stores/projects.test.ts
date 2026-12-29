@@ -937,7 +937,7 @@ describe('Auto Run on a remote machine', () => {
 
     await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, '', REMOTE_PATHS)
 
-    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], true, undefined, '', REMOTE_PATHS, undefined, undefined, undefined)
+    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], true, undefined, '', REMOTE_PATHS, undefined, undefined, undefined, undefined)
     expect(storedRun(store)).toMatchObject({ host: MACHINE, cwd: worktreePath, status: 'running' })
     const ticket = getBoard(store.state, PROJECT_PATH).tickets[0]
     expect(ticket.worktreePath).toBeUndefined()
@@ -952,7 +952,7 @@ describe('Auto Run on a remote machine', () => {
 
     await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], false, orchestrator, MACHINE, REMOTE_PATHS)
 
-    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], false, orchestrator, MACHINE, REMOTE_PATHS, undefined, undefined, undefined)
+    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], false, orchestrator, MACHINE, REMOTE_PATHS, undefined, undefined, undefined, undefined)
     expect(store.notice).toContain('plus an orchestrator tab on Hetzner box')
   })
 

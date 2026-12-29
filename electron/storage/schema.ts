@@ -94,6 +94,10 @@ CREATE TABLE IF NOT EXISTS swim_lanes (
   auto_run_remote_paths_json TEXT,
   orchestrator_host TEXT NOT NULL DEFAULT '',
   next_lane_rules_json TEXT,
+  agent_runner TEXT NOT NULL DEFAULT '',
+  orchestrator_runner TEXT NOT NULL DEFAULT '',
+  agent_script_path TEXT NOT NULL DEFAULT '',
+  orchestrator_script_path TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (project_path, id)
 );
 
@@ -182,7 +186,7 @@ CREATE TABLE IF NOT EXISTS workflows (
 
 -- Global lane presets (#146), not tied to a board. lane_json holds a
 -- swim_lanes row minus project_path, position, graph_position_json,
--- stacks_below_previous and the machine-specific auto_run_host,
+-- stacks_below_previous, the script paths and the machine-specific auto_run_host,
 -- auto_run_remote_paths_json and orchestrator_host; the prompts travel as content because file paths are
 -- project-relative.
 CREATE TABLE IF NOT EXISTS lane_store (
@@ -297,6 +301,10 @@ export const ADDED_COLUMNS = [
   { table: 'swim_lanes', column: 'orchestrator_host', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'swim_lanes', column: 'next_lane_rules_json', definition: 'TEXT' },
   { table: 'tickets', column: 'next_lane_rules_json', definition: 'TEXT' },
+  { table: 'swim_lanes', column: 'agent_runner', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'swim_lanes', column: 'orchestrator_runner', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'swim_lanes', column: 'agent_script_path', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'swim_lanes', column: 'orchestrator_script_path', definition: "TEXT NOT NULL DEFAULT ''" },
   // NULL until the board's first workflow swap or create materializes "Default".
   { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' },
   { table: 'projects', column: 'default_workflow_id', definition: 'TEXT' },

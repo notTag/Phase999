@@ -1,5 +1,6 @@
 import type { SwimLane, Ticket } from './tickets.js'
 import type { LaneMarkdownKind } from './agents.js'
+import { laneRunner } from './laneRunner.js'
 import { type ProjectBoard, boardLaneById, effectiveNextLaneId, unconditionalNextLaneId, UNASSIGNED_LANE_ID } from './board.js'
 
 type FullAutoSetting = Pick<SwimLane, 'fullAuto'>
@@ -92,11 +93,16 @@ export const moveRule = (rules: string[], fromIndex: number, toIndex: number): s
   return movedRules
 }
 
+const runsAgentWork = (lane: SwimLane, hasAgentInstructions: boolean): boolean => {
+  const runner = laneRunner(lane, 'agent')
+  return runner === 'script' || (runner === 'agent' && hasAgentInstructions)
+}
+
 export const laneHasAgentWork = (lane: SwimLane, agentFileHasText = false): boolean =>
-  Boolean(lane.agentPrompt.trim()) || agentFileHasText
+  runsAgentWork(lane, Boolean(lane.agentPrompt.trim()) || agentFileHasText)
 
 export const laneMayHaveAgentWork = (lane: SwimLane): boolean =>
-  Boolean(lane.agentPrompt.trim() || lane.agentFilePath.trim())
+  runsAgentWork(lane, Boolean(lane.agentPrompt.trim() || lane.agentFilePath.trim()))
 
 export interface LaneHandoff {
   ticket: Ticket

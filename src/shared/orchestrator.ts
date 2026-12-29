@@ -3,6 +3,7 @@ import { type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } f
 import { isFullAuto, laneHasAgentWork, promptRules, rulesToPrompt, standingAnswersSection, withGlobalRules } from './moveRules.js'
 import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext, withDatabasePathReplaced, withLiveDatabasePath } from './agents.js'
 import { plural } from './github.js'
+import { laneRunner } from './laneRunner.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
 import { type AutoRunLaunchEntry, type HeadlessOrchestratorLaunch, type TerminalTab, HEADLESS_AUTO_RUN_ID, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
 
@@ -177,6 +178,7 @@ export interface OrchestratorPromptContext {
   appDefaultPrompt: string
   globalRules?: string[]
   standingAnswers?: string[]
+  ticketsRunScripts?: boolean
 }
 
 const THIS_MAC = 'this Mac'
@@ -430,6 +432,7 @@ const orchestratorPromptParts = (
   // match tab titles, which carry only the short suffix.
   const watchesSessions = context.terminalId === 'warp'
   const sessionPartFor = (sessionId: string | undefined): string => {
+    if (context.ticketsRunScripts) return ''
     if (watchesSessions) return isUuid(sessionId) ? ` — session ${sessionId}` : WARP_NO_SESSION_NOTE
     return sessionId ? ` — session ${tabSessionSuffix(sessionId)}` : ''
   }
@@ -552,6 +555,22 @@ const filledSavedPrompt = (
 const projectIdentityLines = (parts: OrchestratorPromptParts): string =>
   [`Project: ${parts.projectName}`, `Project id: ${parts.projectPath}`].join('\n')
 
+const ticketScriptsSection = (context: OrchestratorPromptContext, lane: SwimLane): string => {
+  if (!context.ticketsRunScripts) return ''
+  const resultSql = [
+    "SELECT number, id, lane_id, json_extract(agent_run_json, '$.status'), json_extract(agent_run_json, '$.exitCode') FROM tickets",
+    watchedTicketsWhere(context.projectPath, lane.id)
+  ].join(' ')
+  const resultQuery = `sqlite3 -readonly ${quotedTrackerDatabasePath(context.databasePath)} ${shellQuote(resultSql)}`
+  return [
+    "Ticket scripts (from the app; overrides what the prompt above says about this lane's ticket agents):",
+    "This lane's tickets are run by scripts, not agents. The scripts send no messages and can't receive any, so never wait for one.",
+    "Read each result from agent_run_json (number, ticket id, lane id, run status, exit code). The app records it within about a minute of the script ending: succeeded is exit code 0, failed is any other code, interrupted means it was stopped or its tab was closed.",
+    resultQuery,
+    'Each script moves its own ticket. A succeeded run whose ticket is still in this lane was left there by the script: report it to the user.'
+  ].join('\n')
+}
+
 export const orchestratorPrompt = (
   lane: SwimLane,
   entries: AutoRunLaunchEntry[],
@@ -563,7 +582,8 @@ export const orchestratorPrompt = (
   const prompt = [projectIdentityLines(parts), filledPrompt].join('\n\n')
   const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts)
   const promptWithFile = withAdditionalContext(prompt, filledOrchestratorFileContext)
-  return [promptWithFile, standingAnswersSection(context.standingAnswers)].filter(Boolean).join('\n\n')
+  const sections = [promptWithFile, ticketScriptsSection(context, lane), standingAnswersSection(context.standingAnswers)]
+  return sections.filter(Boolean).join('\n\n')
 }
 
 export const buildOrchestratorLaunch = (
@@ -630,7 +650,9 @@ const leadTabListing = (context: OrchestratorPromptContext): string => {
 
 const leadLaneLine = (lane: SwimLane, context: OrchestratorPromptContext, agentFileLaneIds: Set<string>): string => {
   const hasAgentWork = laneHasAgentWork(lane, agentFileLaneIds.has(lane.id))
-  const orchestratorPart = hasAgentWork ? ` — "${orchestratorTabTitle(lane, context.projectPath)}"` : ' — no agent work'
+  const hasOrchestrator = laneRunner(lane, 'orchestrator') === 'agent'
+  const orchestratorName = hasOrchestrator ? `"${orchestratorTabTitle(lane, context.projectPath)}"` : 'no lane orchestrator'
+  const orchestratorPart = hasAgentWork ? ` — ${orchestratorName}` : ' — no agent work'
   return `- ${lane.id} — ${lane.name}${orchestratorPart}`
 }
 

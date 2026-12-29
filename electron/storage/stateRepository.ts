@@ -58,6 +58,7 @@ import {
   decodeBlobs,
   jsonOrNull,
   laneFromRow,
+  laneRunnerColumn,
   leadOrchestratorSettingsFromRow,
   nextLaneRulesFromJson,
   nextLaneRulesJson,
@@ -213,7 +214,9 @@ const HELD_LANE_TEXT_COLUMNS = new Map<string, string>([
   ['currentAgentOrchestratorPrompt', 'current_agent_orchestrator_prompt'],
   ['orchestratorPrompt', 'orchestrator_prompt'],
   ['agentFilePath', 'agent_file_path'],
-  ['orchestratorFilePath', 'orchestrator_file_path']
+  ['orchestratorFilePath', 'orchestrator_file_path'],
+  ['agentScriptPath', 'agent_script_path'],
+  ['orchestratorScriptPath', 'orchestrator_script_path']
 ])
 
 const heldLaneTextRow = (patch: LaneWritePatch): Row => {
@@ -227,7 +230,10 @@ const heldLaneTextRow = (patch: LaneWritePatch): Row => {
 
 const LANE_STORE_LINK_COLUMNS = ['store_entry_id', 'synced_at', 'synced_fingerprint']
 const MACHINE_LANE_COLUMNS = ['auto_run_host', 'auto_run_remote_paths_json', 'orchestrator_host']
-const BOARD_LANE_COLUMNS = [...MACHINE_LANE_COLUMNS, 'agent_file_path', 'orchestrator_file_path', ...LANE_STORE_LINK_COLUMNS]
+const SCRIPT_PATH_COLUMNS = ['agent_script_path', 'orchestrator_script_path']
+const UNSHARED_LANE_COLUMNS = [...MACHINE_LANE_COLUMNS, ...SCRIPT_PATH_COLUMNS, ...LANE_STORE_LINK_COLUMNS]
+const BOARD_LANE_COLUMNS = [...UNSHARED_LANE_COLUMNS, 'agent_file_path', 'orchestrator_file_path']
+const DEFAULT_LANE_RUNNER_COLUMNS: Row = { agent_runner: '', orchestrator_runner: '' }
 const COLUMNS_OUTSIDE_WORKFLOW_EDITS = new Set(['project_path', ...BOARD_LANE_COLUMNS])
 
 const sameLaneRows = (liveRows: Row[], storedRows: Row[]): boolean => {
@@ -258,23 +264,28 @@ const sharedWorkflowLanes = (laneRows: Row[]): Row[] =>
     .filter((row) => !asBool(row.is_unassigned))
     .sort(byPositionThenId)
     .map((row) => {
-      const portableRow = withoutColumns(row, ['project_path', ...MACHINE_LANE_COLUMNS, ...LANE_STORE_LINK_COLUMNS])
+      const portableRow = withoutColumns(row, ['project_path', ...UNSHARED_LANE_COLUMNS])
       return withBlankPromptPaths(portableRow)
     })
 
 const sharedLaneRow = (laneRow: Row): Row => {
-  const portableRow = withoutColumns(laneRow, [...BOARD_LAYOUT_COLUMNS, ...MACHINE_LANE_COLUMNS, ...LANE_STORE_LINK_COLUMNS])
+  const portableRow = withoutColumns(laneRow, [...BOARD_LAYOUT_COLUMNS, ...UNSHARED_LANE_COLUMNS])
   return withBlankPromptPaths(portableRow)
 }
 
 
 const withPreV9FingerprintShape = (row: Row): Row => ({ [LEGACY_DEFAULT_ORCHESTRATOR_PROMPT_COLUMN]: '', ...row })
 
+const withoutDefaultRunners = (row: Row): Row => {
+  const defaultRunnerColumns = Object.keys(DEFAULT_LANE_RUNNER_COLUMNS).filter((column) => row[column] === '')
+  return withoutColumns(row, defaultRunnerColumns)
+}
+
 const withSortedKeys = (row: Row): Row =>
   Object.fromEntries(Object.entries(row).sort(([first], [second]) => first.localeCompare(second)))
 
 export const sharedLanesFingerprint = (sharedLanes: Row[], prompts: PromptsByLaneId): string => {
-  const canonicalLanes = sharedLanes.map(withPreV9FingerprintShape).map(withSortedKeys)
+  const canonicalLanes = sharedLanes.map(withoutDefaultRunners).map(withPreV9FingerprintShape).map(withSortedKeys)
   const laneIds = Object.keys(prompts).sort()
   const canonicalPrompts = laneIds.map((laneId) => [laneId, prompts[laneId].agent, prompts[laneId].orchestrator])
   const canonicalJson = JSON.stringify([canonicalLanes, canonicalPrompts])
@@ -1319,7 +1330,7 @@ export class StateRepository {
         [projectPath]
       )
       this.insertLaneRow({
-        ...withoutColumns(storedRow, LANE_STORE_LINK_COLUMNS),
+        ...withoutColumns(storedRow, [...LANE_STORE_LINK_COLUMNS, ...SCRIPT_PATH_COLUMNS]),
         id: laneId,
         name: laneName,
         project_path: projectPath,
@@ -1573,6 +1584,7 @@ export class StateRepository {
     const storedRow = parsedLaneRow(String(entry.lane_json))
     const boardOwnedColumns = onlyColumns(laneRow, [...BOARD_LAYOUT_COLUMNS, ...BOARD_LANE_COLUMNS])
     this.updateLaneRow(projectPath, laneId, {
+      ...DEFAULT_LANE_RUNNER_COLUMNS,
       ...withoutColumns(storedRow, ['id']),
       ...boardOwnedColumns,
       next_lane_id: this.nextLaneOnBoard(projectPath, storedRow.next_lane_id, laneRow.next_lane_id),
@@ -1926,7 +1938,9 @@ export class StateRepository {
     const sharedLanes = parseLaneRows(String(entry.lanes_json))
     const publishedPrompts = parseJson<PromptsByLaneId>(String(entry.prompts_json), {})
     const boardLanes = sharedLanes.map((row) => {
-      const boardRow: Row = { ...row, ...onlyColumns(currentById.get(String(row.id)), BOARD_LANE_COLUMNS), project_path: projectPath }
+      const sharedRow = withoutColumns(row, SCRIPT_PATH_COLUMNS)
+      const boardOwnedColumns = onlyColumns(currentById.get(String(row.id)), BOARD_LANE_COLUMNS)
+      const boardRow: Row = { ...sharedRow, ...boardOwnedColumns, project_path: projectPath }
       if (!asText(boardRow.store_entry_id)) return boardRow
       const lanePrompts = publishedPrompts[String(row.id)] ?? { agent: '', orchestrator: '' }
       return { ...boardRow, synced_fingerprint: laneFingerprint(boardRow, lanePrompts) }
@@ -2070,8 +2084,9 @@ export class StateRepository {
          auto_run_agent_id, auto_run_terminal_id, auto_run_worktrees, full_auto, closes_ticket, position, is_unassigned,
          auto_run_model, orchestrator_agent_id, orchestrator_model, next_lane_id,
          orchestrator_poll_minutes, orchestrator_poll_active, orchestrator_file_path, graph_position_json, stacks_below_previous,
-         auto_run_host, auto_run_remote_paths_json, orchestrator_host, next_lane_rules_json
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         auto_run_host, auto_run_remote_paths_json, orchestrator_host, next_lane_rules_json,
+         agent_runner, orchestrator_runner, agent_script_path, orchestrator_script_path
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(project_path, id) DO UPDATE SET
          name = excluded.name, agent_prompt = excluded.agent_prompt,
          agent_file_path = excluded.agent_file_path,
@@ -2086,7 +2101,9 @@ export class StateRepository {
          orchestrator_file_path = excluded.orchestrator_file_path, graph_position_json = excluded.graph_position_json,
          stacks_below_previous = excluded.stacks_below_previous,
          auto_run_host = excluded.auto_run_host, auto_run_remote_paths_json = excluded.auto_run_remote_paths_json,
-         orchestrator_host = excluded.orchestrator_host, next_lane_rules_json = excluded.next_lane_rules_json`,
+         orchestrator_host = excluded.orchestrator_host, next_lane_rules_json = excluded.next_lane_rules_json,
+         agent_runner = excluded.agent_runner, orchestrator_runner = excluded.orchestrator_runner,
+         agent_script_path = excluded.agent_script_path, orchestrator_script_path = excluded.orchestrator_script_path`,
       [
         lane.id,
         projectPath,
@@ -2114,7 +2131,11 @@ export class StateRepository {
         lane.autoRunHost ?? '',
         lane.autoRunRemotePaths ? JSON.stringify(lane.autoRunRemotePaths) : null,
         lane.orchestratorHost ?? '',
-        nextLaneRulesJson(lane.nextLaneRules)
+        nextLaneRulesJson(lane.nextLaneRules),
+        laneRunnerColumn(lane.agentRunner),
+        laneRunnerColumn(lane.orchestratorRunner),
+        lane.agentScriptPath ?? '',
+        lane.orchestratorScriptPath ?? ''
       ]
     )
   }

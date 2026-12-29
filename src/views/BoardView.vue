@@ -43,6 +43,8 @@ import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import { RELEASE_LANE_ID } from '@/shared/release'
 import { useMachinesStore } from '@/stores/machines'
+import { scriptLaunchOf } from '@/stores/agentRuns'
+import { laneScriptRefusal } from '@/stores/laneScripts'
 import { useReleaseStore } from '@/stores/release'
 import {
   autoRunUsesWorktrees,
@@ -55,6 +57,7 @@ import {
   headlessOrchestratorEntries,
   type HeadlessAutoRunEntry,
   buildOrchestratorLaunch,
+  buildScriptLaunch,
   orchestratorSessionName,
   carriedTickets,
   effectiveMachine,
@@ -65,6 +68,8 @@ import {
   joinNotices,
   knownSessionWindows,
   launchOnMachine,
+  laneLaunchPlan,
+  laneRunner,
   LOCAL_MACHINE,
   orchestratorAgentChoice,
   skippedRunsNotice,
@@ -77,6 +82,8 @@ import {
   UNASSIGNED_LANE_NAME,
   type Agent,
   type GraphPosition,
+  type LaneLaunchPlan,
+  type LaneScriptLaunch,
   type SessionWindowChoice,
   type SwimLane,
   type Ticket,
@@ -630,6 +637,8 @@ const autoRunConfirmLane = computed(() =>
   laneColumns.value.find((lane) => lane.id === autoRunConfirmRequest.value?.laneId)
 )
 
+const autoRunPlan = (lane: SwimLane) => laneLaunchPlan(lane, autoRunTicketCount(lane))
+
 const autoRunConfirmSplit = (lane: SwimLane) => {
   const ticketIds = autoRunConfirmRequest.value?.ticketIds
   if (!ticketIds) return autoRunSplit(lane)
@@ -638,7 +647,9 @@ const autoRunConfirmSplit = (lane: SwimLane) => {
 }
 
 const confirmAutoRunForLane = (lane: SwimLane) => {
-  autoRunConfirmRequest.value = { laneId: lane.id, startsOrchestratorOnly: autoRunTicketCount(lane) === 0 }
+  const plan = autoRunPlan(lane)
+  if (plan.blockedReason) return
+  autoRunConfirmRequest.value = { laneId: lane.id, startsOrchestratorOnly: plan.tickets === 'none' }
 }
 
 const confirmAutoRunForTicket = (ticket: Ticket) => {
@@ -690,12 +701,27 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
     if (skippedNotice) store.notice = skippedNotice
     return
   }
+  const { orchestrator } = laneLaunchPlan(lane, runnable.length)
+  const plan: LaneLaunchPlan = { orchestrator, tickets: startsOrchestratorOnly ? 'none' : laneRunner(lane, 'agent') }
+  const scriptRefusal = await laneScriptRefusal({
+    projectPath: projectPath.value,
+    lane,
+    plan,
+    tickets: runnable,
+    machineOfTicket: (ticket) => machineForRun(ticket, picks),
+    orchestratorMachine: picks.orchestratorMachine
+  })
+  if (scriptRefusal) {
+    store.error = scriptRefusal
+    return
+  }
+  const scripts = scriptLaunchOf(lane.id, plan, startsOrchestratorOnly ? split.runnable : runnable)
   // Launched tickets are unchecked so the next Auto Run doesn't relaunch them.
   deselectTickets(runnable.map((ticket) => ticket.id))
   const launch =
     picks.terminalId === HEADLESS_AUTO_RUN_ID
-      ? launchHeadlessAutoRun(lane, agent, picks, runnable, useWorktrees)
-      : launchTerminalAutoRun(lane, agent, picks, runnable, useWorktrees, sessionWindows)
+      ? launchHeadlessAutoRun(lane, agent, picks, runnable, useWorktrees, scripts)
+      : launchTerminalAutoRun(lane, agent, picks, runnable, useWorktrees, sessionWindows, scripts)
   // Shown whether or not the launch went ahead: a refused second Auto Run is the case this notice is for.
   void launch.then(() => {
     if (skippedNotice) store.notice = joinNotices(store.notice, skippedNotice)
@@ -707,10 +733,12 @@ const launchHeadlessAutoRun = async (
   agent: Agent,
   picks: AutoRunChoice,
   runnable: Ticket[],
-  useWorktrees: boolean
+  useWorktrees: boolean,
+  scripts: LaneScriptLaunch | undefined
 ) => {
   const boardPath = projectPath.value
-  const orchestratorChoice = headlessOrchestratorChoice(agent, picks)
+  const startsOrchestratorAgent = laneRunner(lane, 'orchestrator') === 'agent'
+  const orchestratorChoice = startsOrchestratorAgent ? headlessOrchestratorChoice(agent, picks) : undefined
   const orchestratorName = orchestratorChoice && orchestratorSessionName(orchestratorChoice.agent, lane, boardPath)
   const orchestratorHost = orchestratorChoice && remoteHostLabel(picks.orchestratorMachine)
   const agentFileContext = await store.readLaneMarkdownContext(boardPath, lane, 'agent')
@@ -721,17 +749,19 @@ const launchHeadlessAutoRun = async (
     const entry = buildHeadlessAutoRunEntry(ticket, lane, ticketPromptContext, useWorktrees)
     return { ...entry, machine }
   })
-  const orchestratorContext = orchestratorChoice && (await headlessOrchestratorContext(lane, entries, picks))
+  const launchedContext = orchestratorChoice && (await headlessOrchestratorContext(lane, entries, picks))
+  const ticketsRunScripts = scripts?.runsTickets ?? false
+  const orchestratorContext = launchedContext && { ...launchedContext, ticketsRunScripts }
   const orchestrator =
     orchestratorContext &&
-    buildHeadlessOrchestratorLaunch(lane, headlessOrchestratorEntries(entries), orchestratorChoice, orchestratorContext, picks.orchestratorMachine)
+    buildHeadlessOrchestratorLaunch(ticketsRunScripts ? { ...lane, orchestratorPollActive: true } : lane, headlessOrchestratorEntries(entries), orchestratorChoice, orchestratorContext, picks.orchestratorMachine)
   const lead =
     picks.startsLeadOrchestrator && orchestratorContext
       ? await leadLaunchInputs(boardPath, orchestratorChoice, orchestratorContext)
       : undefined
   const leadOrchestrator =
     lead && buildHeadlessLeadOrchestratorLaunch(lead.choice, lead.context, lead.board, picks.orchestratorMachine)
-  return store.autoRunLaneHeadless(boardPath, lane.id, agent.id, picks.model, entries, useWorktrees, orchestrator, leadOrchestrator)
+  return store.autoRunLaneHeadless(boardPath, lane.id, agent.id, picks.model, entries, useWorktrees, orchestrator, leadOrchestrator, scripts)
 }
 
 const headlessOrchestratorChoice = (agent: Agent, picks: AutoRunPicks) => {
@@ -760,26 +790,33 @@ const launchTerminalAutoRun = async (
   picks: AutoRunChoice,
   runnable: Ticket[],
   useWorktrees: boolean,
-  sessionWindows: SessionWindowChoice
+  sessionWindows: SessionWindowChoice,
+  scripts: LaneScriptLaunch | undefined
 ) => {
   const model = picks.model
   const chosenTerminal = TERMINAL_TARGETS.find((target) => target.id === picks.terminalId)
   const terminal = chosenTerminal ?? autoRunTerminal(lane)
   const boardPath = projectPath.value
   const generatedContext = orchestratorContextFor(terminal)
-  const orchestratorHost = remoteHostLabel(picks.orchestratorMachine)
+  const ticketsRunScripts = scripts?.runsTickets ?? false
+  const startsOrchestratorAgent = laneRunner(lane, 'orchestrator') === 'agent'
+  const orchestratorMachine = startsOrchestratorAgent ? picks.orchestratorMachine : LOCAL_MACHINE
+  const orchestratorHost = remoteHostLabel(orchestratorMachine)
   const orchestratorSettings = {
     orchestratorAgentId: picks.orchestratorAgentId || undefined,
     orchestratorModel: picks.orchestratorModel
   }
   const orchestratorChoice = orchestratorAgentChoice(orchestratorSettings, { agent, model }, agents.value)
-  const orchestratorName = orchestratorSessionName(orchestratorChoice.agent, lane, boardPath)
+  const orchestratorName = startsOrchestratorAgent
+    ? orchestratorSessionName(orchestratorChoice.agent, lane, boardPath)
+    : undefined
   const [agentFileContext, additionalContext, lanesWithAgentFileText] = await Promise.all([
     store.readLaneMarkdownContext(boardPath, lane, 'agent'),
     store.readLaneMarkdownContext(boardPath, lane, 'orchestrator'),
     store.lanesWithAgentFileText(boardPath, generatedContext.lanes)
   ])
   const launches = runnable.map((ticket) => {
+    if (ticketsRunScripts) return buildScriptLaunch(ticket, lane)
     const machine = machineForRun(ticket, picks)
     const ticketPromptContext = {
       ...promptContext(ticket),
@@ -792,19 +829,22 @@ const launchTerminalAutoRun = async (
     return launchOnMachine(launch, machine)
   })
   const machineRefs = launches.map(({ launch }) => launch.machine ?? LOCAL_MACHINE)
-  const remotePaths = machines.remotePathsFor(boardPath, [...machineRefs, picks.orchestratorMachine])
-  const ticketHost = watchedTicketsHost(machineRefs, picks)
+  const remotePaths = machines.remotePathsFor(boardPath, [...machineRefs, orchestratorMachine])
+  const ticketHost = ticketsRunScripts ? undefined : watchedTicketsHost(machineRefs, picks)
   const placement = { orchestratorHost, ticketHost }
-  const orchestratorContext = { ...generatedContext, placement, additionalContext, lanesWithAgentFileText }
+  const orchestratorContext = { ...generatedContext, placement, additionalContext, lanesWithAgentFileText, ticketsRunScripts }
   const leavesThisMac = Boolean(ticketHost || orchestratorHost)
-  const orchestratorLane = leavesThisMac ? { ...lane, orchestratorPollActive: true } : lane
-  const orchestrator = buildOrchestratorLaunch(
-    orchestratorLane,
-    launches,
-    orchestratorChoice.agent,
-    orchestratorContext,
-    orchestratorChoice.model
-  )
+  const needsPolling = leavesThisMac || ticketsRunScripts
+  const orchestratorLane = needsPolling ? { ...lane, orchestratorPollActive: true } : lane
+  const buildOrchestrator = () =>
+    buildOrchestratorLaunch(
+      orchestratorLane,
+      launches,
+      orchestratorChoice.agent,
+      orchestratorContext,
+      orchestratorChoice.model
+    )
+  const orchestrator = startsOrchestratorAgent ? buildOrchestrator() : undefined
   const lead = picks.startsLeadOrchestrator
     ? await leadLaunchInputs(boardPath, orchestratorChoice, orchestratorContext)
     : undefined
@@ -817,10 +857,13 @@ const launchTerminalAutoRun = async (
     launches,
     useWorktrees,
     orchestrator,
-    picks.orchestratorMachine,
+    orchestratorMachine,
     remotePaths,
     leadOrchestrator,
-    sessionWindows
+    sessionWindows,
+    false,
+    undefined,
+    scripts
   )
 }
 </script>
@@ -904,6 +947,7 @@ const launchTerminalAutoRun = async (
       :visible-tickets="visibleTickets"
       :tickets-in-lane="ticketsInLane"
       :auto-run-ticket-count="autoRunTicketCount"
+      :auto-run-plan="autoRunPlan"
       :lanes-narrowed="lanesNarrowed"
       :selected-ticket-ids="selectedTicketIds"
       @open-ticket="openTicketId = $event"

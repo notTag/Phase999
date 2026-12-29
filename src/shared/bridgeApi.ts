@@ -6,11 +6,14 @@ import type {
   BackgroundAgentStart,
   TicketWorktreeRequest,
   GithubIssueLists,
+  HeadlessScriptRequest,
   LaneStoreEntry,
   LaneStoreVersion,
   LaneWritePatch,
   LaneMarkdownContext,
   LaneMarkdownKind,
+  LaneScriptLaunch,
+  LaneSection,
   LeadOrchestratorSettings,
   MachineSettings,
   NewProjectRequest,
@@ -25,6 +28,9 @@ import type {
   SavedMachine,
   ScanProgress,
   ScanResult,
+  ScriptFinish,
+  ScriptOutcome,
+  ScriptRunRef,
   SessionWindowChoice,
   SwimLane,
   TabClose,
@@ -101,6 +107,10 @@ export const IPC_CHANNELS = [
   'project:open-in',
   'lane:auto-run',
   'lane:prepare-worktrees',
+  'lane:script-refusal',
+  'script:run',
+  'script:stop',
+  'script:outcomes',
   'machines:list',
   'machines:save',
   'machines:remove',
@@ -255,8 +265,13 @@ export interface Phase999Bridge {
     remotePaths?: Record<string, string>,
     leadOrchestrator?: TerminalTab,
     sessionWindows?: SessionWindowChoice,
-    isHandoff?: boolean
+    isHandoff?: boolean,
+    scripts?: LaneScriptLaunch
   ): Promise<AutoRunLaunchResult>
+  laneScriptRefusal(path: string, laneId: string, sections: LaneSection[]): Promise<string | null>
+  runLaneScript(path: string, request: HeadlessScriptRequest): Promise<ScriptFinish>
+  stopLaneScript(runId: string): Promise<AgentSessionKill>
+  scriptOutcomes(runs: ScriptRunRef[]): Promise<ScriptOutcome[]>
   listMachines(): Promise<MachineSettings>
   saveMachine(machine: Omit<SavedMachine, 'id'> & { id?: string }): Promise<MachineSettings>
   removeMachine(machineId: string): Promise<MachineSettings>

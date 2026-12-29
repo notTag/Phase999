@@ -459,7 +459,7 @@ func (board board) insertLaneFromStore(ctx context.Context, entry, payload Row, 
 		return err
 	}
 	nextLaneID, _ := nextLaneOnBoard(storedLane["next_lane_id"], lanes)
-	return board.insertStoredLane(ctx, withColumns(withoutColumns(storedLane, storeLinkColumns...), Row{
+	return board.insertStoredLane(ctx, withColumns(withoutColumns(storedLane, slices.Concat(storeLinkColumns, scriptPathColumns)...), Row{
 		"id":                         laneID,
 		"name":                       laneName,
 		"position":                   nextPosition(namedLanes(lanes)),
@@ -619,7 +619,7 @@ func (board board) applyLaneStoreEntry(ctx context.Context, lane, entry Row) err
 	if !isOnBoard {
 		nextLaneID = lane["next_lane_id"]
 	}
-	changes := withColumns(storedLane, onlyColumns(lane, slices.Concat(boardLayoutColumns, boardLaneColumns)...))
+	changes := withColumns(withColumns(defaultLaneRunners, storedLane), onlyColumns(lane, slices.Concat(boardLayoutColumns, boardLaneColumns)...))
 	changes["next_lane_id"] = nextLaneID
 	changes["next_lane_rules_json"] = nextLaneRulesOnBoard(storedLane["next_lane_rules_json"], lanes)
 	return board.updateLane(ctx, textOf(lane["id"]), changes)

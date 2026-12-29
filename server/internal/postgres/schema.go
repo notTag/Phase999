@@ -17,6 +17,13 @@ const (
 	schemaAdvisoryLockID = 999338
 )
 
+const addedColumnsSQL = `
+ALTER TABLE swim_lanes
+  ADD COLUMN IF NOT EXISTS agent_runner text COLLATE "C" NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS orchestrator_runner text COLLATE "C" NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS agent_script_path text COLLATE "C" NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS orchestrator_script_path text COLLATE "C" NOT NULL DEFAULT ''`
+
 //go:embed schema.sql
 var schemaSQL string
 
@@ -40,7 +47,10 @@ func ensureSchema(ctx context.Context, tx pgx.Tx) error {
 	if len(tableNames) == 0 {
 		return createSchema(ctx, tx)
 	}
-	return requireCurrentVersion(ctx, tx, tableNames)
+	if err := requireCurrentVersion(ctx, tx, tableNames); err != nil {
+		return err
+	}
+	return addMissingColumns(ctx, tx)
 }
 
 func requireUTF8(ctx context.Context, tx pgx.Tx) error {
@@ -81,6 +91,13 @@ func createSchema(ctx context.Context, tx pgx.Tx) error {
 		"INSERT INTO users (id, name, created_at) VALUES ($1, $2, statement_time_text())",
 		LocalUserID, localUserName)
 	return err
+}
+
+func addMissingColumns(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, addedColumnsSQL); err != nil {
+		return fmt.Errorf("add the missing columns: %w", err)
+	}
+	return nil
 }
 
 func requireCurrentVersion(ctx context.Context, tx pgx.Tx, tableNames map[string]bool) error {

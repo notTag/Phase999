@@ -9,7 +9,10 @@ import type {
   BackgroundAgentLaunch,
   TicketWorktreeRequest,
   Clearable,
+  HeadlessScriptRequest,
   LaneMarkdownKind,
+  LaneScriptLaunch,
+  LaneSection,
   LeadOrchestratorSettings,
   LaneStoreEntry,
   LaneStoreVersion,
@@ -21,6 +24,7 @@ import type {
   SavedMachine,
   ScanProgress,
   ScanResult,
+  ScriptRunRef,
   SessionWindowChoice,
   SwimLane,
   PublishMode,
@@ -308,7 +312,8 @@ export const phase999Api = {
     remotePaths?: Record<string, string>,
     leadOrchestrator?: TerminalTab,
     sessionWindows?: SessionWindowChoice,
-    isHandoff?: boolean
+    isHandoff?: boolean,
+    scripts?: LaneScriptLaunch
   ) {
     return bridge().autoRunLane(
       path,
@@ -320,8 +325,25 @@ export const phase999Api = {
       remotePaths,
       leadOrchestrator,
       sessionWindows,
-      isHandoff
+      isHandoff,
+      scripts
     )
+  },
+
+  laneScriptRefusal(path: string, laneId: string, sections: LaneSection[]) {
+    return bridge().laneScriptRefusal(path, laneId, sections)
+  },
+
+  runLaneScript(path: string, request: HeadlessScriptRequest) {
+    return bridge().runLaneScript(path, request)
+  },
+
+  stopLaneScript(runId: string) {
+    return bridge().stopLaneScript(runId)
+  },
+
+  scriptOutcomes(runs: ScriptRunRef[]) {
+    return bridge().scriptOutcomes(runs)
   },
 
   prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[], remote?: RemoteTarget) {

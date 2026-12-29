@@ -328,7 +328,7 @@ func (board board) workflowWritePlan(source Row, name string, currentLanes []Row
 	publishedPrompts := storedPrompts(source["prompts_json"])
 	publishedLanes := mapRows(sourceLanes, func(lane Row) Row {
 		laneID := textOf(lane["id"])
-		boardLane := withColumns(lane, onlyColumns(rowWithID(currentLanes, laneID), boardLaneColumns...))
+		boardLane := withColumns(withoutColumns(lane, scriptPathColumns...), onlyColumns(rowWithID(currentLanes, laneID), boardLaneColumns...))
 		boardLane["project_path"] = board.projectPath
 		if boardLane["store_entry_id"] != nil {
 			boardLane["synced_fingerprint"] = laneFingerprint(boardLane, publishedPrompts[laneID])
