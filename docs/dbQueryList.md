@@ -7724,3 +7724,21 @@ pt ticket pr 371 --url <pr url> --state merged
 pt ticket move 371 --to in-dev --from in-pr
 pt ticket get 371 --fields lane_id,pull_request_url,pull_request_state
 ```
+
+## 2026-12-29 — ticket #396 Idea lane (session f96fe661)
+Same database and `<repo>` as the sections above, `<ticket>` = ticket #396's id. No app queries changed. Ticket writes go through `bun run pt`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.schema swim_lanes
+SELECT number,lane_id,full_auto,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%full%auto%' OR title LIKE '%auto run%');
+SELECT number, title, lane_id, description FROM tickets WHERE project_path='<repo>' AND number IN (346,347,382,389);
+SELECT id,name,full_auto,next_lane_id,length(agent_prompt) FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket update 396 --description-file <scratchpad>/description.md --branch t396-relationship-between-swimlane --worktree <repo>/.worktrees/t396
+pt ticket get 396 --fields lane_id,branch_name,worktree_path,description
+pt ticket move 396 --to prd --from idea
+```

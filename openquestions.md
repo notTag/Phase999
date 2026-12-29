@@ -1267,3 +1267,20 @@ None
 	- Answer (Merge Request Review agent): no. The denials came from the user's own Claude Code setup, not from a bug in the app
 - Does the feature map need an entry?
 	- Answer (Merge Request Review agent): no. No app behavior changed
+
+## Ticket #396, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- When do a lane's and a ticket's Full auto combine to run unattended?
+	- Answer (user, from the ticket): lane off wins over the ticket. So both must be on
+- Does a lane that is on turn on a ticket that is off?
+	- Answer (Idea agent): no. The ticket only covers the lane being off; the other direction is #346
+- Which lane counts when a ticket moves?
+	- Answer (Idea agent): the lane the ticket is in. An off lane starts no agent on arrival and does not move the ticket on when it finishes
+- Does an off lane change the ticket's saved Full auto?
+	- Answer (Idea agent): no. It is overridden while the ticket is there and applies again in a lane that is on
