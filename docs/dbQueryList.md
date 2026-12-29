@@ -7748,6 +7748,14 @@ After a `.backup`, `pt ticket create` added #387 and #388 to the backlog, then:
 PRAGMA integrity_check;
 ```
 
+On 2026-12-29, after a `.backup`, `pt ticket create` added #398 (test closing an orchestrator on a second machine) to the backlog. Before and after it:
+
+```sql
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (number IN (385,387,388) OR title LIKE '%remote%' OR title LIKE '%machine%' OR title LIKE '%ssh%') ORDER BY number;
+PRAGMA integrity_check;
+SELECT t.number, l.name, t.title, length(t.description), t.project_path FROM tickets t LEFT JOIN swim_lanes l ON l.id=t.lane_id AND l.project_path=t.project_path WHERE t.title='Test closing an orchestrator on a second machine';
+```
+
 At the merge, after a `.backup`:
 
 ```sql
