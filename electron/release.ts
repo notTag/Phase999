@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-import type { StateRepository } from './storage/stateRepository.js'
+import type { StateStorage } from './storage/storage.js'
 import type { GithubAssetUpload, GithubRequest } from './githubRequest.js'
 import { findTicketPullRequest } from './ticketPullRequest.js'
 import { toPullRequestStatus, type GithubPullRequest } from '../src/shared/github.js'
@@ -75,7 +75,7 @@ export interface ReleaseDependencies {
   requestGithub: GithubRequest
   uploadAsset: GithubAssetUpload
   resolveToken: () => Promise<string | undefined>
-  repository: Pick<StateRepository, 'peekState' | 'moveReleasedTickets'>
+  repository: Pick<StateStorage, 'peekState' | 'moveReleasedTickets'>
   onProgress: (run: ReleaseRun) => void
   onTicketsMoved: () => void
   now: () => number
@@ -290,12 +290,16 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     return { position, isPublished, isBuilt, movesTag, currentVersion, tag }
   }
 
-  const boardOf = (projectPath: string) => repository.peekState().boards?.[projectPath] ?? { lanes: [], tickets: [] }
+  const boardOf = async (projectPath: string) => {
+    const state = await repository.peekState()
+    return state.boards?.[projectPath] ?? { lanes: [], tickets: [] }
+  }
 
-  const laneTicketsOf = (projectPath: string) =>
-    boardOf(projectPath)
-      .tickets.filter((ticket) => ticket.laneId === RELEASE_LANE_ID)
-      .sort((first, second) => second.number - first.number)
+  const laneTicketsOf = async (projectPath: string) => {
+    const { tickets } = await boardOf(projectPath)
+    const laneTickets = tickets.filter((ticket) => ticket.laneId === RELEASE_LANE_ID)
+    return laneTickets.sort((first, second) => second.number - first.number)
+  }
 
   const mergedElsewhereReason = async (projectPath: string, { base, merge_commit_sha: mergeCommit }: GithubPullRequest) => {
     if (!base || base.ref === MAIN_BRANCH) return undefined
@@ -314,10 +318,11 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     }
   }
 
-  const ticketsWithPullRequests = (projectPath: string) => {
+  const ticketsWithPullRequests = async (projectPath: string) => {
     const { owner, repo } = targetOf(projectPath)
     const githubUrl = `https://github.com/${owner}/${repo}`
-    return Promise.all(laneTicketsOf(projectPath).map((ticket) => withPullRequest(projectPath, githubUrl, ticket)))
+    const laneTickets = await laneTicketsOf(projectPath)
+    return Promise.all(laneTickets.map((ticket) => withPullRequest(projectPath, githubUrl, ticket)))
   }
 
   const keepOnlyTagged = (projectPath: string, tag: string, entries: TicketWithPullRequest[]) =>
@@ -356,11 +361,13 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     }
   }
 
-  const releasedLaneNameOf = (projectPath: string) =>
-    boardOf(projectPath).lanes.find((lane) => lane.id === RELEASED_LANE_ID)?.name
+  const releasedLaneNameOf = async (projectPath: string) => {
+    const { lanes } = await boardOf(projectPath)
+    return lanes.find((lane) => lane.id === RELEASED_LANE_ID)?.name
+  }
 
-  const missingLaneProblem = (projectPath: string): ReleaseProblem | undefined =>
-    releasedLaneNameOf(projectPath)
+  const missingLaneProblem = async (projectPath: string): Promise<ReleaseProblem | undefined> =>
+    (await releasedLaneNameOf(projectPath))
       ? undefined
       : { title: `This board has no "${RELEASED_LANE_ID}" lane to move tickets to.`, fix: 'Add or switch to a workflow that has it.' }
 
@@ -389,10 +396,10 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     position: 'new-batch',
     version: nextMinorVersion(await versionOnMain(projectPath)),
     movesTag: false,
-    tickets: laneTicketsOf(projectPath).map((ticket) => releaseTicketOf(ticket, null, 'Needs a GitHub token to check')),
+    tickets: (await laneTicketsOf(projectPath)).map((ticket) => releaseTicketOf(ticket, null, 'Needs a GitHub token to check')),
     releasedLaneName,
     stepsAlreadyDone: [],
-    blockers: presentProblems([await dirtyTreeProblem(projectPath), NO_TOKEN, missingLaneProblem(projectPath)])
+    blockers: presentProblems([await dirtyTreeProblem(projectPath), NO_TOKEN, await missingLaneProblem(projectPath)])
   })
 
   const checkNewBatch = async (
@@ -413,9 +420,9 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
       version: nextMinorVersion(facts.currentVersion),
       movesTag: false,
       tickets,
-      releasedLaneName: releasedLaneNameOf(projectPath) ?? RELEASED_LANE_ID,
+      releasedLaneName: (await releasedLaneNameOf(projectPath)) ?? RELEASED_LANE_ID,
       stepsAlreadyDone: [],
-      blockers: presentProblems([dirtyTree, credentials, missingLaneProblem(projectPath), noneReady, nothingNew])
+      blockers: presentProblems([dirtyTree, credentials, await missingLaneProblem(projectPath), noneReady, nothingNew])
     }
   }
 
@@ -444,15 +451,15 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
       version: facts.currentVersion,
       movesTag,
       tickets,
-      releasedLaneName: releasedLaneNameOf(projectPath) ?? RELEASED_LANE_ID,
+      releasedLaneName: (await releasedLaneNameOf(projectPath)) ?? RELEASED_LANE_ID,
       stepsAlreadyDone: RELEASE_STEP_IDS.slice(0, doneStepCount),
-      blockers: presentProblems([dirtyTree, credentials, missingLaneProblem(projectPath), noneReady])
+      blockers: presentProblems([dirtyTree, credentials, await missingLaneProblem(projectPath), noneReady])
     }
   }
 
   const inspect = async (projectPath: string): Promise<UnidentifiedCheck> => {
     const token = await dependencies.resolveToken()
-    if (!token) return checkWithoutToken(projectPath, releasedLaneNameOf(projectPath) ?? RELEASED_LANE_ID)
+    if (!token) return checkWithoutToken(projectPath, (await releasedLaneNameOf(projectPath)) ?? RELEASED_LANE_ID)
 
     const [facts, entries] = await Promise.all([readRepoFacts(projectPath), ticketsWithPullRequests(projectPath)])
     if (facts.position === 'needs-person') {
@@ -461,7 +468,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
         version: facts.currentVersion,
         movesTag: false,
         tickets: [],
-        releasedLaneName: releasedLaneNameOf(projectPath) ?? RELEASED_LANE_ID,
+        releasedLaneName: (await releasedLaneNameOf(projectPath)) ?? RELEASED_LANE_ID,
         stepsAlreadyDone: [],
         blockers: [await needsPersonProblem(projectPath, facts)]
       }
@@ -684,7 +691,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
 
   const moveTickets = async (run: ReleaseRun) => {
     const ticketIds = shippingTickets(run).map((ticket) => ticket.id)
-    repository.moveReleasedTickets(run.projectPath, ticketIds, run.version)
+    await repository.moveReleasedTickets(run.projectPath, ticketIds, run.version)
     run.reached = 'moved'
     dependencies.onTicketsMoved()
   }
@@ -693,7 +700,8 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     const releasePath = `${repoApiPath(run.projectPath)}/releases/tags/v${run.version}`
     const release = await requestGithub<GithubRelease>(releasePath)
     run.releaseUrl = release.html_url
-    const ticketById = new Map(boardOf(run.projectPath).tickets.map((ticket) => [ticket.id, ticket]))
+    const board = await boardOf(run.projectPath)
+    const ticketById = new Map(board.tickets.map((ticket) => [ticket.id, ticket]))
     const unmoved = shippingTickets(run).filter(({ id }) => {
       const ticket = ticketById.get(id)
       return ticket?.laneId !== RELEASED_LANE_ID || ticket.version !== run.version

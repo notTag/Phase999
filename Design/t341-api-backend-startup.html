@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<!-- #341 Design 1: startup errors and the File menu when the app runs on the API backend.
+     Every surface here is native macOS (dialog.showErrorBox, application menu, terminal), so only the WORDING and the disabled states are the spec.
+     The drawn chrome is an approximation. SETTING_ERRORS and API_ERRORS hold the exact strings. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#341 API backend: startup errors and File menu</title>
+<style>
+  body { width: 1640px; margin: 0; padding: 24px; box-sizing: border-box; background: #dfe3e8; color: #1d1d1f; font: 13px/1.38 -apple-system, BlinkMacSystemFont, sans-serif; }
+  h2 { margin: 28px 0 12px; font-size: 17px; }
+  h2:first-child { margin-top: 0; }
+  .frames { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px 24px; align-items: start; }
+  .frames.is-wide { grid-template-columns: 1fr 1fr 2fr; }
+  .frame-name { margin: 0 0 6px; font-weight: 600; }
+  .alert { padding: 18px; border-radius: 14px; background: #f6f6f7; box-shadow: 0 0 0 1px #0002, 0 12px 30px #0003; overflow-wrap: anywhere; }
+  .alert img { display: block; width: 48px; height: 48px; margin-bottom: 10px; }
+  .alert strong { display: block; margin-bottom: 6px; }
+  .alert p { margin: 0 0 14px; font-size: 12px; white-space: pre-line; }
+  .alert button { width: 100%; padding: 6px; border: 0; border-radius: 7px; background: #0a7aff; color: #fff; font: inherit; font-weight: 500; }
+  .menu { width: 330px; padding: 5px; border-radius: 9px; background: #f6f6f7; box-shadow: 0 0 0 1px #0002, 0 12px 30px #0003; }
+  .item { display: flex; justify-content: space-between; padding: 3px 12px; }
+  .item small { display: block; font-size: 11px; }
+  .item[aria-disabled="true"] { color: #8a8a8e; }
+  .menu hr { margin: 5px 12px; border: 0; border-top: 1px solid #0002; }
+  pre { margin: 0; padding: 16px; border-radius: 9px; background: #1e1e1e; color: #e6e6e6; font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h2>backend.json is broken (checked before anything else)</h2>
+<div class="frames" id="setting"></div>
+<h2>The API can't be used</h2>
+<div class="frames" id="api"></div>
+<h2>File menu and local web server</h2>
+<div class="frames is-wide" id="other"></div>
+<script>
+  const DATA_FOLDER = '/Users/sam/Library/Application Support/Phase999'
+  const CONFIG_PATH = `${DATA_FOLDER}/backend.json`
+  const TOKEN_PATH = `${DATA_FOLDER}/api-token`
+  const API_URL = 'http://127.0.0.1:7338'
+  const SETTING_TITLE = 'Phase999 could not read its backend setting'
+  const API_TITLE = 'Phase999 could not connect to its API'
+  const NOT_OPENED = 'The SQLite file was not opened.'
+  const FIX_FILE = 'Fix the file, then reopen Phase999.'
+
+  // [when, reason, fix]
+  const SETTING_ERRORS = [
+    ['A1 · File can\'t be read', 'The file could not be read (EACCES).', FIX_FILE],
+    ['A2 · Invalid JSON', 'The file is not valid JSON.', FIX_FILE],
+    ['A3 · Unknown or missing backend', '"backend" must be "sqlite" or "api".', FIX_FILE],
+    ['A4 · No URL', '"url" is required when "backend" is "api".', FIX_FILE],
+    ['A5 · Bad URL, or http on another host', '"url" must start with https://, or with http:// for a server on this Mac (127.0.0.1 or localhost). Requests to it carry your API token.', FIX_FILE],
+    ['A6 · CLI path missing or not absolute', '"cliPath" must be the full path to the CLI, starting with "/".', FIX_FILE]
+  ]
+  const API_ERRORS = [
+    ['B1 · Unreachable', 'The server could not be reached (ECONNREFUSED).', 'Start the server, then reopen Phase999.'],
+    ['B2 · No answer in 5 seconds', 'The server did not answer within 5 seconds.', 'Check the server, then reopen Phase999.'],
+    ['B3 · Token file missing, empty or unreadable', `The API token could not be read from ${TOKEN_PATH}.`, 'Start the server with this data folder to create it, then reopen Phase999.'],
+    ['B4 · Token rejected (401)', `The server rejected the API token in ${TOKEN_PATH}.`, 'Start the server with this data folder, then reopen Phase999.'],
+    ['B5 · Another schema version', 'The server has schema version 13. This app needs version 12.', 'Update whichever is older, then reopen Phase999.'],
+    ['B6 · Postgres down (503)', 'The server can\'t reach its Postgres database.', 'Start Postgres, then reopen Phase999.'],
+    ['B7 · Redirect, or not the Phase999 API', 'The address answered, but not as the Phase999 API (HTTP 302).', 'Check "url" in backend.json, then reopen Phase999.']
+  ]
+
+  const contentOf = (location, reason, fix) => `${location}\n\n${reason}\n\n${fix} ${NOT_OPENED}`
+  const frame = (name, html) => `<div><p class="frame-name">${name}</p>${html}</div>`
+  const alertBox = (title, content) => `<div class="alert" role="alertdialog"><img src="../assets/app-icon.png" alt=""><strong>${title}</strong><p>${content}</p><button>OK</button></div>`
+  const alertFrames = (title, location, errors) => errors
+    .map(([when, reason, fix]) => frame(when, alertBox(title, contentOf(location, reason, fix)))).join('')
+
+  const item = (label, { shortcut = '', sublabel = '', disabled = false } = {}) =>
+    `<div class="item" aria-disabled="${disabled}"><span>${label}${sublabel ? `<small>${sublabel}</small>` : ''}</span><span>${shortcut}</span></div>`
+  const fileMenu = (backUp, showBackups) => `<div class="menu">${item('New Window', { shortcut: '⇧⌘N' })}<hr>${item('Back Up Database Now', backUp)}${item('Show Backups in Finder', showBackups)}<hr>${item('Close Window', { shortcut: '⌘W' })}</div>`
+
+  const [, unreachableReason, unreachableFix] = API_ERRORS[0]
+  document.querySelector('#setting').innerHTML = alertFrames(SETTING_TITLE, CONFIG_PATH, SETTING_ERRORS)
+  document.querySelector('#api').innerHTML = alertFrames(API_TITLE, API_URL, API_ERRORS)
+  document.querySelector('#other').innerHTML = [
+    frame('C1 · File menu, SQLite (as today)', fileMenu()),
+    frame('C2 · File menu, API', fileMenu(
+      { disabled: true, sublabel: 'Not available on the API. Use pg_dump.' },
+      { disabled: true, sublabel: 'Not available on the API.' })),
+    frame('D · bun run web: same text on stderr, exit code 1', `<pre>$ bun run web\n${API_TITLE}\n\n${contentOf(API_URL, unreachableReason, unreachableFix)}</pre>`)
+  ].join('')
+</script>
+</body>
+</html>
