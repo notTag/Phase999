@@ -41,6 +41,7 @@ var projectEditFields = []field{
 	{"globalAgentRules", "global_agent_rules_json", codec{store: storeTextList}},
 	{"globalOrchestratorRules", "global_orchestrator_rules_json", codec{store: storeTextList}},
 	{"standingAnswers", "standing_answers_json", codec{store: storeStandingAnswers}},
+	{"variables", "variables_json", codec{store: storeVariables}},
 	{"leadOrchestratorPrompt", "lead_orchestrator_prompt", requiredText},
 	{"defaultWorkflowId", "default_workflow_id", userID},
 }
@@ -52,6 +53,8 @@ var leadSettingFields = []field{
 	{"orchestratorAgentId", "lead_orchestrator_agent_id", codec{read: readFilledText, store: storeRequiredText}},
 	{"orchestratorModel", "lead_orchestrator_model", codec{read: readFilledText, store: storeRequiredText}},
 }
+
+var variableKey = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 
 var lineBreaks = regexp.MustCompile(`[\s\v\p{Z}\x{feff}]*[\r\n\x{2028}\x{2029}][\s\v\p{Z}\x{feff}]*`)
 
@@ -94,8 +97,42 @@ func storeStandingAnswers(value json.RawMessage) (any, error) {
 	return string(encodeJSON(keptAnswers)), nil
 }
 
-func onOneLine(answer string) string {
-	return lineBreaks.ReplaceAllString(trimSpace(answer), " ")
+type boardVariable struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+func storeVariables(value json.RawMessage) (any, error) {
+	entries, isList := decode[[]Object](value)
+	if !isList {
+		return nil, errNeedsVariables
+	}
+	variables := []boardVariable{}
+	usedKeys := map[string]bool{}
+	for _, entry := range entries {
+		sentKey, hasKey := decode[string](entry["key"])
+		sentValue, hasValue := decode[string](entry["value"])
+		if !hasKey || !hasValue {
+			return nil, errNeedsVariables
+		}
+		variable := boardVariable{Key: onOneLine(sentKey), Value: onOneLine(sentValue)}
+		lowercaseKey := strings.ToLower(variable.Key)
+		switch {
+		case !variableKey.MatchString(variable.Key):
+			return nil, errors.New("must have keys of letters (A-Z), digits and underscores")
+		case usedKeys[lowercaseKey]:
+			return nil, errors.New("must not repeat the key " + variable.Key)
+		case variable.Value == "":
+			return nil, errors.New("must have a value for " + variable.Key)
+		}
+		usedKeys[lowercaseKey] = true
+		variables = append(variables, variable)
+	}
+	return string(encodeJSON(variables)), nil
+}
+
+func onOneLine(text string) string {
+	return lineBreaks.ReplaceAllString(trimSpace(text), " ")
 }
 
 func isSpace(character rune) bool {

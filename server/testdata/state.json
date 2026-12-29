@@ -289,6 +289,12 @@
       "standingAnswers": [
         "Yes"
       ],
+      "variables": [
+        {
+          "key": "A",
+          "value": "Apple"
+        }
+      ],
       "leadOrchestratorPrompt": "",
       "leadOrchestratorSettings": {
         "orchestratorFilePath": "/lead.md",

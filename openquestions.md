@@ -1317,8 +1317,6 @@ None
 - Does the feature map need an entry?
 	- Answer (Merge Request Review agent): no. No app behavior changed
 
-## Ticket #397, Idea lane, 2026-12-29
-
 ## Ticket #383 — Auto Run fails when the fetch from origin times out (In Development, 2026-12-29)
 
 ### Open
@@ -1353,19 +1351,6 @@ None
 
 ### Answered
 
-- Are variables per board or app-wide?
-	- Answer (Idea agent, from how settings work): per board, like Standing Answers and the rules lists. App-wide variables are out of scope
-- What happens when a key matches a built-in token such as `{{next_lane}}`?
-	- Answer (Idea agent): the key is refused, so existing prompts keep working
-- Is the saved ticket or prompt text changed?
-	- Answer (Idea agent): no. Variables expand only in the text sent to an agent when it starts
-- Do ticket titles expand?
-	- Answer (Idea agent, from the code): no. Tab and session names come from the ticket, and orchestrators match on them
-- Can variables hold secrets?
-	- Answer (Idea agent): no. Values are plain text and go into prompts, and the section says so
-
-## Ticket #397, Product Requirements Document lane, 2026-12-29
-
 - Which ticket sessions belong to a lane: the ticket's current lane, or the lane its agent was started in?
 	- Answer (Idea agent): the current lane, matching the lane shown on each row
 - The Lead belongs to the project, not a lane. What does a lane's modal show?
@@ -1381,19 +1366,6 @@ None
 
 ### Answered
 
-- Can a value be empty?
-	- Answer (PRD agent): no. `run {{A}}` would silently become `run `, so it is refused with a message
-- Can a value have more than one line?
-	- Answer (PRD agent): no. Pasted line breaks become spaces. Longer text already has rules and markdown files
-- Does the Lead orchestrator's own markdown file expand variables?
-	- Answer (PRD agent): yes. It is part of the Lead prompt, and the lane files expand
-- Do built-in tokens start working in standing answers, Next Lane rules or the Lead prompt?
-	- Answer (PRD agent, from the ticket): no. Only the board's variables expand there
-- How do existing Postgres databases get the new column?
-	- Answer (PRD agent, from the code): the server adds it at startup if it is missing. There is no upgrade step today, and a version bump would make the app and server refuse each other
-
-## Ticket #397, Design lane, 2026-12-29
-
 - Do the board's search and assignee filters limit a lane's modal?
 	- Answer (PRD agent): no, same as the header's modal
 - Does another lane's failed headless check show an error in this lane's modal?
@@ -1408,13 +1380,6 @@ None
 None
 
 ### Answered
-
-- When is a row saved?
-	- Answer (Design agent): on Enter, or when focus leaves the row. Saving after each box would refuse every new variable before its value is typed
-- What happens to a refused entry when Settings closes?
-	- Answer (Design agent): it is dropped. Only a valid unsaved edit is saved, as the PRD says
-- Why is Design 1 an HTML mock and not a Stitch screen?
-	- Answer (Design agent): Stitch timed out and saved no screen, as on earlier tickets
 
 - Where does the lane's name go in the modal?
 	- Answer (agent default): in the title, "Open Tab: <lane name>"
@@ -1768,3 +1733,73 @@ None
 	- Answer (review agent): nothing is closed, and the row says to reopen the window
 - What does × do on a headless run without a session id?
 	- Answer (review agent): it says the app can't end it. #388 covers ending those
+
+## Ticket #397, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Are variables per board or app-wide?
+	- Answer (Idea agent, from how settings work): per board, like Standing Answers and the rules lists. App-wide variables are out of scope
+- What happens when a key matches a built-in token such as `{{next_lane}}`?
+	- Answer (Idea agent): the key is refused, so existing prompts keep working
+- Is the saved ticket or prompt text changed?
+	- Answer (Idea agent): no. Variables expand only in the text sent to an agent when it starts
+- Do ticket titles expand?
+	- Answer (Idea agent, from the code): no. Tab and session names come from the ticket, and orchestrators match on them
+- Can variables hold secrets?
+	- Answer (Idea agent): no. Values are plain text and go into prompts, and the section says so
+
+## Ticket #397, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Can a value be empty?
+	- Answer (PRD agent): no. `run {{A}}` would silently become `run `, so it is refused with a message
+- Can a value have more than one line?
+	- Answer (PRD agent): no. Pasted line breaks become spaces. Longer text already has rules and markdown files
+- Does the Lead orchestrator's own markdown file expand variables?
+	- Answer (PRD agent): yes. It is part of the Lead prompt, and the lane files expand
+- Do built-in tokens start working in standing answers, Next Lane rules or the Lead prompt?
+	- Answer (PRD agent, from the ticket): no. Only the board's variables expand there
+- How do existing Postgres databases get the new column?
+	- Answer (PRD agent, from the code): the server adds it at startup if it is missing. There is no upgrade step today, and a version bump would make the app and server refuse each other
+
+## Ticket #397, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- When is a row saved?
+	- Answer (Design agent): on Enter, or when focus leaves the row. Saving after each box would refuse every new variable before its value is typed
+- What happens to a refused entry when Settings closes?
+	- Answer (Design agent): it is dropped. Only a valid unsaved edit is saved, as the PRD says
+- Why is Design 1 an HTML mock and not a Stitch screen?
+	- Answer (Design agent): Stitch timed out and saved no screen, as on earlier tickets
+
+## Ticket #397, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens to a half-typed row when the user switches to another app, e.g. to copy a URL?
+	- Answer (Development agent): it stays as it is with no message. A row that is already valid is saved
+- What happens when the app later adds a built-in token with a name someone already saved?
+	- Answer (Development agent): the built-in wins in prompts, and the next change to the list is refused with a message naming that key until it is renamed or deleted
+- Does the Go server refuse built-in names?
+	- Answer (Development agent, from the PRD): no. It checks shape, key format, duplicates and empty values. The app refuses built-in names before saving to the API
+- Was a real launch checked?
+	- Answer (Development agent): yes, one headless ticket run on a scratch board. The prompt had the values filled in and the title as typed. Orchestrator, Lead and remote prompts were checked in unit tests only

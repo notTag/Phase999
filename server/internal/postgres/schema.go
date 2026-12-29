@@ -40,7 +40,15 @@ func ensureSchema(ctx context.Context, tx pgx.Tx) error {
 	if len(tableNames) == 0 {
 		return createSchema(ctx, tx)
 	}
-	return requireCurrentVersion(ctx, tx, tableNames)
+	if err := requireCurrentVersion(ctx, tx, tableNames); err != nil {
+		return err
+	}
+	return addMissingColumns(ctx, tx)
+}
+
+func addMissingColumns(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `ALTER TABLE projects ADD COLUMN IF NOT EXISTS variables_json text COLLATE "C"`)
+	return err
 }
 
 func requireUTF8(ctx context.Context, tx pgx.Tx) error {

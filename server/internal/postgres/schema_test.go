@@ -308,6 +308,25 @@ func TestEnsureSchemaRefusesOtherDatabases(t *testing.T) {
 	})
 }
 
+func TestEnsureSchemaAddsVariablesToAnOlderDatabase(t *testing.T) {
+	databaseURL := testsupport.NewPostgresURL(t)
+	gateway := openGateway(t, databaseURL)
+	if err := gateway.EnsureSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+	testsupport.ExecPostgres(t, databaseURL, "ALTER TABLE projects DROP COLUMN variables_json")
+	for range 2 {
+		if err := gateway.EnsureSchema(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	board := testsupport.ConnectPostgres(t, databaseURL)
+	columns := postgresLines(t, board, "SELECT data_type || '|' || collation_name FROM information_schema.columns WHERE table_name = 'projects' AND column_name = 'variables_json'")
+	if !slices.Equal(columns, []string{"text|C"}) {
+		t.Fatalf("#397: got %q", columns)
+	}
+}
+
 func TestUnreachableDatabaseIsUnavailable(t *testing.T) {
 	databaseURL := testsupport.NewPostgresURL(t)
 	gateway := openGateway(t, databaseURL)

@@ -7919,13 +7919,6 @@ pt ticket move 371 --to in-dev --from in-pr
 pt ticket get 371 --fields lane_id,pull_request_url,pull_request_state
 ```
 
-## 2026-12-29 — ticket #397 Idea lane (session 3e3330e2)
-Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. The writes go through `bun run pt`.
-```sql
-SELECT * FROM tickets WHERE id='<ticket>';
-SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%variable%' OR title LIKE '%settings%' OR description LIKE '%{{%');
-SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
-
 ## 2026-12-29 — ticket #383 In Development lane (session 86573df0)
 
 App database (`phase999.sqlite`), read-only:
@@ -8063,32 +8056,6 @@ SELECT number, description FROM tickets WHERE project_path='<repo>' AND lane_id=
 PRAGMA integrity_check;
 ```
 ```
-pt ticket update 397 --description-file <scratchpad>/desc.md --branch t397-add-a-variables --worktree <repo>/.worktrees/t397
-pt ticket get 397 --fields laneId,description,branchName,worktreePath
-pt ticket move 397 --to prd --from idea
-```
-
-## 2026-12-29 — ticket #397 Product Requirements Document lane (session 8c7be833)
-Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. The writes go through `bun run pt`.
-```sql
-SELECT id, lane_id, move_to_lane_id, updated_at, length(description) FROM tickets WHERE id='<ticket>';
-SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
-SELECT name FROM pragma_table_info('tickets');
-.backup '<scratchpad>/db-backup.sqlite'
-PRAGMA integrity_check;
-```
-```
-pt ticket get 397 --fields description,branchName,worktreePath,moveToLaneId
-pt ticket update 397 --append-description-file <scratchpad>/append.md --next-lane 85cbe823-60ff-4ab2-9268-6e025800da00
-pt ticket get 397 --fields laneId,description,branchName,worktreePath,moveToLaneId
-pt ticket move 397 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
-```
-
-## 2026-12-29 — ticket #397 Design lane (session 204e90a8)
-Same database, `<repo>` and `<ticket>` as the sections above. `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. Stitch generation (project 11619235795664756494) timed out with no screen, so Design 1 is the HTML mock `Design/t397-variables-settings.html`. No app queries changed. The writes go through `bun run pt`.
-```sql
-SELECT next_lane_id, next_lane_rules_json, full_auto FROM swim_lanes WHERE id='<design>' AND project_path='<repo>';
-
 pt ticket update 386 --description-file <scratchpad>/desc.md --branch t386-project-creation-modal --worktree <worktree>
 pt ticket get 386 --fields laneId,description
 pt ticket move 386 --to prd --from idea
@@ -8190,12 +8157,6 @@ SELECT id,name,full_auto,next_lane_id,length(agent_prompt) FROM swim_lanes WHERE
 PRAGMA integrity_check;
 ```
 ```
-pt lanes list
-pt ticket get 397 --fields laneId,images,moveToLaneId,fullAuto,nextLaneRules,updatedAt,branchName
-pt ticket update 397 --append-description-file <scratchpad>/append.md --images-file <scratchpad>/images.json
-pt ticket get 397 --fields laneId,images,description
-pt ticket move 397 --to in-development --from <design>
-
 pt ticket update 396 --description-file <scratchpad>/description.md --branch t396-relationship-between-swimlane --worktree <repo>/.worktrees/t396
 pt ticket get 396 --fields laneId,branchName,worktreePath,description
 pt ticket move 396 --to prd --from idea
@@ -8415,4 +8376,90 @@ PRAGMA integrity_check;
 ```
 pt ticket pr 389 --url <pr url> --state merged
 pt ticket move 389 --to in-dev --from in-pr
+```
+
+## 2026-12-29 — ticket #397 Idea lane (session 3e3330e2)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. The writes go through `bun run pt`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%variable%' OR title LIKE '%settings%' OR description LIKE '%{{%');
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket update 397 --description-file <scratchpad>/desc.md --branch t397-add-a-variables --worktree <repo>/.worktrees/t397
+pt ticket get 397 --fields laneId,description,branchName,worktreePath
+pt ticket move 397 --to prd --from idea
+```
+
+## 2026-12-29 — ticket #397 Product Requirements Document lane (session 8c7be833)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. The writes go through `bun run pt`.
+```sql
+SELECT id, lane_id, move_to_lane_id, updated_at, length(description) FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket get 397 --fields description,branchName,worktreePath,moveToLaneId
+pt ticket update 397 --append-description-file <scratchpad>/append.md --next-lane 85cbe823-60ff-4ab2-9268-6e025800da00
+pt ticket get 397 --fields laneId,description,branchName,worktreePath,moveToLaneId
+pt ticket move 397 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
+```
+
+## 2026-12-29 — ticket #397 Design lane (session 204e90a8)
+Same database, `<repo>` and `<ticket>` as the sections above. `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. Stitch generation (project 11619235795664756494) timed out with no screen, so Design 1 is the HTML mock `Design/t397-variables-settings.html`. No app queries changed. The writes go through `bun run pt`.
+```sql
+SELECT next_lane_id, next_lane_rules_json, full_auto FROM swim_lanes WHERE id='<design>' AND project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt lanes list
+pt ticket get 397 --fields laneId,images,moveToLaneId,fullAuto,nextLaneRules,updatedAt,branchName
+pt ticket update 397 --append-description-file <scratchpad>/append.md --images-file <scratchpad>/images.json
+pt ticket get 397 --fields laneId,images,description
+pt ticket move 397 --to in-development --from <design>
+```
+
+## 2026-12-29 — ticket #397 In Development lane (session a3f09bff)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `be4b255c-c264-4484-8749-2b426d022dcb`.
+
+App queries added or changed (SQLite):
+```sql
+ALTER TABLE projects ADD COLUMN variables_json TEXT;
+UPDATE projects SET variables_json = ? WHERE path = ?;
+SELECT path, global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json, variables_json FROM projects
+  WHERE COALESCE(global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json, variables_json) IS NOT NULL AND path IN (<visible projects>);
+```
+Go server (Postgres), at each startup after the version check. `PATCH /v1/projects` can now also set `variables_json` through its existing `UPDATE projects`:
+```sql
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS variables_json text COLLATE "C";
+```
+Tests, on a throwaway Postgres container only:
+```sql
+ALTER TABLE projects DROP COLUMN variables_json;
+SELECT data_type || '|' || collation_name FROM information_schema.columns WHERE table_name = 'projects' AND column_name = 'variables_json';
+```
+On an isolated `bun run test-app` copy, never the live database:
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%test-board%';
+SELECT group_concat(name) FROM pragma_table_info('projects') WHERE name LIKE 'var%';
+SELECT path FROM projects WHERE path LIKE '%pt-test%';
+SELECT count(*) FROM projects WHERE variables_json IS NOT NULL;
+SELECT id, name, next_lane_id FROM swim_lanes WHERE project_path='<scratch>/projects/test-board' ORDER BY position;
+UPDATE swim_lanes SET agent_prompt='…', current_agent_orchestrator_prompt='…' WHERE project_path='<scratch>/projects/test-board' AND name='In Development';
+UPDATE projects SET standing_answers_json='…', lead_orchestrator_prompt='…' WHERE path='<scratch>/projects/test-board';
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at) SELECT 't397-1', … FROM swim_lanes WHERE …;
+SELECT id, lane_id FROM tickets WHERE id='t397-1';
+SELECT agent_run_json FROM tickets WHERE id='t397-1';
+```
+On the live database, through `bun run pt`:
+```
+pt ticket get 397 --fields laneId,moveToLaneId,branchName,pullRequestUrl
+pt ticket pr 397 --url <pr url> --state open
+pt ticket move 397 --to in-pr --from in-development
 ```
