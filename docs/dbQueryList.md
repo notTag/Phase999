@@ -7711,3 +7711,16 @@ SELECT json_array_length(global_agent_rules_json), json_array_length(global_orch
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 ```
+
+## 2026-12-29 — ticket #371 Merge Request Review lane (session 11530578)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. The writes after the merge go through `bun run pt`.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=371;
+.backup '<scratchpad>/db-backup.sqlite'
+```
+```
+pt ticket agent-run 371 --path sessionId
+pt ticket pr 371 --url <pr url> --state merged
+pt ticket move 371 --to in-dev --from in-pr
+pt ticket get 371 --fields lane_id,pull_request_url,pull_request_state
+```

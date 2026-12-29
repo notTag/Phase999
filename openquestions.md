@@ -1254,3 +1254,16 @@ None
 	- Answer (user): it does not ship. It goes in the user's global `CLAUDE.md`, so it was also taken off this board's rules lists
 - Should the rule say what to use before what not to use, and does it need a reason?
 	- Answer (In Development agent): what to use first, then the ban with a short reason. The reason covers cases the rule doesn't name
+
+## Ticket #371, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does `docs/bugs.md` need a new pattern or mitigation ticket for this?
+	- Answer (Merge Request Review agent): no. The denials came from the user's own Claude Code setup, not from a bug in the app
+- Does the feature map need an entry?
+	- Answer (Merge Request Review agent): no. No app behavior changed
