@@ -265,17 +265,25 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
   const listReleases = (projectPath: string) =>
     requestGithub<GithubRelease[]>(`${repoApiPath(projectPath)}/releases?per_page=100`)
 
+  const fetchTagMissingLocally = async (projectPath: string, tag: string) => {
+    const tagRef = `refs/tags/${tag}`
+    const localTag = await gitOrUndefined(projectPath, ['rev-parse', '--verify', '--quiet', tagRef])
+    const remoteTag = await remoteRef(projectPath, tagRef)
+    if (remoteTag && !localTag) await git(projectPath, ['fetch', '--no-tags', 'origin', `${tagRef}:${tagRef}`])
+    return { isTagOnOrigin: Boolean(remoteTag) }
+  }
+
   const readRepoFacts = async (projectPath: string): Promise<RepoFacts> => {
     const currentVersion = await versionOnMain(projectPath)
     const tag = `v${currentVersion}`
+    const { isTagOnOrigin } = await fetchTagMissingLocally(projectPath, tag)
     const mainRef = `refs/heads/${MAIN_BRANCH}`
-    const [releases, tagCommit, mainCommit, mainSubject, remoteMain, remoteTag] = await Promise.all([
+    const [releases, tagCommit, mainCommit, mainSubject, remoteMain] = await Promise.all([
       listReleases(projectPath),
       gitOrUndefined(projectPath, ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`]),
       git(projectPath, ['rev-parse', mainRef]),
       git(projectPath, ['log', '-1', '--format=%s', mainRef]),
-      remoteRef(projectPath, mainRef),
-      remoteRef(projectPath, `refs/tags/${tag}`)
+      remoteRef(projectPath, mainRef)
     ])
     const remoteIsKnown = !remoteMain || (await isAncestor(projectPath, remoteMain, mainRef))
     const hasCommitsAfterTag = tagCommit !== mainCommit || !remoteIsKnown
@@ -286,7 +294,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
       isPublished,
       hasCommitsAfterTag,
       isUntaggedBump: mainSubject === currentVersion,
-      isTagOnOrigin: Boolean(remoteTag),
+      isTagOnOrigin,
       isBuilt
     })
     const movesTag = position === 'resume' && hasCommitsAfterTag && !isBuilt

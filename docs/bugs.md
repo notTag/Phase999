@@ -3,7 +3,7 @@
 ## Found Patterns
 
 - Raw IPC error text reaches the user (#239, #263, #309, #383). Each catch block has to strip the `Error invoking remote method` prefix itself. Mitigation: #311, strip it once at the bridge.
-- Renderer and main apply different rules to the same action (#263, #309). The UI offers something main then refuses. Mitigation: #312, use main's running-agents check for the workflow actions that stay blocked.
+- Renderer and main apply different rules to the same action (#263, #309; #391: the terminal and the Release dialog looked for the token and the tag in different places). One offers something the other then refuses. Mitigation: #312, use main's running-agents check for the workflow actions that stay blocked.
 - A lane id alone does not name a workflow, because clones share lane ids (#308, both causes and the review finding below). A window that has not refreshed can write to the wrong workflow. Mitigation: #313, send the workflow id with every lane write and refuse stale ones.
 - Workflows on one board share prompt files (by lane name) and machine choices (by lane id), so a change made through one shows up in another (#308 clones, #321 review: both get around the workflow lock; #351: a leftover folder refused a whole workflow). Mitigation: #323, decide whether each belongs to the workflow or the board.
 - UI state outlives the context it was set in (#319 Settings open flag kept across screens, #331 Settings size kept across window sizes, #332 review: page-load error kept after the page opened, #365 review: cancelled flag kept after stepping to another lane, #362 review: selection anchor kept on a ticket Auto Run had just launched, #385 review: a listed row treated a restarted agent as finished). Mitigation: re-check kept state against the current screen and window before using it. The other kept widths were checked in #331 and are already bounded: ticket and lane modals by CSS `max-width`, the graph side panel re-clamped when the window shrinks. No ticket needed.
@@ -22,6 +22,14 @@
 - One action's message wipes another's, because the store has a single `error` and a single `notice` slot that every save and scan resets (#386 review: three cases). Mitigation: #399, keep an error until it is dismissed or the same action succeeds.
 - A lane hidden by the active workflow is missing from the board, so a lookup falls back to No status or an old copy (#396 review, both findings). Mitigation: #400, handle a hidden lane as its own case in the remaining lookups.
 - The same terminal tab is identified by different properties in different places (#275, #299, #378, #385 review: Ghostty tabs are listed by name but closed by title override). One place then calls a live tab gone. Mitigation: #387, one matching rule per terminal.
+
+## #391 — A release that can't publish left its bump and tag behind (2026-12-29)
+
+- Symptom: `mise run release:minor` stopped with "no token" after it had bumped, committed and tagged. Local `main` diverged from origin, which blocked later releases and pulls. Seen on 0.16.0 and 0.17.0.
+- Cause: the token check was the first step of `bun run release`, which runs after `npm version`. It also read only environment variables, so it missed the `gh` login the dialog uses.
+- Fix: `scripts/check-release-env.mjs` runs as `preversion`, before npm changes anything. The scripts share one token lookup that ends with `gh auth token`.
+- Found in review, never released: with the tag only on origin, the terminal said to resume in the dialog, and the dialog said there was no tag. Fix: the dialog fetches the tag first. #415 covers a tagged release with no ready ticket, which the dialog still blocks.
+- Tests: `scripts/check-release-env.test.mjs`, `scripts/release.test.mjs`, `electron/release.test.ts`
 
 ## #385 — Close from Open Tab review findings (2026-12-28, never released)
 

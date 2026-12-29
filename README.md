@@ -285,7 +285,7 @@ doesn't fall back to `gh`.
 `npm version` runs `scripts/check-release-env.mjs` as its `preversion` script.
 It stops before the version, commit or tag changes unless:
 
-- the current version is not tagged and still unpublished
+- the current version is not an unfinished release (tagged but not published)
 - you are on `main`, level with `origin/main`
 - the GitHub token can write to the repo
 - the notarization credentials are complete

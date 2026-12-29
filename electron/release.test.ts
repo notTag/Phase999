@@ -444,6 +444,18 @@ describe('release service', { timeout: 30_000 }, () => {
     expect(await createService().check(projectPath)).toMatchObject({ position: 'resume', blockers: [] })
   })
 
+  it('#391 resumes a release whose tag is only on origin', async () => {
+    mergeTicket(1)
+    setVersion('1.1.0')
+    git('push', '--follow-tags')
+    const originTag = git('rev-parse', 'refs/tags/v1.1.0')
+    git('tag', '-d', 'v1.1.0')
+    const { check, run } = await releaseNow()
+    expect(check).toMatchObject({ position: 'resume', version: '1.1.0', blockers: [] })
+    expect(run.status).toBe('released')
+    expect(git('rev-parse', 'refs/tags/v1.1.0')).toBe(originTag)
+  })
+
   it('#391 shows what the check before the bump printed, without npm lines', async () => {
     mergeTicket(1)
     commandFailures = { [RELEASE_COMMANDS.releaseMinor]: 'Exit code 1: npm error command failed' }
