@@ -7724,3 +7724,18 @@ pt ticket pr 371 --url <pr url> --state merged
 pt ticket move 371 --to in-dev --from in-pr
 pt ticket get 371 --fields lane_id,pull_request_url,pull_request_state
 ```
+
+## 2026-12-29 — ticket #397 Idea lane (session 3e3330e2)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. The writes go through `bun run pt`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%variable%' OR title LIKE '%settings%' OR description LIKE '%{{%');
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket update 397 --description-file <scratchpad>/desc.md --branch t397-add-a-variables --worktree <repo>/.worktrees/t397
+pt ticket get 397 --fields lane_id,description,branch_name,worktree_path
+pt ticket move 397 --to prd --from idea
+```

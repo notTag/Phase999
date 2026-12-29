@@ -1267,3 +1267,22 @@ None
 	- Answer (Merge Request Review agent): no. The denials came from the user's own Claude Code setup, not from a bug in the app
 - Does the feature map need an entry?
 	- Answer (Merge Request Review agent): no. No app behavior changed
+
+## Ticket #397, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Are variables per board or app-wide?
+	- Answer (Idea agent, from how settings work): per board, like Standing Answers and the rules lists. App-wide variables are out of scope
+- What happens when a key matches a built-in token such as `{{next_lane}}`?
+	- Answer (Idea agent): the key is refused, so existing prompts keep working
+- Is the saved ticket or prompt text changed?
+	- Answer (Idea agent): no. Variables expand only in the text sent to an agent when it starts
+- Do ticket titles expand?
+	- Answer (Idea agent, from the code): no. Tab and session names come from the ticket, and orchestrators match on them
+- Can variables hold secrets?
+	- Answer (Idea agent): no. Values are plain text and go into prompts, and the section says so
