@@ -90,6 +90,7 @@ const RUNTIME_EXPORTS_BEFORE_SPLIT = [
   'laneGraphPosition',
   'laneHasAgentWork',
   'laneMayHaveAgentWork',
+  'laneOverridesFullAuto',
   'lanePlacementIn',
   'laneTitleToken',
   'laneTransitions',

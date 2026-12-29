@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<!-- #385: close an agent from the Open Tab modals, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#385 Close an agent from Open Tab</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS: modal.css, after the .open-tab-* rules */
+  .open-tab-item { display: flex; align-items: center; gap: 4px; }
+  .open-tab-item .open-tab-row { flex: 1; min-width: 0; }
+  .open-tab-close { flex: none; }
+  .open-tab-close[aria-disabled='true'] { cursor: not-allowed; opacity: 0.55; }
+  button.open-tab-close:not([aria-disabled='true']):is(:hover, :focus-visible) { color: var(--color-destructive); }
+  .open-tab-close:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .open-tab-closing { flex: none; font-size: 0.75rem; }
+  .open-tab-item.is-closing button.open-tab-row { background: transparent; opacity: 1; }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1328px; padding: 24px; }
+  .frames { display: grid; grid-template-columns: repeat(2, 640px); gap: 28px 48px; align-items: start; }
+  .wide { grid-column: 1 / -1; width: 1328px; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .stage { position: relative; overflow: hidden; outline: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); }
+  .stage .modal-backdrop { position: absolute; }
+  .stage.bare .modal-backdrop { position: static; padding: 16px 40px; }
+  .stage.bare .open-tab-modal { margin-top: 0; max-height: none; }
+  .confirms { display: grid; grid-template-columns: repeat(2, 560px); gap: 20px 32px; justify-content: center; padding: 24px; background: rgba(0, 0, 0, 0.42); }
+  .confirms .caption { margin: 0 0 6px; color: #fff; font-size: 12px; font-weight: 700; }
+  .forced-focus { outline: 2px solid var(--color-accent) !important; outline-offset: 1px; }
+  button.secondary.forced-hover { color: var(--color-destructive); background: var(--color-hover); box-shadow: inset 0 0 0 1px var(--color-accent); }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark;
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const pill = (text) => (text ? `<span class="open-tab-pill" title="${text}">${text}</span>` : '')
+
+  const row = ({ number, name, label, machine, headless, closing, error, closeName, closeState = '' }) => {
+    const verb = headless ? 'End' : 'Close'
+    const target = closeName ?? (number ? `agent on #${number}` : `${name} orchestrator`)
+    const trailing = closing
+      ? `<span class="open-tab-closing">${headless ? 'Ending…' : 'Closing…'}</span>`
+      : label ? `<span class="open-tab-lane" title="${label}">${label}</span>` : ''
+    const go = `<span class="open-tab-go" aria-hidden="true">${headless || closing ? '' : '↗'}</span>`
+    const content = `${number ? `<span class="open-tab-number">#${number}</span>` : ''}<span class="open-tab-name" title="${name}">${name}</span>${pill(headless && 'headless')}${pill(machine)}${trailing}${go}`
+    const main = headless
+      ? `<div class="open-tab-row"${closing ? ' aria-busy="true"' : ''}>${content}</div>`
+      : `<button type="button" class="open-tab-row"${closing ? ' disabled aria-busy="true"' : ''}>${content}</button>`
+    const closeLabel = closing ? `${headless ? 'Ending' : 'Closing'} ${target}` : `${verb} ${target}`
+    const close = `<button type="button" class="secondary icon-button open-tab-close ${closeState}" title="${closeLabel}" aria-label="${closeLabel}"${closing ? ' aria-disabled="true"' : ''}>×</button>`
+    const note = error ? `<p class="open-tab-note field-error" role="alert">${error}</p>` : ''
+    return `<li><div class="open-tab-item${closing ? ' is-closing' : ''}">${main}${close}</div>${note}</li>`
+  }
+  const lead = (extra) => row({ name: 'Running', closeName: 'Lead orchestrator', ...extra })
+  const lane = (name, extra) => row({ name, ...extra })
+  const ticket = (number, name, label, extra) => row({ number, name, label, ...extra })
+
+  const NOT_RUNNING = '<div class="open-tab-row has-action"><span class="open-tab-name">Not running</span><button type="button" class="RUN_FOCUS">Run</button></div>'
+  const NONE = '<p class="open-tab-empty" role="status">None active</p>'
+  const section = (heading, rows, { count = true, empty = NONE } = {}) =>
+    `<section class="open-tab-list"><h3 class="eyebrow"><span>${heading}</span>${count && rows.length ? `<span>${rows.length}</span>` : ''}</h3>${rows.length ? `<ul>${rows.join('')}</ul>` : empty}</section>`
+  const board = ({ leadRows = [], lanes = [], tickets = [], runFocus = '' }) =>
+    section('Lead orchestrator', leadRows, { count: false, empty: NOT_RUNNING.replace('RUN_FOCUS', runFocus) }) +
+    section('Lane orchestrators', lanes) + section('Ticket tabs', tickets)
+  const project = (name, rows) =>
+    `<section class="open-tab-list" aria-label="${name}"><h3 class="open-tab-project"><span title="${name}">${name}</span><span>${rows.length}</span></h3><ul>${rows.join('')}</ul></section>`
+
+  const modal = (lists) => `<div class="modal-backdrop"><section class="modal open-tab-modal" role="dialog" aria-modal="true" aria-label="Open Tab">
+    <header class="open-tab-header"><h2>Open Tab</h2><button type="button" class="secondary icon-button" title="Close (Esc)" aria-label="Close">×</button></header>
+    <div class="open-tab-lists">${lists}</div></section></div>`
+
+  const confirmBox = ({ eyebrow, question, hint, action }) => `<section class="modal" role="alertdialog" aria-label="${question}">
+    <p class="eyebrow">${eyebrow}</p><p>${question}</p><p class="field-hint">${hint}</p>
+    <div class="modal-actions"><button class="secondary forced-focus">Cancel</button><button class="secondary danger">${action}</button></div></section>`
+
+  const INTERRUPTED = 'The run is saved as interrupted; Resume stays available.'
+  const UNWATCHED = 'Its ticket agents keep running with nothing watching them.'
+  const LEAD_KEEPS = 'Lane orchestrators and ticket agents keep running.'
+  const CONFIRMS = [
+    ['Ticket agent, running', { eyebrow: 'Close agent', question: 'Close the agent on #385?', hint: `Ends this ticket's agent session and closes its tab. ${INTERRUPTED}`, action: 'Close agent' }],
+    ['Ticket agent, run over', { eyebrow: 'Close tab', question: 'Close the tab of the agent on #366?', hint: "This agent's run is over. Its recorded result doesn't change.", action: 'Close tab' }],
+    ['Lane orchestrator', { eyebrow: 'Close orchestrator', question: 'Close the Design orchestrator?', hint: `Ends the orchestrator and closes its tab. ${UNWATCHED}`, action: 'Close orchestrator' }],
+    ['Lead', { eyebrow: 'Close orchestrator', question: 'Close the Lead orchestrator?', hint: `Ends the Lead and closes its tab. ${LEAD_KEEPS}`, action: 'Close orchestrator' }],
+    ['Headless ticket agent', { eyebrow: 'End agent', question: 'End the agent on #12?', hint: `Ends this ticket's agent session. ${INTERRUPTED}`, action: 'End agent' }],
+    ['Dashboard, headless lane on another machine: names the project and machine', { eyebrow: 'End orchestrator', question: 'End the Design orchestrator in data-pipeline on mac-mini?', hint: `Ends the orchestrator. ${UNWATCHED}`, action: 'End orchestrator' }]
+  ]
+  const confirms = `<div class="confirms">${CONFIRMS.map(([caption, box]) => `<div><p class="caption">${caption}</p>${confirmBox(box)}</div>`).join('')}</div>`
+
+  const T385 = 'Open Tab updates'
+  const T366 = 'Add "Open Tab" to the Project Dashboard'
+  const T335 = 'Build Go backend API from the DB query list, one endpoint group at a time'
+  const PRD = 'Product Requirements Document'
+  const LANES = [lane('Merge Request Review'), lane('Design')]
+
+  const FRAMES = [
+    { name: '1 · Board: × at the right of every row. #385 shows hover on its ×', content: modal(board({ leadRows: [lead()], lanes: [...LANES, lane('Design', { headless: true, machine: 'mac-mini' })], tickets: [ticket(385, T385, 'Design', { closeState: 'forced-hover' }), ticket(366, T366, 'Release'), ticket(335, T335, PRD)] })) },
+    { name: '2 · Dashboard: same rows, grouped by project', content: modal(project('Phase999/electron-app', [lead({ name: 'Lead orchestrator' }), lane('Design', { label: 'Lane orchestrator' }), ticket(385, T385, 'Design')]) + project('data-pipeline', [lane('Design', { label: 'Lane orchestrator', headless: true, machine: 'mac-mini' }), ticket(41, 'Retry failed loads', 'In Development')]) + project('mobile-app', [ticket(12, 'Offline mode', 'In Development', { headless: true })])) },
+    { name: '3 · Confirmation over the Open Tab modal. Focus starts on Cancel', height: 560, content: modal(board({ leadRows: [lead()], lanes: LANES, tickets: [ticket(385, T385, 'Design'), ticket(366, T366, 'Release')] })) + `<div class="modal-backdrop">${confirmBox(CONFIRMS[0][1])}</div>` },
+    { name: '4 · Two rows closing at once. The other rows stay usable', content: modal(board({ leadRows: [lead()], lanes: [lane('Merge Request Review'), lane('Design', { headless: true, machine: 'mac-mini', closing: true })], tickets: [ticket(385, T385, 'Design', { closing: true, closeState: 'forced-focus' }), ticket(366, T366, 'Release')] })) },
+    { name: '5 · #385 closed: row gone, count down, focus on the next row\'s ×', content: modal(board({ leadRows: [lead()], lanes: LANES, tickets: [ticket(366, T366, 'Release', { closeState: 'forced-focus' })] })) },
+    { name: '6 · Lead and last ticket closed: the usual empty states. Focus on Run', content: modal(board({ lanes: LANES, runFocus: 'forced-focus' })) },
+    { name: '7 · Not closed: the reason stays under its row', content: modal(board({ leadRows: [lead({ error: "Couldn't end this agent: it's still running. Its tab was left open. Press × to try again." })], lanes: [lane('Merge Request Review', { error: 'More than one Ghostty tab has this name, so nothing was closed. Close the right one by hand.' }), lane('Design', { error: "This tab has split panes that Phase999 didn't open, so nothing was closed. Close it by hand." }), lane('Release', { headless: true, machine: 'mac-mini', error: "mac-mini didn't answer, so the agent wasn't ended. Check that machine, then press × to try again." })] })) },
+    { name: '8 · Agent ended, tab still open: × now closes the tab only, with no confirmation', content: modal(board({ leadRows: [lead()], tickets: [ticket(385, T385, 'Design', { closeName: 'tab of the agent on #385', error: 'The agent has ended, but its tab is still open. Press × to close the tab, or close it by hand.' }), ticket(366, T366, 'Release', { closeName: 'tab of the agent on #366', error: 'The agent has ended, but its tab is still open. Allow Phase999 in System Settings > Privacy &amp; Security > Accessibility, then press × again.' })] })) },
+    { name: '9 · Dark; long names; one row closing, one failed', dark: true, content: modal(project('clients/northwind-trading-company/internal-tools/warehouse-scheduling-service', [lead({ name: 'Lead orchestrator', headless: true, machine: 'mac-mini' }), lane(PRD, { label: 'Lane orchestrator', headless: true, machine: 'mac-mini', closing: true }), ticket(1204, 'Move the warehouse scheduling rules into the shared package', PRD, { machine: 'mac-mini', closeState: 'forced-focus', error: "mac-mini didn't answer, so the agent wasn't ended. Its tab was left open. Check that machine, then press × to try again." })])) },
+    { name: '10 · Dark confirmation', dark: true, content: `<div class="modal-backdrop">${confirmBox(CONFIRMS[2][1])}</div>` },
+    { name: '11 · Confirmation text for each kind of row', wide: true, plain: true, content: confirms }
+  ]
+  const frame = ({ name, wide, plain, height, dark, content }) => `<div class="${wide ? 'wide' : ''}"><p class="frame-name">${name}</p>
+    <div class="stage${dark ? ' dark' : ''}${height || plain ? '' : ' bare'}" style="${height ? `height:${height}px` : ''}">${content}</div></div>`
+  document.querySelector('.frames').innerHTML = FRAMES.map(frame).join('')
+</script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<!-- #396 Design: how a ticket shows that its lane's Full auto is off, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. The "New CSS" block is the only styling to add to the app. Ticket data is a sample. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#396 Lane Full auto off overrides the ticket</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* New CSS: board.css */
+  .full-auto-badge.is-overridden {
+    color: var(--color-text);
+    box-shadow: none;
+    outline: 1px dashed currentColor;
+    outline-offset: -1px;
+    white-space: nowrap;
+  }
+  /* New CSS: ticket-modal.css */
+  .ticket-modal-header .full-auto-toggle.is-overridden[aria-pressed='true'] {
+    border: 1px dashed currentColor;
+    background: transparent;
+    color: var(--color-text);
+    box-shadow: none;
+  }
+</style>
+<style>
+  /* Mock layout only */
+  .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-text: #657B83; --color-text-muted: #93A1A1;
+    --color-text-on-accent: #FFFFFF; --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1; --color-link: #268BD2;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-text: #839496; --color-text-muted: #657B83;
+    --color-text-on-accent: #FFFFFF; --color-accent: #2AA198; --color-accent-cyan: #2AA198; --color-border: #2b3c41; --color-link: #268BD2;
+    color-scheme: dark;
+  }
+  .contrast {
+    --color-surface: #000000; --color-surface-raised: #0a0a0a; --color-text: #FFFFFF; --color-text-muted: #CCCCCC;
+    --color-text-on-accent: #FFFFFF; --color-accent: #FFA500; --color-accent-cyan: #00FFFF; --color-border: #6FC3DF; --color-link: #21A6FF;
+    color-scheme: dark;
+  }
+  html, body { height: auto; }
+  body { width: 1264px; margin: 0; padding: 24px; box-sizing: border-box; background: #fff; }
+  main { display: grid; grid-template-columns: repeat(4, 280px); gap: 28px 32px; align-items: start; }
+  .frame-name { min-height: 40px; margin: 0 0 8px; font-size: 14px; font-weight: 700; line-height: 20px; color: #333; }
+  .stage { padding: 10px; color: var(--color-text); background: var(--color-surface); }
+  .stage .lane { width: 260px; box-sizing: border-box; }
+  .half { grid-column: span 2; }
+  .half .stage { padding: 16px; background: var(--color-surface-raised); }
+  .wide { grid-column: 1 / -1; }
+  .stage .ticket-modal-header { margin: 0 0 12px; padding: 0; position: static; animation: none; justify-content: flex-start; }
+  .stage .next-lane-hint { margin: 0; }
+  .tooltip { box-sizing: border-box; max-width: 420px; margin: 0 0 12px; padding: 5px 8px; border: 1px solid #b5b5b5; border-radius: 4px; background: #f2f2f2; color: #222; font: 12px/1.45 -apple-system, sans-serif; white-space: pre-line; }
+  .lane .tooltip { margin: 0; }
+  .words { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.45; }
+  .words :is(th, td) { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; }
+</style>
+</head>
+<body>
+<main></main>
+<script>
+const OFF_LANE = 'Merge Request Review'
+const badgeTooltip = `Full auto is on for this ticket, but ${OFF_LANE} has Full auto off. No agent starts here on its own, and the ticket waits here when the work is done.`
+const ticketExplanation = "When an agent moves this ticket on, the next lane's agent starts on it. Only works in lanes that have Full auto on. A lane with it off holds the ticket without changing this setting."
+const laneExplanation = "Full auto: tickets with Full auto on run unattended in this lane. Off overrides them: no agent starts on its own, and finished tickets wait here. Tickets keep their own setting, and an agent that is already running isn't stopped. New tickets copy this lane's setting. Next Lane rules (and their Otherwise lane) set where a ticket moves when its work in the lane is finished."
+const overriddenHint = `Off here: ${OFF_LANE} has Full auto off. This ticket's own setting is ON — click to turn it off.`
+
+const BADGES = {
+  on: '<span class="full-auto-badge">auto</span>',
+  overridden: `<span class="full-auto-badge is-overridden" title="${badgeTooltip}">auto · lane off</span>`,
+  none: ''
+}
+const card = ({ badge = 'overridden', ready = '' } = {}) => `
+  <article class="ticket" tabindex="0">
+    <input type="checkbox" class="ticket-select" aria-label="Select #364 (run / move)">
+    <h3><span class="ticket-number">#364</span> Resume a pending release
+      ${BADGES[badge]}
+      ${ready ? `<span class="full-auto-badge ready-badge">ready → ${ready}</span>` : ''}
+    </h3>
+  </article>`
+const lane = (cards, name = OFF_LANE) => `
+  <section class="lane"><header class="lane-heading"><h2>${name}</h2><span class="lane-count">1</span></header>
+  <div class="lane-body">${cards}</div></section>`
+
+const toggle = (label, pressed, overridden = false) =>
+  `<button type="button" class="full-auto-toggle ${overridden ? 'is-overridden' : ''}" aria-pressed="${pressed}">Full auto: ${label}</button>`
+const header = (button) => `
+  <div class="ticket-modal-header"><div class="ticket-modal-header-group">
+    ${button}<button>▶ Run</button><button class="secondary">↗ Go to tab</button></div></div>`
+const hint = (text) => `<p class="field-hint next-lane-hint">${text}</p>`
+const tooltip = (text) => `<div class="tooltip">${text}</div>`
+
+const overriddenToggle = toggle('On · lane off', true, true)
+const waitsHint = hint(`Full auto is off in <b>${OFF_LANE}</b>: this ticket waits here when the work in this lane is finished.`)
+
+const WORDS = [
+  ['Card badge', 'auto', 'auto · lane off'],
+  ['Card badge tooltip', "Full auto: the next lane's agent starts when this one moves the ticket on", badgeTooltip],
+  ['Ticket button', 'Full auto: On', 'Full auto: On · lane off'],
+  ["Hint under When it's done", 'Full auto is on: moves to <b>Release</b> when the work in this lane is finished.', `Full auto is off in <b>${OFF_LANE}</b>: this ticket waits here when the work in this lane is finished. <i>(Also shown with no Next Lane)</i>`],
+  ['Ticket button tooltip, first line', 'Full auto is ON — click to turn off.', overriddenHint],
+  ['Ticket button tooltip, explanation (every state)', "… Applies in every lane, whatever the lane's own Full auto says.", ticketExplanation],
+  ['Lane settings, Full auto tooltip (every state)', '… new tickets created in this lane start with Full auto on. Tickets already on the board keep their own setting. …', laneExplanation]
+]
+const wordsTable = `<table class="words"><thead><tr><th>Where</th><th>Today</th><th>New, ticket on and lane off</th></tr></thead><tbody>
+  ${WORDS.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+
+const frame = (name, content, theme = 'light', className = '') =>
+  `<div class="${theme} ${className}"><p class="frame-name">${name}</p><div class="stage">${content}</div></div>`
+
+document.querySelector('main').innerHTML = [
+  frame('1 · Lane on, ticket on: as today', lane(card({ badge: 'on' }), 'In Development')),
+  frame('2 · Lane off, ticket on: overridden (new)', lane(card() + tooltip(badgeTooltip))),
+  frame('3 · Overridden and finished: waits for you', lane(card({ ready: 'Release' }))),
+  frame('4 · Ticket off, any lane: as today', lane(card({ badge: 'none' }))),
+  frame('5 · Ticket modal, lane on: as today', header(toggle('On', true)) + hint('Full auto is on: moves to <b>Release</b> when the work in this lane is finished.'), 'light', 'half'),
+  frame('6 · Ticket modal, ticket off: as today, no hint', header(toggle('Off', false)), 'light', 'half'),
+  frame("7 · Ticket modal, overridden (new). A click still changes only the ticket's own setting", header(overriddenToggle) + tooltip(`${overriddenHint}\n\n${ticketExplanation}`) + waitsHint, 'light', 'half'),
+  frame('8 · Overridden, Solarized Dark', header(overriddenToggle) + waitsHint, 'dark', 'half'),
+  frame('9 · Card, Solarized Dark', lane(card({ ready: 'Release' })), 'dark'),
+  frame('10 · Card, Dark High Contrast', lane(card({ ready: 'Release' })), 'contrast'),
+  frame('11 · Overridden, Dark High Contrast', header(overriddenToggle) + waitsHint, 'contrast', 'half'),
+  frame('12 · Words', wordsTable, 'light', 'wide')
+].join('')
+</script>
+</body>
+</html>

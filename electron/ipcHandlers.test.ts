@@ -7,6 +7,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSeedState, UNASSIGNED_LANE_ID, type MachineSettings, type Phase999State, type SwimLane } from '../src/shared/projectTypes.js'
+import type { AutoRunLaunchResult } from '../src/shared/bridgeApi.js'
 import { assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { run as runCommand } from './launchers.js'
 import { readMachineSettings } from './machines.js'
@@ -855,7 +856,9 @@ describe('machines (#162)', () => {
       useWorktrees: true,
       remotePaths: { [machineRef]: '/srv/repo' }
     }
-    await expect(call('lane:auto-run', payload)).rejects.toThrow('Cannot reach Closed port over SSH')
+    const result = (await call('lane:auto-run', payload)) as AutoRunLaunchResult
+    expect(result.passingFailure).toContain('Cannot reach Closed port over SSH')
+    expect(result.runDirectories).toEqual([])
     expect(existsSync(path.join(sourcePath, '.worktrees'))).toBe(false)
   })
 
@@ -1439,6 +1442,35 @@ describe('terminal:tabs-alive when the terminal does not list its tabs', () => {
   it('answers unknown to every other check', async () => {
     listingFailsWhile('true')
     expect(await checkTabs()).toEqual(['unknown'])
+  })
+})
+
+describe('closing a terminal tab', () => {
+  it.each([
+    ['terminal:find-tab', { targetId: 'ghostty' }, 'Invalid tab search.'],
+    ['terminal:find-tab', { targetId: 'zed', title: 't' }, 'Invalid tab search.'],
+    ['terminal:close-tab', { targetId: 'constructor', title: 't', reference: 'r' }, 'Invalid tab close.'],
+    ['terminal:close-tab', { targetId: 'ghostty', title: 't' }, 'Invalid tab close.'],
+    ['terminal:close-tab', { targetId: 'ghostty', title: 't', reference: '' }, 'Invalid tab close.']
+  ] as const)('refuses %s with %j', async (channel, payload, message) => {
+    const { call } = await setUp()
+    await expect(call(channel, payload)).rejects.toThrow(message)
+  })
+
+  it('finds a tab through osascript', async () => {
+    vi.mocked(runCommand).mockResolvedValueOnce('tab-1|/dev/ttys001|1')
+    const { call } = await setUp()
+    expect(await call('terminal:find-tab', { targetId: 'ghostty', title: '7-Dev' })).toEqual({
+      outcome: 'found',
+      reference: 'tab-1'
+    })
+  })
+
+  it('never ends anything in a tab whose agent already ended', async () => {
+    vi.mocked(runCommand).mockResolvedValueOnce('tab-1|missing value|1')
+    const payload = { targetId: 'ghostty', title: '7-Dev', reference: 'tab-1', isAgentEnded: true }
+    const { call } = await setUp()
+    await expect(call('terminal:close-tab', payload)).rejects.toThrow("didn't say which processes it runs")
   })
 })
 

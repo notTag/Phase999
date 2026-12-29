@@ -7,6 +7,25 @@ const LOCK_RACE_STDERR =
 
 const gitFailure = (stderr: string) => Object.assign(new Error('git failed'), { stderr })
 
+const TIMEOUT_MESSAGE =
+  'Could not fetch origin — git got no answer within 60 seconds. Check your connection and try again.'
+
+const failWith = (error: Error) => async () => {
+  throw error
+}
+
+const timedOutFetch = (stderr = '') =>
+  failWith(
+    Object.assign(new Error('Command failed: git -C /repo fetch --quiet --prune origin'), {
+      killed: true,
+      signal: 'SIGTERM',
+      code: null,
+      stderr
+    })
+  )
+
+const refLockRace = failWith(gitFailure(LOCK_RACE_STDERR))
+
 const isFetch = (args: string[]) => args[2] === 'fetch'
 
 type FetchBehavior = () => Promise<void>
@@ -107,5 +126,55 @@ describe('freshMainRef fetch', () => {
       'Could not fetch origin — fatal: could not read from remote repository'
     )
     expect(fetchCount()).toBe(1)
+  })
+
+  it.each([undefined, 'build@host'])('#383 retries a fetch that timed out once (machine: %s)', async (machineKey) => {
+    const { runner, fetchCount } = fakeRunner([timedOutFetch()], machineKey)
+    await expect(freshMainRef('/repo-timeout-once', runner)).resolves.toBe('origin/main')
+    expect(fetchCount()).toBe(2)
+  })
+
+  it.each(['', 'warning: added github.com to the list of known hosts'])(
+    '#383 names the timeout after two timed-out fetches (stderr: "%s")',
+    async (stderr) => {
+      const { runner, fetchCount } = fakeRunner([timedOutFetch(stderr), timedOutFetch(stderr)])
+      await expect(freshMainRef('/repo-timeout-twice', runner)).rejects.toThrow(new Error(TIMEOUT_MESSAGE))
+      expect(fetchCount()).toBe(2)
+    }
+  )
+
+  it('#383 keeps both ref-lock retries after a timeout', async () => {
+    const { runner, fetchCount } = fakeRunner([timedOutFetch(), refLockRace, refLockRace])
+    await expect(freshMainRef('/repo-timeout-then-race', runner)).resolves.toBe('origin/main')
+    expect(fetchCount()).toBe(4)
+  })
+
+  it('#383 allows one timeout retry even with ref-lock races in between', async () => {
+    const { runner, fetchCount } = fakeRunner([timedOutFetch(), refLockRace, timedOutFetch()])
+    await expect(freshMainRef('/repo-timeout-race-timeout', runner)).rejects.toThrow(new Error(TIMEOUT_MESSAGE))
+    expect(fetchCount()).toBe(3)
+  })
+
+  it('#383 runs the next queued fetch only after both timeouts', async () => {
+    const retryStarted = deferred()
+    const retryTimesOut = deferred()
+    const hangingRetry = async () => {
+      retryStarted.resolve()
+      await retryTimesOut.promise
+      await timedOutFetch()()
+    }
+    const { runner, fetchCount } = fakeRunner([timedOutFetch(), hangingRetry])
+    const firstRun = freshMainRef('/repo-timeout-queue', runner)
+    const firstFailure = expect(firstRun).rejects.toThrow(new Error(TIMEOUT_MESSAGE))
+    const secondRun = freshMainRef('/repo-timeout-queue', runner)
+
+    await retryStarted.promise
+    await flushMicrotasks()
+    expect(fetchCount()).toBe(2)
+
+    retryTimesOut.resolve()
+    await firstFailure
+    await expect(secondRun).resolves.toBe('origin/main')
+    expect(fetchCount()).toBe(3)
   })
 })

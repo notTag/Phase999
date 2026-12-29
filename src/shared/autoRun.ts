@@ -195,6 +195,14 @@ export const HERMES_EXIT_GRACE_MS = 60 * 1000
 export type TabLiveness = 'alive' | 'gone' | 'unknown'
 export type TabFocusResult = 'focused' | 'not-found' | 'unsupported'
 
+export type TabFind = { outcome: 'found'; reference: string } | { outcome: 'not-found' | 'ambiguous' | 'split-panes' }
+
+export interface TabClose {
+  outcome: 'closed' | 'not-ended' | 'in-use' | 'still-open' | 'needs-accessibility'
+  isStillRunning?: boolean
+  error?: string
+}
+
 // Sent by main when a headless run hit a transient failure and is about to retry.
 export interface AgentRetryEvent {
   sessionId?: string
@@ -258,7 +266,11 @@ const runIsOver = (
   }
   const liveness = livenessByTicketId[ticket.id] ?? 'unknown'
   if (liveness === 'alive') return false
-  if (liveness === 'gone') return startedBeforeApp || isStale || (run.agentId === 'hermes' && age > HERMES_EXIT_GRACE_MS)
+  if (liveness === 'gone') {
+    const timeSinceLaunch = run.launchedAt === undefined ? 0 : now - Date.parse(run.launchedAt)
+    const hermesExited = run.agentId === 'hermes' && timeSinceLaunch > HERMES_EXIT_GRACE_MS
+    return startedBeforeApp || isStale || hermesExited
+  }
   return isStale
 }
 

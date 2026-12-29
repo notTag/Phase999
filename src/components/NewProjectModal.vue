@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ipcErrorMessage } from '@/shared/ipcError'
+import { priorityOptions, statusOptions, type ProjectPriority, type ProjectStatus } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 
 const emit = defineEmits<{ close: [] }>()
 
 const store = useProjectsStore()
 
+const visibleStatusOptions = statusOptions.filter((option) => option.value !== 'hidden')
+
 const name = ref('')
 const parentDirectory = ref(store.state.scanDirectories[0] ?? '')
+const status = ref<ProjectStatus>('active')
+const priority = ref<ProjectPriority>('none')
 const creating = ref(false)
 const error = ref<string | null>(null)
 const nameInput = ref<HTMLInputElement | null>(null)
@@ -16,7 +21,9 @@ const nameInput = ref<HTMLInputElement | null>(null)
 const trimmedName = computed(() => name.value.trim())
 const trimmedParent = computed(() => parentDirectory.value.trim().replace(/\/+$/, ''))
 const targetPreview = computed(() => `${trimmedParent.value}/${trimmedName.value}`)
-const canCreate = computed(() => !creating.value && Boolean(trimmedName.value) && trimmedParent.value.startsWith('/'))
+const canCreate = computed(
+  () => !creating.value && !store.scanning && Boolean(trimmedName.value) && trimmedParent.value.startsWith('/')
+)
 
 const close = () => {
   if (!creating.value) emit('close')
@@ -32,7 +39,8 @@ const create = async () => {
   creating.value = true
   error.value = null
   try {
-    await store.createProject({ name: trimmedName.value, parentDirectory: trimmedParent.value })
+    const request = { name: trimmedName.value, parentDirectory: trimmedParent.value }
+    await store.createProject(request, { status: status.value, priority: priority.value })
     creating.value = false
     emit('close')
   } catch (createError) {
@@ -70,6 +78,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', closeOnEscape))
         </span>
       </label>
       <code class="new-project-preview">{{ targetPreview }}</code>
+      <div class="field-row">
+        <label>
+          Status
+          <select v-model="status" :disabled="creating">
+            <option v-for="option in visibleStatusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+          </select>
+        </label>
+        <label>
+          Priority
+          <select v-model="priority" :disabled="creating">
+            <option v-for="option in priorityOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+          </select>
+        </label>
+      </div>
       <span v-if="error" class="field-hint field-error" role="alert">{{ error }}</span>
       <div class="modal-actions">
         <button type="button" class="secondary" :disabled="creating" @click="close">Cancel</button>
@@ -102,5 +124,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', closeOnEscape))
 
 .new-project-preview {
   overflow-wrap: anywhere;
+}
+
+.new-project-modal .field-row > label {
+  flex: 1 1 0;
+  min-width: 140px;
+}
+
+.new-project-modal :is(input, select):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 </style>
