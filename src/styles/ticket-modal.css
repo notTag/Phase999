@@ -387,6 +387,31 @@
   padding: 0 10px;
 }
 
+.ticket-modal .launch-problem {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--color-surface);
+  font-size: 0.875rem;
+}
+
+.modal .launch-problem p {
+  color: var(--color-text);
+}
+
+.ticket-modal .launch-problem button {
+  min-height: 28px;
+  min-width: 84px;
+  font-size: 0.875rem;
+}
+
+.ticket-modal .launch-problem-reason {
+  max-height: 8rem;
+  margin-top: 4px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+
 .ticket-title-input {
   font-size: 1.15rem;
   font-weight: 600;

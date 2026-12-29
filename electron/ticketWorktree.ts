@@ -13,6 +13,7 @@ import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import type { TicketWorktreeRequest } from '../src/shared/projectTypes.js'
+import { hitTimeLimit, PassingFailure, type CommandError } from './passingFailure.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -81,8 +82,8 @@ const excludeWorktreeDirectory = async (repositoryRoot: string, runner: MachineR
 export const repositoryRootOf = async (projectPath: string, runner = localRunner): Promise<string> => {
   try {
     return await gitOn(runner)(projectPath, ['rev-parse', '--show-toplevel'])
-  } catch {
-    throw new Error('Auto Run needs the project to be a git repository.')
+  } catch (error) {
+    throw new Error('Auto Run needs the project to be a git repository.', { cause: error })
   }
 }
 
@@ -95,11 +96,6 @@ const FETCH_TIMEOUT_MESSAGE = `git got no answer within ${GIT_TIMEOUT_MS / 1000}
 const fetchQueues = new Map<string, Promise<void>>()
 
 const isRefLockRace = (message: string) => REF_LOCK_RACE_MARKERS.some((marker) => message.includes(marker))
-
-const isTimeout = (error: unknown) => {
-  const { killed, signal } = error as { killed?: boolean; signal?: string }
-  return killed === true && signal === 'SIGTERM'
-}
 
 const runInQueue = <T>(queueKey: string, task: () => Promise<T>): Promise<T> => {
   const previousTail = fetchQueues.get(queueKey) ?? Promise.resolve()
@@ -123,15 +119,17 @@ const fetchOrigin = async (repositoryRoot: string, runner: MachineRunner) => {
       await gitOn(runner)(repositoryRoot, ['fetch', '--quiet', '--prune', 'origin'])
       return
     } catch (error) {
-      if (isTimeout(error)) {
-        if (timeoutRetries === FETCH_TIMEOUT_RETRIES) throw new Error(`Could not fetch origin — ${FETCH_TIMEOUT_MESSAGE}`)
+      if (hitTimeLimit(error as CommandError)) {
+        if (timeoutRetries === FETCH_TIMEOUT_RETRIES) throw new Error(`Could not fetch origin — ${FETCH_TIMEOUT_MESSAGE}`, { cause: error })
         timeoutRetries++
         continue
       }
       const message = gitErrorMessage(error)
       const retryDelayMs = FETCH_RETRY_DELAYS_MS[refLockRetries]
-      const canRetry = isRefLockRace(message) && retryDelayMs !== undefined
-      if (!canRetry) throw new Error(`Could not fetch origin — ${message}`)
+      const lostRefLockRace = isRefLockRace(message)
+      const canRetry = lostRefLockRace && retryDelayMs !== undefined
+      const FetchFailure = lostRefLockRace ? PassingFailure : Error
+      if (!canRetry) throw new FetchFailure(`Could not fetch origin — ${message}`, { cause: error })
       refLockRetries++
       await sleep(retryDelayMs)
     }
@@ -220,7 +218,7 @@ export const ensureTicketWorktree = async (
   try {
     await git(repositoryRoot, addArgs)
   } catch (error) {
-    throw new Error(`#${ticketNumber}: could not create worktree — ${gitErrorMessage(error)}`)
+    throw new Error(`#${ticketNumber}: could not create worktree — ${gitErrorMessage(error)}`, { cause: error })
   }
   return worktreePath
 }
@@ -287,7 +285,7 @@ export const readOriginUrl = async (repositoryRoot: string, runner = localRunner
     return await gitOn(runner)(repositoryRoot, ['remote', 'get-url', 'origin'])
   } catch (error) {
     if ((error as { code?: unknown }).code === NO_SUCH_REMOTE_EXIT_CODE) return ''
-    throw new Error(`Could not read origin — ${gitErrorMessage(error)}`)
+    throw new Error(`Could not read origin — ${gitErrorMessage(error)}`, { cause: error })
   }
 }
 
@@ -295,6 +293,11 @@ const cloneFailureMessage = (error: unknown, displayPath: string) => {
   const stderr = (error as { stderr?: string }).stderr?.trim()
   return stderr || `git clone timed out or lost the connection. Remove ${displayPath} if it was left behind`
 }
+
+const SSH_CONNECTION_FAILURE_EXIT_CODE = 255
+
+const cloneMayStillBeRunning = (error: unknown) =>
+  hitTimeLimit(error as CommandError) || (error as { code?: unknown }).code === SSH_CONNECTION_FAILURE_EXIT_CODE
 
 export const ensureRemoteRepository = async (
   remotePath: string,
@@ -308,7 +311,9 @@ export const ensureRemoteRepository = async (
   try {
     await runner.run(cloneArgs, { timeoutMs: CLONE_TIMEOUT_MS })
   } catch (error) {
-    throw new Error(`Could not clone origin into ${displayPath} — ${cloneFailureMessage(error, displayPath)}`)
+    const cloneFailure = `Could not clone origin into ${displayPath} — ${cloneFailureMessage(error, displayPath)}`
+    if (cloneMayStillBeRunning(error)) throw new Error(cloneFailure)
+    throw new Error(cloneFailure, { cause: error })
   }
   return 'cloned'
 }

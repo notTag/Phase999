@@ -74,6 +74,8 @@ import ModalStepZone from './ModalStepZone.vue'
 import { NO_NEIGHBOURS, type NeighbourIds } from './neighbourIds'
 import { formatDuration, laneTimeTotals } from '@/shared/laneTime'
 import { useLaneClock } from './laneClock'
+import LaunchProblemBlock from './LaunchProblemBlock.vue'
+import { useLaunchProblems } from './useLaunchProblems'
 
 const props = defineProps<{
   ticket: Ticket
@@ -133,6 +135,11 @@ const revealImageError = (error: string | null) => {
   if (error) ticketModalSectionsOpen.links = true
 }
 watch(imageError, revealImageError, { immediate: true })
+
+const { launchProblemOf, startLaneAgent } = useLaunchProblems()
+const launchProblem = computed(() => launchProblemOf(props.ticket))
+const showsLaunchFailure = computed(() => launchProblem.value?.problem === 'launch-failed')
+const doneButton = ref<HTMLButtonElement | null>(null)
 
 const laneClock = useLaneClock()
 const laneTimes = computed(() => laneTimeTotals(props.ticket.laneVisits ?? [], laneClock.value))
@@ -613,6 +620,16 @@ defineExpose({
         v-bind="draftBinding('title', ticket.title)"
         @change="editTicket(ticket, { title: ($event.target as HTMLInputElement).value })"
       />
+      <LaunchProblemBlock
+        v-if="launchProblem"
+        :key="ticket.id"
+        :ticket-number="ticket.number"
+        :launch-problem="launchProblem"
+        :lane-name="laneName(ticket.laneId)"
+        detailed
+        @start="startLaneAgent(ticket.id)"
+        @focus-lost="doneButton?.focus()"
+      />
 
       <details
         v-if="showsTicketSection('details')"
@@ -945,7 +962,7 @@ defineExpose({
             </p>
           </template>
 
-          <div v-if="ticket.agentRun && !hidesModalField('lastAgentRun')" class="ticket-agent-run">
+          <div v-if="ticket.agentRun && !showsLaunchFailure && !hidesModalField('lastAgentRun')" class="ticket-agent-run">
             <p class="eyebrow">
               Last agent run · {{ laneName(ticket.agentRun.laneId) }} · {{ formatDateTime(ticket.agentRun.at) }}
               <template v-if="ticket.agentRun.status === 'blocked'"> · <span class="agent-status-blocked">Blocked</span></template>
@@ -986,7 +1003,7 @@ defineExpose({
             <span class="agent-run-status" :class="{ 'is-stopping': killingAgent }" role="status">{{ agentRunStatusLabel }}</span>
           </template>
           <button class="secondary" @click="cancelTicketEdits">Cancel</button>
-          <button class="secondary ticket-done" @click="emit('close')">Done</button>
+          <button ref="doneButton" class="secondary ticket-done" @click="emit('close')">Done</button>
           <button
             v-if="ticketCanResume(ticket)"
             class="secondary"

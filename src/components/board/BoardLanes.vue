@@ -25,6 +25,7 @@ import type { MenuPoint } from './useFloatingMenu'
 import LaneReleaseButton from './LaneReleaseButton.vue'
 import { useLaneDrag } from './useLaneDrag'
 import { useLaneResize } from './useLaneResize'
+import { useLaunchProblems } from './useLaunchProblems'
 import { useTicketDrag } from './useTicketDrag'
 
 const props = defineProps<{
@@ -64,6 +65,7 @@ const {
   autoRunDefaults
 } = useBoardContext()
 
+const { isLaunching, launchProblemOf, startLaneAgent } = useLaunchProblems()
 const showsOpenTab = phase999Api.canFocusTerminalTab()
 
 const boardColumns = computed(() => laneColumns(board.value.lanes))
@@ -342,6 +344,9 @@ defineExpose({
             :overriding-lane-name="laneOverridesFullAuto(ticket, lane) ? lane.name : undefined"
             :ready-lane-name="readyLaneNameByTicketId.get(ticket.id)"
             :assignee-name="assigneeName(ticket.assigneeId)"
+            :launching="isLaunching(ticket)"
+            :launch-problem="launchProblemOf(ticket)"
+            @start-agent="startLaneAgent"
             @open="emit('openTicket', $event)"
             @toggle-select="emit('toggleSelected', $event)"
             @select-range="emit('selectRange', lane.id, $event)"

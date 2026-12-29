@@ -93,6 +93,7 @@ import {
   warpLaunchConfigYaml,
   warpTabConfigToml
 } from './terminalLaunch.js'
+import { canFailurePass } from './passingFailure.js'
 import { isWorktreeOf, prepareTicketWorktrees, readOriginUrl } from './ticketWorktree.js'
 import {
   copyTicketImages,
@@ -1235,31 +1236,40 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         : undefined
       const orchestratorSharesTicketMachine = remoteMachineRefs.includes(orchestratorMachineRef)
       const readCloneUrl = () => readOriginUrl(normalized)
-      const ownOrchestratorRun =
-        orchestratorRemoteRun && !orchestratorSharesTicketMachine
-          ? await prepareRemoteRun(orchestratorRemoteRun, [], false, readCloneUrl)
-          : undefined
+      const prepareRunDirectories = async () => {
+        const ownOrchestratorRun =
+          orchestratorRemoteRun && !orchestratorSharesTicketMachine
+            ? await prepareRemoteRun(orchestratorRemoteRun, [], false, readCloneUrl)
+            : undefined
 
-      await Promise.all(remoteRuns.map((remoteRun) => assertReachable(remoteRun.machine)))
-      const remoteRootByRef = new Map<string, string>()
-      const runDirectories = tickets.map(() => normalized)
-      for (const remoteRun of remoteRuns) {
-        const ticketIndexes = ticketIndexesOn(remoteRun.machineRef)
-        const machineTickets = ticketIndexes.map((index) => tickets[index])
-        const { remoteRoot, worktreePaths } = await prepareRemoteRun(remoteRun, machineTickets, prefersWorktrees, readCloneUrl)
-        remoteRootByRef.set(remoteRun.machineRef, remoteRoot)
-        ticketIndexes.forEach((ticketIndex, position) => {
-          runDirectories[ticketIndex] = worktreePaths[position] ?? remoteRoot
-        })
+        await Promise.all(remoteRuns.map((remoteRun) => assertReachable(remoteRun.machine)))
+        const remoteRootByRef = new Map<string, string>()
+        const runDirectories = tickets.map(() => normalized)
+        for (const remoteRun of remoteRuns) {
+          const ticketIndexes = ticketIndexesOn(remoteRun.machineRef)
+          const machineTickets = ticketIndexes.map((index) => tickets[index])
+          const { remoteRoot, worktreePaths } = await prepareRemoteRun(remoteRun, machineTickets, prefersWorktrees, readCloneUrl)
+          remoteRootByRef.set(remoteRun.machineRef, remoteRoot)
+          ticketIndexes.forEach((ticketIndex, position) => {
+            runDirectories[ticketIndex] = worktreePaths[position] ?? remoteRoot
+          })
+        }
+        const localTicketIndexes = ticketIndexesOn(LOCAL_MACHINE)
+        if (prefersWorktrees && localTicketIndexes.length > 0) {
+          const localTickets = localTicketIndexes.map((index) => tickets[index])
+          const worktreePaths = await prepareTicketWorktrees(normalized, localTickets)
+          localTicketIndexes.forEach((ticketIndex, position) => {
+            runDirectories[ticketIndex] = worktreePaths[position]
+          })
+        }
+        return { ownOrchestratorRun, remoteRootByRef, runDirectories }
       }
-      const localTicketIndexes = ticketIndexesOn(LOCAL_MACHINE)
-      if (prefersWorktrees && localTicketIndexes.length > 0) {
-        const localTickets = localTicketIndexes.map((index) => tickets[index])
-        const worktreePaths = await prepareTicketWorktrees(normalized, localTickets)
-        localTicketIndexes.forEach((ticketIndex, position) => {
-          runDirectories[ticketIndex] = worktreePaths[position]
-        })
-      }
+      const prepared = await prepareRunDirectories().catch((error: unknown) => {
+        if (!canFailurePass(error)) throw error
+        return { passingFailure: (error as Error).message }
+      })
+      if ('passingFailure' in prepared) return { runDirectories: [], passingFailure: prepared.passingFailure }
+      const { ownOrchestratorRun, remoteRootByRef, runDirectories } = prepared
 
       const machineByRef = new Map(remoteRuns.map((remoteRun) => [remoteRun.machineRef, remoteRun.machine]))
       const tabCommandFor = (ticket: AutoRunTicketLaunch, directory: string, title?: string) => {

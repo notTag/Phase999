@@ -31,6 +31,7 @@ import { useBoardContext } from '@/components/board/boardContext'
 import { useBoardFilters } from '@/components/board/useBoardFilters'
 import { useBoardContextMenus } from '@/components/board/useBoardContextMenus'
 import { usePullRequestRecheck } from '@/components/board/usePullRequestRecheck'
+import { useAgentFileLanes } from '@/components/board/useLaunchProblems'
 import { useTicketSelection } from '@/components/board/useTicketSelection'
 import { hideThenFocusNeighbour, type MenuPoint } from '@/components/board/useFloatingMenu'
 import { NO_NEIGHBOURS, neighbourIds } from '@/components/board/neighbourIds'
@@ -104,6 +105,7 @@ const {
 } = useBoardContext()
 const machines = useMachinesStore()
 const { leadLaunchInputs } = useLeadLaunch()
+useAgentFileLanes()
 onMounted(() => void machines.loadOnce().catch(() => undefined))
 
 const {

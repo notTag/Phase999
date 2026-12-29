@@ -775,6 +775,77 @@ button.workflow-lock[aria-pressed='true'] {
   text-shadow: 0 0 6px var(--agent-status-amber);
 }
 
+.launch-problem {
+  font-size: 0.75rem;
+  color: var(--color-text);
+}
+
+.launch-problem p {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.launch-problem-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.launch-problem-label {
+  flex: 1 0 auto;
+  font-weight: 700;
+}
+
+.launch-problem .agent-status {
+  margin-right: 4px;
+  text-shadow: none;
+}
+
+.launch-problem-missed {
+  color: var(--agent-status-amber);
+  font-weight: 700;
+}
+
+.launch-problem button {
+  min-height: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  padding: 0 10px;
+  font-size: 0.75rem;
+}
+
+.launch-problem button:not(:disabled):hover {
+  border-color: var(--color-accent);
+  box-shadow: none;
+}
+
+.launch-problem button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.launch-problem-reason {
+  overflow-wrap: anywhere;
+}
+
+.ticket .launch-problem {
+  margin-top: 6px;
+}
+
+.ticket .launch-problem-reason {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  margin-top: 4px;
+}
+
+.launch-problem-next {
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
 .lane-unseen-count {
   min-width: 18px;
   padding: 0 5px;

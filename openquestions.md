@@ -1556,3 +1556,90 @@ None
 
 - Does the "Full auto paused" notice show when the active workflow hides the ticket's lane?
 	- Answer (Merge Request Review agent): yes, from the ticket's own Full auto. The board doesn't have the hidden lane's setting
+
+## Ticket #389, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Why did the app miss moves like #367 and #383?
+	- Answer (Idea agent, throwaway store test): a save returns the whole ticket row, so a lane an agent just changed is taken in without a hand-off check. Moves made while the app is closed are missed too. Which one hit #367 and #383 is not proven
+- Should a Full auto ticket with no run be started or flagged?
+	- Answer (Idea agent): flagged, with a Start button. The database doesn't record who moved a ticket, so the app can't tell a missed hand-off from a ticket the user dragged or just wrote
+- Does #383 already cover the retry?
+	- Answer (Idea agent): no. It retries a timed-out fetch once inside a launch. #389 retries the whole launch later
+
+## Ticket #389, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Is a PRD required?
+	- Answer (PRD agent): yes. It changes when agents start by themselves, and a wrong rule opens two agents on one ticket. PRD: `docs/prd/t389-retry-full-auto-launch.md`
+- How does the app know that no tab was opened?
+	- Answer (PRD agent): it can't today, because one error covers preparing and opening tabs. The main process has to report which step failed and whether the cause can pass
+- What happens with an error the app doesn't recognise?
+	- Answer (PRD agent): no automatic retry. It shows "Launch failed" with Retry
+- With two windows open, which one retries?
+	- Answer (PRD agent): the one whose launch failed. It refreshes from the database first, so a run another window saved cancels the retry. #381 is still in Backlog and has settled nothing
+- Should orchestrator prompts mention Retry and Start?
+	- Answer (PRD agent): no. No generated text or prompt file on this board tells the user to start agents
+- Which lanes count as agent lanes for "No agent started"?
+	- Answer (PRD agent): lanes whose prompt or prompt file has text. Four lanes on this board have an empty prompt file and must not be flagged
+
+## Ticket #389, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Where do the labels and buttons go?
+	- Answer (agent default): in a block under the card's title, and boxed between the title and Details in the ticket
+- What does "Launch failed" say when no retry is coming?
+	- Answer (agent default): nothing about retries. Another window may hold one, so "won't try again" could be wrong
+- Does the next retry count down?
+	- Answer (agent default): no, it shows a clock time
+- Does "Last agent run" repeat the reason?
+	- Answer (agent default): no, it is hidden while "Launch failed" shows
+
+## Ticket #389, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does "No agent started" show in No status?
+	- Answer (Development agent): no. Full auto hand-offs never start an agent there
+- Does "Launch failed" from an earlier visit show when a ticket returns to the lane?
+	- Answer (Development agent): no. The move cleared it, so the ticket counts as having no run and shows "No agent started" after 2 minutes
+- Should a hand-off clear an error banner that is already showing?
+	- Answer (Development agent): no. A hand-off that arrives with a failed save would hide that save's error. Pressing Retry or Start does clear it
+- Does a failed save start an agent for the user's own drag when only part of it was saved?
+	- Answer (Development agent): no. A lane this window wrote never counts as an outside move
+- Was a successful launch tested in the real app?
+	- Answer (Development agent): no, only in unit tests, because it would open a real agent tab. Failure, retry, Retry, Start and both labels were checked in an isolated copy of the app
+
+## Ticket #389, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What does a due retry do when the board can't be read?
+	- Answer (Merge Request Review agent): it waits another minute and checks again, so it can't start a ticket another window already started
+- Is a remote clone that hit its time limit retried?
+	- Answer (Merge Request Review agent): no, although the PRD lists time limits as a cause that can pass. git may still be cloning on the machine, and the retry would accept the unfinished folder. #408 fixes the clone itself
+- What happens to a retry when #396's lane setting turns Full auto off, or the active workflow hides the lane?
+	- Answer (Merge Request Review agent): a lane with Full auto off drops the retry and shows no label. A hidden lane holds the retry until the lane is visible again

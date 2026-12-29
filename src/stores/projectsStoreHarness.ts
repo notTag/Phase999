@@ -1,4 +1,4 @@
-import { createSeedState, CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, type Phase999State, type Ticket } from '@/shared/projectTypes'
+import { createSeedState, CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, getBoard, type Phase999State, type Ticket } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 
@@ -57,6 +57,15 @@ export const stateWithTicketIn = (laneId: string): Phase999State => {
       }
     }
   }
+}
+
+export const hideLane = (state: Phase999State, laneId: string): Phase999State => {
+  const board = getBoard(state, PROJECT_PATH)
+  const hiddenWorkflow = { id: 'default', name: 'Development', lanes: board.lanes.map(({ id, name }) => ({ id, name })) }
+  const lanes = board.lanes.filter((lane) => lane.id !== laneId)
+  const activeWorkflow = { id: 'other', name: 'Other', lanes: lanes.map(({ id, name }) => ({ id, name })) }
+  const workflows = [hiddenWorkflow, activeWorkflow]
+  return { ...state, boards: { [PROJECT_PATH]: { ...board, lanes, workflows, activeWorkflowId: 'other' } } }
 }
 
 export const flushLaunches = () => new Promise((resolve) => setTimeout(resolve, 0))

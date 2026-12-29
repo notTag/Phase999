@@ -8122,3 +8122,126 @@ SELECT id,lane_id,full_auto,ready_lane_id,agent_run_json FROM tickets WHERE id L
 SELECT id,full_auto FROM swim_lanes WHERE id LIKE 't396-%';
 SELECT 'ticket',full_auto FROM tickets WHERE id='t396-c' UNION ALL SELECT 'lane',full_auto FROM swim_lanes WHERE id='t396-off';
 ```
+
+## 2026-12-29 — ticket #389 Idea lane (session 150781be)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. Writes go through `bun run pt`.
+```sql
+.schema tickets
+.schema swim_lanes
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (346,347,367,380,381,383,386,389);
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, full_auto, worktree_path, branch_name, substr(agent_run_json,1,700), description FROM tickets WHERE project_path='<repo>' AND number IN (346,347,381,383,389);
+SELECT number, lane_id, full_auto, substr(agent_run_json,1,900) FROM tickets WHERE project_path='<repo>' AND number IN (367,380,386);
+SELECT t.number, v.lane_id, v.entered_at, v.left_at FROM ticket_lane_visits v JOIN tickets t ON t.id=v.ticket_id WHERE t.project_path='<repo>' AND t.number IN (367,380,383,386,389) ORDER BY t.number, v.entered_at;
+SELECT id, full_auto, length(trim(agent_prompt))>0, agent_file_path<>'' FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT t.number, t.lane_id, json_extract(t.agent_run_json,'$.laneId'), json_extract(t.agent_run_json,'$.status') FROM tickets t WHERE t.project_path='<repo>' AND t.full_auto=1 AND t.closed_at IS NULL;
+SELECT number, lane_id, pull_request_url, pull_request_state, description FROM tickets WHERE project_path='<repo>' AND number=382;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number<>389 AND (title LIKE '%retry%' OR title LIKE '%launch%' OR title LIKE '%hand-off%' OR title LIKE '%handoff%' OR title LIKE '%missed%');
+SELECT lane_id, branch_name, worktree_path, updated_at, length(description) FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket update 389 --description-file <scratchpad>/t389.md --branch t389-retry-a-failed --worktree <repo>/.worktrees/t389
+pt ticket get 389 --fields laneId,branchName,worktreePath,fullAuto
+pt ticket move 389 --to prd --from idea
+```
+
+## 2026-12-29 — ticket #389 Product Requirements Document lane (session 258ba7ed)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. Writes go through `bun run pt`.
+```sql
+SELECT number, lane_id, move_to_lane_id, updated_at, title, length(description) FROM tickets WHERE project_path='<repo>' AND number IN (346,347,381,383,389);
+.schema tickets
+SELECT number, branch_name, worktree_path, description FROM tickets WHERE project_path='<repo>' AND number IN (381,383);
+SELECT id, name, full_auto, closes_ticket, auto_run_worktrees, length(agent_prompt), agent_file_path FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT group_concat(name) FROM pragma_table_info('swim_lanes');
+SELECT group_concat(name) FROM pragma_table_info('projects');
+SELECT name FROM sqlite_master WHERE type='table';
+SELECT id, instr(orchestrator_prompt,'start')>0, orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND orchestrator_prompt LIKE '%from the app%';
+SELECT t.number, t.lane_id, v.entered_at, json_extract(t.agent_run_json,'$.laneId'), json_extract(t.agent_run_json,'$.startedAt'), json_extract(t.agent_run_json,'$.status') FROM tickets t LEFT JOIN ticket_lane_visits v ON v.ticket_id=t.id AND v.left_at IS NULL WHERE t.project_path='<repo>' AND t.full_auto=1 AND t.closed_at IS NULL;
+SELECT lead_orchestrator_prompt, global_orchestrator_rules_json, standing_answers_json FROM projects WHERE path='<repo>';
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+SELECT lane_id, move_to_lane_id, typeof(description), length(description), instr(description,'## Design')>0, instr(description,'# PRD')>0, branch_name, worktree_path FROM tickets WHERE id='<ticket>';
+```
+```
+pt ticket update 389 --append-description-file <scratchpad>/t389-prd.md --next-lane 85cbe823-60ff-4ab2-9268-6e025800da00
+pt ticket move 389 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
+```
+
+## 2026-12-29 — ticket #389 Design lane (session 51239060)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. Writes go through `bun run pt`.
+```sql
+SELECT number,lane_id,move_to_lane_id,full_auto,images_json,next_lane_rules_json,length(description) FROM tickets WHERE id='<ticket>';
+SELECT position,id,name,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT images_json FROM tickets WHERE number=367 AND project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT lane_id, move_to_lane_id, images_json, typeof(description), length(description), instr(description,'t389-launch-problems.html')>0 FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+```
+```
+pt ticket update 389 --append-description-file <scratchpad>/design389.md --images-file <scratchpad>/images.json
+pt ticket move 389 --to in-development --from 85cbe823-60ff-4ab2-9268-6e025800da00
+```
+
+## 2026-12-29 — ticket #389 In Development lane (session f47034c7)
+No app queries changed. Test queries ran on an isolated `bun run test-app` copy, never the live database. Ticket writes go through `bun run pt`.
+```sql
+-- test-app: sqlite3 <live> ".backup <scratch copy>"; PRAGMA integrity_check; ticket count; scan-path rewrite in the copy; SELECT of ticket #389's agent_run_json spaceId
+SELECT group_concat(name) FROM pragma_table_info('swim_lanes');
+SELECT group_concat(name) FROM pragma_table_info('tickets');
+SELECT group_concat(name) FROM pragma_table_info('projects');
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT path FROM user_paths LIMIT 5;
+UPDATE tickets SET lane_id='dev' WHERE project_path='<scratch>/projects/test-board' AND number IN (1,2);
+```
+On the live database, at the end:
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket pr 389 --url <pr url> --state open
+pt ticket move 389 --to in-pr --from in-development
+pt ticket get 389 --fields lane_id,pull_request_url,pull_request_state
+```
+
+## 2026-12-29 — ticket #389 Merge Request Review lane (session a5d70765)
+No app queries changed.
+```sql
+SELECT id, lane_id, full_auto, agent_run_json FROM tickets WHERE project_path='<project>' AND number=389;
+SELECT id, name FROM swim_lanes WHERE project_path='<project>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<project>' AND (number>=396 OR title LIKE '%hand-off%' OR title LIKE '%handoff%' OR title LIKE '%refresh%' OR title LIKE '%stale%') ORDER BY number;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<project>' AND (title LIKE '%clon%' OR description LIKE '%git clone%');
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+SELECT number, lane_id, title, length(description) FROM tickets WHERE title LIKE 'BUG: a remote clone that was cut off%';
+```
+```
+pt ticket create --title "BUG: a remote clone that was cut off is used as a finished repository" --lane <backlog id> --description-file <scratchpad>/clone.md
+```
+On an isolated `bun run test-app` copy, never the live database:
+```sql
+SELECT path, name FROM projects WHERE path LIKE '%test-board%';
+SELECT path FROM user_paths;
+DELETE FROM swim_lanes WHERE project_path='<scratch>/projects/test-board';
+INSERT INTO swim_lanes(id,project_path,name,agent_prompt,agent_file_path,position,full_auto,auto_run_terminal_id) VALUES (...);
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,full_auto) VALUES (...);
+INSERT INTO ticket_lane_visits(ticket_id,lane_id,entered_at) VALUES (...);
+SELECT id, lanes_json FROM workflows WHERE project_path='<scratch>/projects/test-board';
+UPDATE tickets SET lane_id='design', updated_at='<now>' WHERE id IN ('t389-1','t389-2');
+SELECT id, lane_id, agent_run_json FROM tickets WHERE id LIKE 't389-%';
+UPDATE swim_lanes SET full_auto=0 WHERE id='design' AND project_path LIKE '%/test-board';
+```
+On the live database, before the merge and after it:
+```sql
+SELECT sql FROM sqlite_master WHERE name IN ('swim_lanes','tickets','ticket_lane_visits');
+SELECT lane_id, pull_request_url, pull_request_state, json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE project_path='<project>' AND number=389;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket pr 389 --url <pr url> --state merged
+pt ticket move 389 --to in-dev --from in-pr
+```

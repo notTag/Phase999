@@ -13,6 +13,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 import {
   flushLaunches,
+  hideLane,
   mockEntityWrites,
   openedInProject,
   PROJECT_PATH,
@@ -22,15 +23,6 @@ import {
 vi.mock('@/services/phase999Api', async () => ({
   phase999Api: (await import('@/stores/projectsApiMock')).api
 }))
-
-const hideLane = (state: Phase999State, laneId: string): Phase999State => {
-  const board = getBoard(state, PROJECT_PATH)
-  const hiddenWorkflow = { id: 'default', name: 'Development', lanes: board.lanes.map(({ id, name }) => ({ id, name })) }
-  const lanes = board.lanes.filter((lane) => lane.id !== laneId)
-  const activeWorkflow = { id: 'other', name: 'Other', lanes: lanes.map(({ id, name }) => ({ id, name })) }
-  const workflows = [hiddenWorkflow, activeWorkflow]
-  return { ...state, boards: { [PROJECT_PATH]: { ...board, lanes, workflows, activeWorkflowId: 'other' } } }
-}
 
 describe('full auto handoff', () => {
   beforeEach(() => {
