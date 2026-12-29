@@ -8458,6 +8458,10 @@ SELECT id, lane_id FROM tickets WHERE id='t397-1';
 SELECT agent_run_json FROM tickets WHERE id='t397-1';
 ```
 On the live database, through `bun run pt`:
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
 ```
 pt ticket get 397 --fields laneId,moveToLaneId,branchName,pullRequestUrl
 pt ticket pr 397 --url <pr url> --state open
