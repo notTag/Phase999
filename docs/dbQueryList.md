@@ -8221,3 +8221,27 @@ SELECT number, lane_id, title, length(description) FROM tickets WHERE title LIKE
 ```
 pt ticket create --title "BUG: a remote clone that was cut off is used as a finished repository" --lane <backlog id> --description-file <scratchpad>/clone.md
 ```
+On an isolated `bun run test-app` copy, never the live database:
+```sql
+SELECT path, name FROM projects WHERE path LIKE '%test-board%';
+SELECT path FROM user_paths;
+DELETE FROM swim_lanes WHERE project_path='<scratch>/projects/test-board';
+INSERT INTO swim_lanes(id,project_path,name,agent_prompt,agent_file_path,position,full_auto,auto_run_terminal_id) VALUES (...);
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,full_auto) VALUES (...);
+INSERT INTO ticket_lane_visits(ticket_id,lane_id,entered_at) VALUES (...);
+SELECT id, lanes_json FROM workflows WHERE project_path='<scratch>/projects/test-board';
+UPDATE tickets SET lane_id='design', updated_at='<now>' WHERE id IN ('t389-1','t389-2');
+SELECT id, lane_id, agent_run_json FROM tickets WHERE id LIKE 't389-%';
+UPDATE swim_lanes SET full_auto=0 WHERE id='design' AND project_path LIKE '%/test-board';
+```
+On the live database, before the merge and after it:
+```sql
+SELECT sql FROM sqlite_master WHERE name IN ('swim_lanes','tickets','ticket_lane_visits');
+SELECT lane_id, pull_request_url, pull_request_state, json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE project_path='<project>' AND number=389;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket pr 389 --url <pr url> --state merged
+pt ticket move 389 --to in-dev --from in-pr
+```

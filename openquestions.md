@@ -1641,3 +1641,5 @@ None
 	- Answer (Merge Request Review agent): it waits another minute and checks again, so it can't start a ticket another window already started
 - Is a remote clone that hit its time limit retried?
 	- Answer (Merge Request Review agent): no, although the PRD lists time limits as a cause that can pass. git may still be cloning on the machine, and the retry would accept the unfinished folder. #408 fixes the clone itself
+- What happens to a retry when #396's lane setting turns Full auto off, or the active workflow hides the lane?
+	- Answer (Merge Request Review agent): a lane with Full auto off drops the retry and shows no label. A hidden lane holds the retry until the lane is visible again
