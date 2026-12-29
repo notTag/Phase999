@@ -51,7 +51,7 @@ export const stateWithTicketIn = (laneId: string): Phase999State => {
         lanes: [
           { id: 'idea', name: 'Idea', agentPrompt: '', agentFilePath: '', fullAuto: true },
           { id: 'prd', name: 'PRD', agentPrompt: 'Write a PRD.', agentFilePath: '', fullAuto: true },
-          { id: 'dev', name: 'In Development', agentPrompt: 'Build it.', agentFilePath: '', autoRunTerminalId: 'iterm2' }
+          { id: 'dev', name: 'In Development', agentPrompt: 'Build it.', agentFilePath: '', autoRunTerminalId: 'iterm2', fullAuto: true }
         ],
         tickets: [ticket]
       }

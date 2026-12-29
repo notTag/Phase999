@@ -14,7 +14,7 @@ const ticket = {
   pullRequestUrl: 'https://github.com/a/b/pull/1'
 } as Ticket
 
-const mountCard = (selected = false) =>
+const mountCard = (selected = false, fullAutoProps: { fullAuto?: boolean; overridingLaneName?: string } = {}) =>
   mount(TicketCard, {
     props: {
       ticket,
@@ -23,7 +23,8 @@ const mountCard = (selected = false) =>
       carried: false,
       agentRunning: false,
       fullAuto: false,
-      assigneeName: ''
+      assigneeName: '',
+      ...fullAutoProps
     },
     global: { plugins: [createPinia()] }
   })
@@ -31,6 +32,19 @@ const mountCard = (selected = false) =>
 const SELECTION_EVENTS = ['open', 'toggle-select', 'select-range', 'context-menu']
 const sentEvents = (card: ReturnType<typeof mountCard>) =>
   SELECTION_EVENTS.filter((eventName) => card.emitted(eventName))
+
+describe('TicketCard Full auto badge (#396)', () => {
+  it('shows auto when the ticket runs on Full auto, and nothing when it is off', () => {
+    expect(mountCard(false, { fullAuto: true }).get('.full-auto-badge').text()).toBe('auto')
+    expect(mountCard().find('.full-auto-badge').exists()).toBe(false)
+  })
+
+  it('says the lane is off and names it', () => {
+    const badge = mountCard(false, { overridingLaneName: 'Release' }).get('.full-auto-badge.is-overridden')
+    expect(badge.text()).toBe('auto · lane off')
+    expect(badge.attributes('title')).toContain('Release has Full auto off')
+  })
+})
 
 describe('TicketCard clicks (#362)', () => {
   it.each([

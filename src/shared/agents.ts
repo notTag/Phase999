@@ -440,7 +440,7 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const ticketDescription = ticket.description.trim()
   const localFullAutoInstruction = context.headlessSessionName ? HEADLESS_FULL_AUTO_INSTRUCTION : FULL_AUTO_INSTRUCTION
   const fullAutoInstruction = isLocal ? localFullAutoInstruction : REMOTE_FULL_AUTO_INSTRUCTION
-  const fullAuto = isFullAuto(ticket) ? fullAutoInstruction : ''
+  const fullAuto = isFullAuto(ticket, lane) ? fullAutoInstruction : ''
   const nextLaneRules = nextLaneRulesInstruction(ticket, lane, context, nextLaneValues.nextLane)
   const sharesOrchestratorMachine = remoteHost === context.orchestratorHost
   const sessionIdentity = sharesOrchestratorMachine ? sessionIdentityInstruction(ticket, context) : ''

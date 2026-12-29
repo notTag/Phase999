@@ -8011,3 +8011,114 @@ DROP TRIGGER t386_u;
 CREATE TRIGGER t386_i BEFORE INSERT ON projects WHEN NEW.path LIKE '%t386-scanfail' BEGIN SELECT RAISE(ABORT,'t386 insert refused'); END;
 DROP TRIGGER t386_i;
 ```
+
+## 2026-12-29 — ticket #396 Idea lane (session f96fe661)
+Same database and `<repo>` as the sections above, `<ticket>` = ticket #396's id. No app queries changed. Ticket writes go through `bun run pt`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.schema swim_lanes
+SELECT number,lane_id,full_auto,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%full%auto%' OR title LIKE '%auto run%');
+SELECT number, title, lane_id, description FROM tickets WHERE project_path='<repo>' AND number IN (346,347,382,389);
+SELECT id,name,full_auto,next_lane_id,length(agent_prompt) FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket update 396 --description-file <scratchpad>/description.md --branch t396-relationship-between-swimlane --worktree <repo>/.worktrees/t396
+pt ticket get 396 --fields laneId,branchName,worktreePath,description
+pt ticket move 396 --to prd --from idea
+```
+
+## 2026-12-29 — ticket #396 Product Requirements Document lane (session dfff4996)
+Same database, `<repo>` and `<ticket>` as the section above. No app queries changed. Ticket writes go through `bun run pt`.
+```sql
+SELECT number, lane_id, move_to_lane_id, full_auto, length(description), description FROM tickets WHERE id='<ticket>';
+SELECT id,name,full_auto FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT t.lane_id, COUNT(*), GROUP_CONCAT(t.number) FROM tickets t JOIN swim_lanes l ON l.project_path=t.project_path AND l.id=t.lane_id WHERE t.project_path='<repo>' AND t.full_auto=1 AND l.full_auto=0 AND l.closes_ticket=0 GROUP BY t.lane_id;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (346,347,389);
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket update 396 --append-description-file <scratchpad>/append.md --next-lane 85cbe823-60ff-4ab2-9268-6e025800da00
+pt ticket get 396 --fields laneId,moveToLaneId,branchName,worktreePath,description
+pt ticket move 396 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
+```
+
+## 2026-12-29 — ticket #396 Design lane (session a08973a3)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. Ticket writes go through `bun run pt`.
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket get 396 --fields laneId,moveToLaneId,nextLaneRules,images
+pt lanes list
+pt ticket update 396 --append-description-file <scratchpad>/append.md --images-file <scratchpad>/images.json
+pt ticket get 396 --fields laneId,images,description
+pt ticket move 396 --to in-development --from 85cbe823-60ff-4ab2-9268-6e025800da00
+```
+
+## 2026-12-29 — ticket #396 In Development lane (session 55121dbf)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. Ticket writes go through `bun run pt`.
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket get 396 --fields laneId,version,fullAuto
+pt lanes list
+pt ticket pr 396 <pr-url>
+pt ticket move 396 --to in-pr --from in-development
+```
+Isolated test-app copy only (`bun run test-app --ticket <ticket>`, deleted afterwards), `<board>` = its throwaway `test-board`:
+```sql
+SELECT project_path, lane_id, COUNT(*) FROM tickets WHERE project_path LIKE '%test-board%' GROUP BY 1,2;
+SELECT id,name,full_auto,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,full_auto,title FROM tickets WHERE project_path='<repo>' AND full_auto=1 AND lane_id IN ('in-pr','in-dev') LIMIT 5;
+SELECT path FROM projects LIMIT 20;
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT sql FROM sqlite_master WHERE name IN ('swim_lanes','tickets');
+DELETE FROM swim_lanes WHERE project_path='<board>';
+INSERT INTO swim_lanes (id,project_path,name,agent_prompt,agent_file_path,position,full_auto,next_lane_id) VALUES <three t396 lanes>;
+INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at,full_auto,checklist_json) VALUES <four t396 tickets>;
+UPDATE tickets SET checklist_json='<all done>', updated_at='<now>' WHERE id='t396-b';
+UPDATE tickets SET lane_id='t396-off', updated_at='<now>' WHERE id='t396-a';
+SELECT id,name,full_auto FROM swim_lanes WHERE project_path='<board>';
+SELECT id,lane_id,full_auto,agent_run_json,ready_lane_id FROM tickets WHERE project_path='<board>';
+SELECT id,lane_id,full_auto FROM tickets WHERE id='t396-b';
+SELECT id,full_auto FROM swim_lanes WHERE project_path='<board>';
+```
+
+## 2026-12-29 — ticket #396 Merge Request Review lane (session 0bb389a4)
+Same database and `<repo>` as the sections above. No app queries changed.
+```sql
+SELECT agent_run_json, lane_id, pull_request_url FROM tickets WHERE project_path='<repo>' AND number=396;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%hidden%' OR title LIKE '%off-view%' OR title LIKE '%workflow%lane%' OR description LIKE '%currentLaneOf%');
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+SELECT number FROM tickets WHERE project_path='<repo>' AND title='<new ticket title>';
+SELECT agent_run_json FROM tickets WHERE project_path='<repo>' AND number=396;
+```
+```
+pt ticket create --title "Lanes hidden by the active workflow are treated as No status" --labels bug --description-file <scratchpad>/ticket.md
+pt ticket move 396 --to in-dev --from in-pr
+```
+Isolated test-app copy only (`bun run test-app --ticket 396`, deleted afterwards), `<board>` = its throwaway `test-board`:
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT id,name,full_auto FROM swim_lanes WHERE project_path LIKE '%test-board%';
+SELECT sql FROM sqlite_master WHERE name IN ('swim_lanes','tickets');
+DELETE FROM swim_lanes WHERE project_path='<board>';
+INSERT INTO swim_lanes(id,project_path,name,agent_prompt,agent_file_path,position,full_auto,next_lane_id) VALUES <three t396 lanes>;
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,full_auto,checklist_json) VALUES <five t396 tickets>;
+SELECT id,lane_id,full_auto FROM tickets WHERE project_path='<board>';
+SELECT checklist_json FROM tickets WHERE checklist_json LIKE '[{%' LIMIT 1;
+SELECT checklist_json FROM tickets WHERE length(checklist_json)>5 AND id NOT LIKE 't396%' LIMIT 1;
+UPDATE tickets SET checklist_json='<all done>', updated_at='<now>' WHERE id IN ('t396-a','t396-c');
+UPDATE tickets SET lane_id='t396-off', updated_at='<now>' WHERE id='t396-e';
+SELECT id,lane_id,full_auto,ready_lane_id,agent_run_json FROM tickets WHERE id LIKE 't396-%' ORDER BY id;
+SELECT id,full_auto FROM swim_lanes WHERE id LIKE 't396-%';
+SELECT 'ticket',full_auto FROM tickets WHERE id='t396-c' UNION ALL SELECT 'lane',full_auto FROM swim_lanes WHERE id='t396-off';
+```

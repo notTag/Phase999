@@ -1333,6 +1333,15 @@ export const useProjectsStore = defineStore('projects', {
       return agentRuns.placeInTicketWorktrees(this, path, entries, remote)
     },
 
+    parkHandoffs(projectPath: string, handoffs: FullAutoHandoff[]): void {
+      const moves = handoffs.map(({ ticket, fromLane, toLane }) => ({
+        ticketId: ticket.id,
+        fromLaneId: fromLane.id,
+        toLaneId: toLane.id
+      }))
+      parkOffViewMoves(projectPath, moves)
+    },
+
     startDeferredHandoffs(runKey: string): void {
       agentRuns.startDeferredHandoffs(this, runKey)
     },

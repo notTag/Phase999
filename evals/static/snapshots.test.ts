@@ -30,6 +30,7 @@ describe.each(promptedLanes.map((lane) => [lane.id, lane] as const))('assembled 
   it.each(Object.entries(TICKET_VARIANTS))('%s', (_variant, patch) => {
     const ticket = { ...bareTicket(laneId), ...patch }
     const context = { projectPath: '/eval/repo', projectName: 'eval/repo', lanes: fixtureLanes }
-    expect(ticketAgentPrompt(ticket, lane, context)).toMatchSnapshot()
+    const currentLane = { ...lane, fullAuto: Boolean(patch.fullAuto) }
+    expect(ticketAgentPrompt(ticket, currentLane, context)).toMatchSnapshot()
   })
 })

@@ -19,6 +19,13 @@
 - Code that relied on SQLite answering at once breaks when storage takes time (#341 review: saves before the first load, during a reload, after a lost answer and at quit). Mitigation: a new storage call needs a test with a slow, failed or lost answer, using the proxy in `electron/storage/apiStorage.api.test.ts`. No ticket needed: the pattern only exists on the API, and #341 fixed the known cases.
 - A rule written again in Go drifts from the TypeScript one (#339 review: a blank append and a lane no longer on the board were refused; #338 review: rows SQLite accepts were refused; #340 review: `[] [...]` in stored lanes was read as an empty list). Mitigation: put each shared case in `scripts/ticket-cli-suite.mjs`, which runs against both CLIs. No ticket needed: CI runs it.
 - One action's message wipes another's, because the store has a single `error` and a single `notice` slot that every save and scan resets (#386 review: three cases). Mitigation: #399, keep an error until it is dismissed or the same action succeeds.
+- A lane hidden by the active workflow is missing from the board, so a lookup falls back to No status or an old copy (#396 review, both findings). Mitigation: #400, handle a hidden lane as its own case in the remaining lookups.
+
+## #396 — Lane Full auto review findings (2026-12-29, never released)
+
+- A handoff queued for a lane that was turned off and then hidden by a workflow switch still started an agent. Fix: it is parked and checks the lane once it is visible again.
+- The "Full auto paused" notice was missing for a ticket whose lane was hidden. Fix: a hidden lane counts the ticket's own Full auto.
+- Tests: `src/stores/agentRuns.test.ts`.
 
 ## #386 — New Project modal review findings (2026-12-29, never released)
 

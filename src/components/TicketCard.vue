@@ -23,6 +23,7 @@ const props = defineProps<{
   carried: boolean
   agentRunning: boolean
   fullAuto: boolean
+  overridingLaneName?: string
   readyLaneName?: string
   assigneeName: string
 }>()
@@ -154,6 +155,11 @@ const showsLaneTime = computed(() => showsField('laneTime') && timeInLane.value 
         class="full-auto-badge"
         title="Full auto: the next lane's agent starts when this one moves the ticket on"
       >auto</span>
+      <span
+        v-else-if="overridingLaneName !== undefined"
+        class="full-auto-badge is-overridden"
+        :title="`Full auto is on for this ticket, but ${overridingLaneName} has Full auto off. No agent starts here on its own, and the ticket waits here when the work is done.`"
+      >auto · lane off</span>
       <span
         v-if="readyLaneName"
         class="full-auto-badge ready-badge"

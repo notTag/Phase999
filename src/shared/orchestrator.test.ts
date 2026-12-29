@@ -62,7 +62,7 @@ import { rulesEditRewritesPrompt } from './moveRules'
 import { CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS, upgradedOrchestratorDefaultPrompt } from './orchestratorDefaultPrompts'
 
 describe('Auto Run orchestrator', () => {
-  const lane = (id: string, name: string, agentPrompt = ''): SwimLane => ({ id, name, agentPrompt, agentFilePath: '' })
+  const lane = (id: string, name: string, agentPrompt = ''): SwimLane => ({ id, name, agentPrompt, agentFilePath: '', fullAuto: true })
   const inDev = lane('in-dev', 'In Development', 'Build it.')
   const boardLanes = [inDev, lane('in-pr', 'Merge Request', 'Review it.'), lane('done', 'Done'), getUnassignedLane(createDefaultBoard())]
 
@@ -89,16 +89,17 @@ describe('Auto Run orchestrator', () => {
     appDefaultPrompt: CURRENT_ORCHESTRATOR_DEFAULT_PROMPT
   })
 
-  it('lists handoff tabs by the ticket value, whatever the lanes say', () => {
-    const promptWith = (ticketFullAuto: boolean, lanesFullAuto: boolean) => {
+  it('lists handoff tabs only for lanes and tickets that are on, whatever its own lane says (#396)', () => {
+    const promptWith = (ticketFullAuto: boolean, onLaneIds: string[]) => {
       const tickets = [{ ...ticket(12, 'First thing'), fullAuto: ticketFullAuto }]
       const launches = tickets.map((entry) => buildAutoRunLaunch(entry, inDev, DEFAULT_AGENT, {}, true))
-      const lanes = boardLanes.map((boardLane) => ({ ...boardLane, fullAuto: lanesFullAuto }))
+      const lanes = boardLanes.map((boardLane) => ({ ...boardLane, fullAuto: onLaneIds.includes(boardLane.id) }))
       return orchestratorPrompt(inDev, launches, { ...context('ghostty'), lanes })
     }
     const listedHandoffTab = 'handoff tabs "12-Merge-Request-First thing"'
-    expect(promptWith(false, true)).not.toContain(listedHandoffTab)
-    expect(promptWith(true, false)).toContain(listedHandoffTab)
+    expect(promptWith(false, ['in-dev', 'in-pr'])).not.toContain(listedHandoffTab)
+    expect(promptWith(true, ['in-dev'])).not.toContain(listedHandoffTab)
+    expect(promptWith(true, ['in-pr'])).toContain(listedHandoffTab)
   })
 
   describe('Lead orchestrator (#254)', () => {

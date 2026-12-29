@@ -18,6 +18,7 @@ import {
   isFullAuto,
   isReadyToMove,
   keptStandingAnswers,
+  laneOverridesFullAuto,
   makeRuleGlobal,
   makeRuleLaneOnly,
   moveRule,
@@ -44,6 +45,7 @@ describe('full auto', () => {
     name: id.toUpperCase(),
     agentPrompt: `Do the ${id} work.`,
     agentFilePath: '',
+    fullAuto: true,
     ...overrides
   })
 
@@ -59,20 +61,25 @@ describe('full auto', () => {
 
   const FULL_AUTO_SECTION = 'Full auto is on.'
 
-  it('follows the ticket value, off when absent', () => {
-    expect(isFullAuto(ticket())).toBe(false)
-    expect(isFullAuto(ticket({ fullAuto: false }))).toBe(false)
-    expect(isFullAuto(ticket({ fullAuto: true }))).toBe(true)
-  })
-
-  it.each([
+  const LANE_AND_TICKET_SETTINGS = [
     { laneFullAuto: true, ticketFullAuto: false },
     { laneFullAuto: false, ticketFullAuto: true },
     { laneFullAuto: true, ticketFullAuto: true },
-    { laneFullAuto: false, ticketFullAuto: false }
-  ])('prompts by the ticket: lane $laneFullAuto, ticket $ticketFullAuto', ({ laneFullAuto, ticketFullAuto }) => {
+    { laneFullAuto: false, ticketFullAuto: false },
+    { laneFullAuto: undefined, ticketFullAuto: true },
+    { laneFullAuto: true, ticketFullAuto: undefined }
+  ]
+
+  it.each(LANE_AND_TICKET_SETTINGS)('needs both on: lane $laneFullAuto, ticket $ticketFullAuto', ({ laneFullAuto, ticketFullAuto }) => {
+    const currentLane = lane('prd', { fullAuto: laneFullAuto })
+    const currentTicket = ticket({ fullAuto: ticketFullAuto })
+    expect(isFullAuto(currentTicket, currentLane)).toBe(laneFullAuto === true && ticketFullAuto === true)
+    expect(laneOverridesFullAuto(currentTicket, currentLane)).toBe(!laneFullAuto && ticketFullAuto === true)
+  })
+
+  it.each(LANE_AND_TICKET_SETTINGS)('prompts when both are on: lane $laneFullAuto, ticket $ticketFullAuto', ({ laneFullAuto, ticketFullAuto }) => {
     const prompt = ticketAgentPrompt(ticket({ fullAuto: ticketFullAuto }), lane('prd', { fullAuto: laneFullAuto }))
-    expect(prompt.includes(FULL_AUTO_SECTION)).toBe(ticketFullAuto)
+    expect(prompt.includes(FULL_AUTO_SECTION)).toBe(laneFullAuto === true && ticketFullAuto === true)
   })
 
   it('adds the full auto section last, only when on, and leaves the off prompt unchanged', () => {
@@ -126,12 +133,18 @@ describe('full auto', () => {
     expect(handoffTicketNumbers(before, after)).toEqual([])
   })
 
-  it('hands off a full auto ticket moved out of any lane', () => {
-    const before = boardWith([ticket({ fullAuto: true })])
-    const after = boardWith([ticket({ fullAuto: true, laneId: 'dev' })])
+  it('hands off a full auto ticket into an on lane, whatever the lane it left says', () => {
+    const before = boardWith([ticket({ fullAuto: true })], { fullAuto: false })
+    const after = boardWith([ticket({ fullAuto: true, laneId: 'dev' })], { fullAuto: false })
     const [handoff] = fullAutoHandoffs(before, after)
     expect(handoff.ticket).toBe(after.tickets[0])
     expect(handoff.toLane.name).toBe('DEV')
+  })
+
+  it('does not hand off a full auto ticket into a lane with Full auto off (#396)', () => {
+    const before = boardWith([ticket({ fullAuto: true, laneId: 'dev' })], { fullAuto: false })
+    const after = boardWith([ticket({ fullAuto: true })], { fullAuto: false })
+    expect(handoffTicketNumbers(before, after)).toEqual([])
   })
 
   it('does not hand off when full auto is off, the target has no prompt, or the target is unassigned', () => {
@@ -187,6 +200,12 @@ describe('full auto', () => {
       const movedTicket = ticket({ fullAuto: false, laneId: 'dev' })
       expect(resumeOffViewMoves(boardWith([movedTicket], { fullAuto: true }), parked)).toEqual({ handoffs: [], stillParked: [] })
     })
+  })
+
+  it('resumes no parked move into a lane with Full auto off (#396)', () => {
+    const parked = [{ ticketId: 'ticket-1', fromLaneId: 'dev', toLaneId: 'prd' }]
+    const board = boardWith([ticket({ fullAuto: true })], { fullAuto: false })
+    expect(resumeOffViewMoves(board, parked)).toEqual({ handoffs: [], stillParked: [] })
   })
 
   describe('completionMoves', () => {
@@ -292,6 +311,14 @@ describe('full auto', () => {
       )
       expect(moves).toEqual([])
       expect(board.tickets[0]).toMatchObject({ laneId: 'prd', readyLaneId: 'prd', fullAuto: false })
+    })
+
+    it('keeps a completed full auto ticket in a lane with Full auto off, ready to move (#396)', () => {
+      const laneOff = { nextLaneId: 'dev', fullAuto: false }
+      const { board, moves } = completionMoves(boardWith([armed()], laneOff), boardWith([completed()], laneOff))
+      expect(moves).toEqual([])
+      expect(board.tickets[0]).toMatchObject({ laneId: 'prd', readyLaneId: 'prd', fullAuto: true })
+      expect(isReadyToMove(board.tickets[0], board)).toBe('dev')
     })
 
     it('does not move a ticket without Full auto even when its lane has a Next Lane', () => {

@@ -206,7 +206,7 @@ describe('Move to on completion', () => {
     mockEntityWrites()
   })
 
-  const armedStore = ({ laneFullAuto = false, ticketFullAuto = true } = {}) => {
+  const armedStore = ({ laneFullAuto = true, ticketFullAuto = true } = {}) => {
     const store = useProjectsStore()
     const state = stateWithTicketIn('prd')
     const prdLane = getBoard(state, PROJECT_PATH).lanes.find((lane) => lane.id === 'prd')!
@@ -378,6 +378,16 @@ describe('Move to on completion', () => {
     await flushLaunches()
 
     expect(storedTicket(store)).toMatchObject({ laneId: 'prd', readyLaneId: 'prd' })
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+  })
+
+  it('holds a completed full auto ticket in a lane with Full auto off (#396)', async () => {
+    const { store } = armedStore({ laneFullAuto: false })
+
+    await store.updateTicket(PROJECT_PATH, 'ticket-1', { checklist: [{ text: 'a', done: true }] })
+    await flushLaunches()
+
+    expect(storedTicket(store)).toMatchObject({ laneId: 'prd', readyLaneId: 'prd', fullAuto: true })
     expect(api.autoRunLane).not.toHaveBeenCalled()
   })
 

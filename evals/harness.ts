@@ -191,8 +191,8 @@ export const evalAgent = (): Agent => findAgent(availableAgents({}), process.env
 
 export const runCaseAgent = async (sandbox: Sandbox, evalCase: EvalCase) => {
   const agent = evalAgent()
-  const lane = laneById(evalCase.laneId)
   const ticket = ticketFromCase(evalCase)
+  const lane = { ...laneById(evalCase.laneId), fullAuto: ticket.fullAuto }
   const context = { projectPath: sandbox.repoPath, databasePath: sandbox.databasePath, lanes: fixtureLanes }
   const lanePrompt = ticketAgentPrompt(ticket, lane, context)
   const preamble = evalPreamble(sandbox)

@@ -9,6 +9,7 @@ import {
   DEFAULT_LANE_WIDTH,
   hasUnseenAgentResult,
   isFullAuto,
+  laneOverridesFullAuto,
   isReadyToMove,
   laneColumns,
   UNASSIGNED_LANE_ID,
@@ -337,7 +338,8 @@ defineExpose({
             :selected="selectedTicketIds.has(ticket.id)"
             :carried="isCarriedBehind(ticket.id)"
             :agent-running="Boolean(store.agentRunning[ticket.id])"
-            :full-auto="isFullAuto(ticket)"
+            :full-auto="isFullAuto(ticket, lane)"
+            :overriding-lane-name="laneOverridesFullAuto(ticket, lane) ? lane.name : undefined"
             :ready-lane-name="readyLaneNameByTicketId.get(ticket.id)"
             :assignee-name="assigneeName(ticket.assigneeId)"
             @open="emit('openTicket', $event)"

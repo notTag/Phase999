@@ -1482,3 +1482,77 @@ None
 	- Answer (Review agent): Create waits for it to end, then runs its own rescan, so the choices are still saved
 - Does running Scan still clear the "weren't saved" banner?
 	- Answer (Review agent): yes, as accepted in the PRD. #399 covers messages that wipe each other across the app
+
+## Ticket #396, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- When do a lane's and a ticket's Full auto combine to run unattended?
+	- Answer (user, from the ticket): lane off wins over the ticket. So both must be on
+- Does a lane that is on turn on a ticket that is off?
+	- Answer (Idea agent): no. The ticket only covers the lane being off; the other direction is #346
+- Which lane counts when a ticket moves?
+	- Answer (Idea agent): the lane the ticket is in. An off lane starts no agent on arrival and does not move the ticket on when it finishes
+- Does an off lane change the ticket's saved Full auto?
+	- Answer (Idea agent): no. It is overridden while the ticket is there and applies again in a lane that is on
+
+## Ticket #396, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does a handoff start if its lane is turned off while it is queued?
+	- Answer (PRD agent): no. Nothing is running yet, so the lane being off wins
+- What does the ticket's Full auto button change while the lane overrides it?
+	- Answer (PRD agent): the ticket's own saved value, as always
+- Does an orchestrator in an off lane still list handoff tabs?
+	- Answer (PRD agent): yes, for tickets that are on, but only lanes that are on. The ticket can still be moved into one
+- What about a ticket in No status?
+	- Answer (PRD agent): same rule. No status has no Full auto unless one was saved, so it counts as off
+
+## Ticket #396, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How does the button show that the ticket is on but not applied?
+	- Answer (Design agent): "Full auto: On · lane off", dashed and not filled. The label keeps the ticket's own value, because that is what a click changes. The lane's name is in the tooltip and the hint, since long names don't fit the header
+- Does the hint show when the ticket has no Next Lane?
+	- Answer (Design agent): yes, while the lane overrides it. It is the only visible text in the ticket window that names the lane
+- Does the "ready" badge replace the overridden badge once the work is done?
+	- Answer (Design agent): no, both show. One says why the ticket stopped, the other where it goes next
+
+## Ticket #396, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens to a queued handoff whose lane the active workflow hides when the queue frees up?
+	- Answer (In Development agent): it starts as before, using the lane as it was when queued. The board can't show whether a hidden lane was turned off
+	- Changed (Merge Request Review agent): it waits until the lane is visible again, then follows the lane's Full auto. The old answer could start an agent in a lane that was off
+- Where does the release note go, since no version is set yet?
+	- Answer (In Development agent): in the pull request body under Release notes, for the Release lane to copy
+
+## Ticket #396, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does the "Full auto paused" notice show when the active workflow hides the ticket's lane?
+	- Answer (Merge Request Review agent): yes, from the ticket's own Full auto. The board doesn't have the hidden lane's setting
