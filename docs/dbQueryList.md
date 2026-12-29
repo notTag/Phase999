@@ -9023,3 +9023,15 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-29 — ticket #342 Merge Request Review lane (session 391a210c)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the In Development entry above.
+```sql
+SELECT lane_id, agent_run_json, updated_at FROM tickets WHERE project_path='<repo>' AND number=342;  -- at start and before the merge
+PRAGMA user_version;
+SELECT name FROM sqlite_master WHERE name LIKE '%meta%';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr';
+SELECT lane_id FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+```

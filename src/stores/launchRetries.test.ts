@@ -134,6 +134,16 @@ describe('handoffs while the ticket tracker is unknown (#342)', () => {
   })
 })
 
+describe('a backend switched while the board is open (#342)', () => {
+  it('starts the next agent on the new tracker', async () => {
+    const store = useProjectsStore()
+    await store.ticketTrackerProblem('Agent')
+    api.getTicketTracker.mockResolvedValue({ cliPath: '/opt/cli' })
+    await moveOutside()
+    expect(api.autoRunLane.mock.calls[0][2][0].command).toContain('/opt/cli')
+  })
+})
+
 describe('automatic retry (#389)', () => {
   it('starts the agent after a passing failure and leaves no error', async () => {
     api.autoRunLane.mockImplementationOnce(failsForNow)

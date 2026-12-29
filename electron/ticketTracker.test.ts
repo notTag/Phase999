@@ -18,14 +18,14 @@ describe('ticket tracker for prompts (#342)', () => {
 
   afterEach(() => rmSync(folder, { recursive: true, force: true }))
 
-  const apiAt = (url: string, cliPath = '/opt/phase999/server') => ({ backend: 'api' as const, url, cliPath })
+  const apiAt = (url: string, cliPath = '/bin/echo') => ({ backend: 'api' as const, url, cliPath })
 
   it('is the database file on SQLite', () => {
     expect(ticketTrackerOf({ backend: 'sqlite' }, folder)).toEqual({ databasePath: path.join(folder, 'phase999.sqlite') })
   })
 
   it('is the configured CLI, and no database, when the CLI finds the server by itself', () => {
-    expect(ticketTrackerOf(apiAt('http://127.0.0.1:7338'), LIVE_USER_DATA)).toEqual({ cliPath: '/opt/phase999/server' })
+    expect(ticketTrackerOf(apiAt('http://127.0.0.1:7338'), LIVE_USER_DATA)).toEqual({ cliPath: '/bin/echo' })
   })
 
   it('is a launcher that carries the port and data folder when they are not the defaults', () => {
@@ -37,6 +37,11 @@ describe('ticket tracker for prompts (#342)', () => {
     expect(cliPath).toBe(path.join(folder, 'ticket-cli'))
     const run = () => execFileSync(cliPath ?? '', ['ticket', 'a "b" c'], { encoding: 'utf8' })
     expect(run).toThrow(expect.objectContaining({ status: 3, stdout: `7555|${folder}|a "b" c\n` }))
+  })
+
+  it('refuses a CLI that is not there', () => {
+    const missingCli = path.join(folder, 'gone')
+    expect(() => ticketTrackerOf(apiAt('http://127.0.0.1:7338', missingCli), LIVE_USER_DATA)).toThrow(`The CLI at ${missingCli} is missing or can't be run.`)
   })
 
   it.each(['https://api.example.com', 'http://[::1]:7338'])('refuses %s, which the CLI cannot reach', (url) => {

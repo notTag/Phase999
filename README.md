@@ -180,7 +180,7 @@ In this mode agent prompts give the [Go ticket CLI](#go-ticket-cli)'s commands i
 - If the server stops while the app runs, actions fail with a notice. The app reconnects by itself and reloads.
 - `bun run pt` and `bun run set-version` run the CLI at `cliPath`. It only reaches a server on this Mac.
 - Agent prompts name `cliPath` too. With another port or data folder than the defaults, the app writes a small launcher that sets both, `ticket-cli` in its data folder, and prompts name that one.
-- With a `url` the CLI can't reach (`https`, or `[::1]`), no agent or orchestrator starts, and a notice says why.
+- With a `url` the CLI can't reach (`https`, or `[::1]`), or no runnable file at `cliPath`, no agent or orchestrator starts, and a notice says why.
 - Prompts saved with a typed-in `sqlite3` query, and any `CLAUDE.md` that teaches one, are not rewritten. The "not live" lines tell agents to use the CLI instead.
 - `bun run test-app` and `bun run scale-test` still copy the SQLite file, which is out of date in this mode.
 - **Backups:** the app's snapshots are SQLite only, so both backup items in the File menu are disabled. Use `pg_dump`: `docker compose exec postgres pg_dump -U phase999 phase999 > backup.sql`, from `server/`.

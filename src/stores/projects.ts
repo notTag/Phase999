@@ -925,7 +925,7 @@ export const useProjectsStore = defineStore('projects', {
 
     async ticketTrackerProblem(notStarted: string): Promise<string | undefined> {
       try {
-        await this.ensureTicketTracker()
+        this.ticketTracker = await phase999Api.getTicketTracker()
         return undefined
       } catch (error) {
         return `${notStarted} not started: could not check where this app stores its tickets: ${ipcErrorMessage(error)}`

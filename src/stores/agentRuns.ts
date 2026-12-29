@@ -59,6 +59,7 @@ import {
   skippedRunsNotice,
   splitRunnable,
   ticketTabTitle,
+  trackerCliNotice,
   type AgentRetryEvent,
   type AutoRunLaunchEntry,
   type HeadlessAutoRunEntry,
@@ -1361,7 +1362,9 @@ export async function resumeTicketAgent(store: ProjectsStore, projectPath: strin
       store.error = trackerProblem
       return
     }
-    const command = agentResumeCommand(agent, run, RESUME_PROMPT)
+    const trackerNotice = run.host ? '' : trackerCliNotice(store.ticketTracker ?? {})
+    const resumePrompt = [RESUME_PROMPT, trackerNotice].filter(Boolean).join('\n\n')
+    const command = agentResumeCommand(agent, run, resumePrompt)
     const terminal = resolveAutoRunTerminal(run.terminalId, useOpenInStore().selectedId)
     const ticketLane = currentLaneOf(getBoard(store.state, projectPath), ticket)
     const tabTitle = ticketTabTitle(ticket, ticketLane, run.sessionId)

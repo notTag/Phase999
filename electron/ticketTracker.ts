@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 
@@ -11,8 +11,17 @@ export const TICKET_CLI_FILE_NAME = 'ticket-cli'
 const CLI_DEFAULT_PORT = '7338'
 const CLI_DEFAULT_USER_DATA = path.join(homedir(), 'Library', 'Application Support', 'Phase999')
 
+const assertCliCanRun = (cliPath: string) => {
+  try {
+    accessSync(cliPath, constants.X_OK)
+  } catch {
+    throw new Error(`The CLI at ${cliPath} is missing or can't be run.`)
+  }
+}
+
 const ticketCliPath = ({ url, cliPath }: ApiBackendConfig, userDataPath: string): string => {
   const port = cliPortOf(url)
+  assertCliCanRun(cliPath)
   const cliFindsServerItself = port === CLI_DEFAULT_PORT && userDataPath === CLI_DEFAULT_USER_DATA
   if (cliFindsServerItself) return cliPath
   const launcherPath = path.join(userDataPath, TICKET_CLI_FILE_NAME)
