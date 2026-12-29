@@ -7745,3 +7745,22 @@ pt ticket update 392 --append-description-file <scratchpad>/notes.md --branch t3
 pt ticket get 392 --fields lane_id,branch_name,worktree_path,description
 pt ticket move 392 --to prd --from idea
 ```
+
+## 2026-12-29 — ticket #392 Product Requirements Document lane (session f0a17bae)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. Ticket writes go through `bun run pt`, except the Next Lane pick.
+```sql
+SELECT lane_id, move_to_lane_id, updated_at, length(description) FROM tickets WHERE id='<ticket>';
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND number IN (372,384,389,127);
+SELECT id,closes_ticket,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT count(DISTINCT project_path), sum(id='in-development'), sum(closes_ticket) FROM swim_lanes;
+SELECT number,lane_id,pull_request_state,pull_request_merged_at FROM tickets WHERE project_path='<repo>' AND number BETWEEN 338 AND 342;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+PRAGMA integrity_check;
+```
+```
+pt ticket update 392 --append-description-file <scratchpad>/prd-section.md --branch t392-ticket-dependencies-a --worktree <repo>/.worktrees/t392
+pt ticket get 392 --fields lane_id,move_to_lane_id,branch_name,worktree_path,description
+pt ticket move 392 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
+```

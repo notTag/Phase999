@@ -1282,3 +1282,24 @@ None
 	- Answer (Idea agent): its PR is merged, or it is in a lane that counts as closed. The second covers tickets with no PR
 - Does this bring back the merge gate that #127 removed?
 	- Answer (Idea agent): no. That was a lane setting about the ticket's own PR. This is set per ticket, about another ticket, and off by default
+
+## Ticket #392, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Which lane holds the ticket when none is picked?
+	- Answer (PRD agent): the board's `in-development` lane, by id. A board without it needs a pick
+- How does an awaited ticket's docs PR not end the wait?
+	- Answer (PRD agent): the merge must be later than the awaited ticket's first entry into the hold lane or a later one
+- Is the wait worked out each time or stored?
+	- Answer (PRD agent): the list of tickets still awaited is stored and shrinks as they finish. The check runs on every write, refresh and app load
+- What does starting a held ticket by hand do?
+	- Answer (PRD agent): Run asks first and then clears the wait. Lane Auto Run skips held tickets, even checked ones
+- Does clearing a wait by hand start the agent?
+	- Answer (PRD agent): no. Only a finished or deleted awaited ticket starts it
+- What stops two open windows from both starting the agent?
+	- Answer (PRD agent): clearing the last wait is a conditional write, and only the window whose write succeeds starts it
