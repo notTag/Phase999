@@ -7771,3 +7771,26 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-29 — ticket #386 In Development lane (session 1045cecd)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `d41faaf2-261d-4b38-9d72-bdbc39be3613`. No SQL in the app changed: creating a project now also calls the existing `updateProject` write with `status` and `priority`.
+```sql
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,updated_at,move_to_lane_id,move_on_complete,ready_lane_id,move_rules FROM tickets WHERE id='<ticket>';
+SELECT group_concat(name) FROM pragma_table_info('tickets');
+.backup '<scratchpad>/db-backup.sqlite'
+-- last step
+UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr>', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Isolated copy only (`scripts/test-app.mjs --ticket 386`, deleted afterwards). The script's own queries: the live backup and ticket counts, the ticket's origin space, and pointing the scan at scratch. Mine:
+```sql
+INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<scratch>/link' FROM users;
+SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%project%';
+SELECT path,status,priority FROM projects WHERE path LIKE '%t386%';
+CREATE TRIGGER t386_u BEFORE UPDATE OF status ON projects WHEN NEW.status='ongoing' BEGIN SELECT RAISE(ABORT,'t386 save refused'); END;
+DROP TRIGGER t386_u;
+CREATE TRIGGER t386_i BEFORE INSERT ON projects WHEN NEW.path LIKE '%t386-scanfail' BEGIN SELECT RAISE(ABORT,'t386 insert refused'); END;
+DROP TRIGGER t386_i;
+SELECT path,status,priority FROM projects WHERE path LIKE '%t386-web';
+```

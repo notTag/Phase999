@@ -1308,3 +1308,18 @@ None
 	- Answer (Design agent): all four fields dim to 0.55, like disabled buttons. The app has no disabled style for inputs, so the modal adds one
 - What does the error banner say?
 	- Answer (Design agent): path, both values, "weren't saved", what to do next, then the reason on its own line when there is one. "Run Scan" appears only when the project isn't listed
+
+## Ticket #386, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does typing the parent directory in another letter case break the save?
+	- Answer (In Development agent): it would have, because the scanner records the case on disk. `createProject` now resolves paths with `realpathSync.native`, which returns that case on macOS
+- What if a scan is already running when Create is clicked?
+	- Answer (In Development agent): Create stays disabled until it ends. That scan could miss the new folder and would clear the error banner
+- Why might the new card not show after Create?
+	- Answer (In Development agent): the Dashboard's saved filters still apply, so a Paused project stays hidden under the Active filter. Out of scope per the PRD
