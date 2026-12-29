@@ -1327,3 +1327,14 @@ None
 	- Answer (agent default): to the header's Open Tab button
 - Why does the first Esc sometimes leave the modal open?
 	- Answer (from the code): after keyboard use, the × button's tooltip opens on focus and takes the first Esc (`TitleTooltip.vue`, #250). Every modal does this, so it was left alone
+
+## Ticket #367, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Why did the Merge Request Review modal show no lane orchestrator while one was running?
+	- Answer (from the running app): it runs as a background session, and the app's stored record for that lane is an old failed run. The header's full list leaves it out too, so this isn't caused by #367

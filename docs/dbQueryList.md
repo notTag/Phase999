@@ -7797,3 +7797,23 @@ UPDATE tickets SET agent_run_json='<run>' WHERE id IN ('t367-1','t367-3','t367-4
 UPDATE tickets SET agent_run_json='<run>' WHERE id='t367-2';
 UPDATE tickets SET agent_run_json='<run>' WHERE id='t367-5';
 ```
+
+## 2026-12-29 — ticket #367 Merge Request Review lane (session 009e0c69)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `463e1687-c64b-438c-ba3c-d7521e72b8b8`. No app queries changed. The last three run after the merge.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=367;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('projects');
+SELECT m.name||'.'||p.name FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type='table' AND (p.name LIKE '%headless%' OR p.name LIKE '%preferences%' OR p.name LIKE '%orchestrators%');
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%headless%' OR title LIKE '%orchestrator%' OR description LIKE '%headlessOrchestrators%') ORDER BY number DESC LIMIT 30;
+SELECT pull_request_url, pull_request_state FROM tickets WHERE id='<ticket>';
+SELECT agent_run_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Throwaway copy made by `bun run test-app --ticket 367` (deleted afterwards):
+```sql
+SELECT lane_id, number, json_extract(agent_run_json,'$.status'), json_extract(agent_run_json,'$.mode'), json_extract(agent_run_json,'$.terminalId'), json_extract(agent_run_json,'$.tabTitle') FROM tickets WHERE project_path='<repo>' AND json_extract(agent_run_json,'$.status')='running' ORDER BY lane_id LIMIT 25;
+SELECT path FROM projects LIMIT 12;
+```
