@@ -1317,8 +1317,6 @@ None
 - Does the feature map need an entry?
 	- Answer (Merge Request Review agent): no. No app behavior changed
 
-## Ticket #390, Idea lane, 2026-12-29
-
 ## Ticket #383 — Auto Run fails when the fetch from origin times out (In Development, 2026-12-29)
 
 ### Open
@@ -1353,15 +1351,6 @@ None
 
 ### Answered
 
-- Is changing the app's ticket query enough?
-	- Answer (Idea agent): no. This board's Release lane has a saved prompt with its own copy of the query, so that prompt must change too
-- What happens to the tickets that were skipped?
-	- Answer (Idea agent, from the ticket's stamping rule and the git tags): #354, #363, #364, #365 and #366 get 0.17.0 and move to Done. #338 and #340 are in no tag yet, so they join the next release
-- Is the Release button's stamping gap fixed in this ticket?
-	- Left for the PRD agent. Suggested: yes
-
-## Ticket #390, Product Requirements Document lane, 2026-12-29
-
 - Which ticket sessions belong to a lane: the ticket's current lane, or the lane its agent was started in?
 	- Answer (Idea agent): the current lane, matching the lane shown on each row
 - The Lead belongs to the project, not a lane. What does a lane's modal show?
@@ -1377,13 +1366,6 @@ None
 
 ### Answered
 
-- Is the Release button's stamping gap fixed in this ticket?
-	- Answer (PRD agent, as the ticket suggests): yes. Each ticket gets its own version there too, so the dialog's text needs Design
-- Did #354, #363, #364, #365 and #366 ship in 0.17.0?
-	- Answer (PRD agent, from git and GitHub): no. The v0.17.0 tag is only on this Mac and has no GitHub release. A tag counts as shipped only once its release is published
-
-## Ticket #390, Design lane, 2026-12-29
-
 - Do the board's search and assignee filters limit a lane's modal?
 	- Answer (PRD agent): no, same as the header's modal
 - Does another lane's failed headless check show an error in this lane's modal?
@@ -1398,15 +1380,6 @@ None
 None
 
 ### Answered
-
-- How does a ticket row show a version that differs from the run's?
-	- Answer (Design agent): "Shipped in v0.16.0" on the row's existing second line, in an "Already shipped" group. Under "Ships" it would contradict the summary's count
-- Does the move step list every version?
-	- Answer (Design agent): no. "4 tickets, each stamped with its own version" fits one line for any number of versions, and the rows show which
-- Is "No tickets moved" still true when the move step fails?
-	- Answer (Design agent, from the PRD's one write per version): not with mixed versions. It says "Some tickets may not have moved"
-- Can a resume run with only shipped tickets in the lane?
-	- Answer (Design agent): yes, as today. It finishes a release that was already started, so it isn't a new build
 
 - Where does the lane's name go in the modal?
 	- Answer (agent default): in the title, "Open Tab: <lane name>"
@@ -1761,6 +1734,51 @@ None
 - What does × do on a headless run without a session id?
 	- Answer (review agent): it says the app can't end it. #388 covers ending those
 
+## Ticket #390, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Is changing the app's ticket query enough?
+	- Answer (Idea agent): no. This board's Release lane has a saved prompt with its own copy of the query, so that prompt must change too
+- What happens to the tickets that were skipped?
+	- Answer (Idea agent, from the ticket's stamping rule and the git tags): #354, #363, #364, #365 and #366 get 0.17.0 and move to Done. #338 and #340 are in no tag yet, so they join the next release
+- Is the Release button's stamping gap fixed in this ticket?
+	- Left for the PRD agent. Suggested: yes
+
+## Ticket #390, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Is the Release button's stamping gap fixed in this ticket?
+	- Answer (PRD agent, as the ticket suggests): yes. Each ticket gets its own version there too, so the dialog's text needs Design
+- Did #354, #363, #364, #365 and #366 ship in 0.17.0?
+	- Answer (PRD agent, from git and GitHub): no. The v0.17.0 tag is only on this Mac and has no GitHub release. A tag counts as shipped only once its release is published
+
+## Ticket #390, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How does a ticket row show a version that differs from the run's?
+	- Answer (Design agent): "Shipped in v0.16.0" on the row's existing second line, in an "Already shipped" group. Under "Ships" it would contradict the summary's count
+- Does the move step list every version?
+	- Answer (Design agent): no. "4 tickets, each stamped with its own version" fits one line for any number of versions, and the rows show which
+- Is "No tickets moved" still true when the move step fails?
+	- Answer (Design agent, from the PRD's one write per version): not with mixed versions. It says "Some tickets may not have moved"
+- Can a resume run with only shipped tickets in the lane?
+	- Answer (Design agent): yes, as today. It finishes a release that was already started, so it isn't a new build
+
 ## Ticket #390, In Development lane, 2026-12-29
 
 ### Open
@@ -1779,3 +1797,16 @@ None
 	- Answer (Development agent): no. It shows the confirm view, as it does for a changed batch
 - Was it checked against the real board?
 	- Answer (Development agent): yes, read-only. All seven tickets from the ticket count as unreleased, and the button would resume v0.17.0 with every ticket in the lane. The dialog was checked in an isolated copy of the app
+
+## Ticket #390, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Did the new Release prompt's version stamp reach the live database?
+	- Answer (review agent): yes when the app launches the orchestrator, because the old quoted path is swapped at launch. An agent reading the file itself would have used the old database, so the file now uses `{{database_path}}` and `{{project_path}}`. A test checks the launched text
+- May the new Release prompt be saved to the board?
+	- Not yet. The Lead Orchestrator is asking the user. Nobody runs the PR's prompt SQL until the user approves it

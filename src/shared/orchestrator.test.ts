@@ -719,6 +719,22 @@ describe('Auto Run orchestrator', () => {
       expect(launched).not.toContain(TRACKER_DATABASE_PATH)
     })
 
+    it('points every database command of the new Release prompt at the database and project the app opened (#390)', () => {
+      const databasePath = '/tmp/x y/phase999.sqlite'
+      const projectPath = '/code/app'
+      const releasePrompt = readFileSync(join(process.cwd(), 'docs/prd/t390-release-lane-prompt.md'), 'utf8')
+      const releaseLane = { ...inDev, currentAgentOrchestratorPrompt: releasePrompt }
+      const launched = orchestratorPrompt(releaseLane, entries, { ...context('ghostty', 'Ghostty'), databasePath, projectPath })
+      const databaseCommands = launched.split('\n').filter((line) => line.trimStart().startsWith('sqlite3 '))
+      const updates = databaseCommands.filter((line) => line.includes('UPDATE '))
+      expect(updates).toHaveLength(launched.split('UPDATE tickets').length - 1)
+      expect(updates).toHaveLength(1)
+      for (const command of databaseCommands) expect(command).toContain(shellQuote(databasePath))
+      for (const update of updates) expect(update).toContain(`project_path = '${projectPath}'`)
+      expect(launched).not.toContain('project-tracker.sqlite')
+      expect(launched).not.toMatch(/\{\{\w+\}\}/)
+    })
+
     it('points saved lead and ticket prompts at the database the app opened', () => {
       const databasePath = '/tmp/x y/phase999.sqlite'
       const savedPrompt = 'Read sqlite3 "$HOME/Library/Application Support/Project999/project999.sqlite"'

@@ -39,7 +39,7 @@ Release (once per batch — one minor version shared by every ticket):
    Bumps package.json, tags, publishes to GitHub Releases, pushes main + tag. If it fails, stop and report the error. Do not touch the tickets.
 4. VERSION=$(node -p "require('./package.json').version")
 5. Tag every batch ticket with the version and move it to Done (lane id in-production), in one write:
-   sqlite3 "$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite" "UPDATE tickets SET version = '$VERSION', lane_id = 'in-production', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE project_path = '/Users/nicktag/Code/Projects/Phase999/electron-app' AND lane_id = 'in-dev' AND number IN (<batch ticket numbers>);"
+   sqlite3 {{database_path}} "UPDATE tickets SET version = '$VERSION', lane_id = 'in-production', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE project_path = '{{project_path}}' AND lane_id = 'in-dev' AND number IN (<batch ticket numbers>);"
 6. Close each batch ticket's session tab and say so. Close only ticket tabs, never your own: no AUTORUN-ORCHESTRATOR- tab is yours to close.
 Release step 5 and Shipped check step 4 are the only database writes allowed. Never edit other tickets or other fields, and never message the ticket agents.
 - Put the tickets you are watching into table format.
