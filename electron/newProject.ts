@@ -26,7 +26,7 @@ const isInside = (target: string, parent: string) => target === parent || target
 
 const realPathOrSelf = (directory: string) => {
   try {
-    return realpathSync(directory)
+    return realpathSync.native(directory)
   } catch {
     return path.resolve(directory)
   }
@@ -80,7 +80,7 @@ const realDirectoryOf = (directory: string) => {
   if (!path.isAbsolute(directory)) throw new Error(`Parent directory must be an absolute path: "${directory}".`)
   let realDirectory: string
   try {
-    realDirectory = realpathSync(directory)
+    realDirectory = realpathSync.native(directory)
   } catch {
     throw new Error(`${directory} does not exist.`)
   }
@@ -102,6 +102,13 @@ const assertNoProjectOnDiskAbove = (target: string, scanDirectories: string[]) =
   if (enclosingProject) throw new Error(`${parent} is inside project ${enclosingProject}; it would not be scanned.`)
 }
 
+const pathScanRecords = (target: string, storedScanDirectories: string[], realScanDirectories: string[]) => {
+  const realScanRoot = closestScanRoot(path.dirname(target), realScanDirectories)
+  const storedScanRoot = storedScanDirectories[realScanDirectories.indexOf(realScanRoot)]
+  const pathBelowRoot = path.relative(realScanRoot, target)
+  return path.resolve(storedScanRoot, pathBelowRoot)
+}
+
 const gitErrorOf =(error: unknown) => (error as { stderr?: string }).stderr?.trim() || String(error)
 
 export const createProject = async (request: NewProjectRequest, scope: ScanScope, gitInit: GitInit = runGitInit) => {
@@ -121,5 +128,5 @@ export const createProject = async (request: NewProjectRequest, scope: ScanScope
     rmSync(target, { recursive: true, force: true })
     throw new Error(`git init failed: ${gitErrorOf(error)}`)
   }
-  return { path: target }
+  return { path: pathScanRecords(target, scope.scanDirectories, realScope.scanDirectories) }
 }

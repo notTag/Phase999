@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<!-- #389: "Launch failed" and "No agent started" on ticket cards and in the ticket modal, plus the toasts,
+     on the app's real CSS. Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#389 Launch problems</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS: board.css, after the .agent-status rules */
+  .launch-problem { font-size: 0.75rem; color: var(--color-text); }
+  .launch-problem p { margin: 0; color: var(--color-text); }
+  .launch-problem-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .launch-problem-label { flex: 1 0 auto; font-weight: 700; }
+  .launch-problem .agent-status { margin-right: 4px; text-shadow: none; }
+  .launch-problem-missed { color: var(--agent-status-amber); font-weight: 700; }
+  .launch-problem button { min-height: 24px; border: 1px solid var(--color-border); border-radius: 6px; padding: 0 10px; font-size: 0.75rem; }
+  .launch-problem button:not(:disabled):hover { border-color: var(--color-accent); box-shadow: none; }
+  .launch-problem button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .launch-problem-reason { overflow-wrap: anywhere; }
+  .ticket .launch-problem { margin-top: 6px; }
+  .ticket .launch-problem-reason { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; margin-top: 4px; }
+  .launch-problem-next { margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+  /* NEW CSS: ticket-modal.css */
+  .ticket-modal .launch-problem { border: 1px solid var(--color-border); border-radius: 8px; padding: 10px 12px; background: var(--color-surface); font-size: 0.875rem; }
+  .modal .launch-problem p { color: var(--color-text); }
+  .ticket-modal .launch-problem button { min-height: 28px; min-width: 84px; font-size: 0.875rem; }
+  .ticket-modal .launch-problem-reason { max-height: 8rem; margin-top: 4px; overflow-y: auto; white-space: pre-wrap; }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1380px; padding: 24px; }
+  .frames { display: grid; grid-template-columns: repeat(2, 660px); gap: 28px 60px; align-items: start; }
+  .wide { grid-column: 1 / -1; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .stage { position: relative; outline: 1px solid var(--color-border); padding: 16px; background: var(--color-surface); }
+  .lanes { display: flex; align-items: flex-start; gap: 12px; }
+  .lanes .lane { box-sizing: border-box; }
+  .stage .modal { box-sizing: border-box; width: 100%; max-height: none; overflow: visible; box-shadow: none; }
+  .stage .message-row { position: static; width: 360px; }
+  .toasts { display: flex; flex-wrap: wrap; gap: 16px; }
+  .forced-focus { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const OFFLINE = 'Could not fetch origin: Failed to connect to github.com port 443: Operation timed out'
+  const NO_ACCESS = 'Could not fetch origin: git@github.com: Permission denied (publickey). Could not read from remote repository. Check that you have access and that the repository exists.'
+
+  const failed = { label: 'Launch failed', glyph: '<span class="agent-status agent-status-failed" aria-hidden="true">✕</span>', action: 'Retry' }
+  const missed = { label: 'No agent started', glyph: '<span class="agent-status launch-problem-missed" aria-hidden="true">○</span>', action: 'Start' }
+
+  const problem = ({ kind, reason, next, focused }) => `<div class="launch-problem">
+    <div class="launch-problem-heading"><span class="launch-problem-label">${kind.glyph}${kind.label}</span>
+      <button type="button" class="secondary${focused ? ' forced-focus' : ''}">${kind.action}</button></div>
+    ${reason ? `<p class="launch-problem-reason" title="${reason}">${reason}</p>` : ''}
+    ${next ? `<p class="launch-problem-next">${next}</p>` : ''}</div>`
+
+  const card = ({ number, title, badge = '', launch }) => `<article class="ticket" tabindex="0"><input type="checkbox" class="ticket-select">
+    <h3>${badge}<span class="ticket-number">#${number}</span> ${title} <span class="full-auto-badge">auto</span></h3>
+    ${launch ? problem(launch) : ''}<p class="ticket-meta"><span class="ticket-lane-time">◷ 14m</span></p></article>`
+  const lane = ({ name, width = 260, cards }) => `<section class="lane" style="width:${width}px"><header class="lane-heading"><h2>${name}</h2><span class="lane-count">${cards.length}</span></header>${cards.map(card).join('')}</section>`
+
+  const RUNNING = '<span class="agent-status agent-status-running"></span>'
+  const AGENT_FAILED = '<span class="agent-status agent-status-failed">✕</span>'
+  const waiting = { number: 380, title: 'Export the board as CSV', launch: { kind: failed, reason: OFFLINE, next: 'Next try at 3:42 PM' } }
+  const stopped = { number: 372, title: 'Ready label after a merge', launch: { kind: failed, reason: NO_ACCESS } }
+  const notStarted = { number: 367, title: 'Open a lane\'s tabs from its heading', launch: { kind: missed } }
+
+  const modal = ({ number, title, launch }) => `<section class="modal ticket-modal">
+    <div class="ticket-modal-header ticket-modal-actions-header"><div class="ticket-modal-header-group"><p class="eyebrow">#${number}</p></div>
+      <div class="ticket-modal-header-group is-actions"><button type="button" class="full-auto-toggle" aria-pressed="true">Full auto: On</button><button>▶ Run</button></div></div>
+    <input class="ticket-title-input" value="${title}">
+    ${problem(launch)}
+    <details class="modal-section"><summary class="eyebrow">Details</summary></details>
+    <details class="modal-section"><summary class="eyebrow">Git</summary></details>
+    <details class="modal-section"><summary class="eyebrow">Agent completion</summary></details></section>`
+
+  const toast = (kind, text) => `<section class="message-row"><div class="message ${kind}"><span class="message-text">${text}</span><button class="icon-button message-dismiss">×</button></div></section>`
+
+  const FRAMES = [
+    { name: '1 · Cards at 260px: retry coming · no retry left, or a cause that can\'t pass · no agent started · launching, running or queued: no label · an agent that ran and failed: as today', wide: true, content: `<div class="lanes">${[
+      { name: 'Design', cards: [waiting] },
+      { name: 'Review', cards: [stopped] },
+      { name: 'PRD', cards: [notStarted] },
+      { name: 'In Development', cards: [{ number: 385, title: 'Close agents from Open Tab', badge: RUNNING }] },
+      { name: 'Security', cards: [{ number: 341, title: 'API startup errors', badge: AGENT_FAILED }] }
+    ].map(lane).join('')}</div>` },
+    { name: '2 · Ticket, retry coming', content: modal({ ...waiting, launch: { ...waiting.launch, next: 'Next try at 3:42 PM (retry 2 of 3)' } }) },
+    { name: '3 · Ticket, no retry coming. Retry shows keyboard focus', content: modal({ ...stopped, launch: { ...stopped.launch, focused: true } }) },
+    { name: '4 · Ticket, no agent started', content: modal({ ...notStarted, launch: { kind: missed, reason: 'This ticket is in PRD with Full auto on, but no agent has started.' } }) },
+    { name: '5 · Minimum lane width, 200px', content: `<div class="lanes">${[{ name: 'Design', width: 200, cards: [waiting] }, { name: 'PRD', width: 200, cards: [notStarted] }].map(lane).join('')}</div>` },
+    { name: '6 · Toasts: retry coming (goes away by itself) · no retry left (stays) · Retry pressed, but the tab is open', wide: true, content: `<div class="toasts">${
+      toast('notice', `Full auto couldn't start #380, #383 in Design. Next try at 3:42 PM.\n${OFFLINE}`)}${
+      toast('error', `Full auto couldn't start #380, #383 in Design. Press Retry on each ticket to try again.\n${OFFLINE}`)}${
+      toast('notice', "Didn't start #372: its agent tab is already open in Ghostty.")}</div>` },
+    { name: '7 · Dark cards', dark: true, content: `<div class="lanes">${[{ name: 'Design', cards: [waiting] }, { name: 'PRD', cards: [notStarted] }].map(lane).join('')}</div>` },
+    { name: '8 · Dark ticket', dark: true, content: modal({ ...waiting, launch: { ...waiting.launch, next: 'Next try at 3:42 PM (retry 2 of 3)' } }) }
+  ]
+  document.querySelector('.frames').innerHTML = FRAMES.map(({ name, wide, dark, content }) =>
+    `<div class="${wide ? 'wide' : ''}"><p class="frame-name">${name}</p><div class="stage${dark ? ' dark' : ''}">${content}</div></div>`).join('')
+</script>
+</body>
+</html>

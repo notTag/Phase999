@@ -182,16 +182,17 @@ describe('ticketShellCommand', () => {
   describe('standing answers (#356)', () => {
     const standingAnswers = ['Move to {{next_lane}}: yes']
     const fullAutoTicket = ticket({ fullAuto: true })
+    const fullAutoLane = lane({ fullAuto: true })
 
     it('sit after the description and before the full auto text and the remote notice, tokens untouched', () => {
-      const prompt = ticketAgentPrompt(fullAutoTicket, lane(), { standingAnswers, remoteHost: 'build-box' })
+      const prompt = ticketAgentPrompt(fullAutoTicket, fullAutoLane, { standingAnswers, remoteHost: 'build-box' })
       const positions = ['Make it work.', '- Move to {{next_lane}}: yes', 'Work without stopping to ask', 'build-box'].map((text) => prompt.indexOf(text))
       expect(positions).not.toContain(-1)
       expect(positions).toEqual([...positions].sort((first, second) => first - second))
     })
 
     it('leave the prompt unchanged when the list is empty', () => {
-      expect(ticketAgentPrompt(fullAutoTicket, lane(), { standingAnswers: [] })).toBe(ticketAgentPrompt(fullAutoTicket, lane()))
+      expect(ticketAgentPrompt(fullAutoTicket, fullAutoLane, { standingAnswers: [] })).toBe(ticketAgentPrompt(fullAutoTicket, fullAutoLane))
     })
   })
 
@@ -590,6 +591,7 @@ describe('remote run prompt (#167)', () => {
     name: 'In Development',
     agentPrompt: 'Build it.',
     agentFilePath: '',
+    fullAuto: true,
     nextLaneRules: [{ rule: 'tests pass', laneId: 'review' }]
   }
   const remoteTicket: Ticket = {
