@@ -7765,9 +7765,9 @@ SELECT lead_orchestrator_prompt, global_orchestrator_rules_json, standing_answer
 SELECT description FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
 PRAGMA integrity_check;
+SELECT lane_id, move_to_lane_id, typeof(description), length(description), instr(description,'## Design')>0, instr(description,'# PRD')>0, branch_name, worktree_path FROM tickets WHERE id='<ticket>';
 ```
 ```
 pt ticket update 389 --append-description-file <scratchpad>/t389-prd.md --next-lane 85cbe823-60ff-4ab2-9268-6e025800da00
-pt ticket get 389 --fields laneId,moveToLaneId,branchName,worktreePath,description
 pt ticket move 389 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
 ```
