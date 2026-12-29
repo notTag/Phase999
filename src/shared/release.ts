@@ -21,6 +21,7 @@ export interface ReleaseTicket {
   title: string
   pullRequest?: { url: string; number: number; state: PullRequestState }
   mergeCommit?: string
+  shippedVersion?: string
   ready: boolean
   reason?: string
   hasOpenQuestions: boolean
@@ -72,6 +73,12 @@ export interface ReleaseStatus {
 
 export const shippingTickets = (plan: ReleasePlan) => plan.tickets.filter((ticket) => ticket.ready)
 export const stayingTickets = (plan: ReleasePlan) => plan.tickets.filter((ticket) => !ticket.ready)
+export const unreleasedTickets = (plan: ReleasePlan) => shippingTickets(plan).filter((ticket) => !ticket.shippedVersion)
+export const alreadyShippedTickets = (plan: ReleasePlan) => shippingTickets(plan).filter((ticket) => ticket.shippedVersion)
+
+export const stampedVersion = (ticket: ReleaseTicket, plan: ReleasePlan) => ticket.shippedVersion ?? plan.version
+export const hasMixedVersions = (plan: ReleasePlan) =>
+  shippingTickets(plan).some((ticket) => stampedVersion(ticket, plan) !== plan.version)
 
 const countOf = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
@@ -94,14 +101,22 @@ const buildStepDetail = (plan: ReleasePlan) => {
   return isAlreadyBuilt ? 'Already built and tagged. Not built again' : 'Already tagged. Builds again, not bumped again'
 }
 
+const moveStepDetail = (plan: ReleasePlan) => {
+  const shipping = shippingTickets(plan)
+  const ticketCount = countOf(shipping.length, 'ticket')
+  const versions = new Set(shipping.map((ticket) => stampedVersion(ticket, plan)))
+  if (versions.size > 1) return `${ticketCount}, each stamped with its own version`
+  const [onlyVersion = plan.version] = versions
+  return `${ticketCount}, stamped ${onlyVersion}`
+}
+
 export const releaseStepDetail = (stepId: ReleaseStepId, plan: ReleasePlan): string => {
-  const ticketCount = countOf(shippingTickets(plan).length, 'ticket')
   const details: Record<ReleaseStepId, string> = {
     preflight: 'Clean, current main. GitHub and Apple keys',
     'feature-map': 'Every ticket has its entry on main',
     build: buildStepDetail(plan),
     publish: 'Becomes the latest release',
-    'move-tickets': `${ticketCount}, stamped ${plan.version}`,
+    'move-tickets': moveStepDetail(plan),
     confirm: 'Version, lanes and pull requests'
   }
   return details[stepId]
@@ -143,6 +158,21 @@ const shippingCount = (check: ReleaseCheck, shipping: ReleaseTicket[]) => {
   return `${shipping.length} of ${countOf(check.tickets.length, 'ticket')} ${shipVerb}.`
 }
 
+const alreadyShippedNote = (check: ReleaseCheck) => {
+  if (!hasMixedVersions(check)) return ''
+  const shippedCount = alreadyShippedTickets(check).length
+  const shippedPart = shippedCount === 1 ? 'in an earlier version and only moves' : 'in earlier versions and only move'
+  return ` ${shippedCount} already shipped ${shippedPart} to ${check.releasedLaneName}.`
+}
+
+const publishedMixedSummary = (check: ReleaseCheck, firstStepLeft: number) => {
+  const shipping = shippingTickets(check)
+  const unmovedVerb = shipping.length === 1 ? 'has' : 'have'
+  const unmoved = `v${check.version} is published, but ${countOf(shipping.length, 'shipped ticket')} ${unmovedVerb} not moved.`
+  const questions = openQuestionsNote(shipping)
+  return `${unmoved} Continues at step ${firstStepLeft}.${questions} Tickets are stamped with the version they shipped in.`
+}
+
 const reachedBefore = ({ position, stepsAlreadyDone }: ReleaseCheck) => {
   if (position === 'stamp-only') return 'is published, but its tickets have not moved'
   return stepsAlreadyDone.includes('build') ? 'is built but not published' : 'is tagged but not published'
@@ -150,19 +180,22 @@ const reachedBefore = ({ position, stepsAlreadyDone }: ReleaseCheck) => {
 
 export const releaseCheckSummary = (check: ReleaseCheck): string => {
   if (check.position === 'needs-person') return 'Nothing was changed.'
-  const shipping = shippingTickets(check)
-  const questions = openQuestionsNote(shipping)
-  if (check.position === 'new-batch') return `${shippingCount(check, shipping)}${questions}`
+  const isMixed = hasMixedVersions(check)
+  const shipping = isMixed ? unreleasedTickets(check) : shippingTickets(check)
+  const notes = `${openQuestionsNote(shipping)}${alreadyShippedNote(check)}`
+  if (check.position === 'new-batch') return `${shippingCount(check, shipping)}${notes}`
   const version = `v${check.version}`
   if (check.movesTag) {
     const tagMove = `main has newer commits, so the tag moves to main and ${version} builds from there.`
-    return `${version} is tagged but not fully built. ${tagMove} ${shippingCount(check, shipping)}${questions}`
+    return `${version} is tagged but not fully built. ${tagMove} ${shippingCount(check, shipping)}${notes}`
   }
   const firstStepLeft = RELEASE_STEP_IDS.findIndex((stepId) => !check.stepsAlreadyDone.includes(stepId)) + 1
-  const batch = `${countOf(shipping.length, 'ticket')} already in it`
+  if (isMixed && check.position === 'stamp-only') return publishedMixedSummary(check, firstStepLeft)
+  const isOnlyMoving = isMixed && shipping.length === 0
+  const batch = isOnlyMoving ? '' : ` with the ${countOf(shipping.length, 'ticket')} already in it`
   const isBuiltDraft = check.position === 'resume' && check.stepsAlreadyDone.includes('build')
   const laterMerges = isBuiltDraft ? ' Anything merged later waits for the next version.' : ''
-  return `${version} ${reachedBefore(check)}. Continues at step ${firstStepLeft} with the ${batch}.${questions}${laterMerges}`
+  return `${version} ${reachedBefore(check)}. Continues at step ${firstStepLeft}${batch}.${notes}${laterMerges}`
 }
 
 export const releaseRunTitle = (run: ReleaseRun): string => {
@@ -172,10 +205,11 @@ export const releaseRunTitle = (run: ReleaseRun): string => {
 }
 
 const failedRunSummary = (run: ReleaseRun): string => {
+  const unmovedNote = hasMixedVersions(run) ? 'Some tickets may not have moved.' : 'No tickets moved.'
   const summaries: Record<ReleaseReached, string> = {
     nothing: 'Nothing was built or published. No tickets moved.',
     tagged: `v${run.version} is tagged, but not published. No tickets moved.`,
-    published: `v${run.version} is published. No tickets moved.`,
+    published: `v${run.version} is published. ${unmovedNote}`,
     moved: `v${run.version} is published and its tickets moved.`
   }
   return summaries[run.reached]
@@ -210,7 +244,7 @@ export const formatElapsed = (milliseconds: number): string => {
 export const isSameRelease = (previous: ReleasePlan, next: ReleasePlan): boolean => {
   const batchOf = (plan: ReleasePlan) =>
     shippingTickets(plan)
-      .map((ticket) => ticket.id)
+      .map((ticket) => `${ticket.id} ${stampedVersion(ticket, plan)}`)
       .sort()
       .join()
   const isSamePlan = previous.version === next.version && previous.movesTag === next.movesTag

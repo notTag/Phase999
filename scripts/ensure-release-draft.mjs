@@ -1,7 +1,7 @@
 import { readFileSync, realpathSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-import { GITHUB_TOKEN_NAMES } from './check-release-env.mjs'
+import { findReleaseToken } from './check-release-env.mjs'
 
 export const releaseDraftAction = (releases, version) => {
   const tagNames = [`v${version}`, version]
@@ -45,7 +45,6 @@ if (isRunDirectly) {
   const packageJsonText = readFileSync(packageJsonUrl, 'utf8')
   const { version, build } = JSON.parse(packageJsonText)
   const [{ owner, repo }] = build.publish
-  const tokenName = GITHUB_TOKEN_NAMES.find((name) => process.env[name])
-  const token = process.env[tokenName]
+  const { token } = findReleaseToken(process.env)
   await ensureReleaseDraft({ version, owner, repo, token })
 }

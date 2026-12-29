@@ -3,7 +3,7 @@
 ## Found Patterns
 
 - Raw IPC error text reaches the user (#239, #263, #309, #383). Each catch block has to strip the `Error invoking remote method` prefix itself. Mitigation: #311, strip it once at the bridge.
-- Renderer and main apply different rules to the same action (#263, #309). The UI offers something main then refuses. Mitigation: #312, use main's running-agents check for the workflow actions that stay blocked.
+- Renderer and main apply different rules to the same action (#263, #309; #391: the terminal and the Release dialog looked for the token and the tag in different places). One offers something the other then refuses. Mitigation: #312, use main's running-agents check for the workflow actions that stay blocked.
 - A lane id alone does not name a workflow, because clones share lane ids (#308, both causes and the review finding below). A window that has not refreshed can write to the wrong workflow. Mitigation: #313, send the workflow id with every lane write and refuse stale ones.
 - Workflows on one board share prompt files (by lane name) and machine choices (by lane id), so a change made through one shows up in another (#308 clones, #321 review: both get around the workflow lock; #351: a leftover folder refused a whole workflow). Mitigation: #323, decide whether each belongs to the workflow or the board.
 - UI state outlives the context it was set in (#319 Settings open flag kept across screens, #331 Settings size kept across window sizes, #332 review: page-load error kept after the page opened, #365 review: cancelled flag kept after stepping to another lane, #362 review: selection anchor kept on a ticket Auto Run had just launched, #385 review: a listed row treated a restarted agent as finished). Mitigation: re-check kept state against the current screen and window before using it. The other kept widths were checked in #331 and are already bounded: ticket and lane modals by CSS `max-width`, the graph side panel re-clamped when the window shrinks. No ticket needed.
@@ -22,6 +22,16 @@
 - One action's message wipes another's, because the store has a single `error` and a single `notice` slot that every save and scan resets (#386 review: three cases). Mitigation: #399, keep an error until it is dismissed or the same action succeeds.
 - A lane hidden by the active workflow is missing from the board, so a lookup falls back to No status or an old copy (#396 review, both findings). Mitigation: #400, handle a hidden lane as its own case in the remaining lookups.
 - The same terminal tab is identified by different properties in different places (#275, #299, #378, #385 review: Ghostty tabs are listed by name but closed by title override). One place then calls a live tab gone. Mitigation: #387, one matching rule per terminal.
+- A release rule trusts the tags in the local checkout, which can miss tags made on another machine (#391 review: the dialog said there was no tag; #390 review: a ticket got a later version than the one it shipped in). Mitigation: fetch the tags a check depends on first. Both are fixed; no ticket needed.
+- A saved prompt holds a pasted copy of something the app generates, so an app fix does not reach it (#390: the ticket query; #355: lane names). Mitigation: use the prompt tokens (`{{ticket_state}}`, `{{database_path}}`, `{{project_path}}`). No ticket needed.
+
+## #391 — A release that can't publish left its bump and tag behind (2026-12-29)
+
+- Symptom: `mise run release:minor` stopped with "no token" after it had bumped, committed and tagged. Local `main` diverged from origin, which blocked later releases and pulls. Seen on 0.16.0 and 0.17.0.
+- Cause: the token check was the first step of `bun run release`, which runs after `npm version`. It also read only environment variables, so it missed the `gh` login the dialog uses.
+- Fix: `scripts/check-release-env.mjs` runs as `preversion`, before npm changes anything. The scripts share one token lookup that ends with `gh auth token`.
+- Found in review, never released: with the tag only on origin, the terminal said to resume in the dialog, and the dialog said there was no tag. Fix: the dialog fetches the tag first. #415 covers a tagged release with no ready ticket, which the dialog still blocks.
+- Tests: `scripts/check-release-env.test.mjs`, `scripts/release.test.mjs`, `electron/release.test.ts`
 
 ## #385 — Close from Open Tab review findings (2026-12-28, never released)
 
@@ -232,3 +242,11 @@
 - Fix: `writeBoard` and `reloadAfterFailedWrite` compare stored lanes with the lanes this window held or wrote, and hand off outside moves. Launches that fail for a passing reason retry after 1, 5 and 15 minutes. Tickets show "Launch failed" or "No agent started" with a button.
 - Tests: `src/stores/launchRetries.test.ts`, `src/shared/launchProblem.test.ts`, `electron/passingFailure.test.ts`, `src/components/TicketCard.test.ts`, `src/components/board/TicketModal.test.ts`
 - Found in review, never released: a launch cleared the "launching" flag another lane had set, so a second agent could start; Retry and Start didn't re-check the ticket after the refresh; an automatic retry ran even when that refresh failed; a blocked launch replaced the ticket's last machine; the toast asked for Retry on tickets that had moved; a clone cut off by its time limit was retried and its half-finished folder accepted. All fixed, with tests in `src/stores/launchRetries.test.ts` and `electron/passingFailure.test.ts`.
+
+## #390 — The Release orchestrator skips merged tickets that have no Release run (2026-12-29)
+
+- Symptom: a merged ticket that reached Release without an agent started there shipped, but got no version and never moved to Done. The Release button stamped tickets from an older published version with the newest one.
+- Cause: the orchestrator's ticket query needs a last run started for the Release lane, and this board's saved prompt has its own copy of it. Neither the prompt nor the button looked up which version a ticket shipped in.
+- Fix: in the Release lane the query also matches tickets with a merged PR. The button stamps each ticket with the first published version that holds its merge commit. The saved prompt's new text is in `docs/prd/t390-release-lane-prompt.md`, to be applied after the merge.
+- Found in review, never released: a published tag missing from the local checkout gave a ticket a later version, so the check now fetches missing ones; a ticket that shipped from a release branch stayed in the lane; an untouched old default prompt was no longer recognised as the default; merged tickets with no run were reported as needing the user because they have no tab. The new prompt text also guessed a version after a GitHub error, accepted PRs merged into another branch, and could bump past an unfinished release made on another machine.
+- Tests: `src/shared/orchestrator.test.ts`, `src/shared/release.test.ts`, `electron/release.test.ts`, `src/components/board/ReleaseDialog.test.ts`
