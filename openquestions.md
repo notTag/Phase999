@@ -1303,3 +1303,22 @@ None
 	- Answer (PRD agent): no. Only a finished or deleted awaited ticket starts it
 - What stops two open windows from both starting the agent?
 	- Answer (PRD agent): clearing the last wait is a conditional write, and only the window whose write succeeds starts it
+
+## Ticket #392, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How does a held card look different from one that waits in an earlier lane?
+	- Answer (Design agent): outlined `waits for #341` before the hold lane, filled `held · waits for #341` in it or later
+- How are awaited tickets picked?
+	- Answer (Design agent): a native select of open tickets grouped by lane. Loops are greyed out with the reason, so the app rarely has to refuse anything
+- What happens on a board with no default hold lane?
+	- Answer (Design agent): the ticket list is off until a hold lane is picked
+- Where does the Run warning go?
+	- Answer (Design agent): in the Auto Run dialog that Run already opens, with the button reading "Run anyway"
+- Does the New ticket modal get these fields?
+	- Answer (Design agent): no. They are set on the ticket once it exists, or through `pt ticket create`

@@ -43,7 +43,7 @@ A deleted awaited ticket also ends its part of the wait. A PR closed without mer
 | Last one finishes, Full auto, ticket is held | Wait is cleared, agent starts once through the normal hand-off |
 | Last one finishes, ticket still in an earlier lane | Wait is cleared, nothing starts |
 | Last one finishes, no Full auto | Wait is cleared, nothing starts |
-| Held Full auto ticket enters the lane | No agent, no error. Notice: `Full auto held #342: waits for #341` |
+| Held Full auto ticket enters the lane | No agent, no error. Notice: `Full auto held #342 (waits for #341)` |
 | Lane Auto Run | Held tickets are skipped and named in the notice, even when checked. They don't count in the button's number |
 | Run on one held ticket | Asks first, naming the awaited tickets. Going ahead clears the wait, so nothing starts twice |
 | User or agent clears the wait by hand | Label goes, nothing starts by itself. Run starts it |
@@ -53,7 +53,7 @@ A deleted awaited ticket also ends its part of the wait. A PR closed without mer
 In a chain, finishing #338 starts #339 only: #340 waits for #339, which isn't finished.
 
 ### What people and agents see
-- Card: `waits for #N` in every lane until the wait ends
+- Card: `waits for #N` in every lane until the wait ends, as `held · waits for #N` while held
 - The ticket's agent prompt gets a `Waits for:` line with the numbers and hold lane, so an agent in an earlier lane finishes its work instead of waiting in its tab
 - The orchestrator's ticket query shows the wait, with one rule: a held ticket has no agent on purpose, the app starts it, so don't report it missing or ask the user to move it
 
@@ -101,9 +101,53 @@ In a chain, finishing #338 starts #339 only: #340 waits for #339, which isn't fi
 - Put #392 in test names and any test window's title, and close the window afterwards
 
 ## Design
-**Needed.** It adds a card label, fields on the ticket, a Run warning and notices.
+Mock: `Design/t392-ticket-dependencies.html`, 12 frames on the app's real CSS. Attached to the ticket as "Design 1". Stitch (project `11619235795664756494`) timed out with no screen, so the mock is the reference. Its "New CSS" block is the only styling to add.
 
-Design decides: where the label sits on the card and how held looks different from waiting in an earlier lane; how tickets and the hold lane are picked, including on a board with no default; the refusal messages; the Run warning; final wording of the notices.
+**Card label** (after the title, behind `auto` and `ready`; always shown, not a card field setting)
+
+| State | Label | Look | Tooltip |
+|---|---|---|---|
+| Before the hold lane | `waits for #341` | Outlined, text color | Runs as usual in this lane. From `<hold lane>` on, its agent waits until #341 is finished. |
+| Held, Full auto on | `held · waits for #341` | Filled with the text color | Held in this lane. Its agent starts by itself when #341 is finished. |
+| Held, Full auto off | `held · waits for #341` | Filled with the text color | Held in this lane until #341 is finished. Full auto is off, so start it with Run. |
+
+Several tickets are all listed (`#338, #341`) and wrap; their sentences say "are finished". The word and the fill both change, so it doesn't rely on color. No motion.
+
+**Ticket modal:** a "When it starts" group in Agent completion, between "Who runs it" and "When it's done". One new entry in the ticket fields menu: "Waits for".
+- **Waits for:** one row per ticket (`#341 <title> · <lane>`) with ×, then a native select, "Add a ticket…". It lists open tickets grouped by lane and adds on pick. Left out: this ticket, ones already added, finished ones. One that would make a loop is greyed out with the reason
+- **Hold lane:** a select with `In Development (default)` first (the lane's real name), then the other lanes that don't count as closed. Shown once the ticket waits for something. Hint: "No agent starts in this lane or a later one until the wait is over."
+- **Board with no default:** Hold lane always shows, on "Pick a lane". "Add a ticket…" is off until a lane is picked, with "Pick a hold lane first. This board has no default one." under it. The pick is saved with the first ticket
+- Under the fields, the same sentence as the card tooltip, as visible text
+- The New ticket modal and the right-click menu don't change
+
+**Run on a held ticket:** Run already opens the Auto Run dialog, so the warning goes there, not in a second dialog. Under the title: "#342 is held: it waits for #341. Running it now ends the wait." The Run button reads "Run anyway". The wait ends on that click, not when the dialog opens. If the wait ends while the dialog is open, the warning goes and the button reads "Run".
+
+**Lane Auto Run dialog:** "Not included: #342 (waits for #341)" under the title, also when only the orchestrator starts.
+
+**Notices**
+
+| When | Words |
+|---|---|
+| Held Full auto ticket enters the lane | Full auto held #342 (waits for #341) |
+| Last awaited ticket finishes, Full auto on, held | #341 is finished. Starting #342. |
+| Same, Full auto off | #341 is finished. #342 is ready to run. |
+| Same, ticket in an earlier lane | None |
+| Lane Auto Run skips held tickets | Skipped #342 (waits for #341), #343 (waits for #342) |
+| Wait removed by hand while held | #342 no longer waits. Start it with Run. |
+
+**Refusals**
+
+| Case | App | `pt` |
+|---|---|---|
+| Itself | Not in the list | A ticket can't wait for itself. |
+| Loop | Greyed out: `#343 <title> (already waits for #342)` | That makes a loop: #342 waits for #343, #343 waits for #342. Clear one of those waits first. |
+| Number not on the board | Not in the list | Today's `No ticket #999 in project …` |
+| Lane not on the board | Not in the list | Today's `Unknown lane "qa". Lanes: …` |
+| No default hold lane | List off, with the hint above | This board has no default hold lane. Add `--hold-lane <lane>`. |
+
+If a save is refused anyway (another window or agent changed a wait), the `pt` sentence shows in red under the list.
+
+**Not tested:** real app at the 960px minimum width, screen reader output.
 
 ## Branch
 `t392-ticket-dependencies-a`, worktree `.worktrees/t392`

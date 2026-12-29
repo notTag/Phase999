@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<!-- #392 Design: a ticket that waits for another ticket, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. The "New CSS" block is the only styling to add. Ticket data is made up. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#392 Ticket dependencies</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* New CSS: board.css, next to .ready-badge */
+  .waits-badge { display: inline-block; max-width: 100%; box-sizing: border-box; color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-text); }
+  .waits-badge.is-held { color: var(--color-surface); background: var(--color-text); }
+  /* New CSS: ticket-modal.css */
+  .modal p.held-explanation { margin: 0; color: var(--color-text); font-size: 0.85rem; }
+  .auto-run-modal p.held-explanation { margin: -8px 0 16px; }
+</style>
+<style>
+  /* Mock layout only */
+  .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-text: #657B83; --color-text-muted: #93A1A1;
+    --color-text-on-accent: #FFFFFF; --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1; --color-link: #268BD2;
+    --color-destructive: #DC322F;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-text: #839496; --color-text-muted: #657B83;
+    --color-text-on-accent: #FFFFFF; --color-accent: #2AA198; --color-accent-cyan: #2AA198; --color-border: #2b3c41; --color-link: #268BD2;
+    color-scheme: dark;
+  }
+  .contrast {
+    --color-surface: #000000; --color-surface-raised: #0a0a0a; --color-text: #FFFFFF; --color-text-muted: #CCCCCC;
+    --color-text-on-accent: #FFFFFF; --color-accent: #FFA500; --color-accent-cyan: #00FFFF; --color-border: #6FC3DF; --color-link: #21A6FF;
+    color-scheme: dark;
+  }
+  html, body { height: auto; }
+  html { scrollbar-width: none; }
+  body { width: 1264px; margin: 0; padding: 24px; box-sizing: border-box; background: #fff; }
+  main { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 28px 24px; align-items: start; }
+  .third { grid-column: span 4; } .half { grid-column: span 6; } .full { grid-column: 1 / -1; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; line-height: 20px; color: #333; }
+  .stage { padding: 12px; color: var(--color-text); background: var(--color-surface); }
+  .stage .lane { width: 260px; box-sizing: border-box; margin: 0 auto; }
+  .stage .modal { width: 100%; box-sizing: border-box; box-shadow: none; }
+  .stage .message { width: auto; margin: 0 0 10px; }
+  .state-name { margin: 4px 0 -4px; font-size: 12px; color: var(--color-text); }
+  .tooltip { width: max-content; max-width: 210px; box-sizing: border-box; margin: -2px 0 6px 18px; padding: 5px 8px; border: 1px solid #b5b5b5; border-radius: 4px; background: #f2f2f2; color: #222; font: 12px/1.45 -apple-system, sans-serif; }
+  .open-list { margin-top: -4px; padding: 6px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); font-size: 13px; line-height: 1.7; color: var(--color-text); }
+  .open-list b { display: block; } .open-list span { display: block; padding-left: 14px; } .open-list .off { opacity: .55; }
+  .cut { margin: 14px 0 0; font-size: 12px; font-style: italic; }
+  .words { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.45; }
+  .words :is(th, td) { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; }
+  .words td:first-child { width: 300px; }
+</style>
+</head>
+<body>
+<main></main>
+<script>
+const EARLY = 'Runs as usual in this lane. From In Development on, its agent waits until #341 is finished.'
+const HELD_AUTO = 'Held in this lane. Its agent starts by itself when #341 is finished.'
+const HELD_MANUAL = 'Held in this lane until #341 is finished. Full auto is off, so start it with Run.'
+
+const waitsBadge = (numbers, held) =>
+  `<span class="full-auto-badge waits-badge ${held ? 'is-held' : ''}">${held ? 'held · ' : ''}waits for ${numbers}</span>`
+
+const card = ({ number = 342, title = 'Move the board to the new API', auto = true, held = false, waits = '#341', running = false } = {}) => `
+  <article class="ticket" tabindex="0">
+    <input type="checkbox" class="ticket-select" aria-label="Select #${number} (run / move)">
+    <h3>
+      ${running ? '<span class="agent-status agent-status-running" role="img" aria-label="Agent running"></span>' : ''}
+      <span class="ticket-number">#${number}</span> ${title}
+      ${auto ? '<span class="full-auto-badge">auto</span>' : ''}
+      ${waits ? waitsBadge(waits, held) : ''}
+    </h3>
+  </article>`
+
+const lane = (name, count, cards) => `
+  <section class="lane"><header class="lane-heading"><h2>${name}</h2><span class="lane-count">${count}</span></header>
+  <div class="lane-body">${cards}</div></section>`
+const tooltip = (text) => `<div class="tooltip">${text}</div>`
+const state = (text) => `<p class="state-name">${text}</p>`
+const notice = (text) => `<div class="message notice" role="status"><span class="message-text">${text}</span><button class="icon-button message-dismiss" title="Dismiss">×</button></div>`
+
+const waitRow = (text) => `<li><span>${text}</span><button class="icon-button" title="Stop waiting for this ticket">×</button></li>`
+const waitFields = ({ rows = [], picker = 'Add a ticket…', pickerOff = false, laneValue = 'In Development (default)', explanation = '', list = '' }) => `
+  <p class="field-group-caption">When it starts</p>
+  <section class="ticket-checklist">
+    <label>Waits for
+      ${rows.length ? `<ul>${rows.map(waitRow).join('')}</ul>` : ''}
+      <select ${pickerOff ? 'disabled' : ''}><option>${picker}</option></select>
+      ${pickerOff ? '<span class="field-hint">Pick a hold lane first. This board has no default one.</span>' : ''}
+    </label>${list}
+  </section>
+  ${laneValue ? `<label>Hold lane<select><option>${laneValue}</option></select>
+    <span class="field-hint">No agent starts in this lane or a later one until the wait is over.</span></label>` : ''}
+  ${explanation ? `<p class="held-explanation">${explanation}</p>` : ''}`
+const ticketModal = (fields) => `<section class="modal ticket-modal"><div class="ticket-agent">
+  ${fields}
+</div></section>`
+
+const openList = `<div class="open-list">
+  <b>Design</b><span>#355 Lane names in prompts</span>
+  <b>In Development</b><span>#341 App reads boards from the API</span>
+  <span class="off">#343 Remove the old storage (already waits for #342)</span></div>`
+
+const runDialog = (eyebrow, title, line, button) => `
+  <section class="modal auto-run-modal" role="alertdialog"><p class="eyebrow">Auto Run · ${eyebrow}</p>
+  <p class="auto-run-title">${title}</p>${line}
+  <p class="cut">Agent, orchestrator and session fields as today</p>
+  <div class="modal-actions"><button class="secondary">Cancel</button><button>${button}</button></div></section>`
+
+const REFUSALS = [
+  ['Ticket waits for itself', 'pt', 'A ticket can\'t wait for itself.'],
+  ['Loop of any length', 'app: greyed out in the list', '#343 Remove the old storage (already waits for #342)'],
+  ['', 'pt', 'That makes a loop: #342 waits for #343, #343 waits for #342. Clear one of those waits first.'],
+  ['Number not on the board', 'pt', 'No ticket #999 in project &lt;path&gt; <i>(today\'s message)</i>'],
+  ['Lane not on the board', 'pt', 'Unknown lane "qa". Lanes: … <i>(today\'s message)</i>'],
+  ['Board has no in-development lane', 'app: list is off until a lane is picked', 'Pick a hold lane first. This board has no default one.'],
+  ['', 'pt', 'This board has no default hold lane. Add --hold-lane &lt;lane&gt;.'],
+  ['Refused while saving (another window or agent changed a wait)', 'app: red text under the list', 'The pt sentence for that case']
+]
+const refusalTable = `<table class="words"><thead><tr><th>Refused</th><th>Where</th><th>Words</th></tr></thead><tbody>
+  ${REFUSALS.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+
+const frame = (name, content, width = 'third', theme = 'light') =>
+  `<div class="${theme} ${width}"><p class="frame-name">${name}</p><div class="stage">${content}</div></div>`
+
+const bothStates = card({ running: true }) + card({ held: true })
+document.querySelector('main').innerHTML = [
+  frame('1 · Before the hold lane: outlined label, runs as usual', lane('Design', 1, card({ running: true }) + tooltip(EARLY))),
+  frame('2 · In the hold lane or later: filled label, starts with "held"', lane('In Development', 2, card({ held: true }) + tooltip(HELD_AUTO) + card({ held: true, auto: false }) + tooltip(HELD_MANUAL))),
+  frame('3 · Several tickets, long title', lane('In Development', 2, card({ held: true, waits: '#338, #339, #340, #341', title: 'Move the remaining endpoints' }) + card({ number: 350, waits: '#338, #341', title: 'Show export progress in the title strip of the dashboard' }))),
+
+  frame('4 · Ticket modal, Agent completion: between "Who runs it" and "When it\'s done"', ticketModal(waitFields({ rows: ['#341 App reads boards from the API · In Development'], explanation: HELD_AUTO })), 'half'),
+  frame('5 · Picking a ticket: open tickets by lane, loops greyed out with the reason', ticketModal(waitFields({ list: openList, laneValue: '' })), 'half'),
+  frame('6 · Board with no default hold lane: pick the lane first', ticketModal(waitFields({ pickerOff: true, laneValue: 'Pick a lane' })), 'half'),
+  frame('7 · Run on a held ticket: the warning sits in the dialog Run already opens', runDialog('In Development', 'Run 1 ticket agent', '<p class="held-explanation">#342 is held: it waits for #341. Running it now ends the wait.</p>', 'Run anyway'), 'half'),
+
+  frame('8 · Lane Auto Run: held tickets left out and named', runDialog('In Development', 'Run 2 ticket agents, one per ticket', '<p class="held-explanation">Not included: #342 (waits for #341)</p>', 'Run'), 'half'),
+  frame('9 · Notices', [
+    state('Held ticket enters the lane'), notice('Full auto held #342 (waits for #341)'),
+    state('Last awaited ticket finishes, Full auto on'), notice('#341 is finished. Starting #342.'),
+    state('Same, Full auto off'), notice('#341 is finished. #342 is ready to run.'),
+    state('Lane Auto Run'), notice('Skipped #342 (waits for #341), #343 (waits for #342)'),
+    state('Wait removed by hand while held'), notice('#342 no longer waits. Start it with Run.')
+  ].map((part) => part.replace('class="state-name"', 'class="state-name" style="margin:0 0 4px"')).join(''), 'half'),
+
+  frame('10 · Solarized Dark', lane('In Development', 2, bothStates), 'half', 'dark'),
+  frame('11 · Dark High Contrast', lane('In Development', 2, bothStates), 'half', 'contrast'),
+  frame('12 · Refusals', refusalTable, 'full')
+].join('')
+</script>
+</body>
+</html>

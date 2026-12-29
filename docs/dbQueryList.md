@@ -7764,3 +7764,18 @@ pt ticket update 392 --append-description-file <scratchpad>/prd-section.md --bra
 pt ticket get 392 --fields lane_id,move_to_lane_id,branch_name,worktree_path,description
 pt ticket move 392 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
 ```
+
+## 2026-12-29 — ticket #392 Design lane (session 2302e95d)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. Ticket writes go through `bun run pt`.
+```sql
+SELECT lane_id,move_to_lane_id,full_auto,images_json,updated_at,length(description) FROM tickets WHERE id='<ticket>';
+SELECT id,name,closes_ticket,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT images_json FROM tickets WHERE project_path='<repo>' AND number=372;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket update 392 --images-file <scratchpad>/images.json --append-description-file <scratchpad>/design-section.md
+pt ticket get 392 --fields laneId,images,description
+pt ticket move 392 --to in-development --from <design>
+```
