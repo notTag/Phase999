@@ -8377,3 +8377,78 @@ PRAGMA integrity_check;
 pt ticket pr 389 --url <pr url> --state merged
 pt ticket move 389 --to in-dev --from in-pr
 ```
+
+## 2026-12-29 — ticket #391 Idea lane (session f13c2a9a)
+Same database and `<repo>` as the sections above; `<ticket>` is the id of #391. No app queries changed.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title, substr(description,1,5000) AS description FROM tickets WHERE project_path='<repo>' AND number IN (353,375,345);
+SELECT number, lane_id, title, version FROM tickets WHERE project_path='<repo>' AND (title LIKE '%release%' OR description LIKE '%0.17.0%');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/notes.md') AS TEXT), branch_name='t391-check-the-github', worktree_path='<repo>/.worktrees/t391', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+```
+
+## 2026-12-29 — ticket #391 Product Requirements Document lane (session d21d4ce4)
+Same database and `<repo>` as the sections above. No app queries changed. Writes go through `pt`.
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket get 391 --fields number,laneId,branchName,worktreePath,moveToLaneId
+pt ticket update 391 --append-description-file docs/prd/t391-release-check-before-bump.md --next-lane 85cbe823-60ff-4ab2-9268-6e025800da00
+pt ticket get 391 --fields laneId,moveToLaneId,branchName,worktreePath,description
+pt ticket move 391 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
+```
+
+## 2026-12-29 — ticket #391 Design lane (session 71d047cf)
+Same database and `<repo>` as the sections above. No app queries changed. Writes go through `pt`. Attaches "Design 1.png", the HTML mock `Design/t391-release-check-before-bump.html`; the Stitch generation timed out and left no screen.
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt lanes list
+pt ticket get 391 --fields laneId,moveToLaneId,images,branchName
+pt ticket get 379 --fields images
+pt ticket update 391 --append-description-file <scratchpad>/design.md --images-file <scratchpad>/images.json
+pt ticket get 391 --fields laneId,images,description
+pt ticket move 391 --to in-development --from 85cbe823-60ff-4ab2-9268-6e025800da00
+```
+
+## 2026-12-29 — ticket #391 In Development lane (session 7492c79d)
+No app queries changed.
+```
+pt ticket get 391 --fields laneId,pullRequestUrl,pullRequestState,nextLaneRules
+pt ticket pr 391 --url <pr url> --state open
+pt ticket move 391 --to in-pr --from <current lane id>
+pt ticket get 391 --fields laneId,pullRequestUrl,pullRequestState,nextLaneRules
+```
+
+## 2026-12-29 — ticket #391 Merge Request Review lane (session 017567c0)
+Same database and `<repo>` as the sections above. No app queries changed.
+```sql
+SELECT agent_run_json FROM tickets WHERE project_path='<repo>' AND number=391;
+.schema tickets
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%resume%' OR title LIKE '%unfinished release%' OR title LIKE '%no ticket%' OR title LIKE '%openquestions%' OR title LIKE '%dbQueryList%' OR title LIKE '%merge conflict%' OR title LIKE '%release%') ORDER BY number;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket create --title "Finish a tagged release from the dialog when no ticket is ready" --lane unassigned --description-file <scratchpad>/ticket.md
+pt ticket agent-run 391 --path sessionId
+pt ticket pr 391 --url <pr url> --state merged
+pt ticket move 391 --to in-dev --from in-pr
+```
+On a scratch copy of the database, for the test app:
+```sql
+SELECT path,name FROM projects WHERE path LIKE '%391%';
+SELECT id,name,position FROM swim_lanes WHERE project_path='<sample>' ORDER BY position;
+PRAGMA table_info(swim_lanes);
+INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at,pull_request_url,branch_name) VALUES (...);
+INSERT INTO swim_lanes (project_path,id,name,agent_prompt,agent_file_path,position,is_unassigned,closes_ticket) VALUES (...);
+SELECT number,lane_id FROM tickets WHERE project_path='<sample>';
+```

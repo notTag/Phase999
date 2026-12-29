@@ -34,6 +34,8 @@ const FEATURE_MAP_FILE = 'feature-map.md'
 const UPDATE_MANIFEST = 'latest-mac.yml'
 const BLOCKMAP_SUFFIX = '.blockmap'
 const KEPT_OUTPUT_LINES = 200
+const RELEASE_CHECK_HEADER = 'Release aborted before building'
+const NPM_LINE_PREFIX = 'npm '
 const GITHUB_NAME = /^[\w.-]+$/
 const PLAIN_VERSION = /^(\d+)\.(\d+)\.\d+$/
 
@@ -75,6 +77,7 @@ export interface ReleaseDependencies {
   requestGithub: GithubRequest
   uploadAsset: GithubAssetUpload
   resolveToken: () => Promise<string | undefined>
+  refreshToken: () => Promise<string | undefined>
   repository: Pick<StateStorage, 'peekState' | 'moveReleasedTickets'>
   onProgress: (run: ReleaseRun) => void
   onTicketsMoved: () => void
@@ -262,17 +265,25 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
   const listReleases = (projectPath: string) =>
     requestGithub<GithubRelease[]>(`${repoApiPath(projectPath)}/releases?per_page=100`)
 
+  const fetchTagMissingLocally = async (projectPath: string, tag: string) => {
+    const tagRef = `refs/tags/${tag}`
+    const localTag = await gitOrUndefined(projectPath, ['rev-parse', '--verify', '--quiet', tagRef])
+    const remoteTag = await remoteRef(projectPath, tagRef)
+    if (remoteTag && !localTag) await git(projectPath, ['fetch', '--no-tags', 'origin', `${tagRef}:${tagRef}`])
+    return { isTagOnOrigin: Boolean(remoteTag) }
+  }
+
   const readRepoFacts = async (projectPath: string): Promise<RepoFacts> => {
     const currentVersion = await versionOnMain(projectPath)
     const tag = `v${currentVersion}`
+    const { isTagOnOrigin } = await fetchTagMissingLocally(projectPath, tag)
     const mainRef = `refs/heads/${MAIN_BRANCH}`
-    const [releases, tagCommit, mainCommit, mainSubject, remoteMain, remoteTag] = await Promise.all([
+    const [releases, tagCommit, mainCommit, mainSubject, remoteMain] = await Promise.all([
       listReleases(projectPath),
       gitOrUndefined(projectPath, ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`]),
       git(projectPath, ['rev-parse', mainRef]),
       git(projectPath, ['log', '-1', '--format=%s', mainRef]),
-      remoteRef(projectPath, mainRef),
-      remoteRef(projectPath, `refs/tags/${tag}`)
+      remoteRef(projectPath, mainRef)
     ])
     const remoteIsKnown = !remoteMain || (await isAncestor(projectPath, remoteMain, mainRef))
     const hasCommitsAfterTag = tagCommit !== mainCommit || !remoteIsKnown
@@ -283,7 +294,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
       isPublished,
       hasCommitsAfterTag,
       isUntaggedBump: mainSubject === currentVersion,
-      isTagOnOrigin: Boolean(remoteTag),
+      isTagOnOrigin,
       isBuilt
     })
     const movesTag = position === 'resume' && hasCommitsAfterTag && !isBuilt
@@ -343,6 +354,22 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
   const dirtyTreeProblem = async (projectPath: string): Promise<ReleaseProblem | undefined> => {
     const files = await dirtyFiles(projectPath)
     return files.length > 0 ? { title: TREE_IS_DIRTY, detail: files.join(', ') } : undefined
+  }
+
+  const unpushedCommitsProblem = async (projectPath: string): Promise<ReleaseProblem | undefined> => {
+    await git(projectPath, ['fetch', '--no-tags', 'origin', MAIN_BRANCH])
+    const unpushedLog = await git(projectPath, ['log', '--format=%h %s', `${REMOTE_MAIN}..${MAIN_BRANCH}`])
+    if (!unpushedLog) return undefined
+    const unpushedCount = unpushedLog.split('\n').length
+    const behindCount = Number(await git(projectPath, ['rev-list', '--count', `${MAIN_BRANCH}..${REMOTE_MAIN}`]))
+    const commits = unpushedCount === 1 ? '1 commit that is' : `${unpushedCount} commits that are`
+    const behind = behindCount > 0 ? `, and is ${behindCount} behind` : ''
+    const commands = behindCount > 0 ? 'git pull --no-rebase and git push origin main' : 'git push origin main'
+    return {
+      title: `Local main has ${commits} not on origin${behind}:`,
+      detail: unpushedLog,
+      fix: `Run ${commands}, then check again.`
+    }
   }
 
   const credentialsProblem = async (projectPath: string): Promise<ReleaseProblem | undefined> => {
@@ -410,10 +437,12 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     const tickets = entries.map(({ ticket, pullRequest, reason }) => releaseTicketOf(ticket, pullRequest, reason))
     const noneReady = noneReadyProblem(tickets)
     const hasNothingNew = facts.position === 'stamp-only'
-    const [dirtyTree, credentials] = await Promise.all([
+    const [dirtyTree, unpushedCommits, credentials] = await Promise.all([
       dirtyTreeProblem(projectPath),
+      unpushedCommitsProblem(projectPath),
       credentialsProblem(projectPath)
     ])
+    const missingLane = await missingLaneProblem(projectPath)
     const nothingNew = !noneReady && hasNothingNew ? { title: `main has nothing new since ${facts.tag}.` } : undefined
     return {
       position: 'new-batch',
@@ -422,7 +451,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
       tickets,
       releasedLaneName: (await releasedLaneNameOf(projectPath)) ?? RELEASED_LANE_ID,
       stepsAlreadyDone: [],
-      blockers: presentProblems([dirtyTree, credentials, await missingLaneProblem(projectPath), noneReady, nothingNew])
+      blockers: presentProblems([dirtyTree, unpushedCommits, credentials, missingLane, noneReady, nothingNew])
     }
   }
 
@@ -458,7 +487,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
   }
 
   const inspect = async (projectPath: string): Promise<UnidentifiedCheck> => {
-    const token = await dependencies.resolveToken()
+    const token = await dependencies.refreshToken()
     if (!token) return checkWithoutToken(projectPath, (await releasedLaneNameOf(projectPath)) ?? RELEASED_LANE_ID)
 
     const [facts, entries] = await Promise.all([readRepoFacts(projectPath), ticketsWithPullRequests(projectPath)])
@@ -526,6 +555,22 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     if (problem) throw new ReleaseError(problem)
   }
 
+  const beforeBumpProblem = async (run: ReleaseRun): Promise<ReleaseProblem | undefined> => {
+    const headerIndex = run.output.findIndex((line) => line.includes(RELEASE_CHECK_HEADER))
+    if (headerIndex === -1) return undefined
+    const tagRef = `refs/tags/v${run.version}`
+    const isAlreadyBumped = await gitOrUndefined(run.projectPath, ['rev-parse', '--verify', '--quiet', tagRef])
+    if (isAlreadyBumped) return undefined
+    const linesAfterHeader = run.output.slice(headerIndex + 1)
+    const npmLineIndex = linesAfterHeader.findIndex((line) => line.startsWith(NPM_LINE_PREFIX))
+    const reasons = npmLineIndex === -1 ? linesAfterHeader : linesAfterHeader.slice(0, npmLineIndex)
+    return {
+      title: 'The check before the version bump did not pass:',
+      detail: reasons.join('\n'),
+      fix: 'The version was not bumped, committed or tagged.'
+    }
+  }
+
   const runReleaseCommand = async (run: ReleaseRun, command: ReleaseCommand) => {
     const token = await requireToken()
     appendOutput(run, `$ ${command}`)
@@ -533,7 +578,8 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     try {
       await dependencies.runCommand(run.projectPath, command, token, (line) => appendOutput(run, hideToken(line)))
     } catch (error) {
-      throw new ReleaseError({ title: `${command} failed`, detail: hideToken(messageOf(error)) })
+      const stoppedBeforeBump = command === RELEASE_COMMANDS.releaseMinor ? await beforeBumpProblem(run) : undefined
+      throw new ReleaseError(stoppedBeforeBump ?? { title: `${command} failed`, detail: hideToken(messageOf(error)) })
     }
   }
 

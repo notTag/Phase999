@@ -233,13 +233,13 @@ logged and ignored, so it never blocks the app from starting.
 
 To publish an update for people who already have the app installed:
 
-1. Bump `version` in `package.json`. The updater only installs a higher version.
+1. Bump the version with `npm version minor` (or `patch`, `major`). The updater
+   only installs a higher version. npm first runs
+   [the pre-bump check](#the-pre-bump-check), and changes nothing if it fails.
 2. Build, sign, notarize and upload:
 
    ```bash
-   GH_TOKEN=<token with repo scope> \
-   APPLE_KEYCHAIN_PROFILE=notary \
-   bun run release
+   APPLE_KEYCHAIN_PROFILE=notary bun run release
    ```
 
 3. Open the draft release on GitHub and publish it. The updater ignores drafts.
@@ -267,10 +267,31 @@ macOS refuses an update it can't verify, so every release must be:
   app. electron-builder picks it up from your keychain automatically.
 - **Notarized.** electron-builder notarizes when the `APPLE_*` variables are
   set. On its own it would only log `skipped macOS notarization` and carry on,
-  so `bun run release` checks first and stops before building if there is no
-  GitHub token (`GH_TOKEN`, `GITHUB_TOKEN` or `GITHUB_RELEASE_TOKEN`) or the
-  notarization variables are missing or incomplete. It doesn't check the signing
-  certificate, so make sure it's in your keychain first.
+  so `bun run release` checks first and stops before building if no GitHub token
+  can write to the repo, or the notarization variables are missing or
+  incomplete. It doesn't check the signing certificate, so make sure it's in
+  your keychain first.
+
+### GitHub token
+
+The release scripts use the first of `GITHUB_RELEASE_TOKEN`, `GH_TOKEN` and
+`GITHUB_TOKEN` that is set, then `gh auth token`. So `gh auth login` is enough.
+The token needs the `repo` scope, or Contents: read and write if it is
+fine-grained. A variable that is set but doesn't work stops the release; it
+doesn't fall back to `gh`.
+
+### The pre-bump check
+
+`npm version` runs `scripts/check-release-env.mjs` as its `preversion` script.
+It stops before the version, commit or tag changes unless:
+
+- the current version is not an unfinished release (tagged but not published)
+- you are on `main`, level with `origin/main`
+- the GitHub token can write to the repo
+- the notarization credentials are complete
+
+If a release fails after its tag, `bun run release` ends with a line on how to
+finish it: open **Release…** on the Release lane in the app.
 
 ### Notarization credentials
 

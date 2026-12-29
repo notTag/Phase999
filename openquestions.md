@@ -1733,3 +1733,80 @@ None
 	- Answer (review agent): nothing is closed, and the row says to reopen the window
 - What does × do on a headless run without a session id?
 	- Answer (review agent): it says the app can't end it. #388 covers ending those
+
+## Ticket #391, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Why did the release bump before it noticed the missing token?
+	- Answer (Idea agent, from the code): `mise run release:minor` runs `npm version` first, and the token check is part of `bun run release`, which comes after it
+- Where can the check go so that nothing changes on a failure?
+	- Answer (Idea agent, tested with npm 10.9.8): a `preversion` script in `package.json`. When it fails, npm makes no version change, commit or tag
+- Why was there no token when `gh` is signed in?
+	- Answer (Idea agent, from the code): the terminal check reads only environment variables. The Release dialog also tries `gh auth token`
+- How does an unfinished release resume?
+	- Answer (Idea agent): through the Release dialog, which already does it (#353). The terminal command refuses to bump again and says so
+
+## Ticket #391, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How do we prove the token can write without creating anything?
+	- Answer (PRD agent, tested): request `info/refs?service=git-receive-pack` on the repo with the token. 200 on our repo, 403 on a repo without write access, 401 for an invalid token. Not tested with a fine-grained token
+- Should the Release dialog list unpushed commits on local `main` as a blocker?
+	- Answer (PRD agent): yes, for a new batch only. Otherwise the run stops at the build step. A resume is ahead of origin by design
+- Does `bun run release` check that `main` is level with origin?
+	- Answer (PRD agent): no, only the pre-bump check does, so a resume is not blocked
+
+## Ticket #391, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Should the unpushed commits blocker list the commits, or only count them?
+	- Answer (Design agent): list them, one per line. The user can see what they would push, and the detail slot already scrolls
+- Does `ReleaseDialog.vue` need a change to show the new text?
+	- Answer (Design agent, from the code): no
+- Does "Run again" work after the user fixes the token?
+	- Answer (Design agent, from `electron/github.ts`): not today. The app caches the token until it quits, so the dev agent must look it up again at each check
+
+## Ticket #391, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What does the pre-bump check do when GitHub answers 404 for the release but the repo may be hidden from the token?
+	- Answer (Development agent): it also asks for the repo. Only a visible repo makes the 404 mean unpublished. Otherwise the check stops on the token, or says the release was not checked
+- Can the dialog tell a pre-bump stop from the same check failing inside `bun run release`?
+	- Answer (Development agent): yes, by the tag. With the new version's tag present, the dialog keeps the usual "failed" message
+- Does the write check refuse a fine-grained token with read-only Contents?
+	- Not tested: only the user can create such a token. Checked against GitHub: a `gh` token passes on this repo and gets 403 on one it can't write to, and an invalid token gets 401
+
+## Ticket #391, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens when the tag is only on origin?
+	- Answer (Merge Request Review agent): the terminal said to resume in the dialog, but the dialog only looked for a local tag. Fixed: the dialog fetches the tag first
+- Can the dialog finish a tagged release when `main` has newer commits and no ticket is ready?
+	- Answer (Merge Request Review agent, from the code): no, #353 blocks it on purpose. Left as is, #415 covers it
+- Does the dialog show the new text correctly in the running app?
+	- Answer (Merge Request Review agent, tested): yes, for main ahead, main diverged and a run the check stopped. Used a throwaway repo, a fake origin and a fake token. The stopped run left the version, commits and tags unchanged
