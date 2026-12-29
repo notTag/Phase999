@@ -2,7 +2,7 @@
 
 ## Found Patterns
 
-- Raw IPC error text reaches the user (#239, #263, #309). Each catch block has to strip the `Error invoking remote method` prefix itself. Mitigation: #311, strip it once at the bridge.
+- Raw IPC error text reaches the user (#239, #263, #309, #383). Each catch block has to strip the `Error invoking remote method` prefix itself. Mitigation: #311, strip it once at the bridge.
 - Renderer and main apply different rules to the same action (#263, #309). The UI offers something main then refuses. Mitigation: #312, use main's running-agents check for the workflow actions that stay blocked.
 - A lane id alone does not name a workflow, because clones share lane ids (#308, both causes and the review finding below). A window that has not refreshed can write to the wrong workflow. Mitigation: #313, send the workflow id with every lane write and refuse stale ones.
 - Workflows on one board share prompt files (by lane name) and machine choices (by lane id), so a change made through one shows up in another (#308 clones, #321 review: both get around the workflow lock; #351: a leftover folder refused a whole workflow). Mitigation: #323, decide whether each belongs to the workflow or the board.
@@ -188,3 +188,11 @@
 - Cause: electron-builder 26.15.2 wrote corrupt 16 px and 32 px entries when converting `assets/app-icon.png` to `.icns`.
 - Fix: electron-builder 26.18.0, and `build.mac.icon` points at a committed `assets/app-icon.icns` built with `sips` and `iconutil`.
 - Check: the packaged smoke test looks at the icon in Finder list view.
+
+## #383 — Auto Run fails with "Command failed" when the fetch from origin hangs (2026-12-29)
+
+- Symptom: moving a ticket into a lane with Auto Run on showed `Error invoking remote method 'lane:auto-run': Error: Could not fetch origin — Error: Command failed: git … fetch --quiet --prune origin`. No agent started and no reason was given.
+- Cause: most likely the fetch hung and was killed at the 60-second limit, which leaves git no error text to show. The original failure was not captured. `fetchOrigin` retried only ref-lock races. The Auto Run stores also showed the raw IPC prefix.
+- Fix: a fetch killed by the time limit is retried once. A second timeout says git got no answer within 60 seconds. `src/stores/agentRuns.ts` strips the IPC prefix from every error it shows or saves.
+- Found in review, never released: the retry could keep a launch going past the 60-second Hermes exit limit, which counted from the start of the run. The run was then marked interrupted while its tab was about to open. Fix: `runIsOver` counts that limit from `launchedAt`.
+- Tests: `electron/ticketWorktree.fetch.test.ts`, `src/stores/agentRuns.test.ts`, `src/shared/agentSession.test.ts`
