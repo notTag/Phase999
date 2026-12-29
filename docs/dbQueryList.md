@@ -7740,3 +7740,17 @@ pt ticket update 386 --description-file <scratchpad>/desc.md --branch t386-proje
 pt ticket get 386 --fields laneId,description
 pt ticket move 386 --to prd --from idea
 ```
+
+## 2026-12-29 — ticket #386 Product Requirements Document lane (session 5e183bf5)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed.
+```sql
+SELECT t.*, NULL AS description, length(t.description) AS description_length FROM tickets t WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = rtrim(description, char(10)) || char(10) || char(10) || CAST(readfile('<worktree>/docs/prd/t386-project-creation-modal.md') AS TEXT), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+SELECT typeof(description), length(description), instr(description, '## Design'), instr(description, '# PRD: Ticket #386'), lane_id FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id='<ticket>';
+```

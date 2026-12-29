@@ -1280,3 +1280,16 @@ None
 	- Answer (Idea agent): Active and None. A project you just created is one you are working on. Today it starts as Unknown and None
 - Should the modal offer every status?
 	- Answer (Idea agent): all except Hidden, because the project would disappear as soon as it was created
+
+## Ticket #386, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens to the chosen values if the rescan fails or is cancelled?
+	- Answer (PRD agent): the modal closes and an error banner names the project and both values, so the user can set them after a Scan. Holding them for a later scan is out of scope
+- Can the path returned by `createProject` differ from the scanned one?
+	- Answer (PRD agent): yes, reproduced with a symlinked scan directory. `createProject` will return the path the scanner records
