@@ -165,6 +165,13 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 35%, transparent);
 }
 
+.ticket-modal-header .full-auto-toggle.is-overridden[aria-pressed='true'] {
+  border: 1px dashed currentColor;
+  background: transparent;
+  color: var(--color-text);
+  box-shadow: none;
+}
+
 .ticket-modal-actions-header {
   flex-wrap: wrap;
   gap: 8px 16px;

@@ -1343,6 +1343,220 @@ None.
 - On an SSH machine, can the first fetch still be running when the retry starts?
 	- Answer (Merge Request Review agent, from the code, not tested on a real host): yes, because only the local `ssh` is killed. Left as is: the run failed outright before, the next queued fetch could already overlap it, and the PRD keeps processes left over from a killed fetch out of scope
 
+## Ticket #367, Idea lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Which ticket sessions belong to a lane: the ticket's current lane, or the lane its agent was started in?
+	- Answer (Idea agent): the current lane, matching the lane shown on each row
+- The Lead belongs to the project, not a lane. What does a lane's modal show?
+	- Answer (Idea agent): the project's one Lead, in every lane's modal
+- Does the Unassigned lane get the button?
+	- Answer (Idea agent): yes, it has an Auto Run button too
+
+## Ticket #367, Product Requirements Document lane, 2026-12-28
+
+### Open
+
+None
+
+### Answered
+
+- Do the board's search and assignee filters limit a lane's modal?
+	- Answer (PRD agent): no, same as the header's modal
+- Does another lane's failed headless check show an error in this lane's modal?
+	- Answer (PRD agent): no, only this lane's own check counts
+- Where does a ticket with an unknown lane id appear?
+	- Answer (PRD agent): under Unassigned, matching the lane shown on its row
+
+## Ticket #367, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Where does the lane's name go in the modal?
+	- Answer (agent default): in the title, "Open Tab: <lane name>"
+- Do ticket rows keep the lane name on the right?
+	- Answer (agent default): no, the title already says it
+- Does "Lane orchestrators" become singular?
+	- Answer (agent default): yes, with no count
+- How do three buttons, the count and the badge fit at 200px?
+	- Answer (agent default): all heading buttons shrink from 40px to 28px, with 4px gaps. No lane name gets less room than today
+
+## Ticket #367, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Where does focus go when the lane that opened the modal is no longer shown?
+	- Answer (agent default): to the header's Open Tab button
+- Why does the first Esc sometimes leave the modal open?
+	- Answer (from the code): after keyboard use, the × button's tooltip opens on focus and takes the first Esc (`TitleTooltip.vue`, #250). Every modal does this, so it was left alone
+
+## Ticket #367, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Why did the Merge Request Review modal show no lane orchestrator while one was running?
+	- Answer (from the running app): it runs as a background session, and the app's stored record for that lane is an old failed run. The header's full list leaves it out too, so this isn't caused by #367
+
+## Ticket #386, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Which status and priority should the New Project modal start on?
+	- Answer (Idea agent): Active and None. A project you just created is one you are working on. Today it starts as Unknown and None
+- Should the modal offer every status?
+	- Answer (Idea agent): all except Hidden, because the project would disappear as soon as it was created
+
+## Ticket #386, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens to the chosen values if the rescan fails or is cancelled?
+	- Answer (PRD agent): the modal closes and an error banner names the project and both values, so the user can set them after a Scan. Holding them for a later scan is out of scope
+- Can the path returned by `createProject` differ from the scanned one?
+	- Answer (PRD agent): yes, reproduced with a symlinked scan directory. `createProject` will return the path the scanner records
+
+## Ticket #386, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Are the two dropdowns side by side or stacked?
+	- Answer (Design agent): side by side in the existing `.field-row`. The modal is still 520px wide at the 960px minimum window, so both fit
+- How do the dropdowns look while the project is being created?
+	- Answer (Design agent): all four fields dim to 0.55, like disabled buttons. The app has no disabled style for inputs, so the modal adds one
+- What does the error banner say?
+	- Answer (Design agent): path, both values, "weren't saved", what to do next, then the reason on its own line when there is one. "Run Scan" appears only when the project isn't listed
+
+## Ticket #386, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does typing the parent directory in another letter case break the save?
+	- Answer (In Development agent): it would have, because the scanner records the case on disk. `createProject` now resolves paths with `realpathSync.native`, which returns that case on macOS
+- What if a scan is already running when Create is clicked?
+	- Answer (In Development agent): Create stays disabled until it ends. That scan could miss the new folder and would clear the error banner
+- Why might the new card not show after Create?
+	- Answer (In Development agent): the Dashboard's saved filters still apply, so a Paused project stays hidden under the Active filter. Out of scope per the PRD
+
+## Ticket #386, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens if another scan starts while the folder is being created?
+	- Answer (Review agent): Create waits for it to end, then runs its own rescan, so the choices are still saved
+- Does running Scan still clear the "weren't saved" banner?
+	- Answer (Review agent): yes, as accepted in the PRD. #399 covers messages that wipe each other across the app
+
+## Ticket #396, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- When do a lane's and a ticket's Full auto combine to run unattended?
+	- Answer (user, from the ticket): lane off wins over the ticket. So both must be on
+- Does a lane that is on turn on a ticket that is off?
+	- Answer (Idea agent): no. The ticket only covers the lane being off; the other direction is #346
+- Which lane counts when a ticket moves?
+	- Answer (Idea agent): the lane the ticket is in. An off lane starts no agent on arrival and does not move the ticket on when it finishes
+- Does an off lane change the ticket's saved Full auto?
+	- Answer (Idea agent): no. It is overridden while the ticket is there and applies again in a lane that is on
+
+## Ticket #396, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does a handoff start if its lane is turned off while it is queued?
+	- Answer (PRD agent): no. Nothing is running yet, so the lane being off wins
+- What does the ticket's Full auto button change while the lane overrides it?
+	- Answer (PRD agent): the ticket's own saved value, as always
+- Does an orchestrator in an off lane still list handoff tabs?
+	- Answer (PRD agent): yes, for tickets that are on, but only lanes that are on. The ticket can still be moved into one
+- What about a ticket in No status?
+	- Answer (PRD agent): same rule. No status has no Full auto unless one was saved, so it counts as off
+
+## Ticket #396, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- How does the button show that the ticket is on but not applied?
+	- Answer (Design agent): "Full auto: On · lane off", dashed and not filled. The label keeps the ticket's own value, because that is what a click changes. The lane's name is in the tooltip and the hint, since long names don't fit the header
+- Does the hint show when the ticket has no Next Lane?
+	- Answer (Design agent): yes, while the lane overrides it. It is the only visible text in the ticket window that names the lane
+- Does the "ready" badge replace the overridden badge once the work is done?
+	- Answer (Design agent): no, both show. One says why the ticket stopped, the other where it goes next
+
+## Ticket #396, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens to a queued handoff whose lane the active workflow hides when the queue frees up?
+	- Answer (In Development agent): it starts as before, using the lane as it was when queued. The board can't show whether a hidden lane was turned off
+	- Changed (Merge Request Review agent): it waits until the lane is visible again, then follows the lane's Full auto. The old answer could start an agent in a lane that was off
+- Where does the release note go, since no version is set yet?
+	- Answer (In Development agent): in the pull request body under Release notes, for the Release lane to copy
+
+## Ticket #396, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does the "Full auto paused" notice show when the active workflow hides the ticket's lane?
+	- Answer (Merge Request Review agent): yes, from the ticket's own Full auto. The board doesn't have the hidden lane's setting
+
 ## Ticket #389, Idea lane, 2026-12-29
 
 ### Open

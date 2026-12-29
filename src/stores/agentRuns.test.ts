@@ -13,6 +13,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 import {
   flushLaunches,
+  hideLane,
   mockEntityWrites,
   openedInProject,
   PROJECT_PATH,
@@ -454,6 +455,75 @@ describe('full auto handoff', () => {
     expect(store.notice).toBe('Full auto: #7 → In Development')
   })
 
+  const stateWithDevFullAuto = (laneId: string, fullAuto: boolean): Phase999State => {
+    const state = stateWithTicketIn(laneId)
+    const devLane = getBoard(state, PROJECT_PATH).lanes.find((lane) => lane.id === 'dev')!
+    devLane.fullAuto = fullAuto
+    return state
+  }
+
+  it('drops a queued handoff when its lane is turned off before the lane frees up (#396)', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    let finishFirstLaunch = () => {}
+    api.autoRunLane.mockReturnValueOnce(
+      new Promise((resolve) => (finishFirstLaunch = () => resolve({ runDirectories: [] })))
+    )
+    void store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false)
+    api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+    await store.refresh()
+    await flushLaunches()
+    expect(store.notice).toBe('Full auto queued #7: In Development Auto Run already running')
+
+    api.refreshProjectState.mockResolvedValue(stateWithDevFullAuto('dev', false))
+    await store.refresh()
+    finishFirstLaunch()
+    await flushLaunches()
+
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    { fullAutoOnReturn: false, launchCount: 1 },
+    { fullAutoOnReturn: true, launchCount: 2 }
+  ])(
+    'holds a queued handoff while a workflow hides its lane, then follows the lane (on: $fullAutoOnReturn) (#396)',
+    async ({ fullAutoOnReturn, launchCount }) => {
+      const store = useProjectsStore()
+      store.state = stateWithTicketIn('prd')
+      let finishFirstLaunch = () => {}
+      api.autoRunLane.mockReturnValueOnce(
+        new Promise((resolve) => (finishFirstLaunch = () => resolve({ runDirectories: [] })))
+      )
+      void store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false)
+      api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+      await store.refresh()
+      await flushLaunches()
+
+      store.state = hideLane(stateWithTicketIn('dev'), 'dev')
+      finishFirstLaunch()
+      await flushLaunches()
+      expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+
+      api.refreshProjectState.mockResolvedValue(stateWithDevFullAuto('dev', fullAutoOnReturn))
+      await store.refresh()
+      await flushLaunches()
+      expect(api.autoRunLane).toHaveBeenCalledTimes(launchCount)
+    }
+  )
+
+  it('starts nothing for a ticket already in a lane that is turned on (#396)', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    api.refreshProjectState.mockResolvedValue(stateWithDevFullAuto('dev', false))
+    await store.refresh()
+    api.refreshProjectState.mockResolvedValue(stateWithDevFullAuto('dev', true))
+    await store.refresh()
+    await flushLaunches()
+
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+  })
+
   it('is not blocked by a same-named lane launching in another project', async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('prd')
@@ -627,6 +697,26 @@ describe('mid-session failure recovery', () => {
     expect(storedRun(store)).toMatchObject({ status: 'interrupted', succeeded: false, seenAt: undefined })
     expect(store.notice).toBe('Full auto paused on #7: agent interrupted')
     expect(api.autoRunLane).not.toHaveBeenCalled()
+  })
+
+  it('says full auto paused when the active workflow hides the lane (#396)', async () => {
+    const store = useProjectsStore()
+    const state = stateWithTicketIn('prd')
+    getBoard(state, PROJECT_PATH).tickets[0].agentRun = {
+      at: '2026-01-02T11:00:00.000Z',
+      laneId: 'prd',
+      output: '',
+      status: 'running',
+      mode: 'terminal',
+      terminalId: 'ghostty',
+      tabTitle: '7-PRD-Add the thing'
+    }
+    store.state = hideLane(state, 'prd')
+    api.terminalTabsAlive.mockResolvedValue(['gone'])
+
+    await store.reconcileAgentRuns()
+
+    expect(store.notice).toBe('Full auto paused on #7: agent interrupted')
   })
 
   describe('a run that ends after its PR merged (#372)', () => {

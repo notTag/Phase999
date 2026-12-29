@@ -31,6 +31,7 @@ import {
   effectiveMachine,
   effectiveNextLaneId,
   isFullAuto,
+  laneOverridesFullAuto,
   isRemoteMachine,
   findAgent,
   formatLabels,
@@ -245,7 +246,7 @@ const draftBinding = (field: DraftField, storedText: string) => ({
 })
 
 const TICKET_FULL_AUTO_EXPLANATION =
-  "When an agent moves this ticket on, the next lane's agent starts on it. Applies in every lane, whatever the lane's own Full auto says."
+  "When an agent moves this ticket on, the next lane's agent starts on it. Only works in lanes that have Full auto on. A lane with it off holds the ticket without changing this setting."
 
 const editTicketLabels = (ticket: Ticket, value: string) => editTicket(ticket, { labels: parseLabels(value) })
 
@@ -419,7 +420,11 @@ const openTicketLaneMachineLabel = computed(() => {
 })
 const openTicketRunBlocker = computed(() => machines.launchBlocker(projectPath.value, openTicketMachine.value))
 const openTicketNextLaneId = computed(() => effectiveNextLaneId(props.ticket, laneOfTicket(props.ticket)))
-const openTicketIsFullAuto = computed(() => isFullAuto(props.ticket))
+const openTicketIsFullAuto = computed(() => isFullAuto(props.ticket, laneOfTicket(props.ticket)))
+const overridingLaneName = computed(() => {
+  const lane = laneOfTicket(props.ticket)
+  return laneOverridesFullAuto(props.ticket, lane) ? lane.name : undefined
+})
 
 const showsActionItems = computed(() => !hidesModalField('checklist') && Boolean(props.ticket.checklist?.length))
 
@@ -581,9 +586,10 @@ defineExpose({
         <div class="ticket-modal-header-group is-actions">
           <FullAutoToggle
             v-if="!hidesModalField('fullAuto')"
-            :pressed="openTicketIsFullAuto"
+            :pressed="Boolean(ticket.fullAuto)"
+            :overriding-lane-name="overridingLaneName"
             :explanation="TICKET_FULL_AUTO_EXPLANATION"
-            @toggle="editTicket(ticket, { fullAuto: !openTicketIsFullAuto })"
+            @toggle="editTicket(ticket, { fullAuto: !ticket.fullAuto })"
           />
           <button
             :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket) || Boolean(openTicketRunBlocker)"
@@ -948,7 +954,10 @@ defineExpose({
               :lanes="nextLaneOptionsFor(ticket.laneId)"
               @update:rules="editTicket(ticket, { nextLaneRules: $event, moveToLaneId: undefined })"
             />
-            <p v-if="openTicketNextLaneId && openTicketIsFullAuto" class="field-hint next-lane-hint">
+            <p v-if="overridingLaneName !== undefined" class="field-hint next-lane-hint">
+              Full auto is off in <b>{{ overridingLaneName }}</b>: this ticket waits here when the work in this lane is finished.
+            </p>
+            <p v-else-if="openTicketNextLaneId && openTicketIsFullAuto" class="field-hint next-lane-hint">
               Full auto is on: moves to <b>{{ laneName(openTicketNextLaneId) }}</b> when the work in this lane is finished.
             </p>
           </template>

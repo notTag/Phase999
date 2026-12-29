@@ -129,10 +129,20 @@ const releaseDialogOpen = ref(false)
 
 const titlebarComponent = ref<InstanceType<typeof BoardTitlebar> | null>(null)
 const openTabModalOpen = ref(false)
+const openTabLaneId = ref<string>()
+const showOpenTabs = (laneId?: string) => {
+  openTabLaneId.value = laneId
+  openTabModalOpen.value = true
+}
+const focusOpenTabOpener = () => {
+  const laneId = openTabLaneId.value
+  const isLaneButtonFocused = laneId !== undefined && lanesComponent.value?.focusOpenTab(laneId)
+  if (!isLaneButtonFocused) titlebarComponent.value?.focusOpenTab()
+}
 watch(
   openTabModalOpen,
   (isOpen) => {
-    if (!isOpen) titlebarComponent.value?.focusOpenTab()
+    if (!isOpen) focusOpenTabOpener()
   },
   { flush: 'post' }
 )
@@ -823,7 +833,7 @@ const launchTerminalAutoRun = async (
     @new-lane="laneDraftName = ''"
     @toggle-settings="uiDemoPanelOpen = !uiDemoPanelOpen"
     @pull-issues="pullIssues"
-    @open-tab="openTabModalOpen = true"
+    @open-tab="showOpenTabs()"
   />
 
   <UiSettingsPanel v-if="uiDemoPanelOpen">
@@ -896,6 +906,7 @@ const launchTerminalAutoRun = async (
       :selected-ticket-ids="selectedTicketIds"
       @open-ticket="openTicketId = $event"
       @open-lane="openLaneId = $event"
+      @open-tab="showOpenTabs"
       @auto-run="confirmAutoRunForLane"
       @release="releaseDialogOpen = true"
       @new-ticket="startTicketDraft"
@@ -1012,7 +1023,7 @@ const launchTerminalAutoRun = async (
     @close="releaseDialogOpen = false"
   />
 
-  <OpenTabModal v-if="openTabModalOpen" @close="openTabModalOpen = false" />
+  <OpenTabModal v-if="openTabModalOpen" :lane-id="openTabLaneId" @close="openTabModalOpen = false" />
 
   <LaneSettingsModal
     v-if="openLane"

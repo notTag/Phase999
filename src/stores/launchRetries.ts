@@ -6,7 +6,7 @@ import { tabLiveness, type LaunchFailure } from '@/stores/agentRuns'
 import type { ProjectsStore } from '@/stores/projects'
 
 const ALL_RETRIES_USED = LAUNCH_RETRY_DELAYS_MS.length
-const UNREADABLE_BOARD_DELAY_MS = 60_000
+const POSTPONED_RETRY_DELAY_MS = 60_000
 
 const currentTicket = (store: ProjectsStore, projectPath: string, ticketId: string) =>
   getBoard(store.state, projectPath).tickets.find((ticket) => ticket.id === ticketId)
@@ -14,7 +14,7 @@ const currentTicket = (store: ProjectsStore, projectPath: string, ticketId: stri
 const failedRunStartedAtIn = (ticket: Ticket | undefined, lane: SwimLane): string | undefined => {
   const run = ticket?.agentRun
   const isFailedInLane = ticket?.laneId === lane.id && run?.laneId === lane.id && isFailedLaunch(run)
-  return isFailedInLane && isFullAuto(ticket) && !lane.closesTicket ? run.startedAt : undefined
+  return isFailedInLane && isFullAuto(ticket, lane) && !lane.closesTicket ? run.startedAt : undefined
 }
 
 interface FailedRun {
@@ -36,6 +36,7 @@ const scheduleRetry = (
   delayMs: number
 ): number => {
   const retryAt = Date.now() + delayMs
+  if (failedRuns.length === 0) return retryAt
   for (const { ticketId, startedAt } of failedRuns) {
     store.launchRetries[ticketId] = { retryNumber, retryAt, failedRunStartedAt: startedAt }
   }
@@ -49,7 +50,8 @@ export function noteFailedHandoffs(
   handoffs: LaneHandoff[],
   { reason, canPass }: LaunchFailure
 ): void {
-  const [{ toLane, retriesUsed = 0 }] = handoffs
+  const [{ toLane: launchedLane, retriesUsed = 0 }] = handoffs
+  const toLane = boardLaneById(getBoard(store.state, projectPath), launchedLane.id) ?? launchedLane
   const retryable = handoffs.flatMap(({ ticket }) => {
     const startedAt = failedRunStartedAtIn(currentTicket(store, projectPath, ticket.id), toLane)
     return startedAt ? [{ ticketId: ticket.id, number: ticket.number, startedAt }] : []
@@ -68,6 +70,11 @@ export function noteFailedHandoffs(
   store.notice = `${headline} Next try at ${formatClockTime(retryAt)}.\n${reason}`
 }
 
+const isWaitingInHiddenLane = (store: ProjectsStore, projectPath: string, laneId: string, { ticketId, startedAt }: FailedRun) => {
+  const ticket = currentTicket(store, projectPath, ticketId)
+  return Boolean(ticket?.fullAuto) && ticket?.laneId === laneId && ticket.agentRun?.startedAt === startedAt
+}
+
 const retryFailedLaunch = async (
   store: ProjectsStore,
   projectPath: string,
@@ -79,12 +86,16 @@ const retryFailedLaunch = async (
   const dueRuns = failedRuns.filter(({ ticketId, startedAt }) => store.launchRetries[ticketId]?.failedRunStartedAt === startedAt)
   if (dueRuns.length === 0) return
   if (!isRefreshed) {
-    scheduleRetry(store, projectPath, laneId, dueRuns, retryNumber, UNREADABLE_BOARD_DELAY_MS)
+    scheduleRetry(store, projectPath, laneId, dueRuns, retryNumber, POSTPONED_RETRY_DELAY_MS)
     return
   }
   for (const { ticketId } of dueRuns) delete store.launchRetries[ticketId]
   const toLane = boardLaneById(getBoard(store.state, projectPath), laneId)
-  if (!toLane) return
+  if (!toLane) {
+    const waitingRuns = dueRuns.filter((failedRun) => isWaitingInHiddenLane(store, projectPath, laneId, failedRun))
+    scheduleRetry(store, projectPath, laneId, waitingRuns, retryNumber, POSTPONED_RETRY_DELAY_MS)
+    return
+  }
   const handoffs = dueRuns.flatMap(({ ticketId, startedAt }) => {
     const ticket = currentTicket(store, projectPath, ticketId)
     const isSameFailedRun = failedRunStartedAtIn(ticket, toLane) === startedAt
@@ -114,7 +125,7 @@ const requestedHandoff = async (
   const ticket = currentTicket(store, projectPath, shownTicket.id)
   if (!isRefreshed || !ticket || ticket.laneId !== shownTicket.laneId || !hasSameRun(shownTicket, ticket)) return undefined
   const toLane = boardLaneById(getBoard(store.state, projectPath), ticket.laneId)
-  if (!toLane || toLane.closesTicket || !isFullAuto(ticket)) return undefined
+  if (!toLane || toLane.closesTicket || !isFullAuto(ticket, toLane)) return undefined
   const openTerminal = await terminalHoldingFailedTab(ticket)
   if (openTerminal) {
     store.notice = `Didn't start #${ticket.number}: its agent tab is already open in ${openTerminal}.`

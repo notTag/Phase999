@@ -10,7 +10,7 @@ import { phase999Api } from '@/services/phase999Api'
 
 const updateTicket = vi.fn(async () => undefined)
 const preferences = ref({ hiddenModalFields: [] as string[] })
-const buildLane = { id: 'build', name: 'Build', position: 0, agentPrompt: '' }
+const buildLane = { id: 'build', name: 'Build', position: 0, agentPrompt: '', fullAuto: true }
 const board = { lanes: [buildLane], tickets: [] }
 const storeStub = new Proxy({ updateTicket } as Record<string, unknown>, {
   get: (target, key: string) => target[key] ?? (async () => undefined)
@@ -44,6 +44,7 @@ const mountTicket = (ticket: Ticket) =>
 
 describe('TicketModal Full auto', () => {
   beforeEach(() => {
+    buildLane.fullAuto = true
     setActivePinia(createPinia())
     updateTicket.mockClear()
     preferences.value = { hiddenModalFields: [] }
@@ -70,8 +71,33 @@ describe('TicketModal Full auto', () => {
     expect(toggle.attributes('title')).toContain(hoverState)
     expect(toggle.attributes('title')).toContain("When an agent moves this ticket on, the next lane's agent starts on it.")
     expect(explanation.text()).toBe(
-      "When an agent moves this ticket on, the next lane's agent starts on it. Applies in every lane, whatever the lane's own Full auto says."
+      "When an agent moves this ticket on, the next lane's agent starts on it. Only works in lanes that have Full auto on. A lane with it off holds the ticket without changing this setting."
     )
+  })
+
+  it('shows that its lane is off, and a click still turns off the ticket itself (#396)', async () => {
+    buildLane.fullAuto = false
+    const modal = mountTicket(ticketWith(true))
+    const toggle = modal.get('.full-auto-toggle')
+    const description = toggle.get(`#${toggle.attributes('aria-describedby')}`)
+    expect(toggle.classes()).toContain('is-overridden')
+    expect(toggle.attributes('aria-pressed')).toBe('true')
+    expect(toggle.text()).toContain('Full auto: On · lane off')
+    expect(toggle.attributes('title')).toMatch(/^Off here: Build has Full auto off\./)
+    expect(description.text()).toMatch(/^Off here: Build has Full auto off\./)
+    expect(modal.get('.next-lane-hint').text()).toBe(
+      'Full auto is off in Build: this ticket waits here when the work in this lane is finished.'
+    )
+
+    await toggle.trigger('click')
+    expect(updateTicket).toHaveBeenCalledWith('/project', 't1', { fullAuto: false })
+  })
+
+  it('looks the same as before for a ticket that is off in a lane that is off (#396)', () => {
+    buildLane.fullAuto = false
+    const modal = mountTicket(ticketWith(false))
+    expect(modal.get('.full-auto-toggle').classes()).not.toContain('is-overridden')
+    expect(modal.find('.next-lane-hint').exists()).toBe(false)
   })
 
   it('is absent when the field is hidden', () => {
@@ -388,6 +414,10 @@ describe('TicketModal sections', () => {
       ({ ...ticketWith(fullAuto), nextLaneRules: [{ rule: '', laneId: 'qa' }] }) as Ticket
     const hintOf = (ticket: Ticket) => mountTicket(ticket).find('.next-lane-hint')
 
+    beforeEach(() => {
+      buildLane.fullAuto = true
+    })
+
     it('has no Move to Next Lane checkbox', () => {
       const modal = mountTicket(routedWith(false))
       expect(modal.text()).not.toContain('Move to Next Lane')
@@ -399,15 +429,6 @@ describe('TicketModal sections', () => {
     })
 
     it('is absent when only the lane\'s Full auto is on', () => {
-      Object.assign(buildLane, { fullAuto: true })
-      try {
-        expect(hintOf(routedWith(false)).exists()).toBe(false)
-      } finally {
-        Object.assign(buildLane, { fullAuto: undefined })
-      }
-    })
-
-    it('is absent when Full auto is off', () => {
       expect(hintOf(routedWith(false)).exists()).toBe(false)
     })
 
@@ -430,6 +451,7 @@ describe('TicketModal launch problems (#389)', () => {
     setActivePinia(createPinia())
     preferences.value = { hiddenModalFields: [] }
     buildLane.agentPrompt = 'Build it.'
+    buildLane.fullAuto = true
     storeStub.launching = {}
     storeStub.launchRetries = {}
   })

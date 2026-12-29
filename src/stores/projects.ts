@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { toRaw } from 'vue'
+import { toRaw, watch } from 'vue'
 
 import { phase999Api } from '@/services/phase999Api'
 import { projectFolderName } from '@/components/board/boardFormat'
@@ -70,6 +70,8 @@ import {
   type Ticket,
   UNASSIGNED_LANE_ID,
   boardLanesWithUnassigned,
+  priorityOptions,
+  statusOptions,
   runningAgentRuns
 } from '@/shared/projectTypes'
 
@@ -343,6 +345,24 @@ const applyTicketWritesInPlace = (
 const withoutTrailingPeriods = (text: string) => {
   const trimmedText = text.trim()
   return trimmedText.replace(/\.+$/, '') || trimmedText
+}
+
+type ProjectChoices = Pick<ProjectRecord, 'status' | 'priority'>
+
+interface UnsavedChoices {
+  path: string
+  chosen: ProjectChoices
+  isListed: boolean
+  reason: string | null
+}
+
+const unsavedChoicesMessage = ({ path, chosen, isListed, reason }: UnsavedChoices) => {
+  const statusLabel = statusOptions.find((option) => option.value === chosen.status)?.label
+  const priorityLabel = priorityOptions.find((option) => option.value === chosen.priority)?.label
+  const problem = `Created ${path}, but its status (${statusLabel}) and priority (${priorityLabel}) weren't saved.`
+  const nextStep = isListed ? 'Set them on its card.' : 'Run Scan, then set them on its card.'
+  const reasonParagraph = reason ? `\n\nReason: ${reason}` : ''
+  return `${problem} ${nextStep}${reasonParagraph}`
 }
 
 export const useProjectsStore = defineStore('projects', {
@@ -1146,11 +1166,22 @@ export const useProjectsStore = defineStore('projects', {
       }
     },
 
-    async createProject(request: NewProjectRequest) {
-      const created = await phase999Api.createProject(request)
+    async createProject(request: NewProjectRequest, chosen: ProjectChoices) {
+      const { path } = await phase999Api.createProject(request)
+      await this.runningScanEnds()
       const rescanned = await this.scan()
-      if (!rescanned) this.notice = `Created ${created.path}. Run Scan to show it.`
-      return created
+      const scanError = this.error
+      const isListed = this.state.snapshot.projects.some((project) => project.path === path)
+      if (isListed && (await this.updateProject(path, chosen))) {
+        this.error = scanError
+        return
+      }
+
+      const scanCancelled = !rescanned && !scanError
+      const cancelledNotice = scanCancelled ? this.notice : null
+      const reason = this.error ?? cancelledNotice
+      if (scanCancelled) this.notice = null
+      this.error = unsavedChoicesMessage({ path, chosen, isListed, reason })
     },
 
     async addScanDirectory(directory: string) {
@@ -1159,6 +1190,13 @@ export const useProjectsStore = defineStore('projects', {
 
     async removeScanDirectory(directory: string) {
       await this.save((currentState) => removeScanDirectory(currentState, directory))
+    },
+
+    async runningScanEnds() {
+      if (!this.scanning) return
+      await new Promise<void>((resolve) => {
+        watch(() => this.scanning, () => resolve(), { once: true })
+      })
     },
 
     async scan(extraDirectory?: string, options?: { requireProjects?: boolean }) {
@@ -1200,7 +1238,7 @@ export const useProjectsStore = defineStore('projects', {
         return true
       } catch (error) {
         if (this.scanCancelRequested) return markScanCancelled()
-        this.error = error instanceof Error ? error.message : String(error)
+        this.error = ipcErrorMessage(error)
         return false
       } finally {
         unsubscribeProgress()
@@ -1218,7 +1256,7 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async updateProject(path: string, patch: Partial<Pick<ProjectRecord, 'notes' | 'priority' | 'status'>>) {
-      await this.persist(() => this.writeProject(path, patch))
+      return this.persist(() => this.writeProject(path, patch))
     },
 
     async setPriority(path: string, priority: ProjectPriority) {
@@ -1365,6 +1403,15 @@ export const useProjectsStore = defineStore('projects', {
 
     placeInTicketWorktrees(path: string, entries: HeadlessAutoRunEntry[], remote?: RemoteTarget): Promise<string[]> {
       return agentRuns.placeInTicketWorktrees(this, path, entries, remote)
+    },
+
+    parkHandoffs(projectPath: string, handoffs: LaneHandoff[]): void {
+      const moves = handoffs.map(({ ticket, toLane, fromLane = toLane }) => ({
+        ticketId: ticket.id,
+        fromLaneId: fromLane.id,
+        toLaneId: toLane.id
+      }))
+      parkOffViewMoves(projectPath, moves)
     },
 
     startDeferredHandoffs(runKey: string): void {

@@ -9,6 +9,7 @@ import {
   DEFAULT_LANE_WIDTH,
   hasUnseenAgentResult,
   isFullAuto,
+  laneOverridesFullAuto,
   isReadyToMove,
   laneColumns,
   UNASSIGNED_LANE_ID,
@@ -17,6 +18,7 @@ import {
 } from '@/shared/projectTypes'
 import { autoRunStartsHeadless, orchestratorOnlyRunTooltip } from '@/shared/autoRun'
 import { RELEASE_LANE_ID } from '@/shared/release'
+import { phase999Api } from '@/services/phase999Api'
 import { useBoardContext } from './boardContext'
 import { isContextMenuKey, keyboardMenuPoint, laneMenuPoint } from './contextMenuTrigger'
 import type { MenuPoint } from './useFloatingMenu'
@@ -37,6 +39,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   openTicket: [ticketId: string]
   openLane: [laneId: string]
+  openTab: [laneId: string]
   autoRun: [lane: SwimLane]
   release: []
   newTicket: [laneId: string]
@@ -63,6 +66,7 @@ const {
 } = useBoardContext()
 
 const { isLaunching, launchProblemOf, startLaneAgent } = useLaunchProblems()
+const showsOpenTab = phase999Api.canFocusTerminalTab()
 
 const boardColumns = computed(() => laneColumns(board.value.lanes))
 
@@ -208,6 +212,12 @@ const unseenAgentResultCount = (laneId: string) => unseenCountByLaneId.value.get
 
 // Claimed first in BoardView's Escape order: an unhandled Escape leaves the board.
 defineExpose({
+  focusOpenTab: (laneId: string) => {
+    const laneSelector = `[data-lane-id="${CSS.escape(laneId)}"]`
+    const openTabButton = boardElement.value?.querySelector<HTMLElement>(`${laneSelector} .lane-open-tab-button`)
+    openTabButton?.focus()
+    return Boolean(openTabButton)
+  },
   cancelDragOnEscape: () => {
     if (!laneDrag.value?.active) return false
     cancelLaneDrag()
@@ -285,6 +295,16 @@ defineExpose({
             title="Agent results you haven't opened yet"
           >{{ unseenAgentResultCount(lane.id) }}</span>
           <button
+            v-if="showsOpenTab"
+            class="icon-button lane-open-tab-button"
+            title="See and jump to this lane's running agent tabs"
+            :aria-label="`Open tabs in ${lane.name}`"
+            @click="emit('openTab', lane.id)"
+            @dblclick.stop
+          >
+            <span class="open-tab-glyph" aria-hidden="true">&gt;_</span>
+          </button>
+          <button
             class="icon-button auto-run-button"
             :title="autoRunTooltip(lane)"
             :aria-label="autoRunLabel(lane)"
@@ -320,7 +340,8 @@ defineExpose({
             :selected="selectedTicketIds.has(ticket.id)"
             :carried="isCarriedBehind(ticket.id)"
             :agent-running="Boolean(store.agentRunning[ticket.id])"
-            :full-auto="isFullAuto(ticket)"
+            :full-auto="isFullAuto(ticket, lane)"
+            :overriding-lane-name="laneOverridesFullAuto(ticket, lane) ? lane.name : undefined"
             :ready-lane-name="readyLaneNameByTicketId.get(ticket.id)"
             :assignee-name="assigneeName(ticket.assigneeId)"
             :launching="isLaunching(ticket)"

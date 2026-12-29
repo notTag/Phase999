@@ -5,7 +5,7 @@ import { launchKey } from '@/shared/launchProblem'
 import { getBoard, type Phase999State, type Ticket } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
-import { mockEntityWrites, openedInProject, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
+import { hideLane, mockEntityWrites, openedInProject, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
 
 vi.mock('@/services/phase999Api', async () => ({
   phase999Api: (await import('@/stores/projectsApiMock')).api
@@ -195,6 +195,50 @@ describe('automatic retry (#389)', () => {
     await store.updateLane(PROJECT_PATH, 'dev', { closesTicket: true })
     await vi.advanceTimersByTimeAsync(MINUTE)
     expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not retry in a lane whose Full auto was turned off', async () => {
+    api.autoRunLane.mockImplementationOnce(failsForNow)
+    const store = await moveOutside()
+    await store.updateLane(PROJECT_PATH, 'dev', { fullAuto: false })
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(store.launchRetries).toEqual({})
+    await store.startLaneAgent(PROJECT_PATH, 'ticket-1')
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits while the active workflow hides the lane, then retries once', async () => {
+    api.autoRunLane.mockImplementationOnce(failsForNow)
+    const store = await moveOutside()
+    const visibleState = store.state
+    store.state = hideLane(visibleState, 'dev')
+    await vi.advanceTimersByTimeAsync(5 * MINUTE)
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    store.state = visibleState
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(60 * MINUTE)
+    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+  })
+
+  it('parks a queued retry when its lane is hidden and starts it once the lane is back', async () => {
+    api.autoRunLane.mockImplementationOnce(failsForNow)
+    const store = await moveOutside()
+    const runKey = `${PROJECT_PATH}\ndev`
+    store.autoRunning[runKey] = true
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    const visibleState = store.state
+    store.state = hideLane(visibleState, 'dev')
+    store.autoRunning[runKey] = false
+    store.startDeferredHandoffs(runKey)
+    await settle()
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(store.launching).toEqual({})
+    store.state = visibleState
+    await store.refresh()
+    await settle()
+    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
   })
 
   it('waits for a readable board before it retries', async () => {

@@ -7,7 +7,7 @@ const ENTERED_AT = Date.parse('2026-12-29T10:00:00.000Z')
 const at = (offsetMs: number) => new Date(ENTERED_AT + offsetMs).toISOString()
 const LATER = ENTERED_AT + NO_AGENT_GRACE_MS + 1
 
-const devLane: SwimLane = { id: 'dev', name: 'Dev', agentPrompt: 'Build it.', agentFilePath: '' }
+const devLane: SwimLane = { id: 'dev', name: 'Dev', agentPrompt: 'Build it.', agentFilePath: '', fullAuto: true }
 const ticketWith = (fields: Partial<Ticket> = {}): Ticket => ({
   id: 't1',
   number: 1,
@@ -70,6 +70,7 @@ describe('launchProblemIn (#389)', () => {
   it.each([undefined, runWith()])('needs Full auto and an open lane with agent work (run: %s)', (agentRun) => {
     const emptyFileLane = { ...devLane, agentPrompt: '', agentFilePath: 'agent.md' }
     expect(problemOf(ticketWith({ agentRun, fullAuto: false }))).toBeUndefined()
+    expect(problemOf(ticketWith({ agentRun }), { ...devLane, fullAuto: false })).toBeUndefined()
     expect(problemOf(ticketWith({ agentRun }), { ...devLane, closesTicket: true })).toBeUndefined()
     expect(problemOf(ticketWith({ agentRun }), emptyFileLane)).toBeUndefined()
     expect(launchProblemIn(ticketWith({ agentRun }), undefined, false, LATER)).toBeUndefined()

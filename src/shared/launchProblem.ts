@@ -37,7 +37,7 @@ export const launchProblemIn = (
   agentFileHasText: boolean,
   now: number
 ): LaunchProblem | undefined => {
-  const expectsAgent = isFullAuto(ticket) && lane && !lane.closesTicket && laneHasAgentWork(lane, agentFileHasText)
+  const expectsAgent = lane && isFullAuto(ticket, lane) && !lane.closesTicket && laneHasAgentWork(lane, agentFileHasText)
   if (!expectsAgent) return undefined
   const enteredAt = openVisitEnteredAt(ticket)
   const run = runOfThisVisit(ticket, enteredAt)
