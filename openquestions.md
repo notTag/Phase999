@@ -1267,3 +1267,18 @@ None
 	- Answer (Merge Request Review agent): no. The denials came from the user's own Claude Code setup, not from a bug in the app
 - Does the feature map need an entry?
 	- Answer (Merge Request Review agent): no. No app behavior changed
+
+## Ticket #390, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Is changing the app's ticket query enough?
+	- Answer (Idea agent): no. This board's Release lane has a saved prompt with its own copy of the query, so that prompt must change too
+- What happens to the tickets that were skipped?
+	- Answer (Idea agent, from the ticket's stamping rule and the git tags): #354, #363, #364, #365 and #366 get 0.17.0 and move to Done. #338 and #340 are in no tag yet, so they join the next release
+- Is the Release button's stamping gap fixed in this ticket?
+	- Left for the PRD agent. Suggested: yes

@@ -7724,3 +7724,22 @@ pt ticket pr 371 --url <pr url> --state merged
 pt ticket move 371 --to in-dev --from in-pr
 pt ticket get 371 --fields lane_id,pull_request_url,pull_request_state
 ```
+
+## 2026-12-29 — ticket #390 Idea lane (session 827ffa4f)
+Same database and `<repo>` as the sections above; `<ticket>` is #390's id. No app queries changed.
+```sql
+SELECT sql FROM sqlite_master WHERE name='tickets';
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, title, substr(description,1,1800) FROM tickets WHERE project_path='<repo>' AND number IN (372,345,344);
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND (id='af61e99e-30c1-407c-a215-d9b479ab84f9' OR name LIKE '%elease%');
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, version, pull_request_state, pull_request_url, pull_request_merged_at, full_auto, json_extract(agent_run_json,'$.laneId'), json_extract(agent_run_json,'$.status') FROM tickets WHERE project_path='<repo>' AND (lane_id='af61e99e-30c1-407c-a215-d9b479ab84f9' OR number IN (354,363,364,365,366,338,340));
+PRAGMA table_info(swim_lanes);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), branch_name='t390-release-orchestrator-skips', worktree_path='<repo>/.worktrees/t390', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+```
+```sql
+SELECT DISTINCT worktree_path FROM tickets WHERE worktree_path IS NOT NULL LIMIT 3;
+```
