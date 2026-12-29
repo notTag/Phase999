@@ -71,7 +71,7 @@ import {
   type Ticket,
   type TicketAgentRun
 } from '@/shared/projectTypes'
-import { launchKey } from '@/shared/launchProblem'
+import { autoRunKey, launchKey } from '@/shared/launchProblem'
 
 const groupByLaunch = (toLaneHandoffs: LaneHandoff[]): LaneHandoff[][] => {
   const groups = new Map<string, LaneHandoff[]>()
@@ -109,9 +109,6 @@ const groupByMachine = (entries: HeadlessAutoRunEntry[]) => {
   }
   return groups
 }
-
-// Lane ids repeat across projects (every board has `in-pr`), so a run is keyed by both.
-const autoRunKey = (projectPath: string, laneId: string) => `${projectPath}\n${laneId}`
 
 // Handoffs that arrived while their lane was launching. The move is already in
 // state, so no later diff would see it again: they run when the lane frees up.
@@ -338,8 +335,10 @@ const launchHandoffGroup = async (
 
 export async function startFullAutoHandoffs(store: ProjectsStore, requestedHandoffs: ProjectHandoffs[]): Promise<void> {
   const projectHandoffs = withoutHeldTickets(store, requestedHandoffs)
-  if (projectHandoffs.length === 0) return
+  const requestedKeys = requestedHandoffs.flatMap(({ handoffs }) => handoffLaunchKeys(handoffs))
   const launchKeys = projectHandoffs.flatMap(({ handoffs }) => handoffLaunchKeys(handoffs))
+  unmarkLaunching(store, requestedKeys.filter((key) => !launchKeys.includes(key)))
+  if (projectHandoffs.length === 0) return
   const underWayKeys = new Set<string>()
   markLaunching(store, launchKeys)
   try {

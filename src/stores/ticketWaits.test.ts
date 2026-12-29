@@ -4,6 +4,7 @@ import { toRaw } from 'vue'
 
 import { api } from '@/stores/projectsApiMock'
 import { flushLaunches, mockEntityWrites, openedInProject, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
+import { autoRunKey } from '@/shared/launchProblem'
 import type { Phase999State, SwimLane, Ticket } from '@/shared/projectTypes'
 
 vi.mock('@/services/phase999Api', async () => ({ phase999Api: (await import('@/stores/projectsApiMock')).api }))
@@ -72,6 +73,7 @@ describe('#392 held tickets', () => {
     await store.startLaneAgent(PROJECT_PATH, 't2')
     await settle()
     expect(launchedNumbers()).toEqual([])
+    expect(store.launching).toEqual({})
   })
 
   it('lose a hold lane that is deleted', async () => {
@@ -148,7 +150,64 @@ describe('#392 a finished wait', () => {
   })
 })
 
+describe('#392 checks that overlap', () => {
+  const waiting = ticket(2, 'in-development', { waitsFor: [1] })
+  const holdNextRefresh = () => {
+    let answer: (state: Phase999State) => void = () => undefined
+    api.refreshProjectState.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    return (...tickets: Ticket[]) => answer(stateWith(...tickets))
+  }
+
+  it('start a ticket that a queued refresh moves into the hold lane', async () => {
+    const store = openStore(ticket(1, 'prd'), ticket(2, 'prd', { waitsFor: [1] }))
+    const answerRefresh = holdNextRefresh()
+    const finishing = store.updateTicket(PROJECT_PATH, 't1', { laneId: 'done' })
+    const refreshing = store.refresh()
+    await settle()
+    answerRefresh(ticket(1, 'done'), waiting)
+    await Promise.all([finishing, refreshing])
+    await settle()
+    expect(launchedNumbers()).toEqual([2])
+  })
+
+  it('release a ticket whose two awaited tickets finish one after the other', async () => {
+    const waitingForTwo = ticket(3, 'in-development', { waitsFor: [1, 2] })
+    const store = openStore(ticket(1, 'prd'), ticket(2, 'prd'), waitingForTwo)
+    const answerRefresh = holdNextRefresh()
+    const finishing = store.updateTicket(PROJECT_PATH, 't1', { laneId: 'done' })
+    const refreshing = store.refresh()
+    await settle()
+    answerRefresh(ticket(1, 'done'), ticket(2, 'done'), waitingForTwo)
+    await Promise.all([finishing, refreshing])
+    await settle()
+    expect(storedTicket(3)?.waitsFor).toBeUndefined()
+    expect(launchedNumbers()).toEqual([3])
+  })
+
+  it('leave a wait alone that was extended after the check', async () => {
+    const alsoWaiting = ticket(3, 'in-development', { waitsFor: [1] })
+    const store = openStore(ticket(1, 'prd'), waiting, alsoWaiting, ticket(5, 'prd'))
+    const answerClaim = api.settleTicketWait.getMockImplementation()!
+    api.settleTicketWait.mockImplementationOnce(async (...claim: unknown[]) => {
+      storedTicket(3)!.waitsFor = [1, 5]
+      return answerClaim(...claim)
+    })
+    await store.updateTicket(PROJECT_PATH, 't1', { laneId: 'done' })
+    await settle()
+    expect(launchedNumbers()).toEqual([2])
+    expect(storedTicket(3)?.waitsFor).toContain(5)
+  })
+})
+
 describe('#392 waits and other edits', () => {
+  it('Run keeps the wait while the lane is still launching', async () => {
+    const store = openStore(ticket(1, 'prd'), ticket(2, 'in-development', { waitsFor: [1] }))
+    store.autoRunning[autoRunKey(PROJECT_PATH, 'in-development')] = true
+    expect(await store.endWaitForRun(PROJECT_PATH, storedTicket(2)!)).toBe(false)
+    expect(storedTicket(2)?.waitsFor).toEqual([1])
+    expect(store.notice).toContain('still waits')
+  })
+
   it('a clone waits for nothing', async () => {
     const store = openStore(ticket(1, 'prd'), ticket(2, 'prd', { waitsFor: [1], holdLaneId: 'prd' }))
     await store.cloneTicket(PROJECT_PATH, 't2')

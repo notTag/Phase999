@@ -1,4 +1,5 @@
 import { ipcErrorMessage } from '@/shared/ipcError'
+import { autoRunKey } from '@/shared/launchProblem'
 import type { ProjectHandoffs, ProjectsStore } from '@/stores/projects'
 import {
   boardLaneById,
@@ -28,13 +29,12 @@ const settlementsOn = (store: ProjectsStore, projectPath: string): WaitSettlemen
 const settleWait = async (
   store: ProjectsStore,
   projectPath: string,
-  ticket: Ticket,
-  remaining: number[]
+  { ticket, awaited, remaining }: Pick<WaitSettlement, 'ticket' | 'awaited' | 'remaining'>
 ): Promise<SettledWait | null> => {
   try {
-    return await store.settleTicketWait(projectPath, ticket, remaining)
+    return await store.settleTicketWait(projectPath, ticket.id, awaited, remaining)
   } catch (error) {
-    store.error = ipcErrorMessage(error)
+    store.error = `Couldn't end the wait of #${ticket.number}: ${ipcErrorMessage(error)} If it no longer waits, start it with Run.`
     return null
   }
 }
@@ -47,25 +47,25 @@ interface ReleasedTicket {
 const releaseTicket = async (
   store: ProjectsStore,
   projectPath: string,
-  { ticket, finished, remaining }: WaitSettlement
+  settlement: WaitSettlement
 ): Promise<ReleasedTicket> => {
-  const board = getBoard(store.state, projectPath)
-  const wasHeld = isHeld(ticket, board)
-  const heldLaneId = ticket.laneId
-  const settled = await settleWait(store, projectPath, ticket, remaining)
+  const { awaited, finished, remaining } = settlement
+  const { holdLaneId } = settlement.ticket
+  const settled = await settleWait(store, projectPath, settlement)
   if (!settled) return { handoffs: [] }
-  const hasMovedOn = settled.ticket.laneId !== heldLaneId
-  if (hasMovedOn) return { handoffs: settled.moveHandoffs }
+  const { ticket, moveHandoffs } = settled
+  const board = getBoard(store.state, projectPath)
   const isWaitOver = finished.length > 0 && remaining.length === 0
-  if (!wasHeld || !isWaitOver) return { handoffs: [] }
-  const toLane = boardLaneById(board, heldLaneId)
-  const starts = toLane !== undefined && isFullAuto(settled.ticket, toLane) && laneMayHaveAgentWork(toLane)
-  const notice = waitOverNotice(finished, settled.ticket.number, starts)
-  const handoffs = starts ? [{ projectPath, handoffs: [{ ticket: settled.ticket, toLane }] }] : []
+  const wasHeldInItsLane = isHeld({ ...ticket, waitsFor: awaited, holdLaneId }, board)
+  if (!isWaitOver || !wasHeldInItsLane) return { handoffs: moveHandoffs }
+  const toLane = boardLaneById(board, ticket.laneId)
+  const starts = toLane !== undefined && isFullAuto(ticket, toLane) && laneMayHaveAgentWork(toLane)
+  const notice = waitOverNotice(finished, ticket.number, starts)
+  const handoffs = starts ? [{ projectPath, handoffs: [{ ticket, toLane }] }] : []
   return { handoffs, notice }
 }
 
-export async function releaseFinishedWaits(store: ProjectsStore): Promise<void> {
+const releaseWaitsOnce = async (store: ProjectsStore): Promise<void> => {
   const projectPaths = Object.keys(store.state.boards ?? {})
   const waits = projectPaths.flatMap((projectPath) =>
     settlementsOn(store, projectPath).map((settlement) => ({ projectPath, settlement }))
@@ -76,7 +76,14 @@ export async function releaseFinishedWaits(store: ProjectsStore): Promise<void> 
   const notices = released.flatMap(({ notice }) => notice ?? [])
   if (notices.length > 0) store.notice = notices.join(' ')
   const handoffs = released.flatMap((ticket) => ticket.handoffs)
-  if (handoffs.length > 0) await store.startFullAutoHandoffs(handoffs)
+  if (handoffs.length > 0) void store.startFullAutoHandoffs(handoffs)
+}
+
+let releaseQueue: Promise<void> = Promise.resolve()
+
+export function releaseFinishedWaits(store: ProjectsStore): Promise<void> {
+  releaseQueue = releaseQueue.catch(() => undefined).then(() => releaseWaitsOnce(store))
+  return releaseQueue
 }
 
 export function withoutHeldTickets(store: ProjectsStore, projectHandoffs: ProjectHandoffs[]): ProjectHandoffs[] {
@@ -105,7 +112,12 @@ export function withoutHeldTickets(store: ProjectsStore, projectHandoffs: Projec
 
 export async function endWaitForRun(store: ProjectsStore, projectPath: string, ticket: Ticket): Promise<boolean> {
   const heldLaneId = ticket.laneId
-  const settled = await settleWait(store, projectPath, ticket, [])
+  if (store.autoRunning[autoRunKey(projectPath, heldLaneId)]) {
+    store.notice = `This lane is still starting other agents, so #${ticket.number} didn't start and still waits. Run it again in a moment.`
+    return false
+  }
+  const awaited = [...(ticket.waitsFor ?? [])]
+  const settled = await settleWait(store, projectPath, { ticket, awaited, remaining: [] })
   if (settled?.ticket.laneId === heldLaneId) return true
   if (settled) void store.startFullAutoHandoffs(settled.moveHandoffs)
   store.notice = `#${ticket.number} just changed somewhere else, so this Run didn't start it. Check the ticket, then run it again if it still needs an agent.`

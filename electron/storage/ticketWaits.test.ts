@@ -48,6 +48,14 @@ describe('#392 ticket waits in SQLite', () => {
     expect(repository.settleTicketWait('third', [1, 2], [2])).toMatchObject({ waitsFor: [2], holdLaneId: 'qa' })
   })
 
+  it('let their hold lane be deleted on a board without a default one', () => {
+    const { repository, projectPath } = boardWithTwoTickets()
+    repository.deleteSwimLane(projectPath, 'in-development')
+    repository.updateTicket('second', { holdLaneId: null })
+    repository.deleteSwimLane(projectPath, 'qa')
+    expect(repository.ticketNumbered(projectPath, 2)).toMatchObject({ waitsFor: [1], holdLaneId: undefined })
+  })
+
   it('refuse a loop and write nothing', () => {
     const { repository, projectPath } = boardWithTwoTickets()
     expect(() => repository.updateTicket('first', { title: 'Changed', waitsFor: [2] })).toThrow('That makes a loop: #1 waits for #2')

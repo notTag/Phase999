@@ -1,5 +1,5 @@
 import type { SwimLane, Ticket } from './tickets.js'
-import { type ProjectBoard, boardLaneById, UNASSIGNED_LANE_ID } from './board.js'
+import { type ProjectBoard, boardLaneById, lanesOnlyInInactiveWorkflows, UNASSIGNED_LANE_ID } from './board.js'
 
 export const DEFAULT_HOLD_LANE_ID = 'in-development'
 
@@ -42,24 +42,34 @@ export const isFinishedFor = (awaitedTicket: Ticket, wait: Wait, board: ProjectB
 
 export interface WaitSettlement {
   ticket: Ticket
+  awaited: number[]
   finished: number[]
   remaining: number[]
 }
 
-export const waitSettlements = (board: ProjectBoard): WaitSettlement[] => {
+const waitingTicketsOnView = (board: ProjectBoard): Ticket[] => {
   const waitingTickets = board.tickets.filter(isWaiting)
+  if (waitingTickets.length === 0) return []
+  const hiddenLaneIds = lanesOnlyInInactiveWorkflows(board)
+  return waitingTickets.filter(
+    ({ laneId, holdLaneId = DEFAULT_HOLD_LANE_ID }) => !hiddenLaneIds.has(laneId) && !hiddenLaneIds.has(holdLaneId)
+  )
+}
+
+export const waitSettlements = (board: ProjectBoard): WaitSettlement[] => {
+  const waitingTickets = waitingTicketsOnView(board)
   if (waitingTickets.length === 0) return []
   const ticketByNumber = new Map(board.tickets.map((ticket) => [ticket.number, ticket]))
   return waitingTickets.flatMap((ticket) => {
-    const awaitedNumbers = ticket.waitsFor ?? []
-    if (isInClosedLane(ticket, board)) return [{ ticket, finished: [], remaining: [] }]
+    const awaited = [...(ticket.waitsFor ?? [])]
+    if (isInClosedLane(ticket, board)) return [{ ticket, awaited, finished: [], remaining: [] }]
     const isStillAwaited = (number: number) => {
       const awaitedTicket = ticketByNumber.get(number)
       return awaitedTicket !== undefined && !isFinishedFor(awaitedTicket, ticket, board)
     }
-    const remaining = awaitedNumbers.filter(isStillAwaited)
-    const finished = awaitedNumbers.filter((number) => !remaining.includes(number))
-    return finished.length > 0 ? [{ ticket, finished, remaining }] : []
+    const remaining = awaited.filter(isStillAwaited)
+    const finished = awaited.filter((number) => !remaining.includes(number))
+    return finished.length > 0 ? [{ ticket, awaited, finished, remaining }] : []
   })
 }
 
@@ -107,8 +117,7 @@ export const waitRefusal = ({ ticketNumber, previous, next, tickets, lanes, proj
   const holdLaneChanged = (next.holdLaneId ?? undefined) !== (previous.holdLaneId ?? undefined)
   const isPickedLaneMissing = Boolean(next.holdLaneId) && effectiveHoldLaneId(next, lanes) !== next.holdLaneId
   if (holdLaneChanged && isPickedLaneMissing) return `Lane ${next.holdLaneId} does not exist.`
-  const needsHoldLane = isWaiting(next) && (addedNumbers.length > 0 || holdLaneChanged)
-  if (needsHoldLane && effectiveHoldLaneId(next, lanes) === undefined) {
+  if (addedNumbers.length > 0 && effectiveHoldLaneId(next, lanes) === undefined) {
     return 'This board has no default hold lane. Add --hold-lane <lane>.'
   }
   return undefined
@@ -141,12 +150,3 @@ export const waitOverNotice = (finished: number[], ticketNumber: number, starts:
   `${areFinishedText(finished)}. ${starts ? `Starting #${ticketNumber}` : `#${ticketNumber} is ready to run`}.`
 
 export const waitRemovedNotice = (ticketNumber: number): string => `#${ticketNumber} no longer waits. Start it with Run.`
-
-export const withoutHoldLane = (board: ProjectBoard, laneId: string): ProjectBoard => {
-  if (!board.tickets.some((ticket) => ticket.holdLaneId === laneId)) return board
-  const updatedAt = new Date().toISOString()
-  const tickets = board.tickets.map((ticket) =>
-    ticket.holdLaneId === laneId ? { ...ticket, holdLaneId: undefined, updatedAt } : ticket
-  )
-  return { ...board, tickets }
-}

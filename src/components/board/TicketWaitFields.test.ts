@@ -85,6 +85,12 @@ describe('#392 TicketWaitFields', () => {
     expect(save).not.toHaveBeenCalled()
     await fields.get('[data-field="waits-for"]').setValue('1')
     expect(save).toHaveBeenCalledWith({ waitsFor: [1], holdLaneId: 'build' })
+    await flushPromises()
+    const movedHoldLane = ticket(2, 'todo', { waitsFor: [1], holdLaneId: 'todo' })
+    board.value = { lanes, tickets: [movedHoldLane, ticket(1, 'todo'), ticket(3, 'todo')] }
+    await fields.setProps({ ticket: movedHoldLane })
+    await fields.get('[data-field="waits-for"]').setValue('3')
+    expect(save).toHaveBeenLastCalledWith({ waitsFor: [1, 3] })
   })
 
   it('shows a refused save under the list instead of in the banner', async () => {

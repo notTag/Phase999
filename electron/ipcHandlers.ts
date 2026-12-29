@@ -754,8 +754,9 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
     'ticket:settle-wait': async (payload, { repository }) => {
       const { id, awaited, remaining } = (payload ?? {}) as { id?: unknown; awaited?: unknown; remaining?: unknown }
-      const isValid = typeof id === 'string' && isTicketNumberList(awaited) && isTicketNumberList(remaining)
-      if (!isValid) throw new Error('Invalid ticket wait payload.')
+      const areNumberLists = isTicketNumberList(awaited) && isTicketNumberList(remaining)
+      const onlyShortens = areNumberLists && remaining.every((number) => awaited.includes(number))
+      if (typeof id !== 'string' || !onlyShortens) throw new Error('Invalid ticket wait payload.')
       return toPlainJson(await repository.settleTicketWait(id, awaited, remaining))
     },
 

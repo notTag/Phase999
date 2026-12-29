@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import type { ProjectBoard } from './board'
+import { type ProjectBoard, removeLaneFromBoard } from './board'
 import type { SwimLane, Ticket } from './tickets'
-import { isHeld, waitChain, waitExplanation, waitRefusal, waitSettlements, withoutHoldLane } from './ticketWaits'
+import { isHeld, waitChain, waitExplanation, waitRefusal, waitSettlements } from './ticketWaits'
 
 const lane = (id: string, extra: Partial<SwimLane> = {}): SwimLane => ({ id, name: id, agentPrompt: 'Work', agentFilePath: '', fullAuto: true, ...extra })
 const LANES = [lane('design'), lane('in-development'), lane('review'), lane('done', { closesTicket: true })]
@@ -121,8 +121,29 @@ describe('#392 refused waits', () => {
   })
 })
 
-it('#392 a deleted lane is no longer anyone’s hold lane', () => {
-  const board = boardOf([ticket(1, 'design', { holdLaneId: 'review' }), ticket(2, 'design', { holdLaneId: 'design' })])
-  expect(withoutHoldLane(board, 'review').tickets.map(({ holdLaneId }) => holdLaneId)).toEqual([undefined, 'design'])
-  expect(withoutHoldLane(board, 'done')).toBe(board)
+describe('#392 hold lanes and workflows', () => {
+  const lanesOf = (lanes: SwimLane[]) => lanes.map(({ id, name }) => ({ id, name }))
+  const withOtherWorkflow = (board: ProjectBoard, otherLanes: SwimLane[]): ProjectBoard => ({
+    ...board,
+    activeWorkflowId: 'shown',
+    workflows: [
+      { id: 'shown', name: 'Shown', lanes: lanesOf(board.lanes) },
+      { id: 'hidden', name: 'Hidden', lanes: lanesOf(otherLanes) }
+    ]
+  })
+  const holdLanesAfterDeleting = (board: ProjectBoard) => removeLaneFromBoard(board, 'review').tickets.map(({ holdLaneId }) => holdLaneId)
+
+  it('a deleted lane is no longer a hold lane, unless another workflow may still have it', () => {
+    const board = boardOf([ticket(1, 'design', { holdLaneId: 'review' }), ticket(2, 'design', { holdLaneId: 'design' })])
+    expect(holdLanesAfterDeleting(board)).toEqual([undefined, 'design'])
+    expect(holdLanesAfterDeleting(withOtherWorkflow(board, LANES))).toEqual(['review', 'design'])
+  })
+
+  it('a wait stays while its lane or hold lane is hidden', () => {
+    const lanes = [lane('design'), lane('done', { closesTicket: true })]
+    const settledWith = (waiting: Ticket) => settledNumbers(withOtherWorkflow(boardOf([ticket(1, 'done'), waiting], lanes), LANES))
+    expect(settledWith(ticket(2, 'in-development', { waitsFor: [1] }))).toEqual([])
+    expect(settledWith(ticket(2, 'design', { waitsFor: [1] }))).toEqual([])
+    expect(settledWith(ticket(2, 'design', { waitsFor: [1], holdLaneId: 'design' }))).toHaveLength(1)
+  })
 })

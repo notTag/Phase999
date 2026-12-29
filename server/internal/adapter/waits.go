@@ -149,8 +149,7 @@ func loopRefusal(chain []int64) error {
 func requireHoldLane(ctx context.Context, tx Transaction, projectPath string, current, next Row, addsNumbers bool) error {
 	pickedLaneID, previousLaneID := optionalTextOf(next["hold_lane_id"]), optionalTextOf(current["hold_lane_id"])
 	isPickChanged := pickedLaneID != previousLaneID
-	needsHoldLane := len(awaitedNumbers(next)) > 0 && (addsNumbers || isPickChanged)
-	if !isPickChanged && !needsHoldLane {
+	if !isPickChanged && !addsNumbers {
 		return nil
 	}
 	isOnBoard := func(laneID string) (bool, error) {
@@ -167,7 +166,7 @@ func requireHoldLane(ctx context.Context, tx Transaction, projectPath string, cu
 	if isPickChanged && pickedLaneID != "" && !hasPickedLane {
 		return noLane(pickedLaneID)
 	}
-	if !needsHoldLane || hasPickedLane {
+	if !addsNumbers || hasPickedLane {
 		return nil
 	}
 	hasDefaultLane, err := isOnBoard(defaultHoldLaneID)

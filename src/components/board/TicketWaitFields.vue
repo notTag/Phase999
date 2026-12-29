@@ -44,7 +44,7 @@ const saveWait = async (patch: TicketPatch) => {
 
 const waits = computed(() => isWaiting(props.ticket))
 const defaultHoldLane = computed(() => board.value.lanes.find((lane) => lane.id === DEFAULT_HOLD_LANE_ID))
-const holdLaneId = computed(() => effectiveHoldLaneId(props.ticket, board.value.lanes) ?? laneIdPickedFirst.value)
+const holdLaneId = computed(() => laneIdPickedFirst.value || (effectiveHoldLaneId(props.ticket, board.value.lanes) ?? ''))
 const pickableHoldLanes = computed(() =>
   board.value.lanes.filter((lane) => {
     const isDefault = lane.id === DEFAULT_HOLD_LANE_ID
@@ -75,13 +75,14 @@ const pickableTicketsByLane = computed(() => {
     .filter(({ tickets }) => tickets.length > 0)
 })
 
-const addAwaitedTicket = (select: HTMLSelectElement) => {
+const addAwaitedTicket = async (select: HTMLSelectElement) => {
   const number = Number(select.value)
   select.value = ''
   if (!number) return
   const waitsFor = [...(props.ticket.waitsFor ?? []), number]
   const pickedLane = laneIdPickedFirst.value ? { holdLaneId: laneIdPickedFirst.value } : {}
-  void saveWait({ waitsFor, ...pickedLane })
+  const saved = await saveWait({ waitsFor, ...pickedLane })
+  if (saved) laneIdPickedFirst.value = ''
 }
 
 const removeAwaitedTicket = async (number: number) => {

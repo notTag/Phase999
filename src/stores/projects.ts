@@ -46,7 +46,6 @@ import {
   removeLaneFromBoard,
   removeScanDirectory,
   updateLaneInBoard,
-  withoutHoldLane,
   type BoardWrite,
   type LaneMarkdownKind,
   type LeadOrchestratorSettings,
@@ -588,7 +587,7 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async removeLane(projectPath: string, laneId: string) {
-      await this.updateBoard(projectPath, (board) => withoutHoldLane(removeLaneFromBoard(board, laneId), laneId))
+      await this.updateBoard(projectPath, (board) => removeLaneFromBoard(board, laneId))
     },
 
     boardRunningItems(projectPath: string): string[] {
@@ -992,13 +991,17 @@ export const useProjectsStore = defineStore('projects', {
       return agentRuns.startFullAutoHandoffs(this, [...projectHandoffs, ...resumedHandoffs])
     },
 
-    async settleTicketWait(projectPath: string, ticket: Ticket, remaining: number[]): Promise<ticketWaits.SettledWait | null> {
-      const awaited = [...(ticket.waitsFor ?? [])]
+    async settleTicketWait(
+      projectPath: string,
+      ticketId: string,
+      awaited: number[],
+      remaining: number[]
+    ): Promise<ticketWaits.SettledWait | null> {
       let settledWait: ticketWaits.SettledWait | null = null
       const settling = saveQueue
         .catch(() => undefined)
         .then(async () => {
-          const settled = await phase999Api.settleTicketWait(ticket.id, awaited, remaining)
+          const settled = await phase999Api.settleTicketWait(ticketId, awaited, remaining)
           const stored = this.state.boards?.[projectPath]
           if (!settled || !stored) return
           const knownLaneIds = laneIdByTicketId(this.state)

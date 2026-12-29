@@ -37,6 +37,8 @@ func TestDeletingAnAwaitedTicketOrHoldLaneLeavesTheWaitReadable(t *testing.T) {
 		HoldLaneID string
 	}
 	server.accepts("PATCH", "/v1/tickets/a1", `{"waitsFor":[2],"holdLaneId":"pr"}`, &ticket)
+	server.accepts("PATCH", "/v1/tickets/a1", `{"holdLaneId":null}`, &ticket)
+	server.accepts("PATCH", "/v1/tickets/a1", `{"holdLaneId":"pr"}`, &ticket)
 	for _, path := range []string{"/v1/tickets/a2", "/v1/lanes/pr?project=/repo-a"} {
 		if response := server.send("DELETE", path, ""); response.Code >= 300 {
 			t.Fatalf("#392: DELETE %s gave %d %s", path, response.Code, strings.TrimSpace(response.Body.String()))
