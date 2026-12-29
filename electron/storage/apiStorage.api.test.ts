@@ -169,6 +169,19 @@ describe('the app on the API (#341)', () => {
     expect(saved.boards![projectPath].tickets.find(({ id }) => id === 'ticket-a')!.title).toBe('Theirs')
   })
 
+  it('finishes the old page\'s save after a reload without giving the new page a baseline', async () => {
+    const { window, state, projectPath } = await seededWindow()
+    await openApiStorage().updateTicket('ticket-a', { title: 'Theirs' })
+    const oldPageSave = window.saveState({ ...state, themeId: 'nord' })
+    const oldPageRead = window.getState()
+    window.dropBaseline()
+    await Promise.all([oldPageSave, oldPageRead])
+    expect(window.hasBaseline).toBe(false)
+    expect((await ticketIn(window, projectPath, 'ticket-a')).title).toBe('Theirs')
+    expect((await window.getState()).themeId).toBe('nord')
+    expect(window.hasBaseline).toBe(true)
+  })
+
   it('settles only after every write has been answered, even once closed', async () => {
     const { url, interception } = await openProxy()
     const { window, projectPath } = await seededWindow(url)

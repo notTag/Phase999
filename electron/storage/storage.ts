@@ -66,7 +66,7 @@ export type StateStorage = { [Name in AsyncMethod]: Asynchronous<StateRepository
   updateTicket: (id: string, patch: TicketWritePatch) => Promise<Ticket>
   cloneWorkflow: (projectPath: string, name: string, copyPrompts?: CopyLanePrompts, whenSaved?: () => void) => Promise<Phase999State>
   settled: () => Promise<void>
-} & Pick<StateRepository, 'close' | 'hasBaseline' | 'hasExternalChanges'>
+} & Pick<StateRepository, 'close' | 'dropBaseline' | 'hasBaseline' | 'hasExternalChanges'>
 
 export const sqliteStorage = (repository: StateRepository): StateStorage => {
   const asyncMethods = ASYNC_METHODS.map((name) => {
@@ -76,6 +76,7 @@ export const sqliteStorage = (repository: StateRepository): StateStorage => {
   return {
     ...Object.fromEntries(asyncMethods),
     close: () => repository.close(),
+    dropBaseline: () => repository.dropBaseline(),
     settled: async () => undefined,
     get hasBaseline() {
       return repository.hasBaseline

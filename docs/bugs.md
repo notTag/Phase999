@@ -21,7 +21,7 @@
 
 ## #341 — App on the API review findings (2026-12-28, never released)
 
-- A window that had not loaded yet could save its placeholder state and delete every project. Fix: `project-state:save` refuses until that window has read the state once, on both backends.
+- A window that had not loaded yet could save its placeholder state and delete every project. Fix: `project-state:save` refuses until that page has read the state once, also after ⌘R, on both backends.
 - After a save whose answer was lost, the next save sent old values over newer ones. Fix: the baseline stays at the state the renderer goes back to.
 - A save made while the window was reloading undid another client's edit. Fix: it is compared with the state the window had when it sent the save.
 - Quitting dropped writes still on their way. Fix: quitting waits for them, up to 10 seconds.

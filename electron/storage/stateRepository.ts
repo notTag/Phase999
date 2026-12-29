@@ -634,6 +634,10 @@ export class StateRepository {
     return this.baseline !== undefined
   }
 
+  dropBaseline(): void {
+    this.baseline = undefined
+  }
+
   // Cheap enough to poll: a header check, no table reads.
   hasExternalChanges(): boolean {
     return this.dataVersion() !== this.dataVersionAtLastRead

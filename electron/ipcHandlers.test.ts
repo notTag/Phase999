@@ -1483,10 +1483,13 @@ describe('internal reads leave outside edits visible to the window (#361)', () =
     newRepository.close()
   })
 
-  it('refuses a whole-state save from a window that has not loaded yet (#341)', async () => {
+  it('refuses a whole-state save from a page that has not loaded yet, also after a reload (#341)', async () => {
     const { callFrom, repository, userDataPath } = await setUp()
     const storedState = await repository.getState()
     const newWindow = openStorage(userDataPath)
+    await expect(callFrom(newWindow, 'project-state:save', createSeedState())).rejects.toThrow('have not loaded yet')
+    await newWindow.getState()
+    newWindow.dropBaseline()
     await expect(callFrom(newWindow, 'project-state:save', createSeedState())).rejects.toThrow('have not loaded yet')
     newWindow.close()
     expect((await repository.getState()).snapshot.projects).toEqual(storedState.snapshot.projects)

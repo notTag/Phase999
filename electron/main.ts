@@ -187,6 +187,7 @@ const createWindow = async () => {
   })
   const { webContents } = window
   windowRepositories.set(webContents, repository)
+  webContents.on('did-navigate', () => repository.dropBaseline())
   window.on('closed', () => {
     closedWindowWrites = Promise.all([closedWindowWrites, repository.settled()])
     repository.close()

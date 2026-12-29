@@ -30,7 +30,7 @@ Lanes, projects, workflows, the lane and workflow stores and settings have their
 
 ## What callers assume
 
-- **Async calls.** Every method returns a promise, except `close`, `hasBaseline` (a window without one can't save the whole state) and `hasExternalChanges`, which only read what the instance already knows. `electron/floatingPromises.test.ts` fails on a promise nothing waits for, so a path check can't be skipped by a missing `await`.
+- **Async calls.** Every method returns a promise, except `close`, `hasBaseline` (a page without one can't save the whole state, and a reload drops it), `dropBaseline` and `hasExternalChanges`, which only read what the instance already knows. `electron/floatingPromises.test.ts` fails on a promise nothing waits for, so a path check can't be skipped by a missing `await`.
 - **Synchronous prompt files.** `read` and `write` in `WorkflowPromptFiles` stay synchronous, because SQLite runs them inside a transaction. `keepWritten` says the write was saved, so a later failure must not roll the files back.
 - **One local file (SQLite).** `<userData>/phase999.sqlite`, opened once at startup and held for the life of the process. No connection pool, no reconnect.
 - **Per-user scoping.** The constructor takes a `userId` (`'local'` today). Scan directories and settings belong to that user. Projects, lanes and tickets are shared rows, visible to members of the project.

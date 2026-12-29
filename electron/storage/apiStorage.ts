@@ -84,6 +84,8 @@ export class ApiStorage implements StateStorage {
   private baseline: Phase999State | undefined
   private readonly waitingSaves = new Set<WaitingSave>()
   private hasUnreadChanges = true
+  private currentPage = 0
+  private runningTaskPage = 0
   private lastWrite: Promise<unknown> = Promise.resolve()
 
   constructor(connection: ApiConnection, { onExternalChange = () => undefined, timeoutMs }: ApiStorageOptions = {}) {
@@ -99,6 +101,12 @@ export class ApiStorage implements StateStorage {
 
   get hasBaseline() {
     return this.baseline !== undefined
+  }
+
+  dropBaseline() {
+    this.leaveHeldStateToWaitingSaves()
+    this.baseline = undefined
+    this.currentPage += 1
   }
 
   hasExternalChanges() {
@@ -435,7 +443,11 @@ export class ApiStorage implements StateStorage {
   }
 
   private oneAtATime<Result>(task: () => Promise<Result>): Promise<Result> {
-    const result = this.lastWrite.then(task)
+    const page = this.currentPage
+    const result = this.lastWrite.then(() => {
+      this.runningTaskPage = page
+      return task()
+    })
     this.lastWrite = result.catch(() => undefined)
     return result
   }
@@ -466,6 +478,10 @@ export class ApiStorage implements StateStorage {
     if (isNews) this.onExternalChange()
   }
 
+  private leaveHeldStateToWaitingSaves() {
+    for (const waitingSave of this.waitingSaves) waitingSave.heldState ??= this.baseline
+  }
+
   private patchBaseline(patch: (baseline: Phase999State) => Phase999State) {
     if (this.baseline) this.baseline = patch(this.baseline)
     for (const waitingSave of this.waitingSaves) {
@@ -480,8 +496,8 @@ export class ApiStorage implements StateStorage {
       const state = await this.fetchState()
       const isEmpty = state.snapshot.projects.length === 0 && (await this.fetchSetting(SETTING_VERSION)) === undefined
       if (isEmpty) return await this.sendState(createSeedState(), this.baseline)
-      for (const waitingSave of this.waitingSaves) waitingSave.heldState ??= this.baseline
-      this.baseline = structuredClone(state)
+      this.leaveHeldStateToWaitingSaves()
+      if (this.runningTaskPage === this.currentPage) this.baseline = structuredClone(state)
       return state
     } catch (error) {
       this.hasUnreadChanges = true

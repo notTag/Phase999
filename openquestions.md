@@ -1207,3 +1207,5 @@ None
 	- Answer (Merge Request Review agent): from the code, yes. `applyWorkflowStoreEntry` reads them through `parseLaneRows`, which returns an empty list, and `replaceLiveLanes` then writes that list. It predates this PR and needs its own ticket
 - What if the server is still unreachable when the app asks whether a store write landed?
 	- Answer (Merge Request Review agent): the old files go back, as the ticket asks for any failure. The error is shown, and the update can be taken again with force
+- Which small gaps stay after review?
+	- Answer (Merge Request Review agent): three. Quitting waits only for writes that reached the main process, not for edits still queued in the page. It also doesn't wait for a release's ticket moves. And if a store write is lost while another client edits the same board, the new prompt files stay although the update wasn't saved
