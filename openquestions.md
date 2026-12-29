@@ -1286,3 +1286,22 @@ None
 	- Answer (Idea agent, from the code): no. Tab and session names come from the ticket, and orchestrators match on them
 - Can variables hold secrets?
 	- Answer (Idea agent): no. Values are plain text and go into prompts, and the section says so
+
+## Ticket #397, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Can a value be empty?
+	- Answer (PRD agent): no. `run {{A}}` would silently become `run `, so it is refused with a message
+- Can a value have more than one line?
+	- Answer (PRD agent): no. Pasted line breaks become spaces. Longer text already has rules and markdown files
+- Does the Lead orchestrator's own markdown file expand variables?
+	- Answer (PRD agent): yes. It is part of the Lead prompt, and the lane files expand
+- Do built-in tokens start working in standing answers, Next Lane rules or the Lead prompt?
+	- Answer (PRD agent, from the ticket): no. Only the board's variables expand there
+- How do existing Postgres databases get the new column?
+	- Answer (PRD agent, from the code): the server adds it at startup if it is missing. There is no upgrade step today, and a version bump would make the app and server refuse each other

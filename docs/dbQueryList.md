@@ -7739,3 +7739,19 @@ pt ticket update 397 --description-file <scratchpad>/desc.md --branch t397-add-a
 pt ticket get 397 --fields laneId,description,branchName,worktreePath
 pt ticket move 397 --to prd --from idea
 ```
+
+## 2026-12-29 — ticket #397 Product Requirements Document lane (session 8c7be833)
+Same database, `<repo>` and `<ticket>` as the sections above. No app queries changed. The writes go through `bun run pt`.
+```sql
+SELECT id, lane_id, move_to_lane_id, updated_at, length(description) FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket get 397 --fields description,branchName,worktreePath,moveToLaneId
+pt ticket update 397 --append-description-file <scratchpad>/append.md --next-lane 85cbe823-60ff-4ab2-9268-6e025800da00
+pt ticket get 397 --fields laneId,description,branchName,worktreePath,moveToLaneId
+pt ticket move 397 --to 85cbe823-60ff-4ab2-9268-6e025800da00 --from prd
+```
