@@ -7724,3 +7724,16 @@ pt ticket pr 371 --url <pr url> --state merged
 pt ticket move 371 --to in-dev --from in-pr
 pt ticket get 371 --fields lane_id,pull_request_url,pull_request_state
 ```
+
+## 2026-12-29 — ticket #391 Idea lane (session f13c2a9a)
+Same database and `<repo>` as the sections above; `<ticket>` is the id of #391. No app queries changed.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title, substr(description,1,5000) AS description FROM tickets WHERE project_path='<repo>' AND number IN (353,375,345);
+SELECT number, lane_id, title, version FROM tickets WHERE project_path='<repo>' AND (title LIKE '%release%' OR description LIKE '%0.17.0%');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/notes.md') AS TEXT), branch_name='t391-check-the-github', worktree_path='<repo>/.worktrees/t391', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+```

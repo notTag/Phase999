@@ -1267,3 +1267,20 @@ None
 	- Answer (Merge Request Review agent): no. The denials came from the user's own Claude Code setup, not from a bug in the app
 - Does the feature map need an entry?
 	- Answer (Merge Request Review agent): no. No app behavior changed
+
+## Ticket #391, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Why did the release bump before it noticed the missing token?
+	- Answer (Idea agent, from the code): `mise run release:minor` runs `npm version` first, and the token check is part of `bun run release`, which comes after it
+- Where can the check go so that nothing changes on a failure?
+	- Answer (Idea agent, tested with npm 10.9.8): a `preversion` script in `package.json`. When it fails, npm makes no version change, commit or tag
+- Why was there no token when `gh` is signed in?
+	- Answer (Idea agent, from the code): the terminal check reads only environment variables. The Release dialog also tries `gh auth token`
+- How does an unfinished release resume?
+	- Answer (Idea agent): through the Release dialog, which already does it (#353). The terminal command refuses to bump again and says so
