@@ -8,8 +8,11 @@ import {
   RELEASE_LANE_ID,
   RELEASE_STEP_IDS,
   RELEASED_LANE_ID,
+  hasMixedVersions,
   releaseStepName,
   shippingTickets,
+  stampedVersion,
+  unreleasedTickets,
   type ReleaseCheck,
   type ReleasePosition,
   type ReleaseProblem,
@@ -37,6 +40,7 @@ const KEPT_OUTPUT_LINES = 200
 const RELEASE_CHECK_HEADER = 'Release aborted before building'
 const NPM_LINE_PREFIX = 'npm '
 const GITHUB_NAME = /^[\w.-]+$/
+const VERSION_TAG = /^v\d+\.\d+\.\d+$/
 const PLAIN_VERSION = /^(\d+)\.(\d+)\.\d+$/
 
 export class ReleaseError extends Error {
@@ -192,7 +196,7 @@ const notReadyReason = (pullRequest: GithubPullRequest | null): string | undefin
   return state === 'closed' ? 'PR closed without merging' : 'PR not merged yet'
 }
 
-const releaseTicketOf = (ticket: Ticket, pullRequest: GithubPullRequest | null, reason?: string): ReleaseTicket => {
+const releaseTicketOf = ({ ticket, pullRequest, reason, shippedVersion }: TicketWithPullRequest): ReleaseTicket => {
   const status = pullRequest && toPullRequestStatus(pullRequest)
   return {
     id: ticket.id,
@@ -200,6 +204,7 @@ const releaseTicketOf = (ticket: Ticket, pullRequest: GithubPullRequest | null, 
     title: ticket.title,
     pullRequest: status ? { url: status.url, number: status.number, state: status.state } : undefined,
     mergeCommit: pullRequest?.merge_commit_sha ?? undefined,
+    shippedVersion,
     ready: !reason,
     reason,
     hasOpenQuestions: hasOpenQuestions(ticket.description)
@@ -210,6 +215,7 @@ interface TicketWithPullRequest {
   ticket: Ticket
   pullRequest: GithubPullRequest | null
   reason?: string
+  shippedVersion?: string
 }
 
 interface RepoFacts {
@@ -219,6 +225,7 @@ interface RepoFacts {
   movesTag: boolean
   currentVersion: string
   tag: string
+  publishedTags: Set<string>
 }
 
 const TREE_IS_DIRTY = 'The main checkout has uncommitted changes. Commit or discard them:'
@@ -287,7 +294,9 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     ])
     const remoteIsKnown = !remoteMain || (await isAncestor(projectPath, remoteMain, mainRef))
     const hasCommitsAfterTag = tagCommit !== mainCommit || !remoteIsKnown
-    const isPublished = releases.some((release) => !release.draft && release.tag_name === tag)
+    const publishedReleases = releases.filter((release) => !release.draft)
+    const publishedTags = new Set(publishedReleases.map((release) => release.tag_name))
+    const isPublished = publishedTags.has(tag)
     const isBuilt = isPublished || hasCompleteDraft(releases, tag)
     const position = releasePositionOf({
       isTagged: Boolean(tagCommit),
@@ -298,7 +307,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
       isBuilt
     })
     const movesTag = position === 'resume' && hasCommitsAfterTag && !isBuilt
-    return { position, isPublished, isBuilt, movesTag, currentVersion, tag }
+    return { position, isPublished, isBuilt, movesTag, currentVersion, tag, publishedTags }
   }
 
   const boardOf = async (projectPath: string) => {
@@ -336,10 +345,43 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     return Promise.all(laneTickets.map((ticket) => withPullRequest(projectPath, githubUrl, ticket)))
   }
 
+  const fetchMissingVersionTags = async (projectPath: string, publishedTags: Set<string>) => {
+    const listing = await git(projectPath, ['tag', '--list', 'v*'])
+    const localTags = new Set(listing.split('\n'))
+    const missingTags = [...publishedTags].filter((tag) => VERSION_TAG.test(tag) && !localTags.has(tag))
+    if (missingTags.length === 0) return
+    const tagRefspecs = missingTags.map((tag) => `refs/tags/${tag}:refs/tags/${tag}`)
+    await git(projectPath, ['fetch', '--no-tags', 'origin', ...tagRefspecs])
+  }
+
+  const shippedVersionOf = async (projectPath: string, mergeCommit: string, publishedTags: Set<string>) => {
+    const listing = await gitOrUndefined(projectPath, ['tag', '--contains', mergeCommit, '--sort=v:refname'])
+    const tags = listing?.split('\n') ?? []
+    const firstPublishedTag = tags.find((tag) => VERSION_TAG.test(tag) && publishedTags.has(tag))
+    return firstPublishedTag?.slice(1)
+  }
+
+  const withShippedVersions = async (
+    projectPath: string,
+    { publishedTags }: RepoFacts,
+    entries: TicketWithPullRequest[]
+  ) => {
+    await fetchMissingVersionTags(projectPath, publishedTags)
+    return Promise.all(
+      entries.map(async (entry): Promise<TicketWithPullRequest> => {
+        const { pullRequest } = entry
+        const mergeCommit = pullRequest?.merge_commit_sha
+        if (!mergeCommit || notReadyReason(pullRequest)) return entry
+        const shippedVersion = await shippedVersionOf(projectPath, mergeCommit, publishedTags)
+        return shippedVersion ? { ...entry, reason: undefined, shippedVersion } : entry
+      })
+    )
+  }
+
   const keepOnlyTagged = (projectPath: string, tag: string, entries: TicketWithPullRequest[]) =>
     Promise.all(
       entries.map(async (entry): Promise<TicketWithPullRequest> => {
-        if (entry.reason) return entry
+        if (entry.reason || entry.shippedVersion) return entry
         const mergeCommit = entry.pullRequest?.merge_commit_sha
         const isInTag = Boolean(mergeCommit) && (await isAncestor(projectPath, mergeCommit!, `refs/tags/${tag}`))
         return isInTag ? entry : { ...entry, reason: `Merged after ${tag} was tagged` }
@@ -423,7 +465,9 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     position: 'new-batch',
     version: nextMinorVersion(await versionOnMain(projectPath)),
     movesTag: false,
-    tickets: (await laneTicketsOf(projectPath)).map((ticket) => releaseTicketOf(ticket, null, 'Needs a GitHub token to check')),
+    tickets: (await laneTicketsOf(projectPath)).map((ticket) =>
+      releaseTicketOf({ ticket, pullRequest: null, reason: 'Needs a GitHub token to check' })
+    ),
     releasedLaneName,
     stepsAlreadyDone: [],
     blockers: presentProblems([await dirtyTreeProblem(projectPath), NO_TOKEN, await missingLaneProblem(projectPath)])
@@ -434,8 +478,8 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     facts: RepoFacts,
     entries: TicketWithPullRequest[]
   ): Promise<UnidentifiedCheck> => {
-    const tickets = entries.map(({ ticket, pullRequest, reason }) => releaseTicketOf(ticket, pullRequest, reason))
-    const noneReady = noneReadyProblem(tickets)
+    const tickets = entries.map(releaseTicketOf)
+    const noneReady = noneReadyProblem(tickets.filter((ticket) => !ticket.shippedVersion))
     const hasNothingNew = facts.position === 'stamp-only'
     const [dirtyTree, unpushedCommits, credentials] = await Promise.all([
       dirtyTreeProblem(projectPath),
@@ -469,7 +513,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     const { isPublished, isBuilt, movesTag } = facts
     const doneThroughStep = lastStepDone(facts)
     const doneStepCount = RELEASE_STEP_IDS.indexOf(doneThroughStep) + 1
-    const tickets = entries.map(({ ticket, pullRequest, reason }) => releaseTicketOf(ticket, pullRequest, reason))
+    const tickets = entries.map(releaseTicketOf)
     const [dirtyTree, credentials] = await Promise.all([
       isPublished ? undefined : dirtyTreeProblem(projectPath),
       isBuilt ? undefined : credentialsProblem(projectPath)
@@ -490,7 +534,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     const token = await dependencies.refreshToken()
     if (!token) return checkWithoutToken(projectPath, (await releasedLaneNameOf(projectPath)) ?? RELEASED_LANE_ID)
 
-    const [facts, entries] = await Promise.all([readRepoFacts(projectPath), ticketsWithPullRequests(projectPath)])
+    const [facts, laneEntries] = await Promise.all([readRepoFacts(projectPath), ticketsWithPullRequests(projectPath)])
     if (facts.position === 'needs-person') {
       return {
         position: 'needs-person',
@@ -503,6 +547,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
       }
     }
 
+    const entries = await withShippedVersions(projectPath, facts, laneEntries)
     if (facts.movesTag) return checkUnfinishedRelease(projectPath, facts, entries)
 
     const taggedEntries = await keepOnlyTagged(projectPath, facts.tag, entries)
@@ -584,11 +629,11 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
   }
 
   const requireMergedIntoMain = async (run: ReleaseRun) => {
-    const shipping = shippingTickets(run)
+    const building = unreleasedTickets(run)
     const isOnMain = await Promise.all(
-      shipping.map(({ mergeCommit }) => mergeCommit !== undefined && isAncestor(run.projectPath, mergeCommit, MAIN_BRANCH))
+      building.map(({ mergeCommit }) => mergeCommit !== undefined && isAncestor(run.projectPath, mergeCommit, MAIN_BRANCH))
     )
-    const missing = shipping.filter((_ticket, index) => !isOnMain[index])
+    const missing = building.filter((_ticket, index) => !isOnMain[index])
     if (missing.length === 0) return
     throw new ReleaseError({
       title: `The merged pull request is not on ${MAIN_BRANCH} for:`,
@@ -649,7 +694,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
 
   const requireFeatureMapEntries = async (run: ReleaseRun) => {
     const log = await git(run.projectPath, ['log', MAIN_BRANCH, '--no-merges', '--format=%s', '--', FEATURE_MAP_FILE])
-    const missing = ticketsMissingFromFeatureMap(shippingTickets(run), log.split('\n'))
+    const missing = ticketsMissingFromFeatureMap(unreleasedTickets(run), log.split('\n'))
     if (missing.length === 0) return
     throw new ReleaseError({
       title: `${FEATURE_MAP_FILE} has no commit on main for:`,
@@ -736,10 +781,15 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
   }
 
   const moveTickets = async (run: ReleaseRun) => {
-    const ticketIds = shippingTickets(run).map((ticket) => ticket.id)
-    await repository.moveReleasedTickets(run.projectPath, ticketIds, run.version)
+    const shipping = shippingTickets(run)
+    const versions = new Set(shipping.map((ticket) => stampedVersion(ticket, run)))
+    for (const version of versions) {
+      const sameVersion = shipping.filter((ticket) => stampedVersion(ticket, run) === version)
+      const ticketIds = sameVersion.map((ticket) => ticket.id)
+      await repository.moveReleasedTickets(run.projectPath, ticketIds, version)
+      dependencies.onTicketsMoved()
+    }
     run.reached = 'moved'
-    dependencies.onTicketsMoved()
   }
 
   const confirmResult = async (run: ReleaseRun) => {
@@ -748,14 +798,18 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     run.releaseUrl = release.html_url
     const board = await boardOf(run.projectPath)
     const ticketById = new Map(board.tickets.map((ticket) => [ticket.id, ticket]))
-    const unmoved = shippingTickets(run).filter(({ id }) => {
-      const ticket = ticketById.get(id)
-      return ticket?.laneId !== RELEASED_LANE_ID || ticket.version !== run.version
+    const unmoved = shippingTickets(run).filter((shippedTicket) => {
+      const boardTicket = ticketById.get(shippedTicket.id)
+      return boardTicket?.laneId !== RELEASED_LANE_ID || boardTicket.version !== stampedVersion(shippedTicket, run)
     })
     if (unmoved.length === 0) return
+    const isMixed = hasMixedVersions(run)
+    const expected = isMixed ? 'their own version' : `version ${run.version}`
+    const nameOf = (ticket: ReleaseTicket) =>
+      isMixed ? `#${ticket.number} (${stampedVersion(ticket, run)})` : `#${ticket.number}`
     throw new ReleaseError({
-      title: `These tickets are not in ${run.releasedLaneName} with version ${run.version}:`,
-      detail: unmoved.map((ticket) => `#${ticket.number}`).join(', ')
+      title: `These tickets are not in ${run.releasedLaneName} with ${expected}:`,
+      detail: unmoved.map(nameOf).join(', ')
     })
   }
 

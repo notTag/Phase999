@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<!-- #390 Design 1: Release dialog wording when its tickets shipped in different versions, on the app's real CSS (Solarized Light).
+     Wording and one more ticket group, no new CSS. Open from the repo so ../src/styles resolves. The script only repeats the ticket and step rows across frames. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#390 Release tickets from different versions</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Page layout for this mock only */
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --color-destructive: #DC322F; --color-hover: #D3CBB880; --color-link: #268BD2;
+    --agent-status-green: #22C55E; --agent-status-amber: #F59E0B;
+  }
+  body { width: 1640px; margin: 0; padding: 24px; box-sizing: border-box; background: var(--color-surface); }
+  .frames { display: grid; grid-template-columns: 760px 760px; gap: 32px 48px; align-items: start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const OWN_VERSION = [
+    [366, 'Add Open Tab to the Dashboard', 396],
+    [365, 'Swimlane modal footer', 395]
+  ]
+  const EARLIER_VERSIONS = [
+    [350, 'Lane settings open at the saved size', 378, 'Shipped in v0.16.0'],
+    [338, 'Go server schema migration', 370, 'Shipped in v0.15.0']
+  ]
+  const ALL_SHIPPED = [...OWN_VERSION.map((ticket) => [...ticket, 'Shipped in v0.17.0']), ...EARLIER_VERSIONS]
+  const EACH_VERSION = '4 tickets, each stamped with its own version'
+  const ALREADY_BUILT = 'Already built and tagged. Not built again'
+  const MARKS = { done: '✓', failed: '✕' }
+
+  const ticketRow = ([number, title, pullRequest, note]) => `<li><span class="number">#${number}</span><span class="title">${title}</span><span class="pull-request-pill" data-state="merged">#${pullRequest} merged</span>${note ? `<span class="reason">${note}</span>` : ''}</li>`
+  const ticketGroup = (label, tickets) => `<p class="release-group">${label} (${tickets.length})</p><ul class="release-tickets">${tickets.map(ticketRow).join('')}</ul>`
+  const ticketColumn = (groups) => `<section class="auto-run-column"><p class="eyebrow">Tickets</p>${groups}</section>`
+  const stepColumn = (states, buildDetail, publishDetail = 'Becomes the latest release', times = []) => {
+    const steps = [
+      ['Check the repo and credentials', 'Clean, current main. GitHub and Apple keys'],
+      ['Check the feature map', 'Every ticket has its entry on main'],
+      ['Build and tag v0.17.0', buildDetail],
+      ['Publish on GitHub', publishDetail],
+      ['Move tickets to Done', EACH_VERSION],
+      ['Confirm the result', 'Version, lanes and pull requests']
+    ]
+    const rows = steps.map(([name, detail], index) => {
+      const state = states[index] ?? 'todo'
+      return `<li class="is-${state}"><span class="mark">${MARKS[state] ?? index + 1}</span><span class="name">${name}</span><span class="time">${times[index] ?? ''}</span><span class="detail">${detail}</span></li>`
+    })
+    return `<section class="auto-run-column"><p class="eyebrow">Steps</p><ol class="release-steps">${rows.join('')}</ol></section>`
+  }
+  const columns = (left, right) => `<div class="auto-run-columns">${left}${right}</div>`
+  const dialog = (name, title, summary, body, actions) => `
+    <div><p class="frame-name">${name}</p><section class="modal auto-run-modal release-dialog is-two-column">
+      <p class="eyebrow">Release · Release</p><p class="auto-run-title">${title}</p><p class="release-summary">${summary}</p>
+      ${body}<div class="modal-actions">${actions}</div></section></div>`
+
+  const PUBLISH_HINT = '<p class="field-hint">Publishes to everyone on GitHub. This can\'t be cleanly undone.</p>'
+  const CONFIRM_ACTIONS = '<button class="secondary">Cancel</button><button>Resume v0.17.0</button>'
+  const PUBLISHED = ['done', 'done', 'done', 'done']
+
+  document.querySelector('.frames').innerHTML = [
+    dialog('A · Published, tickets not moved', 'Resume v0.17.0',
+      'v0.17.0 is published, but 4 shipped tickets have not moved. Continues at step 5. Tickets are stamped with the version they shipped in.',
+      columns(ticketColumn(ticketGroup('Already shipped', ALL_SHIPPED)), stepColumn(PUBLISHED, ALREADY_BUILT)) + PUBLISH_HINT,
+      CONFIRM_ACTIONS),
+    dialog('B · Not published yet: the tag moves', 'Resume v0.17.0',
+      'v0.17.0 is tagged but not fully built. main has newer commits, so the tag moves to main and v0.17.0 builds from there. 2 of 4 tickets ship. 2 already shipped in earlier versions and only move to Done.',
+      columns(ticketColumn(ticketGroup('Ships', OWN_VERSION) + ticketGroup('Already shipped', EARLIER_VERSIONS)), stepColumn(['done'], 'Moves the tag to main, then builds')) + PUBLISH_HINT,
+      CONFIRM_ACTIONS),
+    dialog('C · Stopped while moving tickets (from A)', 'v0.17.0 stopped at Move tickets to Done',
+      'v0.17.0 is published. Some tickets may not have moved.',
+      '<div class="release-note" role="alert"><p><strong>Move tickets to Done failed</strong></p><code>database is locked</code><p>Run again to resume from this step. The version won\'t be bumped twice.</p></div>' +
+      columns(ticketColumn(ticketGroup('Already shipped', ALL_SHIPPED)), stepColumn([...PUBLISHED, 'failed'], ALREADY_BUILT, undefined, ['', '', '', '', '0:01'])) +
+      '<pre class="machine-test-console release-output"></pre>',
+      '<button class="secondary">Close</button><button>Run again</button>'),
+    dialog('D · Released (from A)', 'v0.17.0 is released', '4 tickets moved to Done.',
+      columns(ticketColumn(ticketGroup('Moved to Done', ALL_SHIPPED)), stepColumn([...PUBLISHED, 'done', 'done'], ALREADY_BUILT, '<a href="#">Open v0.17.0 on GitHub</a>', ['', '', '', '', '0:01', '0:02'])),
+      '<button>Done</button>')
+  ].join('')
+</script>
+</body>
+</html>

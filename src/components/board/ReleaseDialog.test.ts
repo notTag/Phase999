@@ -148,6 +148,43 @@ describe('ReleaseDialog', () => {
     expect(buttonNames(dialog)).toContain('Release v0.13.0')
   })
 
+  describe('with tickets from several versions (#390)', () => {
+    const [first, second] = readyCheck.tickets
+    const shippedTickets = [
+      { ...first, shippedVersion: '0.13.0' },
+      { ...second, ready: true, reason: undefined, shippedVersion: '0.12.0' }
+    ]
+    const groupLabels = (dialog: Dialog) => dialog.findAll('.release-group').map((group) => group.text())
+    const reasonLines = (dialog: Dialog) => dialog.findAll('.release-tickets .reason').map((line) => line.text())
+
+    it('groups them apart from the batch and names their version', async () => {
+      const unreleased = { ...first, id: 'c', number: 3 }
+      checkRelease.mockResolvedValue({ ...readyCheck, tickets: [unreleased, shippedTickets[1], second] })
+      const dialog = await openDialog()
+      expect(groupLabels(dialog)).toEqual(['Ships (1)', 'Already shipped (1)', 'Stays in In Dev Env (1)'])
+      expect(reasonLines(dialog)).toEqual(['⚠ Open questions in the ticket', 'Shipped in v0.12.0', 'No pull request found'])
+    })
+
+    it('shows the version and the open questions warning on their own lines, and one group once moved', async () => {
+      reportProgress(runAt(4, { tickets: shippedTickets }))
+      const dialog = await openDialog()
+      const versionLines = ['Shipped in v0.13.0', '⚠ Open questions in the ticket', 'Shipped in v0.12.0']
+      expect(groupLabels(dialog)).toEqual(['Already shipped (2)'])
+      expect(reasonLines(dialog)).toEqual(versionLines)
+      reportProgress(runAt(6, { status: 'released', reached: 'moved', tickets: shippedTickets }))
+      await flushPromises()
+      expect(groupLabels(dialog)).toEqual(['Moved to Done (2)'])
+      expect(reasonLines(dialog)).toEqual(versionLines)
+    })
+
+    it('stays as it was when every ticket shipped in the run version', async () => {
+      checkRelease.mockResolvedValue({ ...readyCheck, position: 'stamp-only', tickets: [shippedTickets[0]] })
+      const dialog = await openDialog()
+      expect(groupLabels(dialog)).toEqual(['Ships (1)'])
+      expect(reasonLines(dialog)).toEqual(['⚠ Open questions in the ticket'])
+    })
+  })
+
   it('offers no release button when a person is needed', async () => {
     const blockers = [{ title: 'main has moved on since v0.13.0 was tagged' }]
     checkRelease.mockResolvedValue({ ...readyCheck, position: 'needs-person', tickets: [], blockers })
