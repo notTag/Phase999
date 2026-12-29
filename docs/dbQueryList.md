@@ -7754,3 +7754,20 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
 SELECT lane_id, move_to_lane_id FROM tickets WHERE id='<ticket>';
 ```
+
+## 2026-12-29 — ticket #386 Design lane (session 9fd8e5c5)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `d41faaf2-261d-4b38-9d72-bdbc39be3613`, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. No app queries changed. Stitch generation (project 11619235795664756494) timed out with no screen, so Design 1 is the HTML mock `Design/t386-project-creation-modal.html`.
+```sql
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,updated_at,move_to_lane_id,move_on_complete,ready_lane_id,move_rules,next_lane_rules_json,images_json FROM tickets WHERE id='<ticket>';
+SELECT id,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' AND id='<design>';
+SELECT substr(images_json,-400) FROM tickets WHERE project_path='<repo>' AND number=366;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description,updated_at FROM tickets WHERE id='<ticket>';
+SELECT updated_at FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' AND updated_at='<last read>' RETURNING number, images_json, typeof(description), length(description);
+PRAGMA integrity_check;
+-- last step
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

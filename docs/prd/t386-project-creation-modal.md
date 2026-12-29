@@ -70,10 +70,22 @@ What happens when a step fails:
 - Dashboard filters: a new project that doesn't match the active filters stays filtered out, as today
 
 ## Design
-Needed: the ticket adds two visible controls to the modal. Design should settle:
-- The layout of the two dropdowns (side by side or stacked) in the 520px modal, and at the 960px minimum window width
-- Select styling that matches the modal's inputs, including the disabled state
-- The final wording of the error banner
+Mock: `Design/t386-project-creation-modal.html`, on the app's real CSS, showing 13 states. Its "NEW CSS" block goes in the scoped style of `NewProjectModal.vue`. Attached to the ticket as "Design 1". Stitch timed out with no screen.
+
+- **Layout:** Status and Priority side by side, equal width, in the existing `.field-row` (8px gap), between the path preview and the inline error. Status first, as on the card. The modal stays 520px, and that also fits the 960px minimum window. They stack only if a dropdown would drop below 140px
+- **Dropdowns:** native `<select>` with the app's own styling (border, radius, 40px height, chevron), so they match the inputs with no new styling. Labels sit above, like Name
+- **Options:** Active, Ongoing, Paused, Completed, Archived, Unknown; and High, Medium, Low, None. Same order as the card
+- **Creating:** all four fields dim to 0.55, the same as disabled buttons. The app has no disabled style for inputs today, so this adds one, for this modal only. Labels and the path preview stay at full strength
+- **Folder not created:** the inline error shows under the dropdowns; both choices are kept
+- **Keyboard:** focus still starts on Name. Tab order: Name, Parent directory, Browse, Status, Priority, Cancel, Create
+- **Error banner:** the existing red banner, unchanged. Text, using the dropdown labels for the values:
+	- Not listed: `Created <path>, but its status (<Status>) and priority (<Priority>) weren't saved. Run Scan, then set them on its card.`
+	- Listed, save failed: `Created <path>, but its status (<Status>) and priority (<Priority>) weren't saved. Set them on its card.`
+	- When there is a reason, add a blank line and `Reason: <message>`. A cancelled scan's reason is `Scan cancelled.` The banner already keeps line breaks
+- **Running Scan clears the banner**, because every scan resets the error. Accepted: the user has read the values by then
+- **Motion:** none added
+
+Checked as a static mock in headless Chrome, in Solarized Light and Dark. Not checked: the running app, the open native menu, other themes and hover.
 
 ## Branch / worktree
 - Branch: `t386-project-creation-modal`

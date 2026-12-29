@@ -1293,3 +1293,18 @@ None
 	- Answer (PRD agent): the modal closes and an error banner names the project and both values, so the user can set them after a Scan. Holding them for a later scan is out of scope
 - Can the path returned by `createProject` differ from the scanned one?
 	- Answer (PRD agent): yes, reproduced with a symlinked scan directory. `createProject` will return the path the scanner records
+
+## Ticket #386, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Are the two dropdowns side by side or stacked?
+	- Answer (Design agent): side by side in the existing `.field-row`. The modal is still 520px wide at the 960px minimum window, so both fit
+- How do the dropdowns look while the project is being created?
+	- Answer (Design agent): all four fields dim to 0.55, like disabled buttons. The app has no disabled style for inputs, so the modal adds one
+- What does the error banner say?
+	- Answer (Design agent): path, both values, "weren't saved", what to do next, then the reason on its own line when there is one. "Run Scan" appears only when the project isn't listed
