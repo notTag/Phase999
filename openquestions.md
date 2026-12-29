@@ -1413,3 +1413,72 @@ None
 
 - Why did the Merge Request Review modal show no lane orchestrator while one was running?
 	- Answer (from the running app): it runs as a background session, and the app's stored record for that lane is an old failed run. The header's full list leaves it out too, so this isn't caused by #367
+
+## Ticket #386, Idea lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Which status and priority should the New Project modal start on?
+	- Answer (Idea agent): Active and None. A project you just created is one you are working on. Today it starts as Unknown and None
+- Should the modal offer every status?
+	- Answer (Idea agent): all except Hidden, because the project would disappear as soon as it was created
+
+## Ticket #386, Product Requirements Document lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens to the chosen values if the rescan fails or is cancelled?
+	- Answer (PRD agent): the modal closes and an error banner names the project and both values, so the user can set them after a Scan. Holding them for a later scan is out of scope
+- Can the path returned by `createProject` differ from the scanned one?
+	- Answer (PRD agent): yes, reproduced with a symlinked scan directory. `createProject` will return the path the scanner records
+
+## Ticket #386, Design lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Are the two dropdowns side by side or stacked?
+	- Answer (Design agent): side by side in the existing `.field-row`. The modal is still 520px wide at the 960px minimum window, so both fit
+- How do the dropdowns look while the project is being created?
+	- Answer (Design agent): all four fields dim to 0.55, like disabled buttons. The app has no disabled style for inputs, so the modal adds one
+- What does the error banner say?
+	- Answer (Design agent): path, both values, "weren't saved", what to do next, then the reason on its own line when there is one. "Run Scan" appears only when the project isn't listed
+
+## Ticket #386, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Does typing the parent directory in another letter case break the save?
+	- Answer (In Development agent): it would have, because the scanner records the case on disk. `createProject` now resolves paths with `realpathSync.native`, which returns that case on macOS
+- What if a scan is already running when Create is clicked?
+	- Answer (In Development agent): Create stays disabled until it ends. That scan could miss the new folder and would clear the error banner
+- Why might the new card not show after Create?
+	- Answer (In Development agent): the Dashboard's saved filters still apply, so a Paused project stays hidden under the Active filter. Out of scope per the PRD
+
+## Ticket #386, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What happens if another scan starts while the folder is being created?
+	- Answer (Review agent): Create waits for it to end, then runs its own rescan, so the choices are still saved
+- Does running Scan still clear the "weren't saved" banner?
+	- Answer (Review agent): yes, as accepted in the PRD. #399 covers messages that wipe each other across the app
