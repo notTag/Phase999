@@ -1120,6 +1120,55 @@ None
 - Does a store save fail if another workflow on the board changes in between?
 	- Answer (dev agent): no. The revision covers the board's lanes, the target workflow, which one is active, and the store entry with its versions
 
+## Ticket #383 — Auto Run fails with "Could not fetch origin — Command failed" (Idea, 2026-12-28)
+
+### Open
+
+None.
+
+### Answered
+
+- Is the error specific to the Product Requirements Document lane?
+	- Answer (idea agent, checked in the code): no. Every local Auto Run that uses worktrees fetches origin first
+- Why does the message give no reason?
+	- Answer (idea agent, tested): git printed nothing. A fetch killed by a time limit gives the same form of message, so the 60-second limit is the likely cause. The original failure wasn't captured
+- Should Auto Run start from an old `origin/main` when the fetch fails?
+	- Answer (user, in #277): no, keep failing
+- How many retries after a timeout?
+	- Answer (idea agent, default): one, since each try can take 60 seconds
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (PRD, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- Do SSH machines come through the same path?
+	- Answer (PRD agent, checked in the code): yes. They use the same `fetchOrigin` and the same 60-second limit, so the fix covers them
+- How do we recognise a timeout?
+	- Answer (PRD agent, tested): the error has `killed: true` and `signal: 'SIGTERM'`. An empty stderr isn't a safe test, because a warning printed before the hang is kept
+- Do timeout retries and ref-lock retries share one limit?
+	- Answer (PRD agent, default): no. One retry for timeouts, two for ref-lock races, counted separately
+- Is a wait of about 2 minutes before the error acceptable?
+	- Answer (PRD agent, default): yes. It keeps the 60-second limit and the single retry
+- Does it need Design?
+	- Answer (PRD agent, Next Lane rules): yes. The text of the error toast changes
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (Design, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- What should the toast say after two timeouts?
+	- Answer (Design agent): the PRD's proposed wording, unchanged
+- Should the `Error invoking remote method 'lane:auto-run': Error:` prefix go?
+	- Answer (Design agent, default): yes, with the existing `ipcErrorMessage`. The PRD left this to Design
+
 ## Ticket #341, Idea lane, 2026-12-28
 
 ### Open
@@ -1267,3 +1316,29 @@ None
 	- Answer (Merge Request Review agent): no. The denials came from the user's own Claude Code setup, not from a bug in the app
 - Does the feature map need an entry?
 	- Answer (Merge Request Review agent): no. No app behavior changed
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (In Development, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- Where does the IPC prefix go?
+	- Answer (dev agent): every error in `src/stores/agentRuns.ts` goes through `ipcErrorMessage`, so headless runs, orchestrator starts and the ticket's saved run output lose it too
+- Does #389 clash with this ticket?
+	- Answer (orchestrator): both change `fetchOrigin`. Whichever merges second merges `origin/main` in and resolves it
+
+## Ticket #383 — Auto Run fails when the fetch from origin times out (Merge Request Review, 2026-12-29)
+
+### Open
+
+None.
+
+### Answered
+
+- Can the retry mark a Hermes run interrupted while it is still launching?
+	- Answer (Merge Request Review agent): yes, it could. Fixed: the 60-second Hermes limit now counts from `launchedAt`
+- On an SSH machine, can the first fetch still be running when the retry starts?
+	- Answer (Merge Request Review agent, from the code, not tested on a real host): yes, because only the local `ssh` is killed. Left as is: the run failed outright before, the next queued fetch could already overlap it, and the PRD keeps processes left over from a killed fetch out of scope
