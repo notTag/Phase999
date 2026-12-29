@@ -7739,6 +7739,6 @@ PRAGMA integrity_check;
 ```
 ```
 pt ticket update 396 --description-file <scratchpad>/description.md --branch t396-relationship-between-swimlane --worktree <repo>/.worktrees/t396
-pt ticket get 396 --fields lane_id,branch_name,worktree_path,description
+pt ticket get 396 --fields laneId,branchName,worktreePath,description
 pt ticket move 396 --to prd --from idea
 ```
