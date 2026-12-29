@@ -13,6 +13,8 @@ export interface PendingLaunchRetry {
   failedRunStartedAt: string
 }
 
+export const launchKey = (ticketId: string, laneId: string) => `${ticketId}\n${laneId}`
+
 export const isFailedLaunch = (run: TicketAgentRun | undefined): run is TicketAgentRun =>
   run?.mode === 'terminal' && run.status === 'failed' && !run.sessionId
 

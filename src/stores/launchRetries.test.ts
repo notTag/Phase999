@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { launchKey } from '@/shared/launchProblem'
 import { getBoard, type Phase999State, type Ticket } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
@@ -196,6 +197,54 @@ describe('automatic retry (#389)', () => {
     expect(api.autoRunLane).toHaveBeenCalledTimes(1)
   })
 
+  it('waits for a readable board before it retries', async () => {
+    api.autoRunLane.mockImplementationOnce(failsForNow)
+    const store = await moveOutside()
+    api.refreshProjectState.mockRejectedValueOnce(new Error('database is locked'))
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(store.launchRetries['ticket-1']).toMatchObject({ retryNumber: 1 })
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+  })
+
+  it('names only the tickets that can still be retried', async () => {
+    let failLaunch = () => {}
+    api.autoRunLane.mockImplementationOnce(() => new Promise((resolve) => {
+      failLaunch = () => resolve({ runDirectories: [], passingFailure: REASON })
+    }))
+    const store = await moveOutside(2)
+    await store.updateTicket(PROJECT_PATH, 'ticket-1', { laneId: 'idea' })
+    failLaunch()
+    await settle()
+    expect(store.notice).toContain("couldn't start #8 in")
+    expect(Object.keys(store.launchRetries)).toEqual(['ticket-2'])
+  })
+
+  it('does not ask for Retry when the ticket left during the launch', async () => {
+    let failLaunch = () => {}
+    api.autoRunLane.mockImplementationOnce(() => new Promise((resolve) => {
+      failLaunch = () => resolve({ runDirectories: [], passingFailure: REASON })
+    }))
+    const store = await moveOutside()
+    await store.updateTicket(PROJECT_PATH, 'ticket-1', { laneId: 'idea' })
+    failLaunch()
+    await settle()
+    expect(store.error).toBe(`Full auto couldn't start #7 in In Development.\n${REASON}`)
+  })
+
+  it('keeps a ticket launching in its new lane when the old lane finishes', async () => {
+    let finishLaunch = () => {}
+    api.autoRunLane.mockImplementationOnce(() => new Promise((resolve) => {
+      finishLaunch = () => resolve({ runDirectories: ['/x'] })
+    }))
+    const store = await moveOutside()
+    store.launching[launchKey('ticket-1', 'prd')] = true
+    finishLaunch()
+    await settle()
+    expect(store.launching).toEqual({ [launchKey('ticket-1', 'prd')]: true })
+  })
+
   it('hands over to the lane orchestrator that is already open', async () => {
     api.autoRunLane.mockImplementationOnce(failsForNow)
     await moveOutside()
@@ -212,7 +261,7 @@ describe('automatic retry (#389)', () => {
     store.autoRunning[runKey] = true
     await vi.advanceTimersByTimeAsync(MINUTE)
     expect(api.autoRunLane).toHaveBeenCalledTimes(1)
-    expect(store.launching['ticket-1']).toBe(true)
+    expect(store.launching[launchKey('ticket-1', 'dev')]).toBe(true)
 
     store.autoRunning[runKey] = false
     store.startDeferredHandoffs(runKey)
@@ -228,7 +277,7 @@ describe('Retry and Start (#389)', () => {
     store.state = stateWithTicketsIn('dev')
     const first = store.startLaneAgent(PROJECT_PATH, 'ticket-1')
     const second = store.startLaneAgent(PROJECT_PATH, 'ticket-1')
-    expect(store.launching['ticket-1']).toBe(true)
+    expect(store.launching[launchKey('ticket-1', 'dev')]).toBe(true)
     await Promise.all([first, second])
     await settle()
 
@@ -237,6 +286,19 @@ describe('Retry and Start (#389)', () => {
     expect(terminalId).toBe('iterm2')
     expect(useWorktrees).toBe(true)
     expect(launches).toHaveLength(1)
+    expect(store.launching).toEqual({})
+  })
+
+  it.each<[string, Partial<Ticket>]>([
+    ['finished elsewhere', { agentRun: { at: '2030-01-01T00:00:00.000Z', startedAt: '2030-01-01T00:00:00.000Z', laneId: 'dev', output: '', status: 'succeeded', mode: 'terminal', sessionId: 's' } }],
+    ['lost Full auto', { fullAuto: false }]
+  ])('starts nothing for a ticket that %s since the card was drawn', async (_name, patch) => {
+    api.autoRunLane.mockRejectedValueOnce(new Error('Unknown terminal'))
+    const store = await moveOutside()
+    changeOutside(store, 'ticket-1', patch)
+    await store.startLaneAgent(PROJECT_PATH, 'ticket-1')
+    await settle()
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
     expect(store.launching).toEqual({})
   })
 
@@ -266,6 +328,32 @@ describe('Retry and Start (#389)', () => {
     expect(store.notice).toBe("Didn't start #7: its agent tab is already open in iTerm2.")
     expect(ticketsOf(store)[0].agentRun?.status).toBe('failed')
     expect(store.launching).toEqual({})
+  })
+
+  it('remembers the machine a ticket last ran on when its next lane is blocked', async () => {
+    const lastRun = { at: '2026-01-01T00:00:00.000Z', laneId: 'prd', output: '', status: 'succeeded', mode: 'terminal', host: 'last-box' } as const
+    const onBlockedLane = (laneId: string) => {
+      const state = stateWithTicketsIn(laneId)
+      const board = getBoard(state, PROJECT_PATH)
+      board.tickets[0].agentRun = { ...lastRun }
+      board.lanes[2].autoRunHost = 'blocked-box'
+      return state
+    }
+    api.listMachines.mockResolvedValue({
+      machines: [], sshConfigPath: '', configHosts: ['last-box', 'blocked-box'], remoteRepoPaths: { [PROJECT_PATH]: { 'last-box': '~/app' } }
+    })
+    const store = useProjectsStore()
+    store.state = onBlockedLane('prd')
+    api.refreshProjectState.mockResolvedValueOnce(onBlockedLane('dev'))
+    await store.refresh()
+    await settle()
+    expect(ticketsOf(store)[0].agentRun).toMatchObject({ status: 'failed', host: 'last-box' })
+    expect(store.error).toContain('Set the remote repo path for blocked-box.')
+
+    await store.updateLane(PROJECT_PATH, 'dev', { autoRunHost: '' })
+    await store.startLaneAgent(PROJECT_PATH, 'ticket-1')
+    await settle()
+    expect(api.autoRunLane.mock.calls[0][2][0].machine).toBe('last-box')
   })
 
   it('launches when the terminal cannot be checked', async () => {

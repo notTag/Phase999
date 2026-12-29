@@ -915,7 +915,8 @@ export const useProjectsStore = defineStore('projects', {
     // the main process's diff baseline equal to the state the renderer holds.
     // The previous state is read inside the queued callback, not before it is
     // queued, so each outside move shows up in exactly one diff.
-    async refresh() {
+    async refresh(): Promise<boolean> {
+      let succeeded = true
       let handoffs: ProjectHandoffs[] = []
       saveQueue = saveQueue
         .catch(() => undefined)
@@ -928,9 +929,11 @@ export const useProjectsStore = defineStore('projects', {
       try {
         await saveQueue
       } catch (error) {
+        succeeded = false
         this.error = error instanceof Error ? error.message : String(error)
       }
       void this.startFullAutoHandoffs(handoffs)
+      return succeeded
     },
 
     async adoptFreshState(freshState: Phase999State): Promise<ProjectHandoffs[]> {

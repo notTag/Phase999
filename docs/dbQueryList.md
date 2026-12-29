@@ -7903,3 +7903,18 @@ pt ticket pr 389 --url <pr url> --state open
 pt ticket move 389 --to in-pr --from in-development
 pt ticket get 389 --fields lane_id,pull_request_url,pull_request_state
 ```
+
+## 2026-12-29 — ticket #389 Merge Request Review lane (session a5d70765)
+No app queries changed.
+```sql
+SELECT id, lane_id, full_auto, agent_run_json FROM tickets WHERE project_path='<project>' AND number=389;
+SELECT id, name FROM swim_lanes WHERE project_path='<project>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<project>' AND (number>=396 OR title LIKE '%hand-off%' OR title LIKE '%handoff%' OR title LIKE '%refresh%' OR title LIKE '%stale%') ORDER BY number;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<project>' AND (title LIKE '%clon%' OR description LIKE '%git clone%');
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+SELECT number, lane_id, title, length(description) FROM tickets WHERE title LIKE 'BUG: a remote clone that was cut off%';
+```
+```
+pt ticket create --title "BUG: a remote clone that was cut off is used as a finished repository" --lane <backlog id> --description-file <scratchpad>/clone.md
+```

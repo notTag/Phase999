@@ -70,9 +70,8 @@ import {
   type Ticket,
   type TicketAgentRun
 } from '@/shared/projectTypes'
+import { launchKey } from '@/shared/launchProblem'
 
-// One autoRunLane call per lane, worktree choice and retry count, so a lane with worktrees
-// off only creates worktrees for tickets that already have one.
 const groupByLaunch = (toLaneHandoffs: LaneHandoff[]): LaneHandoff[][] => {
   const groups = new Map<string, LaneHandoff[]>()
   for (const handoff of toLaneHandoffs) {
@@ -130,12 +129,16 @@ const takeDeferredHandoffs = (runKey: string): ProjectHandoffs | undefined => {
   return deferred
 }
 
-const markLaunching = (store: ProjectsStore, tickets: Ticket[]) => {
-  for (const ticket of tickets) store.launching[ticket.id] = true
+const launchKeysIn = (laneId: string, tickets: Ticket[]) => tickets.map(({ id }) => launchKey(id, laneId))
+
+const handoffLaunchKeys = (handoffs: LaneHandoff[]) => handoffs.map(({ ticket, toLane }) => launchKey(ticket.id, toLane.id))
+
+const markLaunching = (store: ProjectsStore, launchKeys: string[]) => {
+  for (const key of launchKeys) store.launching[key] = true
 }
 
-const unmarkLaunching = (store: ProjectsStore, tickets: Ticket[]) => {
-  for (const ticket of tickets) delete store.launching[ticket.id]
+const unmarkLaunching = (store: ProjectsStore, launchKeys: string[]) => {
+  for (const key of launchKeys) delete store.launching[key]
 }
 
 export interface LaunchFailure {
@@ -249,14 +252,13 @@ const launchHandoffGroup = async (
         status: 'failed',
         succeeded: false,
         mode: 'terminal',
-        host: machineOf(ticket)
+        host: ticket.agentRun?.host
       }
     ])
     const blockers = new Set(blockedRuns.map(([, run]) => run.output))
     await store.updateBoardForHandoff(projectPath, agentRunsUpdate(new Map(blockedRuns)))
     store.noteFailedHandoffs(projectPath, blockedHandoffs, { reason: [...blockers].join('\n'), canPass: false })
   }
-  // Dropped, not deferred: the running agent owns the ticket.
   const laneHandoffs = startableHandoffs.filter((handoff) => !blockedHandoffs.includes(handoff))
   const skippedNotice = skippedRunsNotice(skipped, toLane.name)
   if (laneHandoffs.length === 0) {
@@ -333,23 +335,21 @@ const launchHandoffGroup = async (
   return laneHandoffs
 }
 
-// Launched after the queue settles rather than inside it, so a slow
-// worktree fetch never holds up saves.
 export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoffs: ProjectHandoffs[]): Promise<void> {
   if (projectHandoffs.length === 0) return
-  const handedOffTickets = projectHandoffs.flatMap(({ handoffs }) => handoffs.map(({ ticket }) => ticket))
-  const underWayTicketIds = new Set<string>()
-  markLaunching(store, handedOffTickets)
+  const launchKeys = projectHandoffs.flatMap(({ handoffs }) => handoffLaunchKeys(handoffs))
+  const underWayKeys = new Set<string>()
+  markLaunching(store, launchKeys)
   try {
     await useMachinesStore().loadOnce().catch(() => undefined)
     for (const { projectPath, handoffs } of projectHandoffs) {
       for (const groupedHandoffs of groupByLaunch(handoffs)) {
         const underWay = await launchHandoffGroup(store, projectPath, groupedHandoffs)
-        for (const { ticket } of underWay) underWayTicketIds.add(ticket.id)
+        for (const key of handoffLaunchKeys(underWay)) underWayKeys.add(key)
       }
     }
   } finally {
-    unmarkLaunching(store, handedOffTickets.filter((ticket) => !underWayTicketIds.has(ticket.id)))
+    unmarkLaunching(store, launchKeys.filter((key) => !underWayKeys.has(key)))
   }
 }
 
@@ -417,7 +417,8 @@ export async function autoRunLane(
   store.autoRunning[runKey] = true
   const updateBoard = isHandoff ? store.updateBoardForHandoff : store.updateBoard
   const launchedTickets = launches.map(({ ticket }) => ticket)
-  markLaunching(store, launchedTickets)
+  const launchKeys = launchKeysIn(laneId, launchedTickets)
+  markLaunching(store, launchKeys)
   const claimsLead = claimLeadLaunch(path, Boolean(leadOrchestrator))
   // Recorded before any tab opens, so a session that dies straight away
   // still leaves its id behind to resume from.
@@ -548,7 +549,7 @@ export async function autoRunLane(
     return false
   } finally {
     store.autoRunning[runKey] = false
-    unmarkLaunching(store, launchedTickets)
+    unmarkLaunching(store, launchKeys)
     releaseLeadLaunch(path, claimsLead)
     store.startDeferredHandoffs(runKey)
   }
@@ -573,7 +574,8 @@ export async function autoRunLaneHeadless(
   const laneName = store.board(path).lanes.find((lane) => lane.id === laneId)?.name ?? laneId
   const skippedNotice = skippedRunsNotice(alreadyRunning, laneName)
   const startableTickets = startable.map(({ ticket }) => ticket)
-  markLaunching(store, startableTickets)
+  const launchKeys = launchKeysIn(laneId, startableTickets)
+  markLaunching(store, launchKeys)
   const claimsLead = claimLeadLaunch(path, Boolean(leadOrchestrator))
   const startsOnlyOrchestrators = entries.length === 0 && orchestrator !== undefined
   try {
@@ -621,7 +623,7 @@ export async function autoRunLaneHeadless(
     return false
   } finally {
     store.autoRunning[runKey] = false
-    unmarkLaunching(store, startableTickets)
+    unmarkLaunching(store, launchKeys)
     releaseLeadLaunch(path, claimsLead)
     store.startDeferredHandoffs(runKey)
   }
@@ -864,7 +866,7 @@ export function startDeferredHandoffs(store: ProjectsStore, runKey: string): voi
   })
   const waitingTicketIds = new Set(stillWaiting.map(({ ticket }) => ticket.id))
   const droppedHandoffs = deferred.handoffs.filter(({ ticket }) => !waitingTicketIds.has(ticket.id))
-  unmarkLaunching(store, droppedHandoffs.map(({ ticket }) => ticket))
+  unmarkLaunching(store, handoffLaunchKeys(droppedHandoffs))
   if (stillWaiting.length === 0) return
   void store.startFullAutoHandoffs([{ projectPath: deferred.projectPath, handoffs: stillWaiting }])
 }

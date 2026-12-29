@@ -294,6 +294,11 @@ const cloneFailureMessage = (error: unknown, displayPath: string) => {
   return stderr || `git clone timed out or lost the connection. Remove ${displayPath} if it was left behind`
 }
 
+const SSH_CONNECTION_FAILURE_EXIT_CODE = 255
+
+const cloneMayStillBeRunning = (error: unknown) =>
+  hitTimeLimit(error as CommandError) || (error as { code?: unknown }).code === SSH_CONNECTION_FAILURE_EXIT_CODE
+
 export const ensureRemoteRepository = async (
   remotePath: string,
   runner: MachineRunner,
@@ -306,7 +311,9 @@ export const ensureRemoteRepository = async (
   try {
     await runner.run(cloneArgs, { timeoutMs: CLONE_TIMEOUT_MS })
   } catch (error) {
-    throw new Error(`Could not clone origin into ${displayPath} — ${cloneFailureMessage(error, displayPath)}`, { cause: error })
+    const cloneFailure = `Could not clone origin into ${displayPath} — ${cloneFailureMessage(error, displayPath)}`
+    if (cloneMayStillBeRunning(error)) throw new Error(cloneFailure)
+    throw new Error(cloneFailure, { cause: error })
   }
   return 'cloned'
 }

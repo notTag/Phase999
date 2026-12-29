@@ -62,7 +62,7 @@ const {
   autoRunDefaults
 } = useBoardContext()
 
-const { launchProblemOf, startLaneAgent } = useLaunchProblems()
+const { isLaunching, launchProblemOf, startLaneAgent } = useLaunchProblems()
 
 const boardColumns = computed(() => laneColumns(board.value.lanes))
 
@@ -323,7 +323,7 @@ defineExpose({
             :full-auto="isFullAuto(ticket)"
             :ready-lane-name="readyLaneNameByTicketId.get(ticket.id)"
             :assignee-name="assigneeName(ticket.assigneeId)"
-            :launching="store.launching[ticket.id]"
+            :launching="isLaunching(ticket)"
             :launch-problem="launchProblemOf(ticket)"
             @start-agent="startLaneAgent"
             @open="emit('openTicket', $event)"

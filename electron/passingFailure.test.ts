@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { canFailurePass, PassingFailure } from './passingFailure.js'
-import { freshMainRef, repositoryRootOf, type MachineRunner } from './ticketWorktree.js'
+import { ensureRemoteRepository, freshMainRef, repositoryRootOf, type MachineRunner } from './ticketWorktree.js'
 
 const commandFailure = (stderr: string, details = {}) =>
   Object.assign(new Error('Command failed: git fetch'), { code: 128, killed: false, signal: null, stderr, ...details })
@@ -72,5 +72,15 @@ describe('canFailurePass (#389)', () => {
     const failureOf = (error: Error) => repositoryRootOf('/x', runnerFailingOn('rev-parse', error)).catch((failure: unknown) => failure)
     expect(canFailurePass(await failureOf(timedOut))).toBe(true)
     expect(canFailurePass(await failureOf(commandFailure('fatal: not a git repository')))).toBe(false)
+  })
+
+  it('does not repeat a clone that may still be running on the machine', async () => {
+    const cloneFailure = (error: Error) => {
+      const runner = { ...runnerFailingOn('clone', error), run: async () => Promise.reject(error) }
+      return ensureRemoteRepository('/repo', runner, async () => 'https://github.com/a/b').catch((failure: unknown) => failure)
+    }
+    expect(canFailurePass(await cloneFailure(timedOut))).toBe(false)
+    expect(canFailurePass(await cloneFailure(commandFailure('Connection closed by remote host', { code: 255 })))).toBe(false)
+    expect(canFailurePass(await cloneFailure(commandFailure('fatal: Could not resolve host: github.com')))).toBe(true)
   })
 })

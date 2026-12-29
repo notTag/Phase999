@@ -1414,3 +1414,16 @@ None
 	- Answer (Development agent): no. A lane this window wrote never counts as an outside move
 - Was a successful launch tested in the real app?
 	- Answer (Development agent): no, only in unit tests, because it would open a real agent tab. Failure, retry, Retry, Start and both labels were checked in an isolated copy of the app
+
+## Ticket #389, Merge Request Review lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- What does a due retry do when the board can't be read?
+	- Answer (Merge Request Review agent): it waits another minute and checks again, so it can't start a ticket another window already started
+- Is a remote clone that hit its time limit retried?
+	- Answer (Merge Request Review agent): no, although the PRD lists time limits as a cause that can pass. git may still be cloning on the machine, and the retry would accept the unfinished folder. #408 fixes the clone itself
