@@ -3,6 +3,7 @@ import { type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } f
 import { isFullAuto, laneHasAgentWork, promptRules, rulesToPrompt, standingAnswersSection, withGlobalRules } from './moveRules.js'
 import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext, withDatabasePathReplaced, withLiveDatabasePath } from './agents.js'
 import { plural } from './github.js'
+import { RELEASE_LANE_ID } from './release.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
 import { type AutoRunLaunchEntry, type HeadlessOrchestratorLaunch, type TerminalTab, HEADLESS_AUTO_RUN_ID, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
 
@@ -246,8 +247,10 @@ const FOLLOWED_TICKETS_PLACEHOLDER = '<FOLLOWED>'
 
 const watchedTicketsWhere = (projectPath: string, laneId: string): string => {
   const laneLiteral = sqlStringLiteral(laneId)
-  const runningInLane = `(lane_id = ${laneLiteral} AND json_extract(agent_run_json, '$.laneId') = ${laneLiteral})`
-  return `WHERE project_path = ${sqlStringLiteral(projectPath)} AND (${runningInLane} OR number IN (${FOLLOWED_TICKETS_PLACEHOLDER}));`
+  const startedInLane = `json_extract(agent_run_json, '$.laneId') = ${laneLiteral}`
+  const belongsToLane = laneId === RELEASE_LANE_ID ? `(${startedInLane} OR pull_request_state = 'merged')` : startedInLane
+  const watchedInLane = `(lane_id = ${laneLiteral} AND ${belongsToLane})`
+  return `WHERE project_path = ${sqlStringLiteral(projectPath)} AND (${watchedInLane} OR number IN (${FOLLOWED_TICKETS_PLACEHOLDER}));`
 }
 
 const warpTabSection = (context: OrchestratorPromptContext, laneId: string): string => {

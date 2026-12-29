@@ -8427,3 +8427,30 @@ PRAGMA integrity_check;
 pt ticket pr 389 --url <pr url> --state merged
 pt ticket move 389 --to in-dev --from in-pr
 ```
+
+## 2026-12-29 — ticket #390 In Development lane (session f2840952)
+App query changed: `watchedTicketsWhere` in `src/shared/orchestrator.ts` (ticket, Warp and headless queries), Release lane only:
+```sql
+... WHERE project_path='<project>' AND ((lane_id='in-dev' AND (json_extract(agent_run_json,'$.laneId')='in-dev' OR pull_request_state='merged')) OR number IN (<FOLLOWED>));
+```
+On the live database:
+```sql
+SELECT current_agent_orchestrator_prompt FROM swim_lanes WHERE project_path='<project>' AND id='in-dev';
+SELECT number, lane_id, version, pull_request_state, json_extract(agent_run_json,'$.laneId'), pull_request_url FROM tickets WHERE project_path='<project>' AND (lane_id='in-dev' OR version IN ('0.16.0','0.15.0')) ORDER BY number DESC LIMIT 40;
+SELECT id, number, title, lane_id AS laneId, description, branch_name AS branchName, pull_request_url AS pullRequestUrl FROM tickets WHERE project_path='<project>' AND lane_id='in-dev';
+SELECT number, json_extract(agent_run_json,'$.tabTitle') AS tab_title FROM tickets WHERE project_path='<project>' AND ((lane_id='in-dev' AND (json_extract(agent_run_json,'$.laneId')='in-dev' OR pull_request_state='merged')) OR number IN (0));
+```
+```
+pt ticket pr 390 --url <pr url> --state open
+pt ticket move 390 --to in-pr --from in-development
+pt ticket get 390 --fields lane_id,pull_request_url,pull_request_state
+```
+On an isolated `bun run test-app` copy, never the live database:
+```sql
+PRAGMA table_info(projects); PRAGMA table_info(swim_lanes); PRAGMA table_info(tickets);
+SELECT path, name FROM projects WHERE path LIKE '%pt-test-app%';
+SELECT project_path, id, name, position FROM swim_lanes WHERE project_path LIKE '%release-t390';
+INSERT INTO swim_lanes(id,project_path,name,agent_prompt,agent_file_path,position) VALUES (...);
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,pull_request_url,pull_request_state) VALUES (...);
+SELECT number, lane_id, version FROM tickets WHERE id LIKE 't390-%';
+```

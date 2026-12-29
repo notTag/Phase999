@@ -1760,3 +1760,22 @@ None
 	- Answer (review agent): nothing is closed, and the row says to reopen the window
 - What does × do on a headless run without a session id?
 	- Answer (review agent): it says the app can't end it. #388 covers ending those
+
+## Ticket #390, In Development lane, 2026-12-29
+
+### Open
+
+None
+
+### Answered
+
+- Is the saved Release prompt changed in this lane?
+	- Answer (Development agent, from the PRD): no. It is applied once the code is merged. The text is in `docs/prd/t390-release-lane-prompt.md`
+- What if a new version would hold only tickets that already shipped?
+	- Answer (Development agent): the check is blocked with "No ticket is ready". It can only happen when the version on main has no tag, because otherwise those tickets are stamped first
+- Does a shipped ticket need a feature map entry or a merge commit on main?
+	- Answer (Development agent): no. Both checks are for what gets built
+- Does "Run again" start by itself when a ticket's version changed since the stopped run?
+	- Answer (Development agent): no. It shows the confirm view, as it does for a changed batch
+- Was it checked against the real board?
+	- Answer (Development agent): yes, read-only. All seven tickets from the ticket count as unreleased, and the button would resume v0.17.0 with every ticket in the lane. The dialog was checked in an isolated copy of the app

@@ -542,6 +542,121 @@ describe('release service', { timeout: 30_000 }, () => {
     expect(tickets.map(({ laneId, version }) => [laneId, version])).toEqual([['in-production', '1.1.0'], ['in-dev', undefined]])
   })
 
+  describe('tickets that already shipped (#390)', () => {
+    const publishVersion = (version: string) => {
+      setVersion(version)
+      releases.push(releaseWith(releases.length + 60, `v${version}`, INSTALLERS, false))
+    }
+    const versionByTicket = () => Object.fromEntries(tickets.map(({ number, version }) => [number, version]))
+    const shippedByTicket = (check: ReleaseCheck) =>
+      Object.fromEntries(check.tickets.map(({ number, shippedVersion }) => [number, shippedVersion]))
+
+    it('stamps tickets from two published versions with their own versions and builds nothing', async () => {
+      mergeTicket(1)
+      publishVersion('1.9.0')
+      mergeTicket(2)
+      publishVersion('1.10.0')
+      const { check, run } = await releaseNow()
+      expect(check).toMatchObject({ position: 'stamp-only', version: '1.10.0' })
+      expect(run.status).toBe('released')
+      expect(commandsRun).toEqual([])
+      expect(versionByTicket()).toEqual({ 1: '1.9.0', 2: '1.10.0' })
+      expect(lanesOfTickets()).toEqual(['in-production', 'in-production'])
+    })
+
+    it('treats a ticket that is only in an unpublished tag as unreleased', async () => {
+      mergeTicket(1)
+      setVersion('1.1.0')
+      addDraft('1.1.0')
+      const check = await createService().check(projectPath)
+      expect(check).toMatchObject({ position: 'resume', version: '1.1.0' })
+      expect(shippedByTicket(check)).toEqual({ 1: undefined })
+    })
+
+    it('skips unpublished and unrelated tags when it looks for the version', async () => {
+      mergeTicket(1)
+      setVersion('1.1.0')
+      git('tag', 'nightly')
+      releases.push(releaseWith(59, 'nightly', [], false))
+      publishVersion('1.2.0')
+      const { run } = await releaseNow()
+      expect(run.status).toBe('released')
+      expect(versionByTicket()).toEqual({ 1: '1.2.0' })
+    })
+
+    it('releases a mixed batch without asking shipped tickets for a feature map entry', async () => {
+      mergeCommits[1] = commitFile('code.ts', '1', 'feat: no entry')
+      tickets.push(ticket(1))
+      publishVersion('1.0.1')
+      git('push', '--follow-tags')
+      mergeTicket(2)
+      setVersion('1.1.0')
+      const { check, run } = await releaseNow()
+      expect(check).toMatchObject({ position: 'resume', version: '1.1.0' })
+      expect(shippedByTicket(check)).toEqual({ 1: '1.0.1', 2: undefined })
+      expect(run.failure).toBeUndefined()
+      expect(versionByTicket()).toEqual({ 1: '1.0.1', 2: '1.1.0' })
+    })
+
+    it('offers the new batch once the shipped tickets have moved', async () => {
+      mergeTicket(1)
+      publishVersion('1.1.0')
+      git('push', '--follow-tags')
+      mergeTicket(2)
+      const service = createService()
+      await releaseNow(service)
+      expect(versionByTicket()).toEqual({ 1: '1.1.0', 2: undefined })
+      const next = await service.check(projectPath)
+      expect(next).toMatchObject({ position: 'new-batch', version: '1.2.0', blockers: [] })
+      expect(next.tickets.map(({ number }) => number)).toEqual([2])
+    })
+
+    it('never builds a new version when every ready ticket already shipped', async () => {
+      mergeTicket(1)
+      publishVersion('1.1.0')
+      git('tag', '-d', 'v1.0.0')
+      releases = releases.filter((release) => release.tag_name !== 'v1.0.0')
+      commitFile('package.json', git('show', 'HEAD~2:package.json'), 'chore: back to an untagged version')
+      const check = await createService().check(projectPath)
+      expect(check.position).toBe('new-batch')
+      expect(blockerTitles(check)).toContain('No ticket is ready. Merge a pull request first.')
+    })
+
+    it('keeps versions already written when a later one fails, and finishes on the next run', async () => {
+      mergeTicket(1)
+      publishVersion('1.1.0')
+      mergeTicket(2)
+      publishVersion('1.2.0')
+      const setLane = (number: number, laneId: string) => {
+        tickets = tickets.map((candidate) => (candidate.number === number ? { ...candidate, laneId } : candidate))
+      }
+      onTicketsMoved.mockImplementationOnce(() => setLane(1, 'idea'))
+      const service = createService()
+      const { run } = await releaseNow(service)
+      expect(failedStepOf(run)).toBe('move-tickets')
+      expect(run.reached).toBe('published')
+      expect(versionByTicket()).toEqual({ 1: undefined, 2: '1.2.0' })
+      setLane(1, 'in-dev')
+      const again = await releaseNow(service)
+      expect(again.run.status).toBe('released')
+      expect(versionByTicket()).toEqual({ 1: '1.1.0', 2: '1.2.0' })
+    })
+
+    it('names each ticket with its own version when the board does not show it', async () => {
+      mergeTicket(1)
+      publishVersion('1.1.0')
+      mergeTicket(2)
+      publishVersion('1.2.0')
+      const undoMoves = () => {
+        tickets = tickets.map((candidate) => ({ ...candidate, laneId: 'in-dev' }))
+      }
+      onTicketsMoved.mockImplementationOnce(() => undefined).mockImplementationOnce(undoMoves)
+      const { run } = await releaseNow()
+      expect(failedStepOf(run)).toBe('confirm')
+      expect(run.failure).toEqual({ title: 'These tickets are not in Done with their own version:', detail: '#2 (1.2.0), #1 (1.1.0)' })
+    })
+  })
+
   it('refuses to start a check that another window replaced', async () => {
     mergeTicket(1)
     const service = createService()

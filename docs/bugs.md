@@ -232,3 +232,10 @@
 - Fix: `writeBoard` and `reloadAfterFailedWrite` compare stored lanes with the lanes this window held or wrote, and hand off outside moves. Launches that fail for a passing reason retry after 1, 5 and 15 minutes. Tickets show "Launch failed" or "No agent started" with a button.
 - Tests: `src/stores/launchRetries.test.ts`, `src/shared/launchProblem.test.ts`, `electron/passingFailure.test.ts`, `src/components/TicketCard.test.ts`, `src/components/board/TicketModal.test.ts`
 - Found in review, never released: a launch cleared the "launching" flag another lane had set, so a second agent could start; Retry and Start didn't re-check the ticket after the refresh; an automatic retry ran even when that refresh failed; a blocked launch replaced the ticket's last machine; the toast asked for Retry on tickets that had moved; a clone cut off by its time limit was retried and its half-finished folder accepted. All fixed, with tests in `src/stores/launchRetries.test.ts` and `electron/passingFailure.test.ts`.
+
+## #390 — The Release orchestrator skips merged tickets that have no Release run (2026-12-29)
+
+- Symptom: a merged ticket that reached Release without an agent started there shipped, but got no version and never moved to Done. The Release button stamped tickets from an older published version with the newest one.
+- Cause: the orchestrator's ticket query needs a last run started for the Release lane, and this board's saved prompt has its own copy of it. Neither the prompt nor the button looked up which version a ticket shipped in.
+- Fix: in the Release lane the query also matches tickets with a merged PR. The button stamps each ticket with the first published version that holds its merge commit. The saved prompt's new text is in `docs/prd/t390-release-lane-prompt.md`, to be applied after the merge.
+- Tests: `src/shared/orchestrator.test.ts`, `src/shared/release.test.ts`, `electron/release.test.ts`, `src/components/board/ReleaseDialog.test.ts`
