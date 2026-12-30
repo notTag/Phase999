@@ -9055,3 +9055,19 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #410 Ticket Points lane (session bcbfd55b)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #410 Idea lane entry above.
+```sql
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM pragma_table_info('tickets');
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id IN ('8e949f73-f138-4fe9-a3a2-586eec8bc9e0','prd');
+SELECT number,lane_id,labels_json,substr(description,max(1,instr(lower(description),'story point')-150),400) FROM tickets WHERE project_path='<repo>' AND (description LIKE '%story point%' OR description LIKE '%fibonacci%' OR description LIKE '%Points:%' OR description LIKE '%## Estimate%' OR labels_json LIKE '%point%') ORDER BY updated_at DESC LIMIT 6;
+SELECT number, lane_id, description FROM tickets WHERE project_path='<repo>' AND number=409;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/estimate.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' AND description NOT LIKE '%## Estimate%' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

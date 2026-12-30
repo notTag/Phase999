@@ -2253,3 +2253,16 @@ None
 	- Answer (Idea agent, assumed): also when the ticket or its run changes and when the app window regains focus, so a tab that was still opening doesn't leave the button inactive. No polling
 - Do the Open Tab modals change too?
 	- Answer (Idea agent, from the title): no, only the ticket modal
+
+## Ticket #410, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does the ticket need splitting?
+	- Answer (Ticket Points agent): no. It is 1 point, and only 3 or higher gets a split check
+- Can the tab check launch a terminal that isn't running?
+	- Answer (Ticket Points agent, from the code): no. The script returns no tabs when the app isn't running, which counts as "not found"
