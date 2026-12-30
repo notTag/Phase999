@@ -28,6 +28,7 @@ import type {
   ScanResult,
   ScriptRunRef,
   SessionWindowChoice,
+  StartRefusal,
   SwimLane,
   PublishMode,
   TerminalTab,
@@ -87,6 +88,14 @@ export const phase999Api = {
 
   settleTicketWait(id: string, awaited: number[], remaining: number[]): Promise<Ticket | null> {
     return bridge().settleTicketWait(id, toPlainJson(awaited), toPlainJson(remaining))
+  },
+
+  claimStartRequest(id: string, requestId: string): Promise<Ticket | null> {
+    return bridge().claimStartRequest(id, requestId)
+  },
+
+  saveStartRefusal(id: string, refusal: StartRefusal): Promise<Ticket | null> {
+    return bridge().saveStartRefusal(id, toPlainJson(refusal))
   },
 
   deleteTicket(id: string): Promise<void> {
