@@ -6716,3 +6716,8 @@ UPDATE swim_lanes SET name='Idea' WHERE project_path LIKE '%test-board' AND id='
 UPDATE swim_lanes SET agent_prompt='- Lane rule' WHERE project_path LIKE '%test-board' AND id='idea';
 SELECT count(*),sum(full_auto) FROM swim_lanes WHERE project_path LIKE '%test-board';
 ```
+
+## #397 release agent (session 3af62346), 2026-12-29
+```sql
+SELECT lane_id FROM tickets WHERE id='be4b255c-c264-4484-8749-2b426d022dcb';
+```
