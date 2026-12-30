@@ -10736,3 +10736,18 @@ SELECT number, lane_id, title, pull_request_url, pull_request_state, branch_name
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/t432.md') AS TEXT), lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND updated_at='<last read>' RETURNING number, lane_id, typeof(description), length(description), updated_at;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #432 Ticket Points lane (session 5041af26)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `3b60a3f0-5383-44a6-b61c-54c254a84fab`.
+```sql
+.schema tickets
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, labels_json, substr(description, max(1, instr(lower(description), 'token') - 250), 500) FROM tickets WHERE project_path = '<repo>' AND lower(description) LIKE '%token%' AND lower(description) LIKE '%point%' ORDER BY number DESC LIMIT 6;
+SELECT * FROM swim_lanes WHERE project_path = '<repo>' AND id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT number, lane_id, substr(description, instr(description, '## Estimate'), 900) FROM tickets WHERE project_path = '<repo>' AND number IN (342,401,416,434);
+SELECT l.name, v.entered_at, v.left_at FROM ticket_lane_visits v JOIN tickets t ON t.id = v.ticket_id LEFT JOIN swim_lanes l ON l.id = v.lane_id AND l.project_path = t.project_path WHERE t.project_path = '<repo>' AND t.number = 434 ORDER BY v.entered_at;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = rtrim(description, char(10)) || CAST(readfile('<scratchpad>/estimate.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND instr(description, '## Estimate') = 0 RETURNING number, lane_id, typeof(description), length(description), updated_at;
+PRAGMA integrity_check;
+```
