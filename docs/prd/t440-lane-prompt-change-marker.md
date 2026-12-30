@@ -100,5 +100,11 @@ By the In Development agent:
 - **An older read may show until a newer one ends:** it never replaces a newer one, and nothing is lost when the newer one fails
 - **API backend checked by code only:** the marker uses the same saved lanes and preferences on both backends, and the files come from local git
 
+By the Merge Request Review agent:
+- **A held key doesn't press ⚙:** closing the settings with a held Enter would have opened them again, because focus lands on ⚙
+- **A failed default branch lookup still clears the markers:** `readPromptProposals` (#425) returns no files then, the same as for a project without git. The next read brings them back, and the main process is out of scope here
+- **The settings show the last files while they read again:** the read took 68 ms in the running app, too short to click a list that then moves. Starting empty would move the fields below it instead
+- **API backend not run:** Docker's engine was down on this machine. The diff has no change under `electron/`, `server/` or in the storage calls
+
 ## Open questions
 None

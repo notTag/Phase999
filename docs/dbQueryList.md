@@ -10818,3 +10818,27 @@ SELECT path, name FROM projects WHERE path LIKE '%test-board%';
 SELECT project_path, id, name, length(agent_prompt) FROM swim_lanes WHERE project_path LIKE '%test-board%';
 PRAGMA table_info(swim_lanes);
 ```
+
+## Ticket #440, Merge Request Review lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `e33ac325-89d1-4a77-917a-c66b3d130084`. The last three run around the merge, after this entry was committed.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=440;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<test app scratch>/userdata/phase999.sqlite'  -- by `bun run test-app`, twice
+SELECT count(*) FROM tickets;  -- by `bun run test-app`, twice
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%held%' OR title LIKE '%focus%' OR description LIKE '%ignoreHeldKey%' OR description LIKE '%held key%' OR description LIKE '%key repeat%');
+.backup '<scratchpad>/db-backup.sqlite'
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) SELECT '<uuid>', '<repo>', 'af61e99e-30c1-407c-a215-d9b479ab84f9', COALESCE(MAX(number), 0) + 1, '<title>', CAST(readfile('<scratchpad>/held-key.md') AS TEXT), '<now>' FROM tickets WHERE project_path='<repo>';  -- #459, backlog
+SELECT number, lane_id, title, typeof(description) FROM tickets WHERE id='<uuid>';
+PRAGMA integrity_check;
+SELECT lane_id, move_to_lane_id, agent_run_json, pull_request_url FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+Test app's own database, a scratch copy that was deleted afterwards. The app also wrote lane prompts, preferences and projects to it through its own code.
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT id, name, substr(agent_prompt,1,60) FROM swim_lanes WHERE project_path='<scratch project>';
+```

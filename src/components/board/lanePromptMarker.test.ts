@@ -144,6 +144,17 @@ describe('Lane prompt change marker (#440)', () => {
     expect(document.activeElement).toBe(settingsButton('dev').element)
   })
 
+  it('ignores a held key on the settings button, so closing with Enter does not open them again', async () => {
+    await openBoardWith()
+    const pressEnter = (repeat: boolean) => {
+      const keydown = new KeyboardEvent('keydown', { key: 'Enter', repeat, cancelable: true })
+      settingsButton('dev').element.dispatchEvent(keydown)
+      return keydown
+    }
+    expect(pressEnter(true).defaultPrevented).toBe(true)
+    expect(pressEnter(false).defaultPrevented).toBe(false)
+  })
+
   it('reads once per open, step and close, and on focus only with no settings open', async () => {
     await openBoardWith()
     expect(readFiles).toHaveBeenCalledTimes(1)
