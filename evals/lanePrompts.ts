@@ -1,16 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-import {
-  AGENT_PROMPT_FILE_NAME,
-  isAppWrittenAgentCopy,
-  laneFolderName,
-  SWIMLANE_PROMPT_DIRECTORY,
-  withAdditionalContext,
-  type LaneMarkdownContext,
-  type SwimLane
-} from '../src/shared/projectTypes.js'
+import { readLaneMarkdownContext, resolveAgentMarkdownPath } from '../electron/agentMarkdown.js'
+import type { LaneMarkdownContext, SwimLane } from '../src/shared/projectTypes.js'
 import { REPO_ROOT, fixtureLanes } from './fixtures.js'
 import { livePromptedLanes, type LiveLane } from './trackers.js'
 
@@ -27,18 +19,12 @@ interface Checkouts {
   evalCheckout: string
 }
 
-const agentFilePathInRepo = (liveLane: LiveLane, boardCheckout: string): string => {
-  const defaultPath = path.join(SWIMLANE_PROMPT_DIRECTORY, laneFolderName(liveLane.name), AGENT_PROMPT_FILE_NAME)
-  if (!liveLane.agentFilePath) return defaultPath
-  const savedPath = path.resolve(boardCheckout, liveLane.agentFilePath)
-  return path.relative(boardCheckout, savedPath)
-}
-
-const readAgentFile = (liveLane: LiveLane, { boardCheckout, evalCheckout }: Checkouts): LaneMarkdownContext | undefined => {
-  const filePath = agentFilePathInRepo(liveLane, boardCheckout)
-  const absolutePath = path.join(evalCheckout, filePath)
-  if (!existsSync(absolutePath)) return undefined
-  return { filePath, content: readFileSync(absolutePath, 'utf8') }
+const readAgentFile = (liveLane: LiveLane, { boardCheckout, evalCheckout }: Checkouts): LaneMarkdownContext => {
+  const { name: laneName, agentFilePath } = liveLane
+  const boardFilePath = resolveAgentMarkdownPath({ kind: 'agent', projectPath: boardCheckout, laneName, filePath: agentFilePath })
+  const filePath = path.relative(boardCheckout, boardFilePath)
+  const content = readLaneMarkdownContext('agent', path.join(evalCheckout, filePath))
+  return { filePath, content }
 }
 
 export const resolveEvalLanes = (committedLanes: SwimLane[], liveLanes: LiveLane[], checkouts: Checkouts): EvalLane[] =>
@@ -77,9 +63,10 @@ export const evalLaneById = (evalLanes: EvalLane[], laneId: string): EvalLane =>
 export const agentFileContextIn = (repoPath: string, { repoRelativeAgentFile }: EvalLane): LaneMarkdownContext | undefined =>
   repoRelativeAgentFile && { ...repoRelativeAgentFile, filePath: path.join(repoPath, repoRelativeAgentFile.filePath) }
 
-export const promptShownToJudge = (repoPath: string, evalLane: EvalLane): string => {
-  const { lane } = evalLane
-  const agentFileContext = agentFileContextIn(repoPath, evalLane)
-  if (!agentFileContext || isAppWrittenAgentCopy(agentFileContext.content, lane)) return lane.agentPrompt
-  return withAdditionalContext(lane.agentPrompt, agentFileContext)
+const REAL_TRACKER_FOLDER = /Library\/Application\\? Support\/(Phase999|Project999|Project\\? Tracker)/
+
+export const refuseRealTrackerPath = (prompt: string, laneName: string): void => {
+  if (REAL_TRACKER_FOLDER.test(prompt)) {
+    throw new Error(`The ${laneName} lane's prompt or markdown file names the real ticket database, so the eval was not run.`)
+  }
 }

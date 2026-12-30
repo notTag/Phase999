@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { ticketAgentPrompt, type SwimLane } from '../../src/shared/projectTypes.js'
-import { agentFileContextIn, promptShownToJudge, resolveEvalLanes, type EvalLane } from '../lanePrompts.js'
+import { agentFileContextIn, refuseRealTrackerPath, resolveEvalLanes, type EvalLane } from '../lanePrompts.js'
 import type { LiveLane } from '../trackers.js'
 
 const BOARD_CHECKOUT = '/board/checkout'
@@ -32,6 +32,7 @@ describe('eval lane prompts (#434)', () => {
     writeInCheckout('docs/saved.md', 'Saved path text.')
     writeInCheckout('docs/copy.md', `${SAVED_PROMPT}\n`)
     writeInCheckout('docs/empty.md', '\n')
+    mkdirSync(path.join(evalCheckout, 'docs/folder.md'))
   })
 
   afterAll(() => rmSync(evalCheckout, { recursive: true, force: true }))
@@ -51,7 +52,6 @@ describe('eval lane prompts (#434)', () => {
     ticketAgentPrompt(ticket, evalLane.lane, { agentFileContext: agentFileContextIn(SANDBOX_REPO, evalLane) })
 
   const expectPrompt = (evalLane: EvalLane, expected: string) => {
-    expect(promptShownToJudge(SANDBOX_REPO, evalLane)).toBe(expected)
     expect(sentPrompt(evalLane).startsWith(`${expected}\n\nTicket #1`)).toBe(true)
   }
 
@@ -66,7 +66,7 @@ describe('eval lane prompts (#434)', () => {
     expectPrompt(evalLane, `${SAVED_PROMPT}\n\nAdditional context (from ${SANDBOX_REPO}/docs/saved.md):\nSaved path text.`)
   })
 
-  it.each(['docs/copy.md', 'docs/empty.md', 'docs/missing.md'])('adds no block for %s', (agentFilePath) => {
+  it.each(['docs/copy.md', 'docs/empty.md', 'docs/missing.md', 'docs/folder.md'])('adds no block for %s', (agentFilePath) => {
     expectPrompt(resolve(liveLane({ agentFilePath })), SAVED_PROMPT)
   })
 
@@ -78,6 +78,20 @@ describe('eval lane prompts (#434)', () => {
     const evalLane = resolve(...liveLanes)
     expect(evalLane.promptSource).toBe('committed file')
     expectPrompt(evalLane, committedLane.agentPrompt)
+  })
+
+  it.each([
+    '~/Library/Application\\ Support/Phase999/phase999.sqlite',
+    '"$HOME/Library/Application Support/Phase999/phase999.sqlite"'
+  ])('refuses a prompt that names the real tracker as %s', (databasePath) => {
+    expect(() => refuseRealTrackerPath(`Run sqlite3 ${databasePath}`, 'Idea')).toThrow('Idea')
+  })
+
+  it('accepts the sandbox database and the CLI notice', () => {
+    for (const tracker of [{ databasePath: '/sandbox/userData/phase999.sqlite' }, { cliPath: '/sandbox/ticket-cli' }]) {
+      const prompt = ticketAgentPrompt(ticket, committedLane, tracker)
+      expect(() => refuseRealTrackerPath(prompt, 'Idea')).not.toThrow()
+    }
   })
 
   it('keeps every other lane setting from the fixture board', () => {

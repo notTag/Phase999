@@ -987,7 +987,7 @@ If the prompt starts with `-`, it's prefixed with "Instructions:" so the CLI doe
   - Results: a lane × case table on stdout and `evals/results/<timestamp>.json` (gitignored).
   - The real DB is guarded: any row with the eval ticket number or a sandbox project path fails the case.
   - Prompts come from the live board when there is one: the lane's saved prompt plus its markdown file as additional context, built by `ticketAgentPrompt` like a real launch. Lanes not on the live board, or with a blank saved prompt, use the committed file. `evals/lanePrompts.ts` decides, and `promptSource` in the results JSON says which was used.
-  - With `EVAL_EXTRA_ARGS` unset, Claude may run the tracker (`sqlite3`, or the ticket CLI on the API), `git`, `gh`, `osascript`, `mise` and `rtk` (`evals/extraArgs.ts`). A value replaces that; an empty value leaves the Run button's permissions.
+  - With `EVAL_EXTRA_ARGS` unset, Claude may run the tracker (`sqlite3`, or the ticket CLI on the API), `git`, `gh`, `osascript`, `mise` and the `rtk` forms of common commands (`evals/extraArgs.ts`). A value replaces that; an empty value leaves the Run button's permissions.
 
 ---
 

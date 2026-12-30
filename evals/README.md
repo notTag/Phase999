@@ -40,12 +40,13 @@ Each case gets the prompt a live agent would get for its lane, matched to the li
 - Lane not on the live board, or its saved prompt blank: the committed file named in `fixtures/board.json`.
 - No live board on the machine: committed files for every lane.
 - App set to the API and the API can't be reached: the run stops with the error.
+- Prompt or file names the real ticket database's folder, and the app doesn't swap it for the sandbox one: the case fails before its agent starts.
 
 The live board is read from the backend the app is set to use. Only the saved prompt and the file's location come from it. Lane ids, names, next lanes, rules and Full auto stay in `fixtures/board.json`, because the cases' expected lanes depend on them. The markdown file is read from the checkout running the evals, so a file edited on a branch can be graded there. `promptSource` in the results JSON says which one each case used.
 
 ### Permissions
 
-With `EVAL_EXTRA_ARGS` unset, Claude gets `--allowedTools` for `git`, `gh`, `osascript`, `mise`, `rtk` and the tracker: `sqlite3` and `/usr/bin/sqlite3` on SQLite, the run's CLI path on the API. `rtk` is there because the RTK hook rewrites `gh …` to `rtk gh …`; the stubs still answer, since `rtk` resolves `gh` from PATH. Other agents get no default, because `--allowedTools` is a Claude flag.
+With `EVAL_EXTRA_ARGS` unset, Claude gets `--allowedTools` for `git`, `gh`, `osascript`, `mise`, a few `rtk` commands and the tracker: `sqlite3` and `/usr/bin/sqlite3` on SQLite, the run's CLI path on the API. The `rtk` ones (`git`, `gh`, `ls`, `read`, `grep`, `wc`) are there because the RTK hook rewrites `gh …` to `rtk gh …`; the stubs still answer, since `rtk` resolves `gh` from PATH. Plain `rtk` is not allowed, because `rtk proxy` runs any command, including the real `/usr/bin/osascript`. Other agents get no default, because `--allowedTools` is a Claude flag.
 
 Setting `EVAL_EXTRA_ARGS` replaces that default. An empty value leaves the Run button's own args (`-p --permission-mode acceptEdits`), which don't let headless Claude run `sqlite3`, `git` or `gh`, so cases that must move a ticket can fail.
 

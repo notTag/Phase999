@@ -2364,3 +2364,16 @@ None
 	- Answer (In Development agent, from the full eval run): the case requires `worktree_path` on the ticket, and neither the saved prompt nor the lane file asks for it. Added to #432, as the PRD says to
 - What do evals do with a live lane whose saved prompt is blank?
 	- Answer (PRD): use the committed file as the prompt
+
+## Ticket #434, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Should the default permissions allow every `rtk` command, as the PRD lists?
+	- Answer (review agent): no. `rtk proxy` runs any command, so it would get past the PRD's own rule that the real `/usr/bin/osascript` stays blocked. Only the forms the hook writes for common commands are allowed
+- What happens when a live prompt names the real ticket database?
+	- Answer (review agent): the app's own quoted path is swapped for the sandbox one, as in a real launch. Any other spelling fails the case before its agent starts

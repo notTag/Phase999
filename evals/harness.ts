@@ -27,7 +27,7 @@ import {
 } from './fixtures.js'
 import { evalExtraArgs } from './extraArgs.js'
 import { parseTrajectory } from './judge.js'
-import { agentFileContextIn, committedEvalLanes, evalLaneById, promptShownToJudge, type EvalLane } from './lanePrompts.js'
+import { agentFileContextIn, committedEvalLanes, evalLaneById, refuseRealTrackerPath, type EvalLane } from './lanePrompts.js'
 import { openApiTracker, openSqliteTracker, realTrackerStrayRows, type EvalApi, type EvalTracker, type Row } from './trackers.js'
 
 // Real path: macOS tmpdir() is a /var symlink, and the agent sees /private/var.
@@ -175,6 +175,7 @@ export const runCaseAgent = async (sandbox: Sandbox, evalCase: EvalCase) => {
     agentFileContext: agentFileContextIn(sandbox.repoPath, evalLane)
   }
   const lanePrompt = ticketAgentPrompt(ticket, lane, context)
+  refuseRealTrackerPath(lanePrompt, lane.name)
   const preamble = evalPreamble(sandbox)
   // Claude Code takes the preamble as system prompt; other CLIs have no
   // common flag for it, so it leads their prompt instead.
@@ -187,12 +188,12 @@ export const runCaseAgent = async (sandbox: Sandbox, evalCase: EvalCase) => {
   const prompt = usesClaudeFlags ? lanePrompt : `${preamble}\n\n${lanePrompt}`
   const resolvedAgent = { ...agent, command: resolveCommand(agent.command), headlessArgs }
   const agentRun = await runAgentHeadlessWithRetry(resolvedAgent, prompt, sandbox.repoPath, sandbox.searchHome)
-  if (!usesClaudeFlags) return { succeeded: agentRun.succeeded, finalMessage: agentRun.output, trajectory: [] }
+  if (!usesClaudeFlags) return { lanePrompt, succeeded: agentRun.succeeded, finalMessage: agentRun.output, trajectory: [] }
 
   const { steps, finalMessage } = parseTrajectory(agentRun.output)
   // A run that died before its result event still shows why, from the raw output.
   const finalOrRaw = finalMessage || agentRun.output
-  return { succeeded: agentRun.succeeded, finalMessage: finalOrRaw, trajectory: steps }
+  return { lanePrompt, succeeded: agentRun.succeeded, finalMessage: finalOrRaw, trajectory: steps }
 }
 
 export type CaseAgentRun = Awaited<ReturnType<typeof runCaseAgent>>
@@ -221,10 +222,9 @@ export const collectEvidence = async (sandbox: Sandbox, evalCase: EvalCase, seed
   const ticketId = ticketFromCase(evalCase).id
   const finalRow = await sandbox.tracker.readTicket(ticketId)
   const laneMoves = await sandbox.tracker.readMoves(ticketId)
-  const evalLane = evalLaneById(sandbox.evalLanes, evalCase.laneId)
   const moves = laneMoves.map(({ from, to }) => `${from} → ${to}`).join('\n') || '(none)'
   const sections: [string, string][] = [
-    ['Lane prompt the agent was given', promptShownToJudge(sandbox.repoPath, evalLane)],
+    ['Lane prompt the agent was given', agentRun.lanePrompt],
     ['Ticket before the run', ticketSnapshot(seededRow)],
     ['Ticket after the run', ticketSnapshot(finalRow)],
     ['Lane moves', moves],

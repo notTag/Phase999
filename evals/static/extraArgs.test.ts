@@ -4,7 +4,18 @@ import { DEFAULT_AGENT } from '../../src/shared/projectTypes.js'
 import { evalExtraArgs } from '../extraArgs.js'
 
 const CLI_PATH = '/sandbox/ticket-cli'
-const SHARED_ARGS = ['Bash(git:*)', 'Bash(gh:*)', 'Bash(osascript:*)', 'Bash(mise:*)', 'Bash(rtk:*)']
+const SHARED_ARGS = [
+  'Bash(git:*)',
+  'Bash(gh:*)',
+  'Bash(osascript:*)',
+  'Bash(mise:*)',
+  'Bash(rtk git:*)',
+  'Bash(rtk gh:*)',
+  'Bash(rtk ls:*)',
+  'Bash(rtk read:*)',
+  'Bash(rtk grep:*)',
+  'Bash(rtk wc:*)'
+]
 
 describe('eval agent extra args (#434)', () => {
   it('allows the SQLite tracker and the stubs when unset', () => {
