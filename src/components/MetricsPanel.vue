@@ -15,13 +15,9 @@ const loading = ref(false)
 const loadError = ref<string | null>(null)
 const rows = ref<ProjectMetrics[]>([])
 let latestRequest = 0
-// Each load runs git/gh per project; search typing changes paths per key, so
-// wait for the filters to settle before pulling.
-const RELOAD_DEBOUNCE_MS = 300
+const FILTER_SETTLE_MS = 300
 let reloadTimer: ReturnType<typeof setTimeout> | undefined
 
-// Rows are cleared first so a slow or failed pull never leaves old numbers
-// on screen looking current.
 const load = async () => {
   clearTimeout(reloadTimer)
   const request = ++latestRequest
@@ -44,18 +40,15 @@ const load = async () => {
 
 onMounted(load)
 onBeforeUnmount(() => clearTimeout(reloadTimer))
-// The old rows belong to the previous project set, so they go (and any pull
-// still in flight is dropped) the moment the paths change, not when the
-// debounced load fires.
-const scheduleReload = () => {
+const clearRowsAndReloadOnceFiltersSettle = () => {
   latestRequest++
   rows.value = []
   loadError.value = null
   loading.value = true
   clearTimeout(reloadTimer)
-  reloadTimer = setTimeout(load, RELOAD_DEBOUNCE_MS)
+  reloadTimer = setTimeout(load, FILTER_SETTLE_MS)
 }
-watch(() => props.projectPaths.join('\n'), scheduleReload)
+watch(() => props.projectPaths.join('\n'), clearRowsAndReloadOnceFiltersSettle)
 
 const projectsWithoutClosingLanes = computed(() => rows.value.filter((row) => !row.hasClosingLanes))
 
@@ -70,14 +63,12 @@ const totals = computed(() => {
   })
   const agentCounts = rows.value.map((row) => row.agentsRunning)
   const agentsKnown = agentCounts.every((count) => count !== null)
-  // A repo that failed would make the sum look complete when it isn't. Rows
-  // with no repo have nothing to count, so they don't block the total.
-  const prsKnown = rows.value.every((row) => !row.prs || 'open' in row.prs)
+  const noRepoFailedToLoad = rows.value.every((row) => !row.prs || 'open' in row.prs)
   const prsOpen = sumOf(prRows.map((prs) => prs.open))
   const prsMerged = sumWindows(prRows.map((prs) => prs.merged))
   return {
     closed: sumWindows(rows.value.map((row) => row.closed)),
-    prs: prsKnown ? { open: prsOpen, merged: prsMerged } : null,
+    prs: noRepoFailedToLoad ? { open: prsOpen, merged: prsMerged } : null,
     agentsRunning: agentsKnown ? sumOf(agentCounts as number[]) : null
   }
 })

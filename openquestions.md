@@ -2628,3 +2628,14 @@ None.
 	- Answer (development agent): not in the mock's 2.75rem columns, by 2px. The Year column is 3rem
 - What happens to `Design/2.1-metrics-popover.png`?
 	- Answer (development agent): replaced by `Design/screenshots/2.1-dashboard-metrics.png`, a capture of the built section
+
+## Ticket #433, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Do the review or the app checks need a change to the feature?
+	- Answer (review agent): no. Code review and security review had no findings. Only comments were removed from `MetricsPanel.vue`, with clearer names in their place

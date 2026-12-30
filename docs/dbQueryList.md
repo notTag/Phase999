@@ -9490,3 +9490,14 @@ The app checks ran on empty throwaway databases (deleted after), where only the 
 DELETE FROM user_paths WHERE kind = 'scan';
 INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<scratch>/projects' FROM users;
 ```
+
+## 2026-12-30 — ticket #433 Merge Request Review lane (session a0b472d4)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `3c95918e-b00d-4ecf-acfb-2a5d31bd2412`.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=433;
+SELECT lane_id, pull_request_url, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+`bun run test-app --ticket 433` ran once. It backed up the live database and wrote only to its copy (deleted after).
