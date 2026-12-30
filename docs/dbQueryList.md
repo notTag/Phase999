@@ -9141,6 +9141,11 @@ Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>
 ```sql
 .schema agents / .schema swim_lanes  -- read-only
 -- by `bun run test-app --ticket <ticket>`: .backup of the live DB to a scratch copy; SELECT count(*) FROM tickets; SELECT the ticket's agent_run_json spaceId
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT id,lane_id,title,pull_request_url,pull_request_state,branch_name,worktree_path,move_to_lane_id FROM tickets WHERE project_path='<repo>' AND number=403;
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+UPDATE tickets SET lane_id='in-pr', pull_request_url='https://github.com/notTag/Phase999/pull/418', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number,lane_id,pull_request_url;
+PRAGMA integrity_check;
 ```
 Scratch copy only (deleted after): scan path changes in `user_paths`, `INSERT` of 4 lanes and 8 test tickets on throwaway boards, `UPDATE` of lane runner fields, `UPDATE tickets SET agent_run_json=NULL` between runs, `SELECT` of run states.
 
