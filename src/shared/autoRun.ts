@@ -376,6 +376,7 @@ export interface HeadlessAutoRunEntry {
   sessionName?: string
   orchestratorFailedPrompt?: string
   machine?: string
+  rebuiltFor?: (ticket: Ticket) => HeadlessAutoRunEntry
 }
 
 export type HeadlessOrchestratorStatus = 'running' | 'failed' | 'stopped' | 'ended'
@@ -433,10 +434,12 @@ export const buildHeadlessAutoRunEntry = (
   ticket: Ticket,
   lane: SwimLane,
   context: TicketPromptContext,
-  useWorktrees: boolean
+  useWorktrees: boolean,
+  queuedEntry?: HeadlessAutoRunEntry
 ): HeadlessAutoRunEntry => {
-  const { branchName, ticketAsRun } = ticketAsAutoRun(ticket, useWorktrees)
-  const sessionName = ticketSessionName(ticket, lane)
+  const ticketOnBranch = queuedEntry ? { ...ticket, branchName: queuedEntry.branchName } : ticket
+  const { branchName, ticketAsRun } = ticketAsAutoRun(ticketOnBranch, useWorktrees)
+  const sessionName = queuedEntry?.sessionName ?? ticketSessionName(ticket, lane)
   const headlessContext = { ...context, headlessSessionName: sessionName }
   const prompt = ticketAgentPrompt(ticketAsRun, lane, headlessContext)
   if (!context.orchestratorName) return { ticket, prompt, branchName, sessionName }
@@ -520,7 +523,11 @@ export const skippedRunsNotice = (skipped: Ticket[], laneName: string): string |
 
 export const joinNotices = (...notices: (string | null)[]): string | null => {
   const shown = notices.filter((notice): notice is string => Boolean(notice))
-  return shown.length > 0 ? shown.join(' ') : null
+  if (shown.length === 0) return null
+  return shown.reduce((joined, notice) => {
+    const needsFullStop = notice.startsWith('Skipped ') && /[^.…]$/.test(joined)
+    return `${joined}${needsFullStop ? '.' : ''} ${notice}`
+  })
 }
 
 // Dragging a checked card carries every checked ticket the user can see;

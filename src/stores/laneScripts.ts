@@ -17,6 +17,7 @@ import {
 } from '@/shared/projectTypes'
 import { useMachinesStore } from '@/stores/machines'
 import type { ProjectsStore } from '@/stores/projects'
+import type { HeadlessTurn } from '@/stores/startQueue'
 
 export const SCRIPT_INTERRUPTED_OUTPUT = 'The script ended before it finished. Run starts it again.'
 
@@ -88,18 +89,27 @@ const scriptEndNotice = ({ number }: Ticket, { exitCode, stopped }: ScriptFinish
   return `Script finished #${number} with exit code ${exitCode}.`
 }
 
+export interface TicketScriptRunOptions {
+  cwd?: string
+  spaceId?: number
+  runId?: string
+  turn?: HeadlessTurn
+}
+
 export async function runTicketScript(
   store: ProjectsStore,
   projectPath: string,
   ticket: Ticket,
   laneId: string,
-  { cwd, spaceId }: { cwd?: string; spaceId?: number } = {}
+  { cwd, spaceId, runId = crypto.randomUUID(), turn }: TicketScriptRunOptions = {}
 ): Promise<void> {
   if (store.agentRunning[ticket.id]) return
   store.agentRunning[ticket.id] = true
-  const runId = crypto.randomUUID()
   const startedAt = new Date().toISOString()
-  const runningRecord: TicketAgentRun = {
+  const saveRun = (agentRun: TicketAgentRun) => store.updateTicket(projectPath, ticket.id, { agentRun })
+  const saveRunKeepingError = (agentRun: TicketAgentRun) => store.saveAgentRunKeepingError(projectPath, ticket.id, agentRun)
+  const saveStart = turn ? saveRunKeepingError : saveRun
+  let runningRecord: TicketAgentRun = {
     at: startedAt,
     startedAt,
     laneId,
@@ -112,18 +122,25 @@ export async function runTicketScript(
     spaceId
   }
   try {
-    await store.updateTicket(projectPath, ticket.id, { agentRun: runningRecord })
-    const finish = await phase999Api.runLaneScript(projectPath, { laneId, section: 'agent', runId, ticketIds: [ticket.id], cwd })
+    await saveStart(runningRecord)
+    const directory = turn?.prepareDirectory ? await turn.prepareDirectory(runningRecord) : cwd
+    runningRecord = { ...runningRecord, cwd: directory ?? projectPath }
+    const hasBeenStopped = currentRunOf(store, projectPath, ticket.id)?.status !== 'running'
+    if (turn && hasBeenStopped) return
+    const sentRun = phase999Api.runLaneScript(projectPath, { laneId, section: 'agent', runId, ticketIds: [ticket.id], cwd: directory })
+    turn?.onSent()
+    const finish = await sentRun
     if (currentRunOf(store, projectPath, ticket.id)?.runId !== runId) return
     const agentRun = finishedScriptRun(runningRecord, finish, new Date().toISOString())
-    await store.updateTicket(projectPath, ticket.id, { agentRun })
+    await saveRun(agentRun)
     if (agentRun.status === 'failed') store.error = `Script on #${ticket.number} failed with exit code ${finish.exitCode}. See the ticket's last run.`
     else store.notice = scriptEndNotice(ticket, finish)
   } catch (error) {
     const output = ipcErrorMessage(error)
     const failedRun: TicketAgentRun = { ...runningRecord, at: new Date().toISOString(), status: 'failed', succeeded: false, output }
-    await store.updateTicket(projectPath, ticket.id, { agentRun: failedRun })
-    store.error = output
+    await saveStart(failedRun)
+    if (turn) turn.onNeverStarted({ reason: output, canPass: false })
+    else store.error = output
   } finally {
     store.agentRunning[ticket.id] = false
   }

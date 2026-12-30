@@ -379,8 +379,8 @@ export const phase999Api = {
     return bridge().scriptOutcomes(runs)
   },
 
-  prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[], remote?: RemoteTarget) {
-    return bridge().prepareTicketWorktrees(path, tickets, remote)
+  prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[], remote?: RemoteTarget, isFetched?: boolean) {
+    return bridge().prepareTicketWorktrees(path, tickets, remote, isFetched)
   },
 
   runTicketAgent(

@@ -6,6 +6,7 @@ export interface QueuedTicket {
 export interface StartQueueEntry extends QueuedTicket {
   sessionId?: string
   scriptTabTitle?: string
+  scriptRunId?: string
 }
 
 export interface StartQueueEvent extends QueuedTicket {

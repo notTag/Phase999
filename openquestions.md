@@ -2615,3 +2615,18 @@ None.
 	- Answer (Design agent, from the code): no. Retry starts the lane's saved Auto Run settings, which may open a tab. It keeps today's ✕, and #403's banner names the reason
 - Do headless notices say "agents" or "runs"?
 	- Answer (Design agent): "headless runs", as they do today
+
+## Ticket #436, In Development lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Are two checks 5 seconds apart enough for headless agents?
+	- Answer (In Development agent, measured): yes on the 8-core Mac. 8 Claude Code agents with worktrees all started within 15 seconds, and the load went from 10.9 to a peak of 16.1. A second run with longer answers started all 8 within 28 seconds, but other agents had the load at 35 to 44 before it began, so its peak of 72 says little
+- What happens to a run that is killed while its worktree is still being made?
+	- Answer (In Development agent): it is not sent. Otherwise an agent would run on a ticket that shows as interrupted
+- Can a headless orchestrator tell a waiting ticket with an older run from a finished one?
+	- Answer (In Development agent, tested): yes. Given the app's prompt, Claude Haiku reported 5 waiting tickets that had older succeeded runs as "waiting to start"

@@ -89,9 +89,9 @@ export const isQueuedTicket = (value: unknown): value is QueuedTicket => {
 
 const isStartQueueEntry = (value: unknown): value is StartQueueEntry => {
   if (!isQueuedTicket(value)) return false
-  const { sessionId, scriptTabTitle } = value as Partial<StartQueueEntry>
-  const hasKnownSession = sessionId === undefined || isUuid(sessionId)
-  return hasKnownSession && (scriptTabTitle === undefined || typeof scriptTabTitle === 'string')
+  const { sessionId, scriptTabTitle, scriptRunId } = value as Partial<StartQueueEntry>
+  const hasValidIds = [sessionId, scriptRunId].every((id) => id === undefined || isUuid(id))
+  return hasValidIds && (scriptTabTitle === undefined || typeof scriptTabTitle === 'string')
 }
 
 export const isStartQueueEntryList = (value: unknown): value is StartQueueEntry[] =>

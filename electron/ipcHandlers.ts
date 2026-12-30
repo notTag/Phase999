@@ -785,8 +785,9 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     return isListed || isStillStarting ? 'running' : 'gone'
   }
 
-  const isEntryUp = ({ sessionId, scriptTabTitle }: StartQueueEntry, processList: string): boolean => {
+  const isEntryUp = ({ sessionId, scriptTabTitle, scriptRunId }: StartQueueEntry, processList: string): boolean => {
     if (sessionId) return sessionPids(processList, sessionWordRunsOf(sessionId)).length > 0
+    if (scriptRunId) return headlessScriptOutcome(scriptRunId) !== 'gone'
     if (!scriptTabTitle) return false
     const hasFinished = markedExitCode(tabExitMarkerDirectory, scriptTabTitle) !== undefined
     return hasFinished || processList.includes(markerNameOf(tabExitMarkerDirectory, scriptTabTitle))
@@ -1542,18 +1543,22 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'lane:prepare-worktrees': async (payload, { repository }) => {
-      const { projectPath, tickets, machine, remotePath } = (payload ?? {}) as {
+      const { projectPath, tickets, machine, remotePath, isFetched } = (payload ?? {}) as {
         projectPath?: unknown
         tickets?: unknown
         machine?: unknown
         remotePath?: unknown
+        isFetched?: unknown
       }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
       if (!Array.isArray(tickets) || tickets.length === 0) throw new Error('No tickets to run.')
       if (!tickets.every(isTicketWorktreeRequest)) throw new Error('Invalid Auto Run ticket.')
       const normalized = await assertScannedProjectPath(repository, projectPath)
       const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
-      if (!isRemote) return { worktreePaths: await prepareTicketWorktrees(normalized, tickets) }
+      if (!isRemote) {
+        const fetchState = { isFetched: isFetched === true }
+        return { worktreePaths: await prepareTicketWorktrees(normalized, tickets, localRunner, fetchState) }
+      }
       const remote = resolveRemoteRun(machine, remotePath, await machineSettingsOf(repository))
       const { worktreePaths } = await prepareRemoteRun(remote, tickets, true, () => readOriginUrl(normalized))
       return { worktreePaths }
