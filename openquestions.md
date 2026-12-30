@@ -2281,3 +2281,20 @@ None
 	- Answer (PRD agent, assumed): the newest wins, and any result for a previous ticket or run is ignored
 - What does a click do when Warp isn't running?
 	- Answer (PRD agent, from the code): Go to tab reports "not found", so the button becomes inactive. The next window-focus check can't answer for Warp, so it becomes active again
+
+## Ticket #410, Design lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- What does the inactive button look like?
+	- Answer (Design agent): the existing `aria-disabled` header style, 55% opacity and the `not-allowed` cursor, in every theme. It also loses its hover highlight, which needs one new CSS rule
+- How is a click that finds no tab announced to screen readers?
+	- Answer (Design agent): a visually hidden status line gets the hover text once, on that click only. Background checks announce nothing
+- Does the button stay `disabled` while a click is pending, as today?
+	- Answer (Design agent): no. It uses `aria-disabled` there too, because a real `disabled` can drop keyboard focus
+- Why is Design 1 an HTML mock and not the Stitch screen?
+	- Answer (Design agent): Stitch made a screen this time, but its colors, icon buttons and tooltip are not the app's. The mock uses the app's own CSS

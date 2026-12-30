@@ -9085,3 +9085,16 @@ UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updat
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #410 Design lane (session 26981ac1)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #410 Idea lane entry above, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. Design 1 is a screenshot of `Design/t410-go-to-tab-check.html`. No app queries changed.
+```sql
+SELECT id,lane_id,move_to_lane_id,length(description),substr(images_json,1,300),updated_at FROM tickets WHERE id='<ticket>';
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,images_json FROM tickets WHERE images_json LIKE '%Design%' ORDER BY updated_at DESC LIMIT 2;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/design.md') AS TEXT), images_json=json_insert(COALESCE(NULLIF(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' AND instr(description,'# Design — Ticket #410')=0 RETURNING number, lane_id, typeof(description), length(description), images_json;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

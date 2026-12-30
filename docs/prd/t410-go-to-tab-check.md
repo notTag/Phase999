@@ -59,3 +59,35 @@ The button shows whenever a local terminal run is on record, so it looks usable 
 - The board and Dashboard Open Tab modals
 - Exact tab focus or tab checks in Warp
 - Kill agent and "Agent running" states (#378)
+
+
+# Design — Ticket #410
+Design 1 (attached) is a screenshot of `Design/t410-go-to-tab-check.html`, drawn with the app's own CSS in light and dark. Follow it for looks. Stitch screen `ebea6dd8cb5d4e439381a0430148948d` (project 11619235795664756494) shows the same two states, but its colors, icon buttons and tooltip are not the app's.
+
+## Look
+- **Active:** no change
+- **Inactive:** the existing `aria-disabled` header style (55% opacity, `not-allowed` cursor). The label stays "↗ Go to tab" and the button keeps its place, so the header doesn't shift. No new color, icon or badge
+- **Hover text:** the native `title`, as on the other header buttons. No custom tooltip
+- **Other click failures:** the red line under the controls stays as it is
+
+## Needs new code
+- **No highlight when inactive.** Today's hover rules skip only `:disabled`, so an `aria-disabled` secondary button would still light up. Add to `src/styles/ticket-modal.css`, right after the header's `button.secondary` hover rule:
+  ```css
+  .ticket-modal-actions-header button.secondary[aria-disabled='true']:hover {
+    border-color: var(--color-border);
+    background: var(--color-surface-raised);
+  }
+  ```
+- **Keep focus during a click.** Replace `:disabled="goingToTab"` with the same `aria-disabled` and click guard, true while the click is pending or the tab is gone. A real `disabled` can drop keyboard focus. The button also stays dimmed from click to "not found", with no flash. Keep the active hover text while the click is pending
+
+## Screen readers
+- When a click finds no tab, announce the hover text once through a visually hidden `role="status"` line. Keep the line mounted while the button shows, and fill it only on that click. `.release-announcement` in `src/styles/release.css` has the hiding styles
+- Clear it when the ticket or run changes, on the next click, and when a check makes the button active again
+- Background checks announce nothing. The button already reads as unavailable, with the hover text as its description
+
+## Extra tests
+- A click that finds no tab fills the status line; a background check doesn't
+- The button is never `disabled`, including while a click is pending, and a second click then does nothing
+
+## Known limit
+- Native hover text doesn't show on keyboard focus, the same as ▶ Run today
