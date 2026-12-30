@@ -115,6 +115,7 @@ export interface BoardPreferences {
   autoRunDefaults?: BoardAutoRunDefaults
   sessionWindows?: SessionWindowChoice
   headlessOrchestrators?: Record<string, HeadlessOrchestratorRun>
+  dismissedPromptProposals?: string[]
 }
 
 const ALL_CARD_FIELDS = TICKET_CARD_FIELDS.map((field) => field.id)
@@ -266,6 +267,21 @@ export const toggleLaneModalFieldInLane = (
   const hiddenLaneModalFieldsByLane = { ...preferences.hiddenLaneModalFieldsByLane, [laneId]: nextHiddenInLane }
   return { ...preferences, hiddenLaneModalFieldsByLane }
 }
+
+export const dismissPromptProposal = (
+  preferences: BoardPreferences,
+  dismissedKey: string,
+  existingKeys: string[]
+): BoardPreferences => {
+  const dismissedBefore = preferences.dismissedPromptProposals ?? []
+  const dismissedPromptProposals = existingKeys.filter((key) => key === dismissedKey || dismissedBefore.includes(key))
+  return { ...preferences, dismissedPromptProposals }
+}
+
+export const restorePromptProposals = (preferences: BoardPreferences, restoredKeys: string[]): BoardPreferences => ({
+  ...preferences,
+  dismissedPromptProposals: preferences.dismissedPromptProposals?.filter((key) => !restoredKeys.includes(key))
+})
 
 export const setLaneWidth = (
   preferences: BoardPreferences,
