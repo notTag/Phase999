@@ -10739,3 +10739,25 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #446 Ticket Points lane (session f0729b70)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the Idea lane entry above.
+```sql
+.schema tickets
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM swim_lanes WHERE id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT lane_id, labels_json, checklist_json, move_to_lane_id, move_on_complete, move_rules, next_lane_rules_json, waits_for_json, ready_lane_id, hold_lane_id, full_auto, model, length(description) FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, title, substr(description, instr(lower(description),'token')-300, 600) FROM tickets WHERE project_path='<repo>' AND description LIKE '%token%' AND description LIKE '%point%' AND number > 400 ORDER BY number DESC LIMIT 6;
+SELECT number, lane_id, title, full_auto, move_to_lane_id, waits_for_json, branch_name, worktree_path, labels_json, substr(description, instr(description,'## Estimate'), 2500) FROM tickets WHERE project_path='<repo>' AND number >= 436 ORDER BY number;
+SELECT number, lane_id, title, full_auto, created_at, updated_at, agent_run_json, substr(description,1,1800) FROM tickets WHERE project_path='<repo>' AND number IN (402,450) ORDER BY number;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (number > 451 OR title LIKE '%audit%') ORDER BY number;
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, full_auto) SELECT '<uuid>', '<repo>', 'idea', MAX(number) + 1, '<title>', CAST(readfile('<scratchpad>/child-<key>.md') AS TEXT), '<now>', '<now>', 1 FROM tickets WHERE project_path='<repo>' RETURNING number, id, title, typeof(description), length(description);  -- five times, #452 to #456
+COMMIT;
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/parent.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
