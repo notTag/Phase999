@@ -2249,3 +2249,14 @@ None.
 	- Answer (idea agent): no. Its first start took one, and retries are 30 seconds and 2 minutes apart
 - Do lane scripts started by a headless Auto Run take a slot?
 	- Answer (idea agent): the same as #403 decides for scripts in general
+
+## Ticket #436, Ticket Points lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Does the 2-point estimate hold against the code?
+	- Answer (points agent, from the code): yes, with about 150,000 tokens. `autoRunLaneHeadless` and `runTicketAgent` both change. It relies on #403's queue being usable for a launch with no tab, so point it again if that isn't so once #403 merges

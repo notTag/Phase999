@@ -9054,3 +9054,19 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #436 Ticket Points lane (session f700e22e)
+Live database, `<repo>` and `<ticket>` as in the Idea entry above.
+```sql
+PRAGMA table_info(tickets);
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, labels_json, checklist_json, full_auto, move_to_lane_id, move_on_complete, move_rules, next_lane_rules_json, waits_for_json, hold_lane_id, updated_at, length(description) FROM tickets WHERE project_path='<repo>' AND number=436;
+SELECT number, lane_id, title, labels_json, description FROM tickets WHERE project_path='<repo>' AND number=403;
+SELECT number, lane_id, title, labels_json FROM tickets WHERE project_path='<repo>' AND number IN (389,392,435);
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=rtrim(CAST(readfile('<scratchpad>/desc.md') AS TEXT), char(10)), updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
