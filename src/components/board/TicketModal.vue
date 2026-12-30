@@ -71,6 +71,7 @@ import {
   trimmedInputValue
 } from './boardFormat'
 import { ipcErrorMessage } from '@/shared/ipcError'
+import { isFailedLaunch } from '@/shared/launchProblem'
 import { attachImages, editTicketImages, saveImageFiles } from './ticketImages'
 import AttachmentThumb from './AttachmentThumb.vue'
 import WorkflowMoveDialog from './WorkflowMoveDialog.vue'
@@ -140,9 +141,12 @@ const revealImageError = (error: string | null) => {
 }
 watch(imageError, revealImageError, { immediate: true })
 
-const { launchProblemOf, startLaneAgent } = useLaunchProblems()
+const { launchProblemOf, startLaneAgent, leaveStartQueue } = useLaunchProblems()
 const launchProblem = computed(() => launchProblemOf(props.ticket))
-const showsLaunchFailure = computed(() => launchProblem.value?.problem === 'launch-failed')
+const isWaitingToStart = computed(() => launchProblem.value?.problem === 'waiting-to-start')
+const showsLaunchFailure = computed(
+  () => launchProblem.value?.problem === 'launch-failed' || (isWaitingToStart.value && isFailedLaunch(props.ticket.agentRun))
+)
 const doneButton = ref<HTMLButtonElement | null>(null)
 
 const laneClock = useLaneClock()
@@ -518,6 +522,7 @@ const runTooltip = computed(() => {
   if (nothingRunsReason.value) return nothingRunsReason.value
   if (openTicketRunBlocker.value) return openTicketRunBlocker.value
   const isRunningElsewhere = !store.agentRunning[props.ticket.id] && hasLiveAgentInLane(props.ticket)
+  if (isWaitingToStart.value) return 'Starts now, without waiting its turn'
   if (!isRunningElsewhere) return 'Open Auto Run for this ticket'
   return `${isScriptTicketRun.value ? 'A script' : 'An agent'} is already running on this ticket in this lane`
 })
@@ -661,6 +666,7 @@ defineExpose({
         :lane-name="laneName(ticket.laneId)"
         detailed
         @start="startLaneAgent(ticket.id)"
+        @leave-queue="leaveStartQueue(ticket)"
         @focus-lost="doneButton?.focus()"
       />
 

@@ -8,6 +8,7 @@ import PageFind from '@/components/PageFind.vue'
 import TitleTooltip from '@/components/TitleTooltip.vue'
 import { phase999Api } from '@/services/phase999Api'
 import { useProjectsStore } from '@/stores/projects'
+import { departedWaitingTickets } from '@/stores/startQueue'
 import { useThemePersistence, useThemeStore } from '@/stores/theme'
 
 // Electron only. The web build leaves find out and the browser's own ⌘F works.
@@ -30,6 +31,13 @@ const AGENT_RUN_RECONCILE_MS = 60_000
 const reconcileAgentRuns = () => void projectsStore.reconcileAgentRuns().catch(() => undefined)
 const reconcileTimer = setInterval(reconcileAgentRuns, AGENT_RUN_RECONCILE_MS)
 const stopAgentRetryListener = phase999Api.onAgentRetry((retry) => projectsStore.noteAgentRetry(retry))
+const stopStartQueueListener = phase999Api.onStartQueueEvent((event) => projectsStore.handleStartQueueEvent(event))
+watch(
+  () => departedWaitingTickets(projectsStore).length,
+  (departedCount) => {
+    if (departedCount > 0) void projectsStore.dropDepartedStarts()
+  }
+)
 
 // Notices clear themselves 30 s after each new one; errors stay until ×.
 // The clock lives here, above <RouterView />, because each view mounts its own
@@ -53,6 +61,7 @@ watch(
 onBeforeUnmount(() => {
   stopExternalChangeListener()
   stopAgentRetryListener()
+  stopStartQueueListener()
   clearInterval(reconcileTimer)
   window.removeEventListener('focus', refreshUnlessTyping)
   clearTimeout(noticeTimer)

@@ -44,8 +44,9 @@ import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import { RELEASE_LANE_ID } from '@/shared/release'
 import { useMachinesStore } from '@/stores/machines'
-import { agentLaunchLabel, scriptLaunchOf } from '@/stores/agentRuns'
+import { agentLaunchLabel, scriptLaunchOf, withRebuildAtTurn } from '@/stores/agentRuns'
 import { laneScriptRefusal } from '@/stores/laneScripts'
+import { alreadyWaitingNotice, isWaitingToStart } from '@/stores/startQueue'
 import { useReleaseStore } from '@/stores/release'
 import {
   autoRunUsesWorktrees,
@@ -85,6 +86,7 @@ import {
   UNASSIGNED_LANE_ID,
   UNASSIGNED_LANE_NAME,
   type Agent,
+  type AutoRunLaunchEntry,
   type GraphPosition,
   type LaneLaunchPlan,
   type LaneScriptLaunch,
@@ -646,8 +648,9 @@ const autoRunSplit = (lane: SwimLane) => {
   const visibleLaneTickets = ticketsInLane(lane.id)
   const candidates = ticketsToRun(visibleLaneTickets, selectedTicketIds.value)
   const held = candidates.filter((ticket) => isHeld(ticket, board.value))
-  const unheld = candidates.filter((ticket) => !held.includes(ticket))
-  return { ...splitRunnable(unheld, lane.id, selectedTicketIds.value), held }
+  const waiting = candidates.filter((ticket) => isWaitingToStart(store, ticket))
+  const startable = candidates.filter((ticket) => !held.includes(ticket) && !waiting.includes(ticket))
+  return { ...splitRunnable(startable, lane.id, selectedTicketIds.value), held, waiting }
 }
 
 const runnableCountByLaneId = computed(
@@ -666,13 +669,21 @@ const autoRunConfirmSplit = (lane: SwimLane) => {
   const ticketIds = autoRunConfirmRequest.value?.ticketIds
   if (!ticketIds) return autoRunSplit(lane)
   const requestedTickets = board.value.tickets.filter((ticket) => ticketIds.includes(ticket.id))
-  return { ...splitRunnable(requestedTickets, lane.id), held: [] }
+  return { ...splitRunnable(requestedTickets, lane.id), held: [], waiting: [] }
 }
 
 const endWaitsOf = async (tickets: Ticket[]) => {
   for (const ticket of tickets.filter((candidate) => isHeld(candidate, board.value))) {
     const ended = await store.endWaitForRun(projectPath.value, ticket)
     if (!ended) return false
+  }
+  return true
+}
+
+const leaveStartQueueToRun = async (tickets: Ticket[]) => {
+  for (const ticket of tickets) {
+    const hasLeft = await store.leaveStartQueueToRun(projectPath.value, ticket)
+    if (!hasLeft) return false
   }
   return true
 }
@@ -722,16 +733,17 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
   const lane = autoRunConfirmLane.value
   const split = lane && autoRunConfirmSplit(lane)
   const startsOrchestratorOnly = autoRunConfirmRequest.value?.startsOrchestratorOnly ?? false
+  const startsNow = autoRunConfirmRequest.value?.ticketIds !== undefined
   autoRunConfirmRequest.value = null
   if (!lane || !split) return
   rememberMachines(lane, picks)
   const sessionWindows = rememberSessionWindows(picks.changedSessionWindows)
   const agent = findAgent(agents.value, picks.agentId)
   const useWorktrees = autoRunUsesWorktrees(lane)
-  const { skipped, held } = split
+  const { skipped, held, waiting } = split
   const requestedTickets = startsOrchestratorOnly ? [] : split.runnable
   const heldNotice = held.length > 0 ? `Skipped ${heldTicketsText(held)}` : null
-  const skippedNotice = joinNotices(skippedRunsNotice(skipped, lane.name), heldNotice)
+  const skippedNotice = joinNotices(skippedRunsNotice(skipped, lane.name), alreadyWaitingNotice(waiting, lane.name), heldNotice)
   if (requestedTickets.length === 0 && !startsOrchestratorOnly) {
     if (skippedNotice) store.notice = skippedNotice
     return
@@ -756,6 +768,8 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
     store.error = trackerProblem
     return
   }
+  const hasLeftQueue = !startsNow || (await leaveStartQueueToRun(requestedTickets))
+  if (!hasLeftQueue) return
   const waitsEnded = await endWaitsOf(requestedTickets)
   if (!waitsEnded) return
   const runnable = currentTickets(requestedTickets)
@@ -765,7 +779,7 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
   const launch =
     picks.terminalId === HEADLESS_AUTO_RUN_ID
       ? launchHeadlessAutoRun(lane, agent, picks, runnable, useWorktrees, scripts)
-      : launchTerminalAutoRun(lane, agent, picks, runnable, useWorktrees, sessionWindows, scripts)
+      : launchTerminalAutoRun(lane, agent, picks, runnable, useWorktrees, sessionWindows, scripts, startsNow)
   // Shown whether or not the launch went ahead: a refused second Auto Run is the case this notice is for.
   void launch.then(() => {
     if (skippedNotice) store.notice = joinNotices(store.notice, skippedNotice)
@@ -835,7 +849,8 @@ const launchTerminalAutoRun = async (
   runnable: Ticket[],
   useWorktrees: boolean,
   sessionWindows: SessionWindowChoice,
-  scripts: LaneScriptLaunch | undefined
+  scripts: LaneScriptLaunch | undefined,
+  startsNow: boolean
 ) => {
   const model = picks.model
   const chosenTerminal = TERMINAL_TARGETS.find((target) => target.id === picks.terminalId)
@@ -859,19 +874,21 @@ const launchTerminalAutoRun = async (
     store.readLaneMarkdownContext(boardPath, lane, 'orchestrator'),
     store.lanesWithAgentFileText(boardPath, generatedContext.lanes)
   ])
-  const launches = runnable.map((ticket) => {
-    if (ticketsRunScripts) return buildScriptLaunch(ticket, lane)
-    const machine = machineForRun(ticket, picks)
+  const agentLaunchFor = (ticket: Ticket, queuedEntry?: AutoRunLaunchEntry) => {
+    const machine = queuedEntry ? LOCAL_MACHINE : machineForRun(ticket, picks)
     const ticketPromptContext = {
-      ...promptContext(ticket),
+      ...store.promptContextFor(ticket, boardPath),
       agentFileContext,
       remoteHost: remoteHostLabel(machine),
       orchestratorHost,
       orchestratorName
     }
-    const launch = buildAutoRunLaunch(ticket, lane, agent, ticketPromptContext, useWorktrees, model, picks.autoApprove)
+    const launch = buildAutoRunLaunch(ticket, lane, agent, ticketPromptContext, useWorktrees, model, picks.autoApprove, queuedEntry)
     return launchOnMachine(launch, machine)
-  })
+  }
+  const launches = runnable.map((ticket) =>
+    ticketsRunScripts ? buildScriptLaunch(ticket, lane) : withRebuildAtTurn(agentLaunchFor(ticket), agentLaunchFor)
+  )
   const machineRefs = launches.map(({ launch }) => launch.machine ?? LOCAL_MACHINE)
   const remotePaths = machines.remotePathsFor(boardPath, [...machineRefs, orchestratorMachine])
   const ticketHost = ticketsRunScripts ? undefined : watchedTicketsHost(machineRefs, picks)
@@ -907,7 +924,8 @@ const launchTerminalAutoRun = async (
     sessionWindows,
     false,
     undefined,
-    scripts
+    scripts,
+    startsNow ? undefined : {}
   )
 }
 </script>
@@ -1103,6 +1121,7 @@ const launchTerminalAutoRun = async (
     :lane="autoRunConfirmLane"
     :tickets="autoRunConfirmRequest?.startsOrchestratorOnly ? [] : autoRunConfirmSplit(autoRunConfirmLane).runnable"
     :starts-orchestrator-only="autoRunConfirmRequest?.startsOrchestratorOnly"
+    :starts-now="autoRunConfirmRequest?.ticketIds !== undefined"
     :held-tickets="autoRunConfirmSplit(autoRunConfirmLane).held"
     @close="autoRunConfirmRequest = null"
     @confirm="confirmAutoRunLane"

@@ -4,9 +4,12 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AutoRunConfirmModal from '@/components/board/AutoRunConfirmModal.vue'
 import NewTicketModal from '@/components/board/NewTicketModal.vue'
+import TicketModal from '@/components/board/TicketModal.vue'
+import TicketCard from '@/components/TicketCard.vue'
 import OpenTabModal from '@/components/board/OpenTabModal.vue'
 import { phase999Api } from '@/services/phase999Api'
 import { HEADLESS_AUTO_RUN_ID } from '@/shared/autoRun'
+import { launchKey } from '@/shared/launchProblem'
 import { UNASSIGNED_LANE_ID } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
@@ -139,5 +142,66 @@ describe('Auto Run while the ticket tracker is unknown (#342)', () => {
     const { store, launches } = await confirmAutoRun('dev', terminalId)
     expect(store.error).toBe(`${label} ${REASON}`)
     expect(launches).toEqual([])
+  })
+})
+
+describe('Auto Run and the start queue (#403)', () => {
+  const picks = { agentId: 'claude-code', model: '', terminalId: 'ghostty', machine: '', orchestratorMachine: '', changedSessionWindows: {} }
+  const waitingTicket = { id: 'ticket-2', number: 8 }
+
+  const openBoard = async () => {
+    const store = useProjectsStore()
+    const board = store.state.boards![PROJECT_PATH]
+    board.tickets.push({ ...board.tickets[0], ...waitingTicket })
+    store.waitingToStart = {
+      [launchKey(waitingTicket.id, 'dev')]: { ticketId: waitingTicket.id, laneId: 'dev', projectPath: PROJECT_PATH }
+    }
+    vi.spyOn(phase999Api, 'getTicketTracker').mockResolvedValue({} as never)
+    const launch = vi.spyOn(store, 'autoRunLane').mockResolvedValue(true)
+    const leaveToRun = vi.spyOn(store, 'leaveStartQueueToRun').mockResolvedValue(true)
+    mounted = await mountBoard()
+    return { store, launch, leaveToRun }
+  }
+  const confirm = async () => {
+    mounted.getComponent(AutoRunConfirmModal).vm.$emit('confirm', picks as never)
+    await flushPromises()
+  }
+
+  const runWaitingTicket = async () => {
+    const waitingCard = mounted.findAllComponents(TicketCard).find((card) => card.props('ticket').id === waitingTicket.id)!
+    waitingCard.vm.$emit('open', waitingTicket.id)
+    await flushPromises()
+    mounted.getComponent(TicketModal).vm.$emit('autoRun', waitingCard.props('ticket'))
+    await flushPromises()
+  }
+
+  it('queues a lane run and leaves waiting tickets out', async () => {
+    const { launch, leaveToRun } = await openBoard()
+    await mounted.get('[data-lane-id="dev"] .auto-run-button').trigger('click')
+    expect(mounted.getComponent(AutoRunConfirmModal).props('startsNow')).toBe(false)
+    await confirm()
+    const [launchArguments] = launch.mock.calls
+    expect(launchArguments[4].map(({ ticket }) => ticket.number)).toEqual([7])
+    expect(launchArguments[4][0].rebuiltFor).toBeTypeOf('function')
+    expect(launchArguments.at(-1)).toEqual({})
+    expect(leaveToRun).not.toHaveBeenCalled()
+  })
+
+  it('takes a single ticket out of the queue and runs it at once, only after the dialog is confirmed', async () => {
+    const { launch, leaveToRun } = await openBoard()
+    await runWaitingTicket()
+    expect(mounted.getComponent(AutoRunConfirmModal).props('startsNow')).toBe(true)
+    expect(leaveToRun).not.toHaveBeenCalled()
+    await confirm()
+    expect(leaveToRun).toHaveBeenCalledTimes(1)
+    expect(launch.mock.calls[0].at(-1)).toBeUndefined()
+  })
+
+  it('starts nothing when the ticket is already starting', async () => {
+    const { launch, leaveToRun } = await openBoard()
+    leaveToRun.mockResolvedValue(false)
+    await runWaitingTicket()
+    await confirm()
+    expect(launch).not.toHaveBeenCalled()
   })
 })

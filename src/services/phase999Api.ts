@@ -36,6 +36,7 @@ import type {
   WorkflowStoreVersion,
   WorkflowSummary
 } from '@/shared/projectTypes'
+import type { QueuedTicket, StartQueueEntry, StartQueueEvent, StartReport } from '@/shared/startQueue'
 
 // JSON drops undefined keys, so a cleared field has to cross IPC as null.
 const withNullClears = <T extends object>(patch: T): Clearable<T> => {
@@ -323,7 +324,8 @@ export const phase999Api = {
     leadOrchestrator?: TerminalTab,
     sessionWindows?: SessionWindowChoice,
     isHandoff?: boolean,
-    scripts?: LaneScriptLaunch
+    scripts?: LaneScriptLaunch,
+    isFetched?: boolean
   ) {
     return bridge().autoRunLane(
       path,
@@ -336,8 +338,29 @@ export const phase999Api = {
       leadOrchestrator,
       sessionWindows,
       isHandoff,
-      scripts
+      scripts,
+      isFetched
     )
+  },
+
+  fetchOrigin(path: string) {
+    return bridge().fetchOrigin(path)
+  },
+
+  joinStartQueue(entries: StartQueueEntry[]) {
+    return bridge().joinStartQueue(entries)
+  },
+
+  leaveStartQueue(ticket: QueuedTicket) {
+    return bridge().leaveStartQueue(ticket)
+  },
+
+  reportStart(ticket: QueuedTicket, outcome: StartReport) {
+    return bridge().reportStart(ticket, outcome)
+  },
+
+  onStartQueueEvent(callback: (event: StartQueueEvent) => void): () => void {
+    return bridge().onStartQueueEvent(callback)
   },
 
   laneScriptRefusal(path: string, laneId: string, sections: LaneSection[]) {

@@ -1,6 +1,7 @@
 import { ATTACHMENT_INPUT_ACCEPT, assertSupportedAttachment, attachmentNameFor } from '@/shared/attachments'
 import type { IpcChannel, Phase999Bridge } from '@/shared/bridgeApi'
 import type { AgentRetryEvent, ScanProgress } from '@/shared/projectTypes'
+import type { StartQueueEvent } from '@/shared/startQueue'
 
 // window.phase999 for the web build: each method posts the same payload
 // electron/preload.cts sends over IPC to the local server (electron/web/server.ts),
@@ -25,11 +26,12 @@ const invoke = async <T>(channel: IpcChannel, payload?: unknown): Promise<T> => 
   return body.result as T
 }
 
-type ServerEvent = 'external-change' | 'agent-retry' | 'scan-progress'
+type ServerEvent = 'external-change' | 'agent-retry' | 'scan-progress' | 'start-queue'
 const listeners: Record<ServerEvent, Set<(data: unknown) => void>> = {
   'external-change': new Set(),
   'agent-retry': new Set(),
-  'scan-progress': new Set()
+  'scan-progress': new Set(),
+  'start-queue': new Set()
 }
 let events: EventSource | undefined
 
@@ -160,7 +162,8 @@ export const webBridge = {
     leadOrchestrator,
     sessionWindows,
     isHandoff,
-    scripts
+    scripts,
+    isFetched
   ) =>
     invoke('lane:auto-run', {
       projectPath,
@@ -173,8 +176,14 @@ export const webBridge = {
       leadOrchestrator,
       sessionWindows,
       isHandoff,
-      scripts
+      scripts,
+      isFetched
     }),
+  fetchOrigin: (projectPath) => invoke('lane:fetch-origin', { projectPath }),
+  joinStartQueue: (entries) => invoke('start-queue:join', { entries }),
+  leaveStartQueue: (ticket) => invoke('start-queue:leave', ticket),
+  reportStart: (ticket, outcome) => invoke('start-queue:report', { ...ticket, outcome }),
+  onStartQueueEvent: (callback) => subscribe('start-queue', (event) => callback(event as StartQueueEvent)),
   laneScriptRefusal: (projectPath, laneId, sections) => invoke('lane:script-refusal', { projectPath, laneId, sections }),
   runLaneScript: (projectPath, request) => invoke('script:run', { projectPath, ...request }),
   stopLaneScript: (runId) => invoke('script:stop', { runId }),
