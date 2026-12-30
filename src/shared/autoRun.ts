@@ -416,6 +416,7 @@ export interface AutoRunLaunchEntry {
   agentId?: string
   sessionId?: string
   scriptRunId?: string
+  rebuiltFor?: (ticket: Ticket) => AutoRunLaunchEntry
 }
 
 // With worktrees on, the branch goes into the ticket before its prompt is
@@ -456,12 +457,15 @@ export const buildAutoRunLaunch = (
   context: TicketPromptContext,
   useWorktrees: boolean,
   model?: string,
-  autoApprove?: boolean
+  autoApprove?: boolean,
+  queuedEntry?: AutoRunLaunchEntry
 ): AutoRunLaunchEntry => {
-  const { branchName, ticketAsRun } = ticketAsAutoRun(ticket, useWorktrees)
+  const queuedBranchName = queuedEntry?.launch.branchName
+  const ticketOnBranch = queuedBranchName ? { ...ticket, branchName: queuedBranchName } : ticket
+  const { branchName, ticketAsRun } = ticketAsAutoRun(ticketOnBranch, useWorktrees)
   // Fresh per launch: the CLI refuses a session id that is already in use.
-  const sessionId = newAgentSessionId(agent)
-  const title = ticketTabTitle(ticket, lane, sessionId)
+  const sessionId = queuedEntry ? queuedEntry.sessionId : newAgentSessionId(agent)
+  const title = queuedEntry?.launch.title ?? ticketTabTitle(ticket, lane, sessionId)
   const contextWithSession = { ...context, sessionId, tabTitle: title }
   const command = ticketShellCommand(ticketAsRun, lane, agent, contextWithSession, model, sessionId, autoApprove)
   const launch = { number: ticket.number, branchName, command, title }

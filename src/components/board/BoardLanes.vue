@@ -26,6 +26,7 @@ import {
 import { autoRunStartsHeadless, orchestratorOnlyRunTooltip } from '@/shared/autoRun'
 import { RELEASE_LANE_ID } from '@/shared/release'
 import { phase999Api } from '@/services/phase999Api'
+import { isWaitingToStart } from '@/stores/startQueue'
 import { useBoardContext } from './boardContext'
 import { isContextMenuKey, keyboardMenuPoint, laneMenuPoint } from './contextMenuTrigger'
 import type { MenuPoint } from './useFloatingMenu'
@@ -73,7 +74,7 @@ const {
   autoRunDefaults
 } = useBoardContext()
 
-const { isLaunching, launchProblemOf, startLaneAgent } = useLaunchProblems()
+const { isLaunching, launchProblemOf, startLaneAgent, leaveStartQueue } = useLaunchProblems()
 const waitOf = (ticket: Ticket) => {
   if (!isWaiting(ticket)) return undefined
   const held = isHeld(ticket, board.value)
@@ -231,7 +232,8 @@ const readyLaneNameByTicketId = computed(() => {
 
 // A re-running ticket shows the running dot, not its old result, so the lane
 // count leaves it out too.
-const showsUnseenResult = (ticket: Ticket) => !store.agentRunning[ticket.id] && hasUnseenAgentResult(ticket)
+const showsUnseenResult = (ticket: Ticket) =>
+  !store.agentRunning[ticket.id] && !isWaitingToStart(store, ticket) && hasUnseenAgentResult(ticket)
 const unseenCountByLaneId = computed(() => {
   const counts = new Map<string, number>()
   for (const lane of props.visibleLanes) counts.set(lane.id, props.ticketsInLane(lane.id).filter(showsUnseenResult).length)
@@ -378,6 +380,7 @@ defineExpose({
             :launch-problem="launchProblemOf(ticket)"
             :wait="waitOf(ticket)"
             @start-agent="startLaneAgent"
+            @leave-queue="leaveStartQueue(ticket)"
             @open="emit('openTicket', $event)"
             @toggle-select="emit('toggleSelected', $event)"
             @select-range="emit('selectRange', lane.id, $event)"

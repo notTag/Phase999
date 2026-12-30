@@ -649,6 +649,17 @@ const ticketScriptsSection = (context: OrchestratorPromptContext, lane: SwimLane
   ].join('\n')
 }
 
+const startQueueSection = ({ terminalId }: OrchestratorPromptContext): string => {
+  if (terminalId === HEADLESS_AUTO_RUN_ID) return ''
+  const otherRun = terminalId === 'warp' ? 'another session id' : 'another tab title'
+  return [
+    'Waiting to start (from the app; overrides what the prompt above says about a missing tab):',
+    'The app starts agents a few at a time, so a ticket listed above may start later.',
+    `Until it starts, the ticket query leaves it out, shows no run for it, or shows a run with ${otherRun} than the one listed. Report it as "waiting to start". Its missing tab is not a dead agent and doesn't need the user.`,
+    'If a listed ticket is still waiting 15 minutes after the last listed ticket started, tell the user: it may have been taken out of the queue.'
+  ].join('\n')
+}
+
 export const orchestratorPrompt = (
   lane: SwimLane,
   entries: AutoRunLaunchEntry[],
@@ -661,7 +672,7 @@ export const orchestratorPrompt = (
   const prompt = [identity, filledPrompt].join('\n\n')
   const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts, context.variables)
   const promptWithFile = withAdditionalContext(prompt, filledOrchestratorFileContext)
-  const sections = [promptWithFile, ticketScriptsSection(context, lane), filledStandingAnswersSection(context.standingAnswers, context.variables)]
+  const sections = [promptWithFile, ticketScriptsSection(context, lane), startQueueSection(context), filledStandingAnswersSection(context.standingAnswers, context.variables)]
   return sections.filter(Boolean).join('\n\n')
 }
 

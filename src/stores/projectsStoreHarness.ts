@@ -1,4 +1,5 @@
 import { createSeedState, CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, getBoard, type Phase999State, type Ticket } from '@/shared/projectTypes'
+import type { StartQueueEntry } from '@/shared/startQueue'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 
@@ -11,7 +12,21 @@ const allLanes = () =>
     ...board.lanes,
     ...(board.unassignedLane ? [board.unassignedLane] : [])
   ])
+export const mockStartQueueWithFreeSlots = (freeSlots = Infinity) => {
+  api.fetchOrigin.mockResolvedValue({})
+  api.leaveStartQueue.mockResolvedValue('absent')
+  api.reportStart.mockResolvedValue(undefined)
+  api.joinStartQueue.mockImplementation(async (entries: StartQueueEntry[]) => {
+    const joined = entries.map(({ ticketId, laneId }) => ({ ticketId, laneId }))
+    const starting = joined.slice(0, freeSlots)
+    for (const ticket of starting) useProjectsStore().handleStartQueueEvent({ kind: 'turn', ...ticket })
+    return { joined, startingCount: starting.length }
+  })
+}
+
 export const mockEntityWrites = () => {
+  mockStartQueueWithFreeSlots()
+  api.refreshProjectState.mockResolvedValue(null)
   api.createTicket.mockImplementation(async (_path: string, ticket: Ticket) => ({ ...ticket, number: REPO_TICKET_NUMBER }))
   api.updateTicket.mockImplementation(async (id: string, patch: Partial<Ticket>) => ({
     ...allTickets().find((ticket) => ticket.id === id),
@@ -79,3 +94,7 @@ export const flushLaunches = () => new Promise((resolve) => setTimeout(resolve, 
 export const openedInProject = async (_path: string, _targetId: string, launches: unknown[]) => ({
   runDirectories: launches.map(() => PROJECT_PATH)
 })
+
+export const ticketLaunches = () => api.autoRunLane.mock.calls.filter(([, , launches]) => launches.length > 0)
+
+export const orchestratorLaunches = () => api.autoRunLane.mock.calls.filter(([, , , , orchestrator]) => orchestrator !== undefined)
