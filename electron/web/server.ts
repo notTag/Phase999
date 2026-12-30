@@ -31,7 +31,7 @@ import { isUuid, type AgentRetryEvent } from '../../src/shared/projectTypes.js'
 
 export const DEFAULT_WEB_PORT = 5174
 const LISTEN_HOST = '127.0.0.1'
-const MAX_BODY_BYTES = 140 * 1024 * 1024
+const DEFAULT_MAX_BODY_BYTES = 140 * 1024 * 1024
 // EventSource reconnects on its own after a blip (sleep/wake, server hiccup);
 // keep the tab's repository and diff baseline, and its running scan, across
 // that. Also how long a client that never opens a stream lives.
@@ -85,6 +85,7 @@ export interface WebServerOptions {
   backend?: BackendConfig
   // Injected so tests never open a real folder chooser.
   pickDirectory?: () => Promise<string | null>
+  maxBodyBytes?: number
 }
 
 export interface RunningWebServer {
@@ -133,16 +134,16 @@ const reject = (response: ServerResponse, status: number, message: string) => se
 
 // An oversized body is drained rather than the socket destroyed, so the client
 // gets the 400 and its message instead of a bare network error.
-const readBody = (request: IncomingMessage) =>
+const readBody = (request: IncomingMessage, maxBodyBytes: number) =>
   new Promise<string>((resolve, rejectBody) => {
     const chunks: Buffer[] = []
     let size = 0
     request.on('data', (chunk: Buffer) => {
       size += chunk.length
-      if (size <= MAX_BODY_BYTES) chunks.push(chunk)
+      if (size <= maxBodyBytes) chunks.push(chunk)
     })
     request.on('end', () => {
-      if (size > MAX_BODY_BYTES) return rejectBody(new Error('Request body too large.'))
+      if (size > maxBodyBytes) return rejectBody(new Error('Request body too large.'))
       resolve(Buffer.concat(chunks).toString('utf8'))
     })
     request.on('error', rejectBody)
@@ -251,7 +252,7 @@ export const startWebServer = async (options: WebServerOptions): Promise<Running
 
     let payload: unknown
     try {
-      const body = await readBody(request)
+      const body = await readBody(request, options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES)
       payload = body ? JSON.parse(body) : undefined
     } catch (error) {
       return reject(response, 400, error instanceof Error ? error.message : String(error))
