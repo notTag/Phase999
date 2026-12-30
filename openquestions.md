@@ -2260,3 +2260,16 @@ None
 
 - Does the ticket need splitting?
 	- Answer (Ticket Points agent): no. It is 2 points, under the 3 that calls for a split
+
+## Ticket #433, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does the ticket need a PRD?
+	- Answer (PRD agent): yes, `docs/prd/t433-metrics-in-dashboard-settings.md`
+- How does the Settings panel tell the Dashboard from a board?
+	- Answer (PRD agent, from the code): Metrics passed without any board slot means the Dashboard. The board always passes the others
