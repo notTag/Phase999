@@ -9056,3 +9056,33 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #403 Ticket Points lane (session cd417690)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = the main checkout, `<ticket>` = `d72ae293-1b80-4177-a076-24ed1a19f8f6`, `<points>` = `8e949f73-f138-4fe9-a3a2-586eec8bc9e0`.
+```sql
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+PRAGMA table_info(tickets);
+PRAGMA table_info(swim_lanes);
+SELECT id,lane_id,number,updated_at FROM tickets WHERE id='<ticket>';
+SELECT name,sql FROM sqlite_master WHERE name='tickets' OR (type IN ('index','trigger') AND tbl_name='tickets');
+SELECT number,lane_id,title,labels_json FROM tickets WHERE project_path='<repo>' AND number IN (380,381,383,389,390,391,392,397,408) OR (project_path='<repo>' AND lane_id LIKE '8e949f73%');
+SELECT number,description FROM tickets WHERE project_path='<repo>' AND description LIKE '%oint%' AND description LIKE '%tokens%' ORDER BY number DESC LIMIT 5;
+SELECT number,description FROM tickets WHERE project_path='<repo>' AND description LIKE '%## Estimate%' ORDER BY number DESC;
+SELECT number,lane_id,full_auto,move_on_complete,move_to_lane_id,title,substr(description,1,300) FROM tickets WHERE project_path='<repo>' AND (description LIKE '%plit from #%' OR description LIKE '%plit out of #%') ORDER BY number DESC LIMIT 10;
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='idea' OR id LIKE '8e949f73%';
+SELECT full_auto,move_on_complete,move_to_lane_id,agent_id,model,assignee_id,next_lane_rules_json,agent_run_json,waits_for_json FROM tickets WHERE number=403 AND project_path='<repo>';
+SELECT number,lane_id,full_auto,hold_lane_id,waits_for_json FROM tickets WHERE waits_for_json IS NOT NULL LIMIT 8;
+SELECT max(number) FROM tickets WHERE project_path='<repo>';
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%headless%' OR title LIKE '%agents starting%' OR title LIKE '%queue%') AND closed_at IS NULL;
+SELECT number,lane_id,created_at,updated_at FROM tickets WHERE number>=430 AND project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at,full_auto,waits_for_json) SELECT '<uuid>','<repo>','unassigned',COALESCE(MAX(number),0)+1,'<title>',CAST(readfile('<scratchpad>/<file>.md') AS TEXT),'<now>',1,'[403]' FROM tickets WHERE project_path='<repo>' RETURNING number,title,typeof(description);  -- twice: #435, #436
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='idea', updated_at='<now>' WHERE project_path='<repo>' AND number IN (435,436) AND lane_id='unassigned' RETURNING number,lane_id,waits_for_json,full_auto;
+SELECT number,lane_id,waits_for_json,json_extract(agent_run_json,'$.status') FROM tickets WHERE project_path='<repo>' AND number IN (403,435,436);
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/403.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='<points>' RETURNING number,typeof(description),length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='<points>' RETURNING number,lane_id;
+PRAGMA integrity_check;
+```

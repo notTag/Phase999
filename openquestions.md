@@ -2251,3 +2251,16 @@ None
 	- Answer (Idea agent): no. The ticket asks for a limit on starting. A cap on running agents would be its own ticket
 - Do ▶ Run and Resume on one ticket wait in the queue?
 	- Answer (Idea agent): no, they start straight away
+
+## Ticket #403, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Can this 5-point ticket be split?
+	- Answer (Ticket Points agent): yes. The Settings control is #435 and headless Auto Run is #436, 2 points each. Both wait for #403 to merge
+- Does "Waiting to start" get its own ticket too?
+	- Answer (Ticket Points agent): no. Without it, waiting tickets would show as running or failed
