@@ -2247,3 +2247,16 @@ None
 	- Answer (Idea agent, from the live database): no. All 661 rows already hold a full ISO timestamp with milliseconds
 - Do other dates shown without a time change too?
 	- Answer (Idea agent, from the ticket title): no. The ticket names only a ticket's created date, so the stores and dashboard stay as they are
+
+## Ticket #409, Ticket Points lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- How many points and tokens is this ticket?
+	- Answer (Ticket Points agent, from the code): 1 point, about 60,000 tokens. It is one formatter call, its import and one test
+- Should it be split into smaller tickets?
+	- Answer (Ticket Points agent, from the lane prompt): no. Only tickets at 3 points or higher are split
