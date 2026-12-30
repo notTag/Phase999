@@ -11092,3 +11092,19 @@ SELECT lane_id, updated_at FROM tickets WHERE id='<ticket>';
 UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## Ticket #454, Ticket Points lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `8acae74d-9e4a-4ca4-a7eb-82782b3871c3`. From the backup on, they run after this entry was committed.
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT agent_prompt, agent_file_path, next_lane_id, next_lane_rules_json, output_target, full_auto, current_agent_orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT lane_id, move_to_lane_id, move_on_complete, move_rules, next_lane_rules_json, waits_for_json, hold_lane_id, ready_lane_id, checklist_json, labels_json, full_auto, updated_at, agent_run_json FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, title, instr(description,'- Points:'), substr(description, instr(description,'## Estimate'), 650) FROM tickets WHERE project_path='<repo>' AND (number=446 OR title LIKE '%Audit%') ORDER BY number;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=replace(replace(replace(description, '<old points line>', '<new points line>'), '<old why line>', '<new why line>'), '<old split line>', '<new split line>'), updated_at='<now>' WHERE id='<ticket>' AND updated_at='<value read>' RETURNING number, typeof(description), substr(description, instr(description,'## Estimate'), 900);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
