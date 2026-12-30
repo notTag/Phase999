@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount, shallowMount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount, shallowMount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
@@ -44,6 +44,8 @@ vi.mock('./boardContext', () => ({
 }))
 
 const laneWith = (fullAuto: boolean): SwimLane => ({ id: 'build', name: 'Build', position: 0, agentPrompt: '', agentFilePath: '', fullAuto }) as SwimLane
+
+enableAutoUnmount(afterEach)
 
 const mountLane = (lane: SwimLane, attachTo?: HTMLElement) =>
   shallowMount(LaneSettingsModal, { attachTo, props: { lane, neighbours: NO_NEIGHBOURS }, global: { stubs: { FullAutoToggle: false } } })

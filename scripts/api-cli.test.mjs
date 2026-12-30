@@ -80,23 +80,29 @@ describe('scripts on the API (#341)', () => {
     expect(stderr).toContain(`No tracker database at ${path.join(folder, 'phase999.sqlite')}`)
   })
 
-  it.each([
+  describe.each([
     ['pt', PT, ['lanes', 'list', '--project', '/x']],
     ['set-ticket-version', SET_VERSION, ['1.2.3', '4', '--project', '/x']]
-  ])('%s refuses a broken config, an unreachable server address and a missing CLI', async (_name, script, commandArguments) => {
-    writeFileSync(path.join(folder, 'backend.json'), '{')
-    expect(await run(script, commandArguments)).toMatchObject({ exitCode: 1, stderr: expect.stringContaining('not valid JSON') })
-    useApi('https://api.example.com')
-    expect(await run(script, commandArguments)).toMatchObject({
-      exitCode: 1,
-      stderr: expect.stringContaining('over http, not https://api.example.com.\n')
+  ])('%s refuses', (_name, script, commandArguments) => {
+    const expectRefusal = async (message) => {
+      expect(await run(script, commandArguments)).toMatchObject({ exitCode: 1, stderr: expect.stringContaining(message) })
+      expectNoDatabase()
+    }
+
+    it('a broken config', async () => {
+      writeFileSync(path.join(folder, 'backend.json'), '{')
+      await expectRefusal('not valid JSON')
     })
-    useApi()
-    rmSync(cliPath)
-    expect(await run(script, commandArguments)).toMatchObject({
-      exitCode: 1,
-      stderr: expect.stringContaining(`The CLI at ${cliPath} could not run (ENOENT).\n`)
+
+    it('a server address the CLI cannot reach', async () => {
+      useApi('https://api.example.com')
+      await expectRefusal('over http, not https://api.example.com.\n')
     })
-    expectNoDatabase()
+
+    it('a missing CLI', async () => {
+      useApi()
+      rmSync(cliPath)
+      await expectRefusal(`The CLI at ${cliPath} could not run (ENOENT).\n`)
+    })
   })
 })
