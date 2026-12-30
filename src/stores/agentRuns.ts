@@ -14,6 +14,8 @@ import type { ProjectHandoffs, ProjectsStore } from '@/stores/projects'
 import { withoutHeldTickets } from '@/stores/ticketWaits'
 import {
   agentResumeCommand,
+  agentRunningReason,
+  agentStartingReason,
   agentSupportsResume,
   autoRunUsesWorktrees,
   availableAgents,
@@ -41,8 +43,10 @@ import {
   headlessOrchestratorEntries,
   isFullAuto,
   joinNotices,
+  LANE_NOT_IN_WORKFLOW_REASON,
   laneHasAgentWork,
   laneLaunchPlan,
+  laneStartRefusal,
   leadOrchestratorTabTitle,
   LEAD_ORCHESTRATOR_RUN_KEY,
   newAgentSessionId,
@@ -106,7 +110,7 @@ const groupByLaunch = (toLaneHandoffs: LaneHandoff[]): LaneHandoff[][] => {
   const groups = new Map<string, LaneHandoff[]>()
   for (const handoff of toLaneHandoffs) {
     const useWorktrees = autoRunUsesWorktrees(handoff.toLane, handoff.ticket)
-    const groupKey = `${handoff.toLane.id}:${useWorktrees}:${handoff.retriesUsed ?? 0}`
+    const groupKey = `${handoff.toLane.id}:${useWorktrees}:${handoff.retriesUsed ?? 0}:${handoff.startRequest !== undefined}`
     const group = groups.get(groupKey) ?? []
     group.push(handoff)
     groups.set(groupKey, group)
@@ -271,11 +275,24 @@ const launchHandoffGroup = async (
   const machines = useMachinesStore()
   const toLane = groupedHandoffs[0].toLane
   const agentFileContext = await store.readLaneMarkdownContext(projectPath, toLane, 'agent')
+  const isRequested = groupedHandoffs[0].startRequest !== undefined
+  const refuseTickets = (tickets: Ticket[], reasonFor: (ticket: Ticket) => string) => {
+    const refusedIds = new Set(tickets.map(({ id }) => id))
+    const refusedHandoffs = groupedHandoffs.filter(({ ticket }) => refusedIds.has(ticket.id))
+    for (const handoff of refusedHandoffs) void store.refuseRequestedStart(projectPath, handoff, reasonFor(handoff.ticket))
+  }
+  const requestRefusal = isRequested ? laneStartRefusal(toLane, agentFileContext !== undefined) : undefined
+  if (requestRefusal) {
+    refuseTickets(groupedHandoffs.map(({ ticket }) => ticket), () => requestRefusal)
+    return []
+  }
   if (!laneHasAgentWork(toLane, agentFileContext !== undefined)) return []
   const groupTickets = groupedHandoffs.map(({ ticket }) => ticket)
   const waiting = groupTickets.filter((ticket) => isWaitingToStart(store, { ...ticket, laneId: toLane.id }))
   const { skipped } = splitRunnable(groupTickets, toLane.id)
   const skippedIds = new Set([...waiting, ...skipped].map((ticket) => ticket.id))
+  refuseTickets(waiting, ({ number }) => agentStartingReason(number, toLane.name))
+  refuseTickets(skipped, ({ number }) => agentRunningReason(number, toLane.name))
   const reachableLastRunHost = (ticket: Ticket) => {
     const lastRunHost = ticket.agentRun?.host
     return lastRunHost && !machines.launchBlocker(projectPath, lastRunHost) ? lastRunHost : undefined
@@ -331,7 +348,7 @@ const launchHandoffGroup = async (
   const ticketNumbers = laneHandoffs.map(({ ticket }) => `#${ticket.number}`).join(', ')
   if (store.autoRunning[autoRunKey(projectPath, toLane.id)]) {
     deferHandoffs(projectPath, laneHandoffs)
-    const queuedNotice = `Full auto queued ${ticketNumbers}: ${toLane.name} Auto Run already running`
+    const queuedNotice = `${isRequested ? 'Auto Run' : 'Full auto'} queued ${ticketNumbers}: ${toLane.name} Auto Run already running`
     store.notice = joinNotices(queuedNotice, skippedNotice)
     return laneHandoffs
   }
@@ -403,6 +420,8 @@ const launchHandoffGroup = async (
     (failure) => store.noteFailedHandoffs(projectPath, laneHandoffs, failure),
     scripts,
     {
+      isRequested,
+      onTicketDropped: (droppedTicket, reason) => refuseTickets([droppedTicket], () => reason),
       onTicketFailure: (failedTicket, failure) => {
         const failedHandoff = laneHandoffs.find(({ ticket }) => ticket.id === failedTicket.id)
         if (failedHandoff) store.noteFailedQueuedHandoff(projectPath, failedHandoff, failure)
@@ -491,6 +510,8 @@ export const withRebuildAtTurn = (
 ): AutoRunLaunchEntry => ({ ...entry, rebuiltFor: (ticket) => launchFor(ticket, entry) })
 
 export interface StartQueueing {
+  isRequested?: boolean
+  onTicketDropped?: (ticket: Ticket, reason: string) => void
   onTicketFailure?: (ticket: Ticket, failure: LaunchFailure) => void
 }
 
@@ -598,6 +619,7 @@ interface QueuedLaunchSettings {
   sessionWindows?: SessionWindowChoice
   needsFullAuto: boolean
   runsScripts: boolean
+  onTicketDropped?: (ticket: Ticket, reason: string) => void
   onTicketFailure: (ticket: Ticket, failure: LaunchFailure) => void
 }
 
@@ -653,6 +675,7 @@ const queuedStartOf = (store: ProjectsStore, queuedEntry: AutoRunLaunchEntry, se
     entry: { ticketId: ticket.id, laneId, sessionId, scriptTabTitle },
     lastRunStartedAt: ticket.agentRun?.startedAt,
     needsFullAuto: settings.needsFullAuto,
+    onDropped: settings.onTicketDropped && ((reason) => settings.onTicketDropped?.(ticket, reason)),
     start: (currentTicket, onLaunched) => launchAtTurn(store, queuedEntry, settings, currentTicket, onLaunched)
   }
 }
@@ -692,6 +715,8 @@ export async function autoRunLane(
   const runKey = autoRunKey(path, laneId)
   if (store.autoRunning[runKey]) return false
   store.autoRunning[runKey] = true
+  const isRequested = queueing?.isRequested ?? false
+  const isFullAutoHandoff = Boolean(isHandoff) && !isRequested
   const updateBoard = isHandoff ? store.updateBoardForHandoff : store.updateBoard
   const waitsForTurn = (entry: AutoRunLaunchEntry) => queueing !== undefined && !isRemoteMachine(machineRefOf(entry))
   const queuedLaunches = launches.filter(waitsForTurn)
@@ -716,9 +741,10 @@ export async function autoRunLane(
     const builtOrchestrator = await orchestrator
     const lane = store.board(path).lanes.find((boardLane) => boardLane.id === laneId)
     const runsAllLocal = ![orchestratorMachine, ...launches.map(machineRefOf)].some(isRemoteMachine)
-    const canReuseOrchestrator = runsAllLocal && lane !== undefined
+    const canReuseOrchestrator = (runsAllLocal || isRequested) && lane !== undefined
     const orchestratorLiveness = canReuseOrchestrator ? await tabLiveness(targetId, builtOrchestrator?.title) : 'gone'
-    const orchestratorLaunch = orchestratorLiveness === 'alive' ? undefined : builtOrchestrator
+    const mayBeOpen = orchestratorLiveness === 'alive' || (isRequested && orchestratorLiveness === 'unknown')
+    const orchestratorLaunch = mayBeOpen ? undefined : builtOrchestrator
     const launchesLead = claimsLead && !(await isLeadOrchestratorRunning(store, path).catch(() => false))
     const leadOrchestratorLaunch = launchesLead ? leadOrchestrator : undefined
     const wantsOrchestratorScript = scripts?.runsOrchestrator ?? false
@@ -753,8 +779,9 @@ export async function autoRunLane(
     const queueSettings: QueuedLaunchSettings = {
       place,
       sessionWindows,
-      needsFullAuto: isHandoff ?? false,
+      needsFullAuto: isFullAutoHandoff,
       runsScripts: scripts?.runsTickets ?? false,
+      onTicketDropped: isRequested ? queueing?.onTicketDropped : undefined,
       onTicketFailure: queueing?.onTicketFailure ?? ((ticket, failure) => store.noteFailedStart(path, laneId, ticket, failure))
     }
     unmarkLaunching(store, queuedKeys)
@@ -764,12 +791,14 @@ export async function autoRunLane(
         : NOTHING_QUEUED
     unopenedLaunches = []
     const ignoredTickets = queuedLaunches.map(({ ticket }) => ticket).filter(({ id }) => !joinedIds.has(id))
+    for (const ticket of ignoredTickets) queueSettings.onTicketDropped?.(ticket, agentStartingReason(ticket.number, laneName))
     const ignoredNotice = alreadyWaitingNotice(ignoredTickets, laneName)
     const waitingNote = waitingSentence(joinedIds.size - queuedStartingCount)
     const tabWord = launches.length === 1 ? 'tab' : 'tabs'
     const worktreeNote = useWorktrees ? ', one worktree each' : ''
     const orchestratorOnMachine = remoteMachinesNote([orchestratorMachine])
-    const orchestratorAgentNote = builtOrchestrator ? orchestratorNoteFor(orchestratorLiveness, orchestratorOnMachine) : ''
+    const isLeftUnchecked = mayBeOpen && orchestratorLiveness === 'unknown'
+    const orchestratorAgentNote = builtOrchestrator && !isLeftUnchecked ? orchestratorNoteFor(orchestratorLiveness, orchestratorOnMachine) : ''
     const orchestratorNote = wantsOrchestratorScript ? orchestratorScriptNoteFor(isScriptAlreadyRunning) : orchestratorAgentNote
     const machineNote = remoteMachinesNote(directLaunches.map(machineRefOf))
     const leadLaunchNote = launchesLead ? ' Opened a Lead orchestrator tab.' : LEAD_ALREADY_RUNNING_NOTE
@@ -790,7 +819,7 @@ export async function autoRunLane(
     const autoRunNotice = queuedLaunches.length > 0 ? queuedNotice : openedNotice
     const acceptedNumbers = acceptedTickets.map(({ number }) => `#${number}`).join(', ')
     const handoffNotice = `Full auto: ${acceptedNumbers} → ${laneName}${waitingNote && `.${waitingNote}`}`
-    const startedNotice = isHandoff ? handoffNotice : autoRunNotice
+    const startedNotice = isFullAutoHandoff ? handoffNotice : autoRunNotice
     const isAllIgnored = launches.length > 0 && acceptedTickets.length === 0
     store.notice = joinNotices(isAllIgnored ? null : startedNotice, ignoredNotice)
     if (directLaunches.length > 0) await updateBoard(path, launchedRunsUpdate(directLaunches, runDirectories, directRuns, useWorktrees))
@@ -1320,11 +1349,13 @@ export function startDeferredHandoffs(store: ProjectsStore, runKey: string): voi
   const toLane = boardLaneById(board, deferred.handoffs[0].toLane.id)
   if (!toLane) {
     unmarkLaunching(store, handoffLaunchKeys(deferred.handoffs))
-    store.parkHandoffs(deferred.projectPath, stillInLane)
+    const requestedHandoffs = stillInLane.filter(({ startRequest }) => startRequest)
+    for (const handoff of requestedHandoffs) void store.refuseRequestedStart(deferred.projectPath, handoff, LANE_NOT_IN_WORKFLOW_REASON)
+    store.parkHandoffs(deferred.projectPath, stillInLane.filter(({ startRequest }) => !startRequest))
     return
   }
   const stillWaiting = stillInLane
-    .filter(({ ticket }) => isFullAuto(ticket, toLane))
+    .filter(({ ticket, startRequest }) => startRequest !== undefined || isFullAuto(ticket, toLane))
     .map((handoff) => ({ ...handoff, toLane }))
   const waitingKeys = new Set(handoffLaunchKeys(stillWaiting))
   unmarkLaunching(store, handoffLaunchKeys(deferred.handoffs).filter((key) => !waitingKeys.has(key)))

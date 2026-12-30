@@ -621,10 +621,16 @@ One section, two captioned groups laid out in wrapping rows that span the modal 
   - Checked on load, after every board write and after every outside refresh (`releaseFinishedWaits` in `src/stores/ticketWaits.ts`). Clearing the wait is a conditional write (`ticket:settle-wait`), so with several windows open only one starts the agent. A held Full auto ticket then starts through the normal handoff. Checks run one at a time, and a wait stays while the ticket's lane or hold lane is hidden by the active workflow.
   - Taking a wait away by hand starts nothing. ▶ Run on a held ticket warns in the Auto Run dialog, and **Run anyway** ends the wait; while the lane is still launching other agents, the wait stays and a notice says to try again. A clone waits for nothing.
   - The ticket's agent prompt gets a `Waits for:` line. Orchestrators see both columns in the ticket query, plus a rule that a held ticket has no agent on purpose.
-- **Start requests** (#441, storage only: nothing in the app shows or acts on them until #418): an agent start asked for from outside the app, and why the last one was refused.
+- **Start requests** (storage #441, pickup #418): an agent start asked for from outside the app, and why the last one was refused. No screen shows them; a requested start shows Auto Run's notices.
   - Saved as `tickets.start_request_json` (`{id, laneId}`) and `tickets.start_refusal_json` (`{id, laneId, reason}`), in SQLite and Postgres. A malformed value reads as none. Moving a ticket clears neither.
   - Written with `pt ticket update <n> --request-start <lane>` or an SQL `UPDATE`. A new request replaces a waiting one and clears the refusal; a raw `UPDATE` has to clear it itself.
   - Claiming (`ticket:claim-start-request`) compares the request's id, so one window gets it and a newer request for the same lane stays. It clears the refusal too. A refusal (`ticket:save-start-refusal`) is dropped while a request waits. On the API both are a ticket `PATCH` guarded by `fromStartRequest`.
+  - **Pickup** (`src/stores/startRequests.ts`): on load, after every board write and after every outside refresh, right after finished waits. The window that claims the request checks the ticket and hands it to the Full auto path, through the start queue. Full auto can be off on the ticket and the lane. One request is one try, with no automatic retry.
+  - Dropped without a refusal: the request names another lane than the ticket's, or the ticket leaves the lane or is deleted before its start.
+  - Refused with a saved reason (`src/shared/startRequests.ts`): the lane isn't in the open workflow, closes tickets, runs a script or nothing, or has no agent work; the ticket is held; an agent is starting, waiting or running; the last run's tab in this lane is still open. Also when the launch fails, or the ticket is dropped from the start queue or taken out of it.
+  - A run still marked running is checked first, so one whose agent is gone doesn't block the request.
+  - The ticket reports to the lane orchestrator already open, also from another machine. A new orchestrator opens only when its tab is known to be gone.
+  - Any new running agent run clears the refusal. A request never starts a release.
 - **Next Lane rules** (hidden with the Next Lane field): the only per-ticket routing control. A two-column table, **Rules** | **Next Lane**, routing the ticket to one of several lanes. Shared with lane settings (`NextLaneRulesTable.vue`); the ⓘ tip explains the order.
   - Each row: a vertically resizable rule textarea (saved on change), a lane select (None, No status, any lane but the ticket's own) and × to delete it. **+ Add rule** appends an empty row.
   - Always shows one empty placeholder row when there are no rules; a row with neither text nor lane is never saved.
@@ -1036,6 +1042,7 @@ If the prompt starts with `-`, it's prefixed with "Instructions:" so the CLI doe
 - `launchRetries.ts`: failed Full auto launches: toasts, scheduled retries, and the Retry and Start buttons.
 - `agentRuns.ts`: auto-run lanes (terminal + headless), ticket worktrees, deferred and full-auto handoffs, ▶ Run, retries, run reconciliation and Resume.
 - `ticketWaits.ts`: ends finished waits, starts the tickets they held, and keeps held tickets out of Full auto handoffs.
+- `startRequests.ts`: picks up agent start requests, checks them, and saves why one was refused.
 - `githubSync.ts`: GitHub issue pulls (manual + auto), PR status refresh per ticket and per board, repo stats fetch.
 - `release.ts`: whether a project can release, and its latest run, fed by `release:progress` events.
 - Tests mirror the split: `projects.test.ts`, `agentRuns.test.ts`, `githubSync.test.ts`, sharing `projectsApiMock.ts` + `projectsStoreHarness.ts`.
