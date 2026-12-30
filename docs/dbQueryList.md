@@ -10781,3 +10781,23 @@ SELECT quote(images_json) FROM tickets WHERE id='<ticket>';
 SELECT substr(description, instr(description,'## Design spec')) FROM tickets WHERE id='<ticket>';
 UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 ```
+
+## 2026-12-30 — ticket #447 In Development lane (session 5800e884)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `29df15bf-a94f-4a81-9ca5-721258d9ef57`.
+```sql
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, move_to_lane_id, next_lane_rules_json, length(description), worktree_path, branch_name, pull_request_url FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id, pull_request_url;
+PRAGMA integrity_check;
+```
+Throwaway copy made by `scripts/test-app.mjs` (deleted after the check), `<test-ticket>` = a ticket made in the test app:
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT sql FROM sqlite_master WHERE name='tickets';
+SELECT id, name, full_auto, position, next_lane_id FROM swim_lanes WHERE project_path LIKE '%test-board%';
+SELECT id, number, lane_id FROM tickets WHERE project_path LIKE '%test-board%';
+UPDATE tickets SET full_auto=1, agent_run_json='<finished run>' WHERE id='<test-ticket>';
+UPDATE swim_lanes SET full_auto=1 WHERE id='idea' AND project_path LIKE '%/projects/test-board';
+SELECT coalesce(next_lane_rules_json,'null') FROM tickets WHERE id='<test-ticket>';
+```

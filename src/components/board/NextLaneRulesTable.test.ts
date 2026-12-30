@@ -75,6 +75,13 @@ describe('NextLaneRulesTable', () => {
     expect(table.text()).toContain('Pick a Next Lane')
   })
 
+  it('draws its caption and tip unless they are hidden', async () => {
+    const table = mountTable()
+    expect(table.get('.field-group-caption').text()).toBe('Next Lane rules')
+    await table.setProps({ hidesCaption: true })
+    expect(table.find('.field-group-caption').exists()).toBe(false)
+  })
+
   it('has no Otherwise row unless asked for one', () => {
     expect(mountTable().find('.next-lane-otherwise').exists()).toBe(false)
   })
