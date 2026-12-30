@@ -11214,3 +11214,14 @@ PRAGMA integrity_check;
 ```
 
 Test app's copy of the live database (deleted): the ask statement from section 8 of the PRD three times, `UPDATE tickets SET lane_id='in-dev'` and then `'idea'` for `<ticket>`, `SELECT version FROM schema_meta`, `SELECT count(*) FROM tickets`, `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, and the app's list, answer, reopen and delete.
+
+## Ticket #454, In Development lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `8acae74d-9e4a-4ca4-a7eb-82782b3871c3`. From the backup on, they run after this entry was committed.
+```sql
+SELECT lane_id, updated_at, labels_json, checklist_json, description FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id, updated_at;
+PRAGMA integrity_check;
+```

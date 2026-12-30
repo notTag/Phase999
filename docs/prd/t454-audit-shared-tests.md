@@ -113,3 +113,4 @@ As on the ticket.
 - `orchestrator.test.ts` now freezes the hash of all four default prompt versions. V3 and V4 shipped without one, so a change to them went unnoticed
 - `ticketTracker.test.ts` looked for the CLI path unquoted, which a prompt never contains. It now looks for the quoted path, so a leak to an SSH machine fails the test
 - `isGithubUnreachableError` in `githubErrorMessage` has no test of its own: the wrapper is stripped to the same "Offline Mode" text without it
+- `webBridge.ts` had no test through any caller, so it got its own file. `openInTargets.ts` got one for the terminal fallback. `startQueue.ts`, `apiKeys.ts` and `bridgeApi.ts` hold only types and constants, and `orchestrator.test.ts` covers `orchestratorDefaultPrompts.ts`
