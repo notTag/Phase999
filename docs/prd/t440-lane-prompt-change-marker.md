@@ -1,7 +1,7 @@
 # PRD: Ticket #440, mark lanes that have a prompt change waiting
 
 ## What
-A marker button in a lane's header on the board, shown while at least one proposed change to that lane's saved prompt (#425) is waiting. Clicking it opens that lane's settings, where the proposal is.
+A marker on the ⚙ button in a lane's header on the board, shown while at least one proposed change to that lane's saved prompt (#425) is waiting. Clicking it opens that lane's settings, where the proposal is.
 
 ## Who it's for
 Anyone running agents on a board whose merged pull requests carry prompt changes.
@@ -44,14 +44,14 @@ Code read at `c29899fd`. A developer may pick another shape if the behavior abov
 2. **Reads:** in `BoardView.vue`, one watch on project path and `openLaneId`, plus a `focus` listener that is removed on unmount. Remove the `onMounted` read in `PromptProposals.vue`, so opening settings doesn't read twice
 3. **Which lanes:** one computed set of lane ids. Parse with `sortPromptProposals` in its own computed, so ticket changes don't parse the files again
 4. **Orchestrator default:** `orchestratorContextFor(autoRunTerminal(lane)).appDefaultPrompt`, as `LaneSettingsModal.vue` does. Share it rather than copying it
-5. **Marker:** a `<button>` in the `BoardLanes.vue` header that emits `openLane`, with `@dblclick.stop`. `useLaneDrag.ts` already ignores presses on buttons
+5. **Marker:** an `aria-hidden` SVG inside the existing ⚙ button in `BoardLanes.vue`, which already emits `openLane`, has `@dblclick.stop` and doesn't start a lane drag. Only its content, `title` and `aria-label` change. No second button
 6. No change to the main process, IPC, saved data or either storage backend
 7. **Docs:** the lane header list and "When it is read" in `feature-map.md`
 
 ### Watch out for
 - **Files are keyed by the project they were read for.** A slow read for project A that ends after switching to B must not show on B. For two reads of one project, the last one started wins
 - **Dismiss drops saved dismissals for files that aren't in the list** (`dismissPromptProposal` gets `existingKeys`). With another project's files, or an empty list, it would erase good ones. `PromptProposals.vue` must use only the current project's files
-- **Focus after closing the settings:** the marker that opened them may be gone. Focus should then go to that lane's ⚙, not to the page
+- **Focus after closing the settings:** it belongs on that lane's ⚙, also after the marker is gone. The button stays in place, so don't re-create it when the marker comes or goes
 
 ## Acceptance criteria
 The ticket's list stands. In addition:
@@ -71,9 +71,19 @@ As listed on the ticket, plus:
 - A count of waiting proposals in the marker
 - Watching the repo for new commits while the window stays focused
 
-## For Design
-- The look, place and label of the marker, and its tooltip
-- It must differ from the unseen results count by more than color, and fit a 200px lane (the minimum) with a long name and all the other header buttons
+## Design
+Mock: `Design/t440-lane-prompt-change-marker.html` (new CSS at its top), attached to the ticket as "Design 1". Built on the app's CSS: Stitch timed out and left no screen.
+- **Look:** a 16px outlined square with a ± sign on the top right corner of ⚙, in the theme's text color on its surface color
+- **Against the unseen count:** that is a filled round number beside the ticket count. The marker differs in shape, content and place
+- **Tooltip:** "Lane settings: a prompt change is waiting". Without a marker it stays "Lane settings"
+- **Screen reader label:** "Lane settings for In Development, a prompt change is waiting"
+- **Motion:** none. It appears and goes away at once
+- **Same on every lane:** No status and a locked workflow included
+
+### Measured in the mock
+- 200px lane, "Merge Request Review", 12 tickets, 3 unseen: the name keeps 34px, the same as without a marker. A separate button would leave 2px
+- Lowest contrast of the ± on its background across the 17 themes: 4.1:1 (Solarized Light)
+- Not checked: the running app, which In Development covers
 
 ## Decisions
 By the PRD agent, from the code:
@@ -81,6 +91,9 @@ By the PRD agent, from the code:
 - **Read again when settings close, and skip focus while they are open:** avoids moving Accept under the pointer. Changes the ticket's "when the window gets focus"
 - **Saved prompt, not unsaved typing:** the board only knows the saved text, and agents run on it
 - **No count:** the settings list the proposals, and the header already has two numbers
+
+By the Design agent:
+- **On ⚙, not a button of its own:** both would open the same settings, and a fourth button leaves no room for the name in a narrow lane
 
 ## Open questions
 None
