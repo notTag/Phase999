@@ -2585,3 +2585,24 @@ None.
 	- Answer (Ticket Points agent, from the recorded sessions of #392 and #435): no, 2 points and about 550,000 tokens. #392 took 39 minutes to build and 25 to review with its screens and start logic, and this ticket is its storage half
 - Should it be split?
 	- Answer (Ticket Points agent): no. It is under 3 points, and the two stores' schemas are checked against each other, so they change together
+
+## Ticket #441, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Does it need a PRD?
+	- Answer (PRD agent): yes. Two stores, two CLIs and two later tickets (#418, #442) depend on the exact fields and rules. It is `docs/prd/t441-agent-start-request-storage.md`
+- Does it need Design?
+	- Answer (PRD agent): no, nothing is shown in the app. Goes to In Development
+- Is the refusal plain text?
+	- Answer (PRD agent): no. It is the claimed request plus a reason, so a reader can tell which request it answers and whether it is from an earlier lane
+- Does moving a ticket clear its request or refusal?
+	- Answer (PRD agent): no. Agents also move tickets with `sqlite3`, which skips the app's code, so readers compare the lane instead
+- Does a cloned ticket keep the request?
+	- Answer (PRD agent, from `cloneTicketOnBoard`): no. It copies every field it doesn't name, so the clone would carry a live request
+- Can a version 12 Postgres database still upgrade?
+	- Answer (PRD agent, from `requireCurrentVersion`): it must. The 12 to 13 step returns early today, so both steps have to run

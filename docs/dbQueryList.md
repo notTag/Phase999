@@ -9441,3 +9441,17 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #441 Product Requirements Document lane (session 9d747eee)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #441 Idea lane entry above.
+```sql
+SELECT number, lane_id, updated_at, move_to_lane_id, branch_name, worktree_path, length(description) FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, description FROM tickets WHERE project_path='<repo>' AND number IN (418,442);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description='<branch line>' || description || CAST(readfile('<scratchpad>/prd-section.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND updated_at='<last read>' RETURNING number, typeof(description), length(description), move_to_lane_id;
+PRAGMA integrity_check;
+-- last step of the lane
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+The request statement in the PRD was tried on a throwaway database (`CREATE TABLE`, `INSERT`, `UPDATE`, `SELECT`), deleted after.
