@@ -9993,6 +9993,9 @@ SELECT number, lane_id, title, pull_request_url, description FROM tickets WHERE 
 SELECT description, updated_at FROM tickets WHERE id='c041e9b2-6851-4bf2-ad5e-51b9c40fc877';
 UPDATE tickets SET description=<old text with the hold note, new decisions and open question>, updated_at='<now>' WHERE id='c041e9b2-6851-4bf2-ad5e-51b9c40fc877' AND description=<old text>;
 SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';
-UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='c041e9b2-6851-4bf2-ad5e-51b9c40fc877' AND lane_id='in-development';
 PRAGMA integrity_check;
+```
+```
+pt ticket pr 417 --url <pull request url> --state open
+pt ticket move 417 --to in-pr --from in-development
 ```
