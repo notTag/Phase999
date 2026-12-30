@@ -2972,3 +2972,82 @@ None.
 
 - Is a run that loses its connection in the browser build one that never started?
 	- Answer (review agent): no. It is saved as failed, keeps its session id for Resume, and shows the usual "Agent run on #N failed" message
+
+## Ticket #441, Idea lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Is naming the lane enough to tell two start requests apart?
+	- Answer (Idea agent, from `settleTicketWait`): no. It compares values, so a second request for the same lane would be lost with the first. Each request gets its own id
+- Who clears the old refusal when a request is written with `sqlite3`?
+	- Answer (Idea agent): the same `UPDATE` does, because a raw write skips the app's code. The server does it on the API. #442 puts that statement in the prompt
+- Can a late refusal land on top of a newer request?
+	- Answer (Idea agent): it must not. A refusal is saved only when no newer request is waiting, and a claim clears any earlier refusal
+- Which ticket CLI gets the new option?
+	- Answer (Idea agent): both, `scripts/lib/ticket-cli.mjs` for SQLite and `server/internal/cli/commands.go` for the API. The same suite runs against each
+
+## Ticket #441, Ticket Points lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Is 3 points still right?
+	- Answer (Ticket Points agent, from the recorded sessions of #392 and #435): no, 2 points and about 550,000 tokens. #392 took 39 minutes to build and 25 to review with its screens and start logic, and this ticket is its storage half
+- Should it be split?
+	- Answer (Ticket Points agent): no. It is under 3 points, and the two stores' schemas are checked against each other, so they change together
+
+## Ticket #441, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Does it need a PRD?
+	- Answer (PRD agent): yes. Two stores, two CLIs and two later tickets (#418, #442) depend on the exact fields and rules. It is `docs/prd/t441-agent-start-request-storage.md`
+- Does it need Design?
+	- Answer (PRD agent): no, nothing is shown in the app. Goes to In Development
+- Is the refusal plain text?
+	- Answer (PRD agent): no. It is the claimed request plus a reason, so a reader can tell which request it answers and whether it is from an earlier lane
+- Does moving a ticket clear its request or refusal?
+	- Answer (PRD agent): no. Agents also move tickets with `sqlite3`, which skips the app's code, so readers compare the lane instead
+- Does a cloned ticket keep the request?
+	- Answer (PRD agent, from `cloneTicketOnBoard`): no. It copies every field it doesn't name, so the clone would carry a live request
+- Can a version 12 Postgres database still upgrade?
+	- Answer (PRD agent, from `requireCurrentVersion`): it must. The 12 to 13 step returns early today, so both steps have to run
+
+## Ticket #441, In Development lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Did any name in the PRD change while building?
+	- Answer (In Development agent): no. The fields, columns, CLI option and `sqlite3` statement are as written
+- Where did the Postgres tests run?
+	- Answer (In Development agent): in CI. Docker on this Mac answers every call with a 500 error
+
+## Ticket #441, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Did the code review or the security review find anything?
+	- Answer (Merge Request Review agent): no, neither did, so `docs/bugs.md` gets no entry and no new pattern
+- Does it work in the running app?
+	- Answer (Merge Request Review agent): yes, on a copy of the live database. It upgraded from 13 to 14, and of two claims at once one got the ticket. A late refusal was dropped, and a malformed value read as none
+- Does the PR need a screenshot?
+	- Answer (Merge Request Review agent): no, nothing is shown in the app

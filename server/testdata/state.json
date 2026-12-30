@@ -202,6 +202,15 @@
             1
           ],
           "holdLaneId": "dev",
+          "startRequest": {
+            "id": "request",
+            "laneId": "dev"
+          },
+          "startRefusal": {
+            "id": "earlier",
+            "laneId": "todo",
+            "reason": "No <branch>"
+          },
           "nextLaneRules": [
             {
               "rule": "r",

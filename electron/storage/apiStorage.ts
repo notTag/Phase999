@@ -15,6 +15,7 @@ import {
   type ProjectRecord,
   type ProjectWritePatch,
   type PublishMode,
+  type StartRefusal,
   type SwimLane,
   type Ticket,
   type TicketWritePatch,
@@ -163,11 +164,23 @@ export class ApiStorage implements StateStorage {
   }
 
   settleTicketWait(id: string, awaited: number[], remaining: number[]) {
+    const clearedWait = { waitsFor: null, holdLaneId: null }
+    const settledWait = remaining.length > 0 ? { waitsFor: remaining } : clearedWait
+    return this.patchTicketIfExpected(id, { ...settledWait, fromWaitsFor: awaited })
+  }
+
+  claimStartRequest(id: string, requestId: string) {
+    return this.patchTicketIfExpected(id, { startRequest: null, startRefusal: null, fromStartRequest: requestId })
+  }
+
+  saveStartRefusal(id: string, startRefusal: StartRefusal) {
+    return this.patchTicketIfExpected(id, { startRefusal, fromStartRequest: null })
+  }
+
+  private patchTicketIfExpected(id: string, guardedBody: object) {
     return this.write(async () => {
-      const clearedWait = { waitsFor: null, holdLaneId: null }
-      const settledWait = remaining.length > 0 ? { waitsFor: remaining } : clearedWait
       try {
-        return await this.patchTicket(id, { ...settledWait, fromWaitsFor: awaited })
+        return await this.patchTicket(id, guardedBody)
       } catch (error) {
         if (isGuardMiss(error) || isMissing(error)) return null
         throw error
