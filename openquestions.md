@@ -2818,6 +2818,75 @@ None
 - Can two overlapping resizes still lose one?
 	- Answer (review agent): no. Review found that they could, and it is fixed here. Other board preferences saved at the same moment can still collide, which backlog ticket #377 covers
 
+## Ticket #401, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Which of the ticket's three options fixes the dirty checkout?
+	- Answer (Idea agent, from the code): don't write the file until it has text. The app never writes prompt text to these files, and a missing file already reads as an empty one. Folder removal on delete comes too late, and a release check exception only hides the files
+- Does the lane still get a saved path when no file is created?
+	- Answer (Idea agent, assumed): yes. The field shows where to put the file, and a renamed lane keeps finding a file written under its old name
+- Who owns a change to the release check, #401 or #424?
+	- Answer (Idea agent): #424. #401 doesn't touch the release check
+- Are the empty prompt files already committed in this repo removed?
+	- Answer (Idea agent, assumed): no. They don't make main dirty
+
+## Ticket #401, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- How big is this ticket, and should it be split?
+	- Answer (Ticket Points agent, from the code): 2 points, about 130,000 tokens. Under 3 points, so no split
+- Can two lanes of one published workflow get the same prompt folder once empty folders are no longer created?
+	- Answer (Ticket Points agent, from the code): yes, if both have the same folder name and no prompt text, because the folder on disk is what marks the name as taken. Added to the ticket's notes for development
+
+## Ticket #401, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Is `lane:ensure-markdown-files` renamed now that it writes no files?
+	- Answer (PRD agent): no. It would touch the bridge, web bridge, store and tests for no change in behavior
+- Can updating a published workflow still empty a prompt file that has text?
+	- Answer (PRD agent, from the code): yes, when the new version has no prompt. It creates no file, so it stays as it is
+
+## Ticket #401, In Development lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Was the change checked in the running app, as the PRD asks?
+	- Answer (In Development agent): no, launching the test app was refused in this session. A handler test runs create, open settings, rename and delete on a real git project and expects a clean `git status --porcelain` after each step
+- Where are the names reserved that keep two lanes from sharing a separate folder?
+	- Answer (In Development agent): in a set kept for one write, compared without case. Without it the test with two same-named lanes and no prompts fails
+
+## Ticket #401, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- May an agent launch the test app to check #401 in the running app, or will the user do that check?
+	- Answer (user, relayed by the orchestrators): yes, the agent may, and may merge PR #416 if it works. Checked on a test copy: create, open settings, rename and delete each left `git status --porcelain` empty, and the default paths were shown
+- Does the change add a security risk?
+	- Answer (review agent, from the diff): no. Separate folder names still go through `laneFolderName`, and the scan directory checks are unchanged
+
 ## Ticket #436, Idea lane, 2026-12-30
 
 ### Open
@@ -2892,3 +2961,14 @@ None.
 	- Answer (In Development agent): it is not sent. Otherwise an agent would run on a ticket that shows as interrupted
 - Can a headless orchestrator tell a waiting ticket with an older run from a finished one?
 	- Answer (In Development agent, tested): yes. Given the app's prompt, Claude Haiku reported 5 waiting tickets that had older succeeded runs as "waiting to start"
+
+## Ticket #436, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Is a run that loses its connection in the browser build one that never started?
+	- Answer (review agent): no. It is saved as failed, keeps its session id for Resume, and shows the usual "Agent run on #N failed" message
