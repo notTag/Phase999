@@ -9468,3 +9468,43 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #410 In Development lane (session 95a68b7c)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #410 Idea lane entry above.
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,pull_request_url,pull_request_state FROM tickets WHERE pull_request_url IS NOT NULL ORDER BY updated_at DESC LIMIT 3;
+SELECT lane_id,move_to_lane_id,pull_request_url,worktree_path,branch_name FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id, pull_request_url;
+PRAGMA integrity_check;
+```
+`bun run test-app --ticket 410` backed up the live database and wrote only to its copy (deleted after). On the copy:
+```sql
+.schema tickets
+.schema projects
+.tables
+SELECT path,name FROM projects WHERE path LIKE '%test-board%';
+SELECT path FROM projects WHERE name='test-board';
+SELECT DISTINCT source,status FROM projects;
+SELECT project_path,count(*) FROM swim_lanes WHERE project_path LIKE '%test-board%';
+SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%test-board';
+SELECT id,name FROM swim_lanes WHERE project_path LIKE '%test-board';
+SELECT project_path,count(*) FROM swim_lanes GROUP BY 1;
+SELECT agent_run_json FROM tickets WHERE number=410 AND project_path LIKE '%electron-app';
+SELECT agent_run_json FROM tickets WHERE id='<ticket>';
+SELECT id,project_path,lane_id,number FROM tickets WHERE id LIKE 't410-%';
+SELECT id,lane_id FROM tickets WHERE id LIKE 't410-%';
+SELECT number,lane_id FROM tickets WHERE id LIKE 't410-%';
+SELECT id,lane_id FROM tickets WHERE lane_id='unassigned' LIMIT 3;
+SELECT max(number) FROM tickets WHERE project_path='<test-project>';
+SELECT w.project_path,w.name,w.locked,(SELECT count(*) FROM tickets t WHERE t.project_path=w.project_path),substr(w.lanes_json,1,150) FROM workflows w ORDER BY 4 LIMIT 8;
+PRAGMA foreign_keys;
+PRAGMA table_info(swim_lanes);
+PRAGMA table_info(workflows);
+INSERT INTO projects(path,name,status,priority,notes,source,has_git,has_package_json,has_readme,last_scanned_at) VALUES('<test-board>','test-board','active','high','','first-party',1,1,1,'<now>');
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,agent_run_json) VALUES('t410-<n>','<test-board>','unassigned',<n>,'#410 test: <title>','','<now>','<run>');
+INSERT INTO swim_lanes(agent_prompt,agent_file_path,id,project_path,name,position) VALUES('','','idea','<test-board>','Idea',0);
+UPDATE tickets SET lane_id='idea' WHERE id LIKE 't410-%';
+UPDATE tickets SET project_path='<test-project>', number=number+900, lane_id=(SELECT id FROM swim_lanes WHERE project_path='<test-project>' ORDER BY position LIMIT 1) WHERE id LIKE 't410-%';
+```

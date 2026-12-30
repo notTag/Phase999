@@ -2621,3 +2621,16 @@ None
 	- Answer (Design agent): no. It uses `aria-disabled` there too, because a real `disabled` can drop keyboard focus
 - Why is Design 1 an HTML mock and not the Stitch screen?
 	- Answer (Design agent): Stitch made a screen this time, but its colors, icon buttons and tooltip are not the app's. The mock uses the app's own CSS
+
+## Ticket #410, In Development lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Is a run whose status changes, such as running to interrupted, a new run?
+	- Answer (development agent): no. It starts a check, but the button keeps its state. A click that finds no tab marks the run as interrupted (#378), so a reset would flash the button active and clear the announcement
+- Does returning to the app start a check while a click is still pending?
+	- Answer (development agent): no. The click's own answer is newer and says the same thing
