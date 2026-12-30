@@ -3040,3 +3040,18 @@ None
 	- Answer (Design agent): only by changing the file, which reports it again. Its lane may be unknown, so no lane's "Show N dismissed" could own it
 - Why is Design 1 an HTML mock and not a Stitch screen?
 	- Answer (Design agent): Stitch timed out and returned no screen
+
+## Ticket #425, In Development lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- The saved Release prompt gained a third "Self Improvement" line while the #390 proposal was being written. Should the proposal remove it, since the #390 file lacks it?
+	- Answer (dev agent): no. It is the user's own line, like the other two. The proposal has five changes and leaves all three alone
+- What happens to a change that adds and removes nothing?
+	- Answer (dev agent, assumed): the file is reported as one that can't be used. It could never be accepted or finished
+- Was the feature run on the API backend?
+	- Answer (dev agent): no. Docker's engine returned errors here, so its Postgres couldn't start. Accepting and dismissing use the existing lane and preferences writes, which the shared storage tests cover on both backends

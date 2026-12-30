@@ -1647,6 +1647,7 @@ describe('handlers that wait for storage (#341)', () => {
   it.each([
     'lane:ensure-markdown-files',
     'lane:prompt-folder-status',
+    'lane:prompt-proposals',
     'lane:trash-prompt-folder',
     'workflow:clone',
     'lane-store:publish',

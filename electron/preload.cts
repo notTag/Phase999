@@ -78,6 +78,7 @@ contextBridge.exposeInMainWorld('phase999', {
   deleteLane: (projectPath: string, laneId: string) => invokePlain('lane:delete', { projectPath, laneId }),
   lanePromptFolderStatus: (projectPath: string, laneId: string) =>
     invokePlain('lane:prompt-folder-status', { projectPath, laneId }),
+  promptProposals: (projectPath: string) => invokePlain('lane:prompt-proposals', { projectPath }),
   trashLanePromptFolder: (projectPath: string, laneName: string) =>
     invokePlain('lane:trash-prompt-folder', { projectPath, laneName }),
   activateWorkflow: (projectPath: string, workflowId: string) =>

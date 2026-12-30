@@ -3,6 +3,7 @@ import type { TicketTracker } from '@/shared/agents'
 import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import type { ReportRequest } from '@/shared/metricsReport'
 import { toPlainJson } from '@/shared/plainJson'
+import type { PromptProposalFile } from '@/shared/promptProposals'
 import type { ReleaseRun } from '@/shared/release'
 import type {
   AgentRetryEvent,
@@ -111,6 +112,10 @@ export const phase999Api = {
 
   lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null> {
     return bridge().lanePromptFolderStatus(projectPath, laneId)
+  },
+
+  promptProposals(projectPath: string): Promise<PromptProposalFile[]> {
+    return bridge().promptProposals(projectPath)
   },
 
   trashLanePromptFolder(projectPath: string, laneName: string): Promise<void> {

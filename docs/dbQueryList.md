@@ -10021,3 +10021,41 @@ bun run pt ticket update 425 --description-file <scratchpad>/desc-new.md --image
 bun run pt ticket get 425 --fields laneId,images,description
 bun run pt ticket move 425 --to in-development --from <design>
 ```
+
+## 2026-12-30 — ticket #425 In Development lane (session 198a941e)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path. The live saved prompts were only read.
+```sql
+SELECT '=====AGENT', agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';
+SELECT '=====ORCH', current_agent_orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='in-dev';
+SELECT id, agent_prompt, current_agent_orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND id IN ('in-pr','in-dev');
+.backup '<scratch>/userdata/phase999.sqlite'
+SELECT count(*) FROM tickets;
+```
+On the copy only (`<scratch>`), for the test app. `<test>` = throwaway project path:
+```sql
+PRAGMA integrity_check;
+DELETE FROM user_paths WHERE kind = 'scan';
+INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<scratch>/projects' FROM users;
+SELECT m.name || '.' || c.name FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type='table' AND c.name='project_path';
+DELETE FROM tickets;
+UPDATE <table> SET project_path='<test>' WHERE project_path='<repo>';  -- project_members, swim_lanes, tickets, workflows
+UPDATE projects SET path='<test>' WHERE path='<repo>';
+SELECT agent_prompt FROM swim_lanes WHERE project_path='<test>' AND id='in-pr';  -- and current_agent_orchestrator_prompt, id='in-dev'
+SELECT value FROM user_settings WHERE key='board_preferences';
+UPDATE user_settings SET value='<release prompt>' WHERE key='default_agent_orchestrator_prompt';
+UPDATE swim_lanes SET current_agent_orchestrator_prompt='' WHERE project_path='<test>' AND id='in-dev';
+SELECT length(current_agent_orchestrator_prompt)>0 FROM swim_lanes WHERE project_path='<test>' AND id='in-dev';
+SELECT value='<release prompt>' FROM user_settings WHERE key='default_agent_orchestrator_prompt';
+UPDATE workflows SET locked=1 WHERE project_path='<test>';  -- and locked=0
+UPDATE user_settings SET value='solarized-light' WHERE key='theme_id';  -- no such key, 0 rows
+SELECT key, substr(value,1,40) FROM user_settings WHERE key LIKE '%theme%';
+UPDATE user_settings SET value='solarized-light' WHERE key='theme';
+```
+Moving the ticket when done (live database):
+```sql
+SELECT id, lane_id, title FROM tickets WHERE project_path='<repo>' AND number=425;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='<pr>', lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development';
+PRAGMA integrity_check;
+```

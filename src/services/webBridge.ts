@@ -115,6 +115,7 @@ export const webBridge = {
   updateLane: (projectPath, laneId, patch, workflowId) => invoke('lane:update', { projectPath, laneId, patch, workflowId }),
   reorderLanes: (projectPath, laneIds) => invoke('lane:reorder', { projectPath, laneIds }),
   deleteLane: (projectPath, laneId) => invoke('lane:delete', { projectPath, laneId }),
+  promptProposals: (projectPath) => invoke('lane:prompt-proposals', { projectPath }),
   lanePromptFolderStatus: (projectPath, laneId) => invoke('lane:prompt-folder-status', { projectPath, laneId }),
   trashLanePromptFolder: (projectPath, laneName) => invoke('lane:trash-prompt-folder', { projectPath, laneName }),
   activateWorkflow: (projectPath, workflowId) => invoke('workflow:activate', { projectPath, workflowId }),

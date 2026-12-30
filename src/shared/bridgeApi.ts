@@ -51,6 +51,7 @@ import type { ReportRequest, ReportResult } from './metricsReport.js'
 import type { ApiKeyProvider, ApiKeyStatus } from './apiKeys.js'
 import type { HardwareAccelerationStatus } from './launchSettings.js'
 import type { ModelDetection, TicketTracker } from './agents.js'
+import type { PromptProposalFile } from './promptProposals.js'
 import type { ReleaseCheck, ReleaseRun, ReleaseStatus } from './release.js'
 
 // Channels both transports carry: Electron IPC (preload.cts) and the local web
@@ -74,6 +75,7 @@ export const IPC_CHANNELS = [
   'lane:reorder',
   'lane:delete',
   'lane:prompt-folder-status',
+  'lane:prompt-proposals',
   'lane:trash-prompt-folder',
   'workflow:activate',
   'workflow:createEmpty',
@@ -217,6 +219,7 @@ export interface Phase999Bridge {
   reorderLanes(projectPath: string, laneIds: string[]): Promise<void>
   deleteLane(projectPath: string, laneId: string): Promise<void>
   lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null>
+  promptProposals(projectPath: string): Promise<PromptProposalFile[]>
   trashLanePromptFolder(projectPath: string, laneName: string): Promise<void>
   // Both return a fresh read: the board's lanes are replaced wholesale.
   activateWorkflow(projectPath: string, workflowId: string): Promise<Phase999State>
