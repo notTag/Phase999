@@ -352,6 +352,42 @@ describe('#418 a request that has to wait', () => {
     expect([reasonOf(1), reasonOf(2)]).toEqual(['The user took #1 out of the start queue.', 'The user took #2 out of the start queue.'])
   })
 
+  it('is not refused when another window runs the ticket by hand', async () => {
+    mockStartQueueWithFreeSlots(0)
+    const store = await request([requested(1)])
+    store.handleStartQueueEvent({ kind: 'run-by-hand', ticketId: 't1', laneId: 'dev' })
+    await settle()
+    expect(store.waitingToStart).toEqual({})
+    expect(api.saveStartRefusal).not.toHaveBeenCalled()
+  })
+
+  it('waits for the startup checks before it is picked up', async () => {
+    const store = useProjectsStore()
+    let finishChecks = () => {}
+    vi.spyOn(store, 'reconcileAgentRuns').mockImplementationOnce(() => new Promise((resolve) => { finishChecks = resolve }))
+    api.getProjectState.mockResolvedValue(stateWith([requested(1)]))
+    await store.load()
+    await refreshTo(stateWith([requested(1)]))
+    expect(api.claimStartRequest).not.toHaveBeenCalled()
+    finishChecks()
+    await settle()
+    expect(launchedNumbers()).toEqual([1])
+  })
+
+  it('starts nothing for a ticket that moved while another request was checked', async () => {
+    const store = useProjectsStore()
+    api.terminalTabsAlive.mockImplementation(async (_terminal: string, titles: string[]) => {
+      const isCheckingSecond = titles.some((title) => title.startsWith('2-'))
+      if (isCheckingSecond) stored(1).laneId = 'idea'
+      return titles.map(() => 'unknown')
+    })
+    api.listMachines.mockResolvedValue({ machines: [], sshConfigPath: '', configHosts: ['box'], remoteRepoPaths: { [PROJECT_PATH]: { box: '~/repo' } } })
+    const succeededRun = runIn('dev', { status: 'succeeded', tabTitle: '2-Dev' })
+    await request([requested(1), requested(2, { agentRun: succeededRun })], { autoRunHost: 'box' })
+    expect(launchedNumbers()).toEqual([2])
+    expect(store.launching).toEqual({})
+  })
+
   it('is forgotten when the ticket leaves the lane', async () => {
     mockStartQueueWithFreeSlots(0)
     await request([requested(1)])

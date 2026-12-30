@@ -10697,3 +10697,30 @@ INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<scratch>/proje
 SELECT agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';  -- and current_agent_orchestrator_prompt, id='in-dev'
 SELECT agent_prompt FROM swim_lanes WHERE project_path='<test>' AND id='in-pr';  -- and current_agent_orchestrator_prompt, id='in-dev'
 ```
+
+## 2026-12-30 — ticket #418 Merge Request Review lane (session 2bae504a)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `1c465b6e-ccf9-4098-abee-3a2ed1d3980a`.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=418;  -- at the start and right before merging
+SELECT count(*) FROM pragma_table_info('tickets') WHERE name IN ('start_request_json','start_refusal_json');
+SELECT status, priority, source FROM projects LIMIT 1;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%pattern%' OR title LIKE '%window%' OR title LIKE '%race%' OR description LIKE '%Found Patterns%') ORDER BY number DESC LIMIT 25;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT pull_request_url, pull_request_state FROM tickets WHERE id='<ticket>';
+SELECT count(*) FROM tickets;  -- the test copy's check, twice
+.backup '<scratch>/userdata/phase999.sqlite'
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+On two copies only, deleted after:
+```sql
+PRAGMA integrity_check;
+SELECT count(*) FROM tickets;
+DELETE FROM tickets; DELETE FROM swim_lanes; DELETE FROM project_members; DELETE FROM projects; DELETE FROM user_paths;
+DELETE FROM user_settings WHERE key='board_preferences';
+INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<projects dir>' FROM users;
+INSERT INTO projects (...) VALUES (...);  -- likewise project_members, 2 swim_lanes, 4 tickets
+UPDATE tickets SET start_request_json=json_object('id', lower(hex(randomblob(16))), 'laneId', '<lane>'), start_refusal_json=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE number=<N>;
+SELECT number, lane_id, start_request_json, start_refusal_json, agent_run_json FROM tickets ORDER BY number;
+```

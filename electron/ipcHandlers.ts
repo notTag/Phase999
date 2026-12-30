@@ -1515,8 +1515,9 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'start-queue:leave': (payload) => {
+      const { isRunByHand } = (payload ?? {}) as { isRunByHand?: unknown }
       if (!isQueuedTicket(payload)) throw new Error('Invalid start queue ticket.')
-      return startQueue.leave(payload)
+      return startQueue.leave({ ...payload, isRunByHand: isRunByHand === true })
     },
 
     'start-queue:report': (payload, { repository }) => {
@@ -1722,11 +1723,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const listArgs = process.platform === 'darwin' ? tabTitlesOsascriptArgs(targetId) : undefined
       const listing = listArgs ? await run('osascript', listArgs).catch(() => undefined) : undefined
       const listingFailed = listArgs !== undefined && listing === undefined
-      if (requiresListing === true && listingFailed && (await isTerminalRunning(targetId))) {
+      const openTitles = listing === undefined ? undefined : listing.split('\n').filter(Boolean)
+      const canBeClosed = process.platform === 'darwin' && !openTitles?.length
+      const isTerminalClosed = canBeClosed && !(await isTerminalRunning(targetId))
+      if (requiresListing === true && listingFailed && !isTerminalClosed) {
         throw new Error('The terminal did not list its tabs.')
       }
-      const openTitles = listing === undefined ? undefined : listing.split('\n').filter(Boolean)
-      const titleLiveness = tabLiveness(openTitles, titles, missingTitleMeansGone(targetId))
+      const titleLiveness = tabLiveness(isTerminalClosed ? [] : openTitles, titles, isTerminalClosed || missingTitleMeansGone(targetId))
       return withExitMarkers(tabExitMarkerDirectory, titles.map(usableTabTitle), titleLiveness)
     },
 

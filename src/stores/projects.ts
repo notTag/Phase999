@@ -119,6 +119,7 @@ interface ProjectsStoreState {
 
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))]
 let saveQueue = Promise.resolve()
+let startupChecks: Promise<unknown> = Promise.resolve()
 
 export interface ProjectHandoffs {
   projectPath: string
@@ -952,6 +953,17 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async load() {
+      const loading = this.loadState()
+      startupChecks = loading
+        .then(() => this.reconcileAgentRuns())
+        .catch(() => undefined)
+        .then(() => this.openAllOnDefaultWorkflow())
+        .catch(() => undefined)
+      await loading
+      void startupChecks.then(() => this.releaseWaitsAndPickUpRequests())
+    },
+
+    async loadState() {
       this.loading = true
       this.error = null
       try {
@@ -963,11 +975,6 @@ export const useProjectsStore = defineStore('projects', {
       } finally {
         this.loading = false
       }
-      void this.reconcileAgentRuns()
-        .catch(() => undefined)
-        .then(() => this.openAllOnDefaultWorkflow())
-        .catch(() => undefined)
-        .then(() => this.releaseWaitsAndPickUpRequests())
     },
 
     // Picks up writes from other processes. Queued behind pending saves so the
@@ -1063,6 +1070,7 @@ export const useProjectsStore = defineStore('projects', {
 
     async releaseWaitsAndPickUpRequests(): Promise<void> {
       await ticketWaits.releaseFinishedWaits(this).catch(() => undefined)
+      await startupChecks
       await startRequests.pickUpStartRequests(this)
     },
 

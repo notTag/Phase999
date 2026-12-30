@@ -173,6 +173,7 @@ const answerTurn = async (store: ProjectsStore, ticket: QueuedTicket): Promise<v
 
 export function handleStartQueueEvent(store: ProjectsStore, { kind, ...ticket }: StartQueueEvent): void {
   if (kind === 'removed') forgetTakenOut(store, ticket)
+  else if (kind === 'run-by-hand') forget(store, ticket)
   else void answerTurn(store, ticket)
 }
 
@@ -185,20 +186,22 @@ export async function dropDepartedStarts(store: ProjectsStore): Promise<void> {
   await Promise.all(departed.map(({ ticketId, laneId }) => phase999Api.leaveStartQueue({ ticketId, laneId })))
 }
 
+const hasLeftQueue = async (store: ProjectsStore, ticket: Ticket, isRunByHand: boolean): Promise<boolean> => {
+  const leave = await phase999Api.leaveStartQueue({ ...queuedTicketOf(ticket), isRunByHand })
+  if (leave === 'starting') store.notice = `#${ticket.number} is already starting.`
+  return leave !== 'starting'
+}
+
 export async function leaveStartQueue(store: ProjectsStore, ticket: Ticket): Promise<boolean> {
-  const queuedTicket = queuedTicketOf(ticket)
-  const leave = await phase999Api.leaveStartQueue(queuedTicket)
-  if (leave === 'starting') {
-    store.notice = `#${ticket.number} is already starting.`
-    return false
-  }
-  forgetTakenOut(store, queuedTicket)
-  return true
+  const hasLeft = await hasLeftQueue(store, ticket, false)
+  if (hasLeft) forgetTakenOut(store, queuedTicketOf(ticket))
+  return hasLeft
 }
 
 export async function leaveStartQueueToRun(store: ProjectsStore, projectPath: string, ticket: Ticket): Promise<boolean> {
-  const hasLeft = await leaveStartQueue(store, ticket)
+  const hasLeft = await hasLeftQueue(store, ticket, true)
   if (!hasLeft) return false
+  forget(store, queuedTicketOf(ticket))
   await store.refresh()
   const board = store.board(projectPath)
   const currentTicket = board.tickets.find(({ id }) => id === ticket.id) ?? ticket

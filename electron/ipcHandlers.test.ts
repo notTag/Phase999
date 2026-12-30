@@ -1552,12 +1552,17 @@ describe('terminal:tabs-alive when the terminal does not list its tabs', () => {
 
   it('counts a terminal that is not running as having no tabs', async () => {
     listingFailsWhile('false')
-    expect(await checkTabs({ requiresListing: true })).toEqual(['unknown'])
+    expect(await checkTabs({ requiresListing: true })).toEqual(['gone'])
   })
 
   it('answers unknown to every other check', async () => {
     listingFailsWhile('true')
     expect(await checkTabs()).toEqual(['unknown'])
+  })
+
+  it.each([['true', 'unknown'], ['false', 'gone']])('#418 with no tabs listed and running = %s, answers %s', async (isRunning, liveness) => {
+    vi.mocked(runCommand).mockResolvedValueOnce('').mockResolvedValueOnce(isRunning)
+    expect(await checkTabs()).toEqual([liveness])
   })
 })
 

@@ -167,3 +167,11 @@ In Development lane, 2026-12-30:
 - The reason texts in section 4 are unchanged. One was added, for a queued ticket that got a newer run before its turn: `#N got another run while it waited to start in <lane>.`
 - Warp and iTerm2 can't always say whether an orchestrator's tab is still open. A requested start then opens no second orchestrator. It opens one only when the old tab is known to be gone. Other Auto Runs work as before
 - Checked in the running app, on a copy of the database with two windows open: one agent for one request, a repeat request refused, a request for another lane dropped, and a request written while the app was closed handled on opening. Reusing the orchestrator and other machines are covered by unit tests only
+
+In Merge Request Review lane, 2026-12-30:
+
+- A terminal that isn't running counts as having no tabs, for every tab check. Its tabs are gone, so a request then opens an orchestrator
+- Running a waiting ticket by hand saves no refusal: the user's own run takes the request's place
+- Checked again in the running app after the last `main` merge, in Ghostty with two instances open on one copied database: one agent per request, one orchestrator opened when its tab was gone and reused by the next requests, a repeat request and a script lane refused, a request for another lane dropped, and a request written while the app was closed handled on opening
+- An agent that dies within 3 minutes of its launch still counts as running until those minutes are over, as everywhere else in the app. A request is refused until then
+- Warp, iTerm2 and other machines were not checked live. Unit tests cover them

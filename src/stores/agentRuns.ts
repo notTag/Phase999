@@ -490,6 +490,8 @@ const releaseLeadLaunch = (path: string, claimed: boolean) => {
 
 const LEAD_ALREADY_RUNNING_NOTE = ' The Lead orchestrator was already running.'
 
+const ORCHESTRATOR_NOT_OPENED_NOTE = " (no orchestrator tab opened: couldn't check for an open one)"
+
 const orchestratorNoteFor = (liveness: TabLiveness, launchedOnMachine: string): string => {
   if (liveness === 'alive') return ' (handed to the lane orchestrator already open)'
   if (liveness === 'unknown') return ` plus an orchestrator tab${launchedOnMachine} (couldn't check for an open one)`
@@ -805,7 +807,8 @@ export async function autoRunLane(
     const worktreeNote = useWorktrees ? ', one worktree each' : ''
     const orchestratorOnMachine = remoteMachinesNote([orchestratorMachine])
     const isLeftUnchecked = mayBeOpen && orchestratorLiveness === 'unknown'
-    const orchestratorAgentNote = builtOrchestrator && !isLeftUnchecked ? orchestratorNoteFor(orchestratorLiveness, orchestratorOnMachine) : ''
+    const launchedOrchestratorNote = isLeftUnchecked ? ORCHESTRATOR_NOT_OPENED_NOTE : orchestratorNoteFor(orchestratorLiveness, orchestratorOnMachine)
+    const orchestratorAgentNote = builtOrchestrator ? launchedOrchestratorNote : ''
     const orchestratorNote = wantsOrchestratorScript ? orchestratorScriptNoteFor(isScriptAlreadyRunning) : orchestratorAgentNote
     const machineNote = remoteMachinesNote(directLaunches.map(machineRefOf))
     const leadLaunchNote = launchesLead ? ' Opened a Lead orchestrator tab.' : LEAD_ALREADY_RUNNING_NOTE
