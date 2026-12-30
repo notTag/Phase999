@@ -26,11 +26,14 @@ import {
 import { autoRunStartsHeadless, orchestratorOnlyRunTooltip } from '@/shared/autoRun'
 import { RELEASE_LANE_ID } from '@/shared/release'
 import { phase999Api } from '@/services/phase999Api'
+import { isWaitingToStart } from '@/stores/startQueue'
 import { useBoardContext } from './boardContext'
 import { isContextMenuKey, keyboardMenuPoint, laneMenuPoint } from './contextMenuTrigger'
 import type { MenuPoint } from './useFloatingMenu'
+import LaneHeightResizeHandle from './LaneHeightResizeHandle.vue'
 import LaneReleaseButton from './LaneReleaseButton.vue'
 import { useLaneDrag } from './useLaneDrag'
+import { measureLaneElement, useLaneHeightResize } from './useLaneHeightResize'
 import { useLaneResize } from './useLaneResize'
 import { useLaunchProblems } from './useLaunchProblems'
 import { useTicketDrag } from './useTicketDrag'
@@ -73,7 +76,7 @@ const {
   autoRunDefaults
 } = useBoardContext()
 
-const { isLaunching, launchProblemOf, startLaneAgent } = useLaunchProblems()
+const { isLaunching, launchProblemOf, startLaneAgent, leaveStartQueue } = useLaunchProblems()
 const waitOf = (ticket: Ticket) => {
   if (!isWaiting(ticket)) return undefined
   const held = isHeld(ticket, board.value)
@@ -123,6 +126,27 @@ const { laneResize, laneWidth, startLaneResize, trackLaneResize, endLaneResize }
 // store rather than preferences. Only rendered lanes can be anchors; the
 // helper's id anchoring keeps hidden lanes where they were.
 const boardElement = ref<HTMLElement | null>(null)
+
+const laneSelector = (laneId: string) => `[data-lane-id="${CSS.escape(laneId)}"]`
+
+const {
+  laneFlexGrow,
+  startLaneHeightDrag,
+  trackLaneHeightDrag,
+  endLaneHeightResize,
+  evenOutLaneHeights,
+  resizeLaneHeightByKey,
+  endLaneHeightKeyResize
+} = useLaneHeightResize({
+  preferences,
+  savePreferences,
+  measureLane: (laneId) => measureLaneElement(boardElement.value!.querySelector<HTMLElement>(laneSelector(laneId))!)
+})
+
+const laneHeightStyle = (laneId: string, column: SwimLane[]) => {
+  const visibleLaneIds = column.map((lane) => lane.id)
+  return { '--lane-height-weight': laneFlexGrow(laneId, visibleLaneIds) }
+}
 
 // A filtered board shows a subset of lanes, so a drop position among them is
 // ambiguous against the full order — and with one lane, "before nothing" would
@@ -231,7 +255,8 @@ const readyLaneNameByTicketId = computed(() => {
 
 // A re-running ticket shows the running dot, not its old result, so the lane
 // count leaves it out too.
-const showsUnseenResult = (ticket: Ticket) => !store.agentRunning[ticket.id] && hasUnseenAgentResult(ticket)
+const showsUnseenResult = (ticket: Ticket) =>
+  !store.agentRunning[ticket.id] && !isWaitingToStart(store, ticket) && hasUnseenAgentResult(ticket)
 const unseenCountByLaneId = computed(() => {
   const counts = new Map<string, number>()
   for (const lane of props.visibleLanes) counts.set(lane.id, props.ticketsInLane(lane.id).filter(showsUnseenResult).length)
@@ -242,8 +267,7 @@ const unseenAgentResultCount = (laneId: string) => unseenCountByLaneId.value.get
 // Claimed first in BoardView's Escape order: an unhandled Escape leaves the board.
 defineExpose({
   focusOpenTab: (laneId: string) => {
-    const laneSelector = `[data-lane-id="${CSS.escape(laneId)}"]`
-    const openTabButton = boardElement.value?.querySelector<HTMLElement>(`${laneSelector} .lane-open-tab-button`)
+    const openTabButton = boardElement.value?.querySelector<HTMLElement>(`${laneSelector(laneId)} .lane-open-tab-button`)
     openTabButton?.focus()
     return Boolean(openTabButton)
   },
@@ -280,7 +304,7 @@ defineExpose({
       :style="{ '--lane-width': `${laneWidth(column[0].id)}px` }"
     >
       <section
-        v-for="lane in column"
+        v-for="(lane, laneIndex) in column"
         :key="lane.id"
         class="lane"
         :data-lane-id="lane.id"
@@ -288,7 +312,7 @@ defineExpose({
           'lane-unassigned': lane.id === UNASSIGNED_LANE_ID,
           'lane-dragging': laneDrag?.active && laneDrag.laneId === lane.id
         }"
-        :style="laneDragStyle(lane.id)"
+        :style="[laneHeightStyle(lane.id, column), laneDragStyle(lane.id)]"
         @dragover.prevent="trackTicketDrop(lane.id, $event)"
         @dragleave="leaveTicketDrop(lane.id, $event)"
         @drop.prevent="dropOnLane(lane.id, $event)"
@@ -378,6 +402,7 @@ defineExpose({
             :launch-problem="launchProblemOf(ticket)"
             :wait="waitOf(ticket)"
             @start-agent="startLaneAgent"
+            @leave-queue="leaveStartQueue(ticket)"
             @open="emit('openTicket', $event)"
             @toggle-select="emit('toggleSelected', $event)"
             @select-range="emit('selectRange', lane.id, $event)"
@@ -397,6 +422,20 @@ defineExpose({
           @pointermove="trackLaneResize"
           @pointerup="endLaneResize"
           @pointercancel="endLaneResize"
+        />
+        <LaneHeightResizeHandle
+          v-for="lowerLane in column.slice(laneIndex + 1, laneIndex + 2)"
+          :key="lowerLane.id"
+          :upper-lane-name="lane.name"
+          :lower-lane-name="lowerLane.name"
+          @pointerdown.prevent="startLaneHeightDrag(lane.id, lowerLane.id, $event)"
+          @pointermove="trackLaneHeightDrag"
+          @pointerup="endLaneHeightResize"
+          @pointercancel="endLaneHeightResize"
+          @dblclick="evenOutLaneHeights(lane.id, lowerLane.id)"
+          @keydown="resizeLaneHeightByKey(lane.id, lowerLane.id, $event)"
+          @keyup="endLaneHeightKeyResize"
+          @blur="endLaneHeightResize"
         />
       </section>
     </div>

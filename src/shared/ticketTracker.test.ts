@@ -65,7 +65,7 @@ describe('prompts on the API (#342)', () => {
   it.each([
     ['ghostty', ['number,id,title,laneId,branchName,pullRequestUrl,agentRun.tabTitle,version,waitsFor,holdLaneId,description']],
     ['warp', ['number,id,title,laneId,branchName,pullRequestUrl,agentRun.tabTitle,version,waitsFor,holdLaneId,description', 'number,id,agentRun.laneId,agentRun.sessionId']],
-    [HEADLESS_AUTO_RUN_ID, ['number,id,title,laneId,branchName,pullRequestUrl,agentRun.tabTitle,version,waitsFor,holdLaneId,description', 'number,id,laneId,agentRun.laneId,agentRun.status']]
+    [HEADLESS_AUTO_RUN_ID, ['number,id,title,laneId,branchName,pullRequestUrl,agentRun.tabTitle,version,waitsFor,holdLaneId,description', 'number,id,laneId,agentRun.laneId,agentRun.status,agentRun.startedAt']]
   ])('has a %s orchestrator read tickets with the CLI', (terminalId, fieldLists) => {
     const prompt = orchestratorPrompt(lane(), [], context({ terminalId }))
     expect(prompt.startsWith(`Project: app\nProject id: ${PROJECT}\n${NOTICE}\n\n`)).toBe(true)
@@ -86,7 +86,7 @@ describe('prompts on the API (#342)', () => {
   it('reads script results with the CLI', () => {
     const prompt = orchestratorPrompt(lane(), [], context({ ticketsRunScripts: true }))
     expect(prompt).toContain('Read each result from agentRun (')
-    expect(commandsIn(prompt).at(-1)).toContain("--fields 'number,id,laneId,agentRun.status,agentRun.exitCode'")
+    expect(commandsIn(prompt).at(-1)).toContain("--fields 'number,id,laneId,agentRun.status,agentRun.exitCode,agentRun.startedAt'")
     expect(withoutNotice(prompt)).not.toContain('sqlite')
   })
 

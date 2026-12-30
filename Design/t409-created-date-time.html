@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<!-- #409 Design: Created shows date and time with seconds, on the app's real CSS.
+     No new CSS. Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#409 Created date and time</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Mock layout only */
+  .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-border: #DDD6C1; --color-destructive: #DC322F; --color-hover: #D3CBB880;
+    --agent-status-green: #22c55e; --agent-status-amber: #f59e0b;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-text-on-accent: #FFFFFF;
+    --color-accent: #2AA198; --color-border: #2b3c41; --color-destructive: #DC322F; --color-hover: #073642cc;
+    --agent-status-green: #22c55e; --agent-status-amber: #f59e0b;
+    color-scheme: dark;
+  }
+  body { width: 1704px; margin: 0; padding: 24px; box-sizing: border-box; background: #fff; }
+  main { display: grid; grid-template-columns: 808px 808px; gap: 24px 40px; align-items: start; }
+  .row { display: flex; gap: 24px; align-items: flex-start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #333; }
+  .stage { padding: 24px; color: var(--color-text); background: color-mix(in srgb, var(--color-surface) 58%, #000); }
+  .stage.graph { padding: 0; }
+  .stage .graph-ticket-panel { position: static; display: block; width: auto; }
+</style>
+</head>
+<body>
+<script>
+const TRASH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>'
+const US = { created: '12/29/2026, 10:10:14 AM', updated: '12/30/2026, 12:59:53 AM' }
+
+const footer = ({ before, live, resume, neverUpdated }) => `
+  <div class="modal-actions">
+    <button class="icon-button secondary ticket-delete" title="Delete ticket" aria-label="Delete ticket">${TRASH}</button>
+    <p class="ticket-timestamps"><span>Created ${before ? '12/29/2026' : US.created}${neverUpdated ? '' : ' ·'}</span>${neverUpdated ? '' : ` <span>Updated ${US.updated}</span>`}</p>
+    <div class="ticket-modal-header-group is-actions">
+      ${live ? `<button class="secondary danger kill-agent">■ Kill agent</button>
+        <span class="agent-run-status" role="status">Agent running · terminal</span>` : ''}
+      <button class="secondary">Cancel</button>
+      <button class="secondary ticket-done">Done</button>
+      ${resume ? '<button class="secondary">⏯ Resume</button>' : ''}
+    </div>
+  </div>`
+
+const modal = (options) => `<section class="modal ticket-modal" style="width:${options.graph ? '100%' : '760px'}">
+  <input class="ticket-title-input" value="Update tickets created date">
+  ${footer(options)}
+</section>`
+
+const frame = (name, options = {}) => `<div class="${options.dark ? 'dark' : 'light'}"><p class="frame-name">${name}</p>
+  <div class="stage ${options.graph ? 'graph' : ''}">
+  <div class="${options.graph ? 'graph-ticket-panel' : ''}" style="${options.graph ? `width:${options.graph}px` : ''}">${modal(options)}</div></div></div>`
+
+document.body.innerHTML = `<main>
+  ${frame('Today: Created has no time', { before: true })}
+  ${frame('1 · Created with time, 760px')}
+  ${frame('2 · Dark', { dark: true })}
+  ${frame('3 · Never updated: Created only, no trailing dot', { neverUpdated: true })}
+  ${frame('4 · Agent running', { live: true })}
+  ${frame('5 · Agent running and Resume', { live: true, resume: true })}
+  <div class="row">${frame('6 · Graph panel, 440px', { graph: 440 })}${frame('7 · 280px minimum', { graph: 280 })}</div>
+  <div class="row">${frame('8 · 440px, agent running', { graph: 440, live: true })}${frame('9 · 280px, agent running', { graph: 280, live: true })}</div>
+</main>`
+</script>
+</body>
+</html>

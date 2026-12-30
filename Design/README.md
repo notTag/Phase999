@@ -15,7 +15,7 @@ Record of the Phase999 app as it looks today, for the "Design - Google Stitch" l
 | `1.6-open-in-picker.png` | 1.6 | Open In picker menu | `413c2739343e4175883619007ce41f65` |
 | `1.7-notices-toasts.png` | 1.7, 2.3 | Notice toast "Scan found 3 projects." | `f9bcbcd011c34265960087fba76566a4` |
 | `2.0-dashboard-full.png` | 2.0, 2.1, 2.4, 2.6 | Dashboard: title strip, metric tiles, toolbar, collapsed cards | `823f108434d040f08437731011585839` |
-| `2.1-metrics-popover.png` | 2.1 | 📊 Metrics popover table | `372b9a33f47946d39ca450ec9befcecd` |
+| `2.1-dashboard-metrics.png` | 2.1, 3 | Dashboard ⚙ Settings → 📊 Metrics (#433) | — |
 | `2.2-scan-directories-panel.png` | 2.2 | Scan directories panel (Dirs) | `bb1c278c748146bc83867e10d6e26da7` |
 | `2.5-toolbar-filter-sort.png` | 2.5 | Toolbar with the All Statuses dropdown open | `bcf64625fe0f42c6bde63f87c57614ec` |
 | `2.6a-card-details.png` | 2.6 | Expanded project card, Details tab | `d6a8dd9b8f674ca1a44e4c0223d190e2` |

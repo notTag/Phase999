@@ -56,7 +56,8 @@
   font-size: 0.875rem;
 }
 
-.release-announcement {
+.release-announcement,
+.go-to-tab-announcement {
   position: absolute;
   width: 1px;
   height: 1px;

@@ -269,6 +269,7 @@ export const startWebServer = async (options: WebServerOptions): Promise<Running
         repository: client.repository,
         onAgentRetry: (notice: AgentRetryEvent) => pushEvent(client, 'agent-retry', notice),
         onScanProgress: (progress) => pushEvent(client, 'scan-progress', progress),
+        onStartQueueEvent: (startEvent) => pushEvent(client, 'start-queue', startEvent),
         onPageGone: (listener) => {
           client.pageGoneListeners.add(listener)
           return () => client.pageGoneListeners.delete(listener)

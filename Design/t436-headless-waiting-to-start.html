@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<!-- #436 Design: headless Auto Run in #403's start queue, on the app's real CSS. No new CSS: only the notice text is new.
+     Open from the repo so ../src/styles resolves. Ticket data is made up. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#436 Headless Auto Run waits its turn</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Mock layout only */
+  .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-text: #657B83; --color-text-muted: #93A1A1;
+    --color-text-on-accent: #FFFFFF; --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1;
+    --color-link: #268BD2; --color-destructive: #DC322F; --color-hover: #D3CBB880;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-text: #839496; --color-text-muted: #657B83;
+    --color-text-on-accent: #FFFFFF; --color-accent: #2AA198; --color-accent-cyan: #2AA198; --color-border: #2b3c41;
+    --color-link: #268BD2; --color-destructive: #DC322F; --color-hover: #073642cc; color-scheme: dark;
+  }
+  .contrast {
+    --color-surface: #000000; --color-surface-raised: #0a0a0a; --color-text: #FFFFFF; --color-text-muted: #CCCCCC;
+    --color-text-on-accent: #FFFFFF; --color-accent: #FFA500; --color-accent-cyan: #00FFFF; --color-border: #6FC3DF;
+    --color-link: #21A6FF; --color-destructive: #F48771; --color-hover: #ffffff22; color-scheme: dark;
+  }
+  html, body { height: auto; }
+  body { width: 1264px; margin: 0; padding: 24px; box-sizing: border-box; background: #fff; }
+  main { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 28px 24px; align-items: start; }
+  .third { grid-column: span 4; } .half { grid-column: span 6; } .full { grid-column: 1 / -1; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; line-height: 20px; color: #333; }
+  .stage { padding: 16px; color: var(--color-text); background: var(--color-surface); outline: 1px solid var(--color-border); }
+  .lanes { display: flex; align-items: flex-start; justify-content: center; gap: 12px; }
+  .stage .lane { box-sizing: border-box; }
+  .stage .modal { width: 100%; max-height: none; box-sizing: border-box; box-shadow: none; }
+  .stage .message { width: 360px; box-sizing: border-box; margin: 0 0 14px; }
+  .state-name { margin: 0 0 4px; font-size: 12px; color: var(--color-text); }
+  .toasts { columns: 3; column-gap: 24px; }
+  .toasts > div { break-inside: avoid; }
+  .forced-focus { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+</style>
+</head>
+<body>
+<main></main>
+<script>
+const BADGES = {
+  running: '<span class="agent-status agent-status-running" role="img" aria-label="Agent running"></span>',
+  succeeded: '<span class="agent-status agent-status-done" role="img" aria-label="Agent succeeded">✓</span>',
+  failed: '<span class="agent-status agent-status-failed" role="img" aria-label="Agent failed">✕</span>'
+}
+
+const waitingBlock = (number) => `<div class="launch-problem">
+  <div class="launch-problem-heading">
+    <span class="launch-problem-label"><span class="agent-status launch-problem-waiting" aria-hidden="true">⋯</span>Waiting to start</span>
+    <button type="button" class="secondary" aria-label="Don't start #${number}" title="Take this ticket out of the start queue">Don't start</button>
+  </div>
+</div>`
+
+const card = ([number, title, state]) => `
+  <article class="ticket" tabindex="0"><input type="checkbox" class="ticket-select" aria-label="Select #${number}">
+    <h3>${BADGES[state] ?? ''} <span class="ticket-number">#${number}</span> ${title}</h3>
+    ${state === 'waiting' ? waitingBlock(number) : ''}
+    <p class="ticket-meta"><span class="ticket-lane-time">◷ 14m</span></p>
+  </article>`
+const lane = ({ name, cards }) => `
+  <section class="lane" style="width:260px"><header class="lane-heading"><h2>${name}</h2><span class="lane-count">${cards.length}</span></header>
+  ${cards.map(card).join('')}</section>`
+const lanes = (...laneList) => `<div class="lanes">${laneList.map(lane).join('')}</div>`
+
+const toast = (state, kind, text) => `<div><p class="state-name">${state}</p>
+  <div class="message ${kind}" role="${kind === 'error' ? 'alert' : 'status'}"><span class="message-text">${text}</span><button class="icon-button message-dismiss" title="Dismiss">×</button></div></div>`
+const frame = (name, content, width = 'half', theme = 'light') =>
+  `<div class="${theme} ${width}"><p class="frame-name">${name}</p><div class="stage">${content}</div></div>`
+
+const SOME_WAIT = 'Auto Run is starting 3 of 8 headless runs plus a headless orchestrator, one worktree each. 5 are waiting to start.'
+const TWO_FAILED = 'Couldn\'t start 2 agents in In Development.\n#391: Could not create the worktree: branch t391-check is already checked out\n#394: Could not create the worktree: .worktrees/t394 already exists'
+
+document.querySelector('main').innerHTML = [
+  frame('1 · In Development is headless, Design runs in tabs: one limit of 3', lanes(
+    { name: 'In Development', cards: [[390, 'Release with mixed versions', 'running'], [391, 'Check before the version bump', 'running'], [392, 'Ticket dependencies', 'waiting'], [393, 'Export the board as CSV', 'waiting']] },
+    { name: 'Design', cards: [[397, 'Variables in Settings', 'running'], [398, 'Lane colors', 'waiting']] })),
+  frame('2 · Later: a finished run, a worktree that failed, a turn that came', lanes(
+    { name: 'In Development', cards: [[390, 'Release with mixed versions', 'succeeded'], [391, 'Check before the version bump', 'failed'], [392, 'Ticket dependencies', 'running'], [393, 'Export the board as CSV', 'waiting']] })),
+
+  frame('3 · Notices (go away by themselves) and errors (stay until dismissed)', `<div class="toasts">${[
+    toast('Some wait', 'notice', SOME_WAIT),
+    toast('No free slot, orchestrator already running', 'notice', 'Auto Run is starting 0 of 4 headless runs (handed to the headless orchestrator already running), one worktree each. 4 are waiting to start.'),
+    toast('None wait', 'notice', 'Auto Run is starting 3 headless runs plus a headless orchestrator, one worktree each.'),
+    toast('Every ticket on another machine: today\'s text', 'notice', 'Auto Run started 3 headless runs plus a headless orchestrator on mac-mini, one worktree each.'),
+    toast('Lane scripts', 'notice', 'Auto Run is starting 3 of 5 headless scripts, one worktree each. 2 are waiting to start.'),
+    toast('Again, while some wait and some run', 'notice', 'Skipped #393, #394: already waiting to start in In Development. Skipped #390: agent already running in In Development'),
+    toast('Two never started: one banner, one line each', 'error', TWO_FAILED),
+    toast('Started, then failed: today\'s text', 'error', 'Agent run on #392 failed — see the ticket\'s last run.')
+  ].join('')}</div>`, 'full'),
+
+  frame('4 · Solarized Dark', toast('Some wait', 'notice', SOME_WAIT) + toast('Two never started', 'error', TWO_FAILED), 'half', 'dark'),
+  frame('5 · Dark High Contrast', toast('Some wait', 'notice', SOME_WAIT) + toast('Two never started', 'error', TWO_FAILED), 'half', 'contrast')
+].join('')
+</script>
+</body>
+</html>
