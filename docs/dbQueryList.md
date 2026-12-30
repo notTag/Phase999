@@ -9085,3 +9085,19 @@ UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updat
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, move_to_lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #409 Design lane (session 7a9e672c)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #409 Idea lane entry above. `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`.
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id, lane_id, title FROM tickets WHERE id='<ticket>';
+SELECT sql FROM sqlite_master WHERE name IN ('tickets','swim_lanes');
+SELECT number, substr(images_json,1,250) FROM tickets WHERE project_path='<repo>' AND images_json LIKE '%Design%' ORDER BY number DESC LIMIT 4;
+SELECT move_to_lane_id, move_on_complete, images_json, checklist_json, next_lane_rules_json, updated_at FROM tickets WHERE id='<ticket>';
+SELECT next_lane_id, next_lane_rules_json FROM swim_lanes WHERE id='<design>' AND project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), description=replace(description,'<design line>','<design line>' || CAST(readfile('<scratchpad>/design-section.md') AS TEXT)), updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' AND images_json IS NULL RETURNING number, images_json, typeof(description), instr(description,'Design 1');
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

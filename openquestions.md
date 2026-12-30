@@ -2271,3 +2271,16 @@ None
 
 - What is the narrowest width the longer Created text must fit?
 	- Answer (PRD agent, from the code): 280px, the graph side panel's minimum (`GRAPH_PANEL_MIN_PX`)
+
+## Ticket #409, Design lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- Does the longer Created text need new CSS?
+	- Answer (Design agent, measured in a static mock): no. At 760, 440 and 280px, with and without a running agent, nothing overlaps or leaves the footer
+- Is it OK that each date wraps before "AM" at the 280px minimum?
+	- Answer (Design agent default): yes. Updated already wraps like this today, and the buttons stay clear

@@ -27,3 +27,20 @@ Anyone reading a ticket on the board or in the graph side panel.
 ## Out of scope
 - Dates in the workflow store, swimlane store and dashboard
 - Created date on board cards
+
+## Design
+Mock: `Design/t409-created-date-time.html`, today's footer plus 9 states on the app's real CSS. Attached to the ticket as "Design 1". Stitch screen: `409-ticket-modal-created-time` (project `11619235795664756494`, id `9005190ab9464c039b69ed2342714894`). Its button fill and spacing are approximate, so follow the mock.
+
+- **Text:** `Created 12/29/2026, 10:10:14 AM · Updated 12/30/2026, 12:59:53 AM`. Same size, color and position as today
+- **CSS:** no change. `.ticket-timestamps` already handles the longer text
+- **Motion:** none added
+
+| Footer | Result |
+|---|---|
+| 760px | One line |
+| 760px, agent running | Created above Updated, buttons stay on the same row |
+| 760px, agent running and Resume | Dates on one line, buttons wrap below |
+| Graph panel, 440px | Created above Updated, buttons below |
+| Graph panel, 280px | Each date also wraps before "AM", four lines in all. Accepted: Updated already wraps like this today |
+
+Measured in headless Chrome with a static mock and US dates: no overlap, and nothing leaves the footer in any state. Not checked: the running app, longer locales, high-contrast themes.
