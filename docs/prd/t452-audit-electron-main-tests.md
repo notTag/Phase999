@@ -93,3 +93,4 @@ As on the ticket.
 - `invalidPatchError` stays: nothing else checks that text
 - The API tests also ran locally, on a throwaway Postgres in the scratch folder, because Docker was down
 - Not covered here: `detectModels` as a whole, because it runs whichever `opencode` is installed on the machine
+- `userDataMigration` stays as it is after its one failure in #446's trial of Vitest threads: with threads, a child started by another test file briefly inherits the test's open database, and `lsof` can report it. With the default pool each file has its own process, so no other file's child can
