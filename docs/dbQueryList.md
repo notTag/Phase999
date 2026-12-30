@@ -9091,3 +9091,14 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #401 In Development lane (session 16f9f88d)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the Idea lane entry above.
+```sql
+SELECT id, lane_id, move_to_lane_id, number, title FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%status%' OR name LIKE '%branch%' OR name LIKE '%checklist%';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

@@ -273,3 +273,10 @@
 - A web tab left open while the server restarted on the other backend kept building prompts for the old one. Fix: every launch and resume asks for the ticket tracker again.
 - Agents started when the configured CLI file was missing, and every ticket command they ran would have failed. Fix: the launch stops, and the notice names the file.
 - Tests: `src/stores/projects.test.ts`, `src/stores/launchRetries.test.ts`, `electron/ticketTracker.test.ts`
+
+## #401 — A new lane's empty prompt folder leaves main dirty and blocks releases (2026-12-30)
+
+- Symptom: creating a lane or opening its settings left two untracked empty files in the project's main checkout, so a release stopped until someone committed or deleted them.
+- Cause: filling in a lane's default prompt paths also created the folder and both files. Adding a published workflow wrote both files into a separate folder even when a prompt was empty.
+- Fix: only the paths are saved. A separate folder gets only the prompts with text, and names chosen in the same write are reserved so two lanes never share one.
+- Tests: `electron/ipcHandlers.test.ts`

@@ -2275,3 +2275,16 @@ None
 	- Answer (PRD agent): no. It would touch the bridge, web bridge, store and tests for no change in behavior
 - Can updating a published workflow still empty a prompt file that has text?
 	- Answer (PRD agent, from the code): yes, when the new version has no prompt. It creates no file, so it stays as it is
+
+## Ticket #401, In Development lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Was the change checked in the running app, as the PRD asks?
+	- Answer (In Development agent): no, launching the test app was refused in this session. A handler test runs create, open settings, rename and delete on a real git project and expects a clean `git status --porcelain` after each step
+- Where are the names reserved that keep two lanes from sharing a separate folder?
+	- Answer (In Development agent): in a set kept for one write, compared without case. Without it the test with two same-named lanes and no prompts fails
