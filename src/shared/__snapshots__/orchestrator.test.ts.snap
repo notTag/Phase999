@@ -51,7 +51,12 @@ Project id: /Users/me/Code/it's-mine
 5. When no ticket is left in the in-dev lane and every followed ticket is done, print a final summary (each ticket: final lane, PR url and state) once.
    Then stay on watch: keep running the ticket query on the same schedule, printing nothing until a ticket enters this lane again, then carry on from step 2.
    You are this lane's only orchestrator: while your tab is open the app hands later tickets to you instead of opening another.
-   Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen."
+   Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen.
+
+Waiting to start (from the app; overrides what the prompt above says about a missing tab):
+The app starts agents a few at a time, so a ticket listed above may start later.
+Until it starts, the ticket query leaves it out, shows no run for it, or shows a run with another tab title than the one listed. Report it as "waiting to start". Its missing tab is not a dead agent and doesn't need the user.
+If a listed ticket is still waiting 15 minutes after the last listed ticket started, tell the user: it may have been taken out of the queue."
 `;
 
 exports[`Auto Run orchestrator > buildHeadlessOrchestratorLaunch (#238) > tells the headless ticket agent to wait for the orchestrator with tool calls 1`] = `

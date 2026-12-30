@@ -56,6 +56,7 @@ const emit = defineEmits<{
   'drag-end': []
   move: [direction: 'up' | 'down']
   'start-agent': [ticketId: string]
+  'leave-queue': []
   'context-menu': [point: { x: number; y: number }, ticketId: string]
 }>()
 
@@ -118,6 +119,7 @@ const AGENT_BADGES: Record<AgentRunBadge, { className: string; label: string; gl
 const cardElement = ref<HTMLElement | null>(null)
 
 const agentBadge = computed(() => {
+  if (props.launchProblem?.problem === 'waiting-to-start') return null
   const showsAsLaunchProblem = Boolean(props.launchProblem) || props.launching
   if (showsAsLaunchProblem && isFailedLaunch(props.ticket.agentRun)) return null
   const badge = agentRunBadge(props.ticket, props.agentRunning)
@@ -198,6 +200,7 @@ const showsLaneTime = computed(() => showsField('laneTime') && timeInLane.value 
       :ticket-number="ticket.number"
       :launch-problem="launchProblem"
       @start="emit('start-agent', ticket.id)"
+      @leave-queue="emit('leave-queue')"
       @focus-lost="cardElement?.focus()"
     />
     <p v-if="showsField('description') && ticket.description" class="ticket-preview">

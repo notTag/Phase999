@@ -10,17 +10,34 @@ const props = defineProps<{
   laneName?: string
   detailed?: boolean
 }>()
-const emit = defineEmits<{ start: []; 'focus-lost': [] }>()
+const emit = defineEmits<{ start: []; 'leave-queue': []; 'focus-lost': [] }>()
 
-const PRESENTATIONS: Record<LaunchProblem, { label: string; glyph: string; glyphClass: string; action: string }> = {
-  'launch-failed': { label: 'Launch failed', glyph: '✕', glyphClass: 'agent-status-failed', action: 'Retry' },
-  'no-agent-started': { label: 'No agent started', glyph: '○', glyphClass: 'launch-problem-missed', action: 'Start' }
+const START_TOOLTIP = "Start this ticket's agent with the lane's Auto Run settings"
+const PRESENTATIONS: Record<LaunchProblem, { label: string; glyph: string; glyphClass: string; action: string; tooltip: string }> = {
+  'waiting-to-start': {
+    label: 'Waiting to start',
+    glyph: '⋯',
+    glyphClass: 'launch-problem-waiting',
+    action: "Don't start",
+    tooltip: 'Take this ticket out of the start queue'
+  },
+  'launch-failed': { label: 'Launch failed', glyph: '✕', glyphClass: 'agent-status-failed', action: 'Retry', tooltip: START_TOOLTIP },
+  'no-agent-started': { label: 'No agent started', glyph: '○', glyphClass: 'launch-problem-missed', action: 'Start', tooltip: START_TOOLTIP }
 }
 const presentation = computed(() => PRESENTATIONS[props.launchProblem.problem])
 
+const isWaiting = computed(() => props.launchProblem.problem === 'waiting-to-start')
+const act = () => {
+  if (isWaiting.value) emit('leave-queue')
+  else emit('start')
+}
+
 const reason = computed(() => {
   if (props.launchProblem.problem === 'launch-failed') return props.launchProblem.reason
-  return props.detailed ? `This ticket is in ${props.laneName} with Full auto on, but no agent has started.` : undefined
+  if (!props.detailed) return undefined
+  return isWaiting.value
+    ? 'The app starts a few agents at a time. This one starts by itself when its turn comes.'
+    : `This ticket is in ${props.laneName} with Full auto on, but no agent has started.`
 })
 
 const nextTry = computed(() => {
@@ -48,8 +65,8 @@ onBeforeUnmount(() => {
         class="secondary"
         draggable="true"
         :aria-label="`${presentation.action} #${ticketNumber}`"
-        title="Start this ticket's agent with the lane's Auto Run settings"
-        @click.stop="emit('start')"
+        :title="presentation.tooltip"
+        @click.stop="act"
         @dragstart.prevent.stop
       >
         {{ presentation.action }}

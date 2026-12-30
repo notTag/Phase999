@@ -2233,6 +2233,329 @@ None
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
 	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac
 
+## Ticket #434, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Which failures does the ticket mean? It was filed without details
+	- Answer (Idea agent, from running the evals): the 8 prompt sync failures and the tracker permission failures. `in-dev/basic` and `prd/clear` stay in #432
+- Should the lane prompt files be made to match the live board again?
+	- Answer (Idea agent, from #175): no. The files are extra context the app never writes, so the check is out of date. The evals should use the live prompts
+- Should a plain `bun run eval` keep the Run button's permissions?
+	- Answer (Idea agent): no, it can't pass that way. An empty `EVAL_EXTRA_ARGS` keeps that mode available
+
+## Ticket #434, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Is it a 3, and should it be split?
+	- Answer (Ticket Points agent): 3, not split. Both fixes change `runCaseAgent` and the README, and the full eval run needs both
+- Which prompt does a case get when its lane isn't on the live board, like `github-value-determination`?
+	- Answer (Ticket Points agent): the committed file, with the source recorded per lane in the results
+
+## Ticket #434, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Which checkout do the lane markdown files come from, when the live board stores absolute paths into the main checkout?
+	- Answer (PRD agent): the checkout running the evals, so a file edited on a branch can be graded there
+- Do lane routes come from the live board too?
+	- Answer (PRD agent): no. They stay in `board.json`, since the cases expect its lanes. Live Idea goes to Ticket Points, `idea/clear` expects `prd`
+- Do board-wide agent rules, standing answers and board variables go into the eval prompt?
+	- Answer (PRD agent): no. They belong to the board, and some need an orchestrator, which evals don't have
+- Does the default `--allowedTools` apply to every `EVAL_AGENT`?
+	- Answer (PRD agent): no, Claude only. It is a Claude flag
+
+## Ticket #403, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Is the limit a board setting or an app setting?
+	- Answer (Idea agent): one per Mac, shared by every board. The load comes from all boards together
+- What is the default?
+	- Answer (Idea agent): 3, from 1 to 10. Five at once failed on 8 cores. 3 is a guess, not measured
+- When does a queued ticket get its turn?
+	- Answer (Idea agent): when an earlier agent's process is found, its launch fails, or 60 seconds pass since its tab opened
+- Does the limit also cap how many agents run?
+	- Answer (Idea agent): no. The ticket asks for a limit on starting. A cap on running agents would be its own ticket
+- Do ▶ Run and Resume on one ticket wait in the queue?
+	- Answer (Idea agent): no, they start straight away
+
+## Ticket #403, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Can this 5-point ticket be split?
+	- Answer (Ticket Points agent): yes. The Settings control is #435 and headless Auto Run is #436, 2 points each. Both wait for #403 to merge
+- Does "Waiting to start" get its own ticket too?
+	- Answer (Ticket Points agent): no. Without it, waiting tickets would show as running or failed
+
+## Ticket #403, PRD lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Where does the queue live?
+	- Answer (PRD agent, from the code): in the main process, which every desktop window shares. The browser build is a separate process, so it has its own queue and limit
+- How does an orchestrator learn that a ticket is still waiting?
+	- Answer (PRD agent): the app adds a section to its prompt. Until a ticket starts, the ticket query doesn't show the tab title listed for it
+- How does a split batch keep one `git fetch`?
+	- Answer (PRD agent): the fetch runs once, before the orchestrator opens and the tickets join the queue. If it fails, the whole batch fails, as today
+- Do lane scripts take a slot?
+	- Answer (PRD agent): ticket scripts do, orchestrator scripts don't. A script is up when its tab's process is found
+- Is a slot free as soon as the agent's process shows up?
+	- Answer (PRD agent): no, after two checks 5 seconds apart. The process shows up before the agent has loaded. The 5 seconds are a guess, not measured
+- Can the queue start an agent that has no tab? (asked by the PRD orchestrator, for #436)
+	- Answer (PRD agent, from the code): yes, and it adds no work to #403. The queue gives a ticket its turn, and the window that queued it does the launch. The slot is freed by the process check, which finds headless agents by the same session id
+
+## Ticket #403, Design lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- What does the button that takes a ticket out of the queue say?
+	- Answer (Design agent): "Don't start". "Cancel" already means "discard my edits" in the ticket, and "Skip" is used in the Auto Run notices
+- Does a waiting ticket show the limit or its place in line?
+	- Answer (Design agent): no. Both can change while it waits
+- What happens to the "separate window" checkbox where tickets open later?
+	- Answer (Design agent): in iTerm2, Terminal and Warp it is fixed, with the reason under it. Ghostty keeps it
+- How do several failures from one batch stay readable?
+	- Answer (Design agent): one error banner with a line per ticket, until it is dismissed
+
+## Ticket #403, In Development lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Is the 5-second gap between the two checks long enough?
+	- Answer (In Development agent, measured): yes on the 8-core Mac. 8 Claude Code agents plus an orchestrator took 29 seconds to start and the load went from 4.5 to a peak of 16
+- When do tickets on another machine start in a mixed batch?
+	- Answer (In Development agent): with the orchestrator, before the local tickets join the queue. They put no load on this Mac
+
+## Ticket #403, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does a ticket's turn wipe text being typed in an open ticket?
+	- Answer (review agent, checked in the app): no. The focused field keeps its draft through every turn, its own start included, and saves
+- What happens to waiting tickets when the browser build loses its server?
+	- Answer (review agent, checked in the app): the page puts them back in line when it reconnects. After a restart with 5 waiting, all 8 ended up running
+
+## Ticket #409, Idea lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- Which format should Created use?
+	- Answer (Idea agent, from the code): the same one as Updated beside it, `formatDateTime`, which includes seconds
+- Do stored created dates need a schema change or backfill to include seconds?
+	- Answer (Idea agent, from the live database): no. All 661 rows already hold a full ISO timestamp with milliseconds
+- Do other dates shown without a time change too?
+	- Answer (Idea agent, from the ticket title): no. The ticket names only a ticket's created date, so the stores and dashboard stay as they are
+
+## Ticket #409, Ticket Points lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- How many points and tokens is this ticket?
+	- Answer (Ticket Points agent, from the code): 1 point, about 60,000 tokens. It is one formatter call, its import and one test
+- Should it be split into smaller tickets?
+	- Answer (Ticket Points agent, from the lane prompt): no. Only tickets at 3 points or higher are split
+
+## Ticket #409, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- What is the narrowest width the longer Created text must fit?
+	- Answer (PRD agent, from the code): 280px, the graph side panel's minimum (`GRAPH_PANEL_MIN_PX`)
+
+## Ticket #409, Design lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- Does the longer Created text need new CSS?
+	- Answer (Design agent, measured in a static mock): no. At 760, 440 and 280px, with and without a running agent, nothing overlaps or leaves the footer
+- Is it OK that each date wraps before "AM" at the 280px minimum?
+	- Answer (Design agent default): yes. Updated already wraps like this today, and the buttons stay clear
+
+## Ticket #409, In Development lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- Does the footer fit in the running app, not only in the static mock?
+	- Answer (In Development agent, measured in the test app with an agent running): yes. Nothing overlaps or leaves the footer at the default 760px, at the app's 960px minimum window, or with the panel styles at 440 and 280px
+
+## Ticket #409, Merge Request Review lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- Did the review change the code?
+	- Answer (review agent): no. The code and security reviews had no findings. Only the feature map's Timestamps line was out of date, and it now describes the time and the wrap at 280px
+
+## Ticket #434, In Development lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Why does `in-development/basic` still fail with both fixes in?
+	- Answer (In Development agent, from the full eval run): the case requires `worktree_path` on the ticket, and neither the saved prompt nor the lane file asks for it. Added to #432, as the PRD says to
+- What do evals do with a live lane whose saved prompt is blank?
+	- Answer (PRD): use the committed file as the prompt
+
+## Ticket #434, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Should the default permissions allow every `rtk` command, as the PRD lists?
+	- Answer (review agent): no. `rtk proxy` runs any command, so it would get past the PRD's own rule that the real `/usr/bin/osascript` stays blocked. Only the forms the hook writes for common commands are allowed
+- What happens when a live prompt names the real ticket database?
+	- Answer (review agent): the app's own quoted path is swapped for the sandbox one, as in a real launch. Any other spelling fails the case before its agent starts
+
+## Ticket #435, Idea lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Does the control show when rendering is forced off?
+	- Answer (idea agent, from the code): yes. The Rendering control hides itself then, so the limit gets its own component
+- What does a saved number outside 1 to 10 mean?
+	- Answer (idea agent): 3, the same as a missing or broken file. The rendering setting in the same file is kept
+
+## Ticket #435, Ticket Points lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Is 2 points still right, and does the ticket need splitting?
+	- Answer (ticket points agent, from the code): yes, 2 points and about 130,000 tokens. It touches one settings file, two IPC handlers, one new control and their tests. No split, it is under 3 points
+
+## Ticket #435, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Where does #403 read its limit, and how does the queue hear about a raised one?
+	- Answer (PRD agent, from #403's branch): not decided yet, #403 has no code. The PRD says what this ticket needs from it, and development checks both once #403 has merged
+- What happens to the limit when Settings are reset?
+	- Answer (PRD agent, from `feature-map.md`): it stays. Reset never changes the Rendering group either
+- Can saving the limit change the rendering setting while rendering is forced off?
+	- Answer (PRD agent, from `electron/launchSettings.ts`): only if the wrong value is merged. The PRD says to merge the saved value, not the one in use
+
+## Ticket #435, Design lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Stepper, slider or plain number field?
+	- Answer (design agent): the stepper Auto Run's poll setting already uses, 120px wide. The range is only 1 to 10, and the label still fits on one line at the narrowest panel
+- Where does it go in the section?
+	- Answer (design agent): in its own Agents group between Rendering and Appearance. It isn't a rendering setting, it has to stay when Rendering is hidden, and Reset appearance doesn't touch it
+- Does a refused number show an error?
+	- Answer (design agent): no. The field goes back to the saved number, as the poll setting does, and the hint gives the range
+
+## Ticket #435, In Development lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Where does #403 read its limit, and how does the queue hear about a raised one?
+	- Answer (development agent, from the merged code): `createStartQueue` takes a `limit()` function and read a fixed 3. It now reads the saved number, and a successful save calls the queue's `giveTurns`
+- Which limit does the browser build use?
+	- Answer (development agent): always 3. It runs its own queue and has no control for it, as the PRD says
+- Does saving one setting write the other's default into the file?
+	- Answer (development agent): no. Only the changed setting is written, so a later change of the default still reaches Macs that never set the limit
+
+## Ticket #435, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Should Esc in the number field also close Settings?
+	- Answer (review agent): no. A failed save was hidden when it did, so the first Esc leaves the field and the second closes Settings
+- Should a save keep a copy of a settings file that isn't valid JSON?
+	- Answer (review agent): no. Its settings already read as the defaults, and saving the rendering setting replaced such a file before this ticket too
+
 ## Ticket #436, Idea lane, 2026-12-30
 
 ### Open

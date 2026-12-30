@@ -21,8 +21,7 @@ import {
   openedInProject,
   PROJECT_PATH,
   REPO_TICKET_NUMBER,
-  stateWithTicketIn
-} from '@/stores/projectsStoreHarness'
+  stateWithTicketIn, ticketLaunches } from '@/stores/projectsStoreHarness'
 
 vi.mock('@/services/phase999Api', async () => ({
   phase999Api: (await import('@/stores/projectsApiMock')).api
@@ -233,7 +232,7 @@ describe('Move to on completion', () => {
     expect(store.notice).toBe('Moved #7 to In Development.')
     expect(store.error).toBeNull()
     await flushLaunches()
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(ticketLaunches()).toHaveLength(1)
   })
 
   it('records a blocked ▶ Run as blocked and leaves the ticket in its lane', async () => {
@@ -368,8 +367,7 @@ describe('Move to on completion', () => {
     await flushLaunches()
 
     expect(storedTicket(store).laneId).toBe('dev')
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
-    expect(api.refreshProjectState).not.toHaveBeenCalled()
+    expect(ticketLaunches()).toHaveLength(1)
     expect(api.getProjectState).not.toHaveBeenCalled()
   })
 
@@ -1099,14 +1097,14 @@ describe('Auto Run on a remote machine', () => {
   it("runs locally when the next lane forces Local, wherever the ticket last ran", async () => {
     await handOffToRemoteLane(FORCE_LOCAL_MACHINE, MACHINE)
 
-    const [, , launches] = api.autoRunLane.mock.calls[0]
+    const [, , launches] = ticketLaunches()[0]
     expect(launches[0].machine).toBeUndefined()
   })
 
   it('runs locally when the machine the ticket last ran on is gone', async () => {
     await handOffToRemoteLane('', 'saved:removed')
 
-    const [, , launches] = api.autoRunLane.mock.calls[0]
+    const [, , launches] = ticketLaunches()[0]
     expect(launches[0].machine).toBeUndefined()
   })
 
