@@ -121,6 +121,23 @@ describe('start queue (#403)', () => {
     expect([...turns]).toEqual(['t1', 't2'])
   })
 
+  it('starts waiting tickets as soon as the limit is raised, and stops none when it is lowered (#435)', () => {
+    const { openWindow, queue, settings } = setUp(1)
+    const window = openWindow()
+    window.join(entries(5))
+    settings.limit = 3
+    queue.giveTurns()
+    expect(window.turns()).toEqual(['t1', 't2', 't3'])
+    settings.limit = 1
+    queue.giveTurns()
+    expect(window.removed()).toEqual([])
+    window.report(1, 'ended')
+    window.report(2, 'ended')
+    expect(window.turns()).toEqual(['t1', 't2', 't3'])
+    window.report(3, 'ended')
+    expect(window.turns()).toEqual(['t1', 't2', 't3', 't4'])
+  })
+
   it('follows a limit that is raised or lowered while tickets wait', async () => {
     const { openWindow, settings } = setUp(1)
     const window = openWindow()

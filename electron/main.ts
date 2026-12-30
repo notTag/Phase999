@@ -14,7 +14,7 @@ import { readBackendConfig, StartupError } from './backendConfig.js'
 import { refreshGithubToken, resolveGithubToken } from './github.js'
 import { createGithubAssetUpload, createGithubRequest } from './githubRequest.js'
 import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
-import { readLaunchSettings, writeLaunchSettings } from './launchSettings.js'
+import { readAgentStartLimit, readLaunchSettings, saveAgentStartLimit, writeLaunchSettings } from './launchSettings.js'
 import { detectModels } from './modelDetection.js'
 import { appVariable } from './legacyNames.js'
 import { watchPageGone } from './pageGone.js'
@@ -409,6 +409,17 @@ const registerIpc = (storage: StateStorage) => {
     writeLaunchSettings(app.getPath('userData'), { hardwareAcceleration })
     return hardwareAccelerationStatus()
   })
+  let startWaitingAgents = () => {}
+  ipcMain.handle('launch-settings:agent-start-limit', (event) => {
+    assertTrustedSender(event)
+    return readAgentStartLimit(app.getPath('userData'))
+  })
+  ipcMain.handle('launch-settings:set-agent-start-limit', (event, requestedLimit: unknown) => {
+    assertTrustedSender(event)
+    const savedLimit = saveAgentStartLimit(app.getPath('userData'), requestedLimit)
+    startWaitingAgents()
+    return savedLimit
+  })
   ipcMain.handle('launch-settings:relaunch', (event) => {
     assertTrustedSender(event)
     if (devServerUrl) throw new Error('Quit and run the dev command again.')
@@ -438,6 +449,10 @@ const registerIpc = (storage: StateStorage) => {
     ticketTracker: () => ticketTrackerOf(backend, app.getPath('userData')),
     scriptDatabasePath: usesApi ? undefined : databasePath,
     tabExitMarkerDirectory: path.join(app.getPath('userData'), 'tab-exits'),
+    agentStartLimit: () => readAgentStartLimit(app.getPath('userData')),
+    onAgentStartLimitChange: (listener) => {
+      startWaitingAgents = listener
+    },
     pickDirectory: async (caller) => {
       const options = {
         title: 'Choose a project folder',

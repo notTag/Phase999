@@ -2527,3 +2527,18 @@ None.
 	- Answer (design agent): in its own Agents group between Rendering and Appearance. It isn't a rendering setting, it has to stay when Rendering is hidden, and Reset appearance doesn't touch it
 - Does a refused number show an error?
 	- Answer (design agent): no. The field goes back to the saved number, as the poll setting does, and the hint gives the range
+
+## Ticket #435, In Development lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Where does #403 read its limit, and how does the queue hear about a raised one?
+	- Answer (development agent, from the merged code): `createStartQueue` takes a `limit()` function and read a fixed 3. It now reads the saved number, and a successful save calls the queue's `giveTurns`
+- Which limit does the browser build use?
+	- Answer (development agent): always 3. It runs its own queue and has no control for it, as the PRD says
+- Does saving one setting write the other's default into the file?
+	- Answer (development agent): no. Only the changed setting is written, so a later change of the default still reaches Macs that never set the limit
