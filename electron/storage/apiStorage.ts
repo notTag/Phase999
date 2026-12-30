@@ -217,7 +217,8 @@ export class ApiStorage implements StateStorage {
     })
   }
 
-  listQuestions(projectPath: string) {
+  async listQuestions(projectPath: string) {
+    await this.earlierWrites()
     return this.read<Question[]>('/v1/questions', { project: projectPath })
   }
 

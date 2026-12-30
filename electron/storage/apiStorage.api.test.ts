@@ -166,8 +166,9 @@ describe('the app on the API (#341)', () => {
       await window.saveState(withTitle(state, projectPath, 'ticket-a', 'Renamed'))
       expect(await window.listQuestions(projectPath)).toEqual([asked])
       expect(await window.reopenQuestion(asked.id)).toEqual({ changed: false, question: asked })
-      await window.updateTicket('ticket-a', { laneId: 'prd' })
+      const move = window.updateTicket('ticket-a', { laneId: 'prd' })
       expect(await window.listQuestions(projectPath)).toMatchObject([{ state: 'over', overReason: 'moved' }])
+      await move
       expect(await window.answerQuestion(asked.id, 'Late')).toMatchObject({ changed: false, question: { state: 'over' } })
       expect(await window.reopenQuestion(asked.id)).toEqual({ changed: true, question: asked })
     })

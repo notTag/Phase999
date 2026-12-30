@@ -240,6 +240,10 @@ By the In Development agent, 2026-12-30:
 - **Asking doesn't check that a given lane still exists on the board.** The CLIs only accept known lanes, and a ticket can sit in a lane the board no longer has
 - **The database also refuses a ticket id without a number, and the reverse**
 
+By the Merge Request Review agent, 2026-12-30:
+- **The id is `NOT NULL` on SQLite too.** SQLite allows NULL in a text primary key, and a question without an id can't be answered
+- **Listing on the API waits for the app's own earlier writes**, so a move just made already counts
+
 ## Estimate
 3 points and about 900,000 tokens still stand.
 

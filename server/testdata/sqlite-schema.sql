@@ -215,7 +215,7 @@ CREATE TABLE ticket_lane_visits (
 );
 
 CREATE TABLE questions (
-  id TEXT PRIMARY KEY,
+  id TEXT PRIMARY KEY NOT NULL,
   project_path TEXT NOT NULL REFERENCES projects(path) ON DELETE CASCADE,
   ticket_id TEXT,
   ticket_number INTEGER,

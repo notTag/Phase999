@@ -375,6 +375,12 @@ WHERE id = ? AND state = 'open' RETURNING id`
     expect(() => outside(askAboutTicket('/missing', 'dev'))).toThrow('NOT NULL constraint failed')
   })
 
+  it('are refused without an id', () => {
+    const { outside } = boardWithTickets()
+    const askWithoutId = `INSERT INTO questions (project_path, asker, question, asked_at) SELECT path, 'lead', 'Which one?', 'now' FROM projects`
+    expect(() => outside(askWithoutId)).toThrow('NOT NULL constraint failed: questions.id')
+  })
+
   it.each([
     "asker = 'user'",
     "state = 'closed'",

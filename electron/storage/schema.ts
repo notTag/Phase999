@@ -252,7 +252,7 @@ CREATE TABLE IF NOT EXISTS ticket_lane_visits (
 CREATE INDEX IF NOT EXISTS ticket_lane_visits_by_ticket ON ticket_lane_visits (ticket_id, entered_at);
 
 CREATE TABLE IF NOT EXISTS questions (
-  id TEXT PRIMARY KEY,
+  id TEXT PRIMARY KEY NOT NULL,
   project_path TEXT NOT NULL REFERENCES projects(path) ON DELETE CASCADE,
   ticket_id TEXT,
   ticket_number INTEGER,
