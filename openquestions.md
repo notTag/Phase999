@@ -2288,3 +2288,14 @@ None
 	- Answer (In Development agent): no, launching the test app was refused in this session. A handler test runs create, open settings, rename and delete on a real git project and expects a clean `git status --porcelain` after each step
 - Where are the names reserved that keep two lanes from sharing a separate folder?
 	- Answer (In Development agent): in a set kept for one write, compared without case. Without it the test with two same-named lanes and no prompts fails
+
+## Ticket #401, Merge Request Review lane, 2026-12-30
+
+### Open
+
+- May an agent launch the test app (`bun run test-app`) to check #401 in the running app, or will the user do that check? PR #416 stays open until this is settled
+
+### Answered
+
+- Does the change add a security risk?
+	- Answer (review agent, from the diff): no. Separate folder names still go through `laneFolderName`, and the scan directory checks are unchanged
