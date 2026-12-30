@@ -2283,3 +2283,5 @@ None
 	- Answer (PRD agent): ticket scripts do, orchestrator scripts don't. A script is up when its tab's process is found
 - Is a slot free as soon as the agent's process shows up?
 	- Answer (PRD agent): no, after two checks 5 seconds apart. The process shows up before the agent has loaded. The 5 seconds are a guess, not measured
+- Can the queue start an agent that has no tab? (asked by the PRD orchestrator, for #436)
+	- Answer (PRD agent, from the code): yes, and it adds no work to #403. The queue gives a ticket its turn, and the window that queued it does the launch. The slot is freed by the process check, which finds headless agents by the same session id

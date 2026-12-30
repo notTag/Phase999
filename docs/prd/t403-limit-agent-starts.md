@@ -100,6 +100,14 @@ Tickets handed over later appear in the orchestrator's query once they start, as
 - The orchestrator opens as today. Tickets from the queue open the way Full auto handoffs do
 - In iTerm2 and Terminal, each ticket then opens in its own window. The windows hint in the Auto Run dialog has to say so
 
+### 9. Launches without a tab (for #436)
+Yes, the queue can start an agent that has no tab. It knows nothing about tabs. An entry is a ticket, its lane and its session id, and the queue does three things:
+- **Gives a turn:** it tells the window that queued the ticket, and that window runs its own launch. #403 opens a tab. #436 will call `ticket:run-agent`
+- **Starts the clock:** the window reports that it launched the agent, and the 60 seconds count from there. In #403 that is when the tab has opened. In #436 it is when the run is sent, because `ticket:run-agent` answers only when the whole run ends
+- **Frees the slot:** by the rules in section 5. The process check works without a tab, because a headless agent's command carries the same session id. The window can also free the slot itself. #403 does that when a launch fails, #436 will also do it when a run ends early
+
+#403 needs all of this for its own launches, so it adds no work here. #403 queues no headless run and tests none.
+
 ## Acceptance criteria
 - [ ] With the limit at 3, Auto Run on 8 tickets starts 3. Each other one starts when a slot frees up, and all 8 end up running
 - [ ] Two lanes, two boards or two desktop windows launching together share the limit
@@ -129,7 +137,7 @@ Tickets handed over later appear in the orchestrator's query once they start, as
 
 ## Dependencies
 - #389, #383 and #392 are merged and on this branch
-- #435 (setting) and #436 (headless) wait for this ticket. #435 needs the queue to look again when the limit goes up. #436 needs to join the queue without a tab
+- #435 (setting) and #436 (headless) wait for this ticket. #435 needs the queue to look again when the limit goes up. #436 joins the queue without a tab, see section 9
 
 ## Out of scope
 - The Settings control and saving the limit (#435)

@@ -9102,6 +9102,8 @@ SELECT number,pull_request_url,pull_request_state FROM tickets WHERE number IN (
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/403.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number,typeof(description),length(description);
 UPDATE tickets SET move_to_lane_id='<design>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING move_to_lane_id;
 PRAGMA integrity_check;
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/403.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number,typeof(description),length(description);  -- PRD section 9 added
+PRAGMA integrity_check;
 UPDATE tickets SET lane_id='<design>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number,lane_id;
 PRAGMA integrity_check;
 ```
