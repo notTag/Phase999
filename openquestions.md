@@ -2278,6 +2278,102 @@ None
 - Does the default `--allowedTools` apply to every `EVAL_AGENT`?
 	- Answer (PRD agent): no, Claude only. It is a Claude flag
 
+## Ticket #403, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Is the limit a board setting or an app setting?
+	- Answer (Idea agent): one per Mac, shared by every board. The load comes from all boards together
+- What is the default?
+	- Answer (Idea agent): 3, from 1 to 10. Five at once failed on 8 cores. 3 is a guess, not measured
+- When does a queued ticket get its turn?
+	- Answer (Idea agent): when an earlier agent's process is found, its launch fails, or 60 seconds pass since its tab opened
+- Does the limit also cap how many agents run?
+	- Answer (Idea agent): no. The ticket asks for a limit on starting. A cap on running agents would be its own ticket
+- Do ▶ Run and Resume on one ticket wait in the queue?
+	- Answer (Idea agent): no, they start straight away
+
+## Ticket #403, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Can this 5-point ticket be split?
+	- Answer (Ticket Points agent): yes. The Settings control is #435 and headless Auto Run is #436, 2 points each. Both wait for #403 to merge
+- Does "Waiting to start" get its own ticket too?
+	- Answer (Ticket Points agent): no. Without it, waiting tickets would show as running or failed
+
+## Ticket #403, PRD lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Where does the queue live?
+	- Answer (PRD agent, from the code): in the main process, which every desktop window shares. The browser build is a separate process, so it has its own queue and limit
+- How does an orchestrator learn that a ticket is still waiting?
+	- Answer (PRD agent): the app adds a section to its prompt. Until a ticket starts, the ticket query doesn't show the tab title listed for it
+- How does a split batch keep one `git fetch`?
+	- Answer (PRD agent): the fetch runs once, before the orchestrator opens and the tickets join the queue. If it fails, the whole batch fails, as today
+- Do lane scripts take a slot?
+	- Answer (PRD agent): ticket scripts do, orchestrator scripts don't. A script is up when its tab's process is found
+- Is a slot free as soon as the agent's process shows up?
+	- Answer (PRD agent): no, after two checks 5 seconds apart. The process shows up before the agent has loaded. The 5 seconds are a guess, not measured
+- Can the queue start an agent that has no tab? (asked by the PRD orchestrator, for #436)
+	- Answer (PRD agent, from the code): yes, and it adds no work to #403. The queue gives a ticket its turn, and the window that queued it does the launch. The slot is freed by the process check, which finds headless agents by the same session id
+
+## Ticket #403, Design lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- What does the button that takes a ticket out of the queue say?
+	- Answer (Design agent): "Don't start". "Cancel" already means "discard my edits" in the ticket, and "Skip" is used in the Auto Run notices
+- Does a waiting ticket show the limit or its place in line?
+	- Answer (Design agent): no. Both can change while it waits
+- What happens to the "separate window" checkbox where tickets open later?
+	- Answer (Design agent): in iTerm2, Terminal and Warp it is fixed, with the reason under it. Ghostty keeps it
+- How do several failures from one batch stay readable?
+	- Answer (Design agent): one error banner with a line per ticket, until it is dismissed
+
+## Ticket #403, In Development lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Is the 5-second gap between the two checks long enough?
+	- Answer (In Development agent, measured): yes on the 8-core Mac. 8 Claude Code agents plus an orchestrator took 29 seconds to start and the load went from 4.5 to a peak of 16
+- When do tickets on another machine start in a mixed batch?
+	- Answer (In Development agent): with the orchestrator, before the local tickets join the queue. They put no load on this Mac
+
+## Ticket #403, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does a ticket's turn wipe text being typed in an open ticket?
+	- Answer (review agent, checked in the app): no. The focused field keeps its draft through every turn, its own start included, and saves
+- What happens to waiting tickets when the browser build loses its server?
+	- Answer (review agent, checked in the app): the page puts them back in line when it reconnects. After a restart with 5 waiting, all 8 ended up running
+
 ## Ticket #409, Idea lane, 2026-12-30
 
 ### Open

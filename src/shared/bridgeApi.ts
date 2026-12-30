@@ -46,6 +46,7 @@ import type {
   WorkflowStoreVersion,
   WorkflowSummary
 } from './projectTypes.js'
+import type { QueuedTicket, StartQueueEntry, StartQueueEvent, StartQueueJoin, StartQueueLeave, StartReport } from './startQueue.js'
 import type { ReportRequest, ReportResult } from './metricsReport.js'
 import type { ApiKeyProvider, ApiKeyStatus } from './apiKeys.js'
 import type { HardwareAccelerationStatus } from './launchSettings.js'
@@ -110,6 +111,10 @@ export const IPC_CHANNELS = [
   'project:open-in',
   'lane:auto-run',
   'lane:prepare-worktrees',
+  'lane:fetch-origin',
+  'start-queue:join',
+  'start-queue:leave',
+  'start-queue:report',
   'lane:script-refusal',
   'script:run',
   'script:stop',
@@ -271,8 +276,15 @@ export interface Phase999Bridge {
     leadOrchestrator?: TerminalTab,
     sessionWindows?: SessionWindowChoice,
     isHandoff?: boolean,
-    scripts?: LaneScriptLaunch
+    scripts?: LaneScriptLaunch,
+    isFetched?: boolean
   ): Promise<AutoRunLaunchResult>
+  fetchOrigin(path: string): Promise<{ passingFailure?: string }>
+  joinStartQueue(entries: StartQueueEntry[]): Promise<StartQueueJoin>
+  leaveStartQueue(ticket: QueuedTicket): Promise<StartQueueLeave>
+  reportStart(ticket: QueuedTicket, outcome: StartReport): Promise<void>
+  onStartQueueEvent(callback: (event: StartQueueEvent) => void): () => void
+  onReconnect?(callback: () => void): () => void
   laneScriptRefusal(path: string, laneId: string, sections: LaneSection[]): Promise<string | null>
   runLaneScript(path: string, request: HeadlessScriptRequest): Promise<ScriptFinish>
   stopLaneScript(runId: string): Promise<AgentSessionKill>

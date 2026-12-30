@@ -19,6 +19,7 @@ import {
   laneScriptPath,
   leadOrchestratorTabTitle,
   openWindowHint,
+  queuedTicketWindow,
   scriptMachineRefusal,
   scriptPathRefusal,
   scriptSectionsOf,
@@ -33,7 +34,7 @@ import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunChoice } from '@/s
 import { useMachinesStore } from '@/stores/machines'
 import { useBoardContext } from './boardContext'
 
-const props = defineProps<{ lane: SwimLane; tickets: Ticket[]; startsOrchestratorOnly?: boolean; heldTickets?: Ticket[] }>()
+const props = defineProps<{ lane: SwimLane; tickets: Ticket[]; startsOrchestratorOnly?: boolean; startsNow?: boolean; heldTickets?: Ticket[] }>()
 const emit = defineEmits<{ close: []; confirm: [choice: AutoRunChoice] }>()
 
 const { agents, autoRunDefaults, board, openInStore, preferences, projectPath, store } = useBoardContext()
@@ -219,11 +220,26 @@ const ticketWindowLabel = computed(() => {
   return `Open ticket ${ticketRunner.value}s in a separate window from the ${orchestratorName}`
 })
 const offersLeadWindow = computed(() => !isHeadless.value && wantsLeadOrchestrator.value && !leadLocked.value)
-const terminalWindowHint = computed(() => {
-  const terminal = TERMINAL_TARGETS.find((target) => target.id === terminalId.value)
-  return terminal ? openWindowHint(terminal) : ''
+const terminal = computed(() => TERMINAL_TARGETS.find((target) => target.id === terminalId.value))
+const terminalWindowHint = computed(() => (terminal.value ? openWindowHint(terminal.value) : ''))
+const hasLocalTickets = computed(
+  () => showsTicketColumn.value && props.tickets.some((ticket) => !isRemoteMachine(machineOf(ticket)))
+)
+const fixedTicketWindow = computed(() => {
+  if (props.startsNow || !terminal.value || !hasLocalTickets.value) return undefined
+  return queuedTicketWindow(terminal.value, ticketRunner.value)
 })
-const sharesTicketWindow = computed(() => offersTicketWindow.value && !sessionWindows.value.ticketsSeparate)
+const opensTicketsSeparately = computed(() => fixedTicketWindow.value?.isSeparate ?? sessionWindows.value.ticketsSeparate)
+const sharesTicketWindow = computed(
+  () => offersTicketWindow.value && !fixedTicketWindow.value && !sessionWindows.value.ticketsSeparate
+)
+const ticketWindowHintId = computed(() =>
+  fixedTicketWindow.value ? 'auto-run-ticket-window-hint' : windowHintIdWhen(sharesTicketWindow.value)
+)
+const windowChoicesToSave = computed(() => {
+  const { ticketsSeparate: _fixedChoice, ...otherChoices } = changedSessionWindows.value
+  return fixedTicketWindow.value ? otherChoices : changedSessionWindows.value
+})
 const sharesLeadWindow = computed(() => offersLeadWindow.value && !sessionWindows.value.leadSeparate)
 const windowHintIdWhen = (sharesWindow: boolean) =>
   sharesWindow && terminalWindowHint.value ? 'auto-run-window-hint' : undefined
@@ -252,7 +268,7 @@ const confirm = () =>
     orchestratorMachine: orchestratorMachine.value,
     autoApprove: offersAutoApprove.value && autoApprove.value,
     startsLeadOrchestrator: !leadLocked.value && wantsLeadOrchestrator.value,
-    changedSessionWindows: changedSessionWindows.value
+    changedSessionWindows: windowChoicesToSave.value
   })
 </script>
 
@@ -346,12 +362,14 @@ const confirm = () =>
         <label v-if="offersTicketWindow" class="checkbox-label">
           <input
             type="checkbox"
-            :checked="sessionWindows.ticketsSeparate"
-            :aria-describedby="windowHintIdWhen(sharesTicketWindow)"
+            :checked="opensTicketsSeparately"
+            :disabled="Boolean(fixedTicketWindow)"
+            :aria-describedby="ticketWindowHintId"
             @change="changeSessionWindow('ticketsSeparate', $event)"
           />
           {{ ticketWindowLabel }}
         </label>
+        <p v-if="fixedTicketWindow" id="auto-run-ticket-window-hint" class="field-hint">{{ fixedTicketWindow.hint }}</p>
         <p v-if="sharesTicketWindow && terminalWindowHint" id="auto-run-window-hint" class="field-hint">{{ terminalWindowHint }}</p>
         <label class="checkbox-label">
           <input
