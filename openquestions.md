@@ -2556,8 +2556,6 @@ None.
 - Should a save keep a copy of a settings file that isn't valid JSON?
 	- Answer (review agent): no. Its settings already read as the defaults, and saving the rendering setting replaced such a file before this ticket too
 
-## Ticket #436, Idea lane, 2026-12-30
-
 ## Ticket #433, Idea lane, 2026-12-30
 
 ### Open
@@ -2624,17 +2622,6 @@ None.
 
 ### Answered
 
-- Can the app's session check tell that a headless agent is up?
-	- Answer (idea agent, from the code): not as it is. `checkableSessionId` only accepts terminal runs, but `agent:sessions-alive` works for a headless session id
-- Does "process found" mean a headless agent has finished starting?
-	- Answer (idea agent, from the code): no. The app starts the process directly, so it is found almost at once. The PRD should hold the slot a little longer, and measure it
-- Does a headless run's own retry take a new slot?
-	- Answer (idea agent): no. Its first start took one, and retries are 30 seconds and 2 minutes apart
-- Do lane scripts started by a headless Auto Run take a slot?
-	- Answer (idea agent): the same as #403 decides for scripts in general
-
-## Ticket #436, Ticket Points lane, 2026-12-30
-
 - Does the narrow layout keep its table roles for screen readers?
 	- Answer (development agent, from Chrome's accessibility tree in the app): yes. Table, row, cell and header roles are all there, so no explicit `role`s were added. The two group headings and the repeated window names are hidden in the narrow layout
 - Do totals with five digits fit the narrow layout?
@@ -2649,11 +2636,6 @@ None.
 None.
 
 ### Answered
-
-- Does the 2-point estimate hold against the code?
-	- Answer (points agent, from the code): yes, with about 150,000 tokens. `autoRunLaneHeadless` and `runTicketAgent` both change. It relies on #403's queue being usable for a launch with no tab, so point it again if that isn't so once #403 merges
-
-## Ticket #436, PRD lane, 2026-12-30
 
 - Do the review or the app checks need a change to the feature?
 	- Answer (review agent): no. Code review and security review had no findings. Only comments were removed from `MetricsPanel.vue`, with clearer names in their place
@@ -2732,6 +2714,60 @@ None.
 
 ### Answered
 
+- Is a run whose status changes, such as running to interrupted, a new run?
+	- Answer (development agent): no. It starts a check, but the button keeps its state. A click that finds no tab marks the run as interrupted (#378), so a reset would flash the button active and clear the announcement
+- Does returning to the app start a check while a click is still pending?
+	- Answer (development agent): no. The click's own answer is newer and says the same thing
+
+## Ticket #410, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Should the check run while the agent's tab is still opening?
+	- Answer (review agent): no. The run is saved before its tab opens, so an early check would wrongly say the tab is closed. It runs once the launch is saved
+- What makes a run a new run?
+	- Answer (review agent, from the code): its `startedAt` and `sessionId`. `at` also changes when the same run ends
+
+## Ticket #436, Idea lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Can the app's session check tell that a headless agent is up?
+	- Answer (idea agent, from the code): not as it is. `checkableSessionId` only accepts terminal runs, but `agent:sessions-alive` works for a headless session id
+- Does "process found" mean a headless agent has finished starting?
+	- Answer (idea agent, from the code): no. The app starts the process directly, so it is found almost at once. The PRD should hold the slot a little longer, and measure it
+- Does a headless run's own retry take a new slot?
+	- Answer (idea agent): no. Its first start took one, and retries are 30 seconds and 2 minutes apart
+- Do lane scripts started by a headless Auto Run take a slot?
+	- Answer (idea agent): the same as #403 decides for scripts in general
+
+## Ticket #436, Ticket Points lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Does the 2-point estimate hold against the code?
+	- Answer (points agent, from the code): yes, with about 150,000 tokens. `autoRunLaneHeadless` and `runTicketAgent` both change. It relies on #403's queue being usable for a launch with no tab, so point it again if that isn't so once #403 merges
+
+## Ticket #436, PRD lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
 - Can #403's queue start an agent that has no tab?
 	- Answer (#403's PRD, section 9): yes, with no extra work. The window that queued the ticket launches it, and reports the launch when `ticket:run-agent` is sent. The 2 points stand
 - Does a headless agent need a longer hold than #403's two checks 5 seconds apart?
@@ -2742,13 +2778,6 @@ None.
 	- Answer (PRD agent, from the code): by the run's start time. Headless session names carry no session id, so an older run in the same lane has the same name
 
 ## Ticket #436, Design lane, 2026-12-30
-
-- Is a run whose status changes, such as running to interrupted, a new run?
-	- Answer (development agent): no. It starts a check, but the button keeps its state. A click that finds no tab marks the run as interrupted (#378), so a reset would flash the button active and clear the announcement
-- Does returning to the app start a check while a click is still pending?
-	- Answer (development agent): no. The click's own answer is newer and says the same thing
-
-## Ticket #410, Merge Request Review lane, 2026-12-30
 
 ### Open
 
@@ -2777,8 +2806,3 @@ None.
 	- Answer (In Development agent): it is not sent. Otherwise an agent would run on a ticket that shows as interrupted
 - Can a headless orchestrator tell a waiting ticket with an older run from a finished one?
 	- Answer (In Development agent, tested): yes. Given the app's prompt, Claude Haiku reported 5 waiting tickets that had older succeeded runs as "waiting to start"
-
-- Should the check run while the agent's tab is still opening?
-	- Answer (review agent): no. The run is saved before its tab opens, so an early check would wrongly say the tab is closed. It runs once the launch is saved
-- What makes a run a new run?
-	- Answer (review agent, from the code): its `startedAt` and `sessionId`. `at` also changes when the same run ends
