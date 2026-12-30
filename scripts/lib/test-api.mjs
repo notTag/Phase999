@@ -82,6 +82,7 @@ export const openTestApi = async ({ binary, administratorUrl, userDataPath, befo
   databaseUrl.pathname = `/${databaseName}`
   const administrator = openPostgres(administratorUrl)
   await administrator.query(`CREATE DATABASE ${databaseName}`)
+  await administrator.query(`ALTER DATABASE ${databaseName} SET synchronous_commit = off`)
   const database = openPostgres(databaseUrl.href)
 
   const port = await unusedPort()
@@ -94,6 +95,13 @@ export const openTestApi = async ({ binary, administratorUrl, userDataPath, befo
   await beforeServing(env)
   let server = await startServer(binary, env)
   const [defaultUser] = await database.query('SELECT id FROM users')
+  const tables = await database.query(
+    `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('schema_meta', 'users')`
+  )
+  const deleteEveryRow = [
+    ...tables.map(({ tablename }) => `DELETE FROM "${tablename}"`),
+    `DELETE FROM users WHERE id <> '${defaultUser.id}'`
+  ].join(';\n')
 
   return {
     port,
@@ -105,14 +113,7 @@ export const openTestApi = async ({ binary, administratorUrl, userDataPath, befo
     start: async () => {
       server = await startServer(binary, env)
     },
-    clear: async () => {
-      const tables = await database.query(
-        `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('schema_meta', 'users')`
-      )
-      const tableNames = tables.map(({ tablename }) => `"${tablename}"`).join(', ')
-      await database.query(`TRUNCATE ${tableNames}`)
-      await database.query(`DELETE FROM users WHERE id <> '${defaultUser.id}'`)
-    },
+    clear: () => database.query(deleteEveryRow),
     close: async () => {
       await server.stop()
       await database.close()
