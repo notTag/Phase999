@@ -10302,6 +10302,8 @@ PRAGMA integrity_check;
 Also read, live and in the test app's throwaway copy:
 ```sql
 SELECT description FROM tickets WHERE project_path='<repo>' AND number=432;
+-- 15 eval sandboxes, read-only
+SELECT lane_id, description FROM tickets;
 -- test copy
 SELECT project_path, agent_file_path, substr(agent_prompt,1,300) FROM swim_lanes WHERE id='prd' AND project_path LIKE '%electron-app';
 SELECT path, name FROM projects;

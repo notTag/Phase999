@@ -87,7 +87,9 @@ Agents already running keep the prompt they started with.
 - "Needed" side: no eval case covers it. Check the next real PRD ticket after change 3
 
 ## Known effect on evals
-- The Cmd+N ticket got "Not needed" in 4 of 9 runs, and in none of the 4 with Full auto on. Agents counted edge cases the ticket doesn't mention, such as a modal already being open, as open choices. The rule errs towards writing a PRD
+- Before the edge-case sentence, the Cmd+N ticket got "Not needed" in 4 of 9 runs: 4 of 5 with Full auto off, 0 of 4 with it on
+- With the sentence, it got "Not needed" in 7 of 12 runs: 6 of 6 with Full auto off, 1 of 6 with it on. The undecided Pricing tiers ticket got "Needed" in 3 of 3
+- The 5 "Needed" runs named a modal already being open, no board being open, or Esc discarding typed text. The eval repo holds no app source, so agents can't look up what the app already does. One run gave that as its reason
 - The judge's rubrics for `prd/clear` and `prd/full-auto` ask for a full PRD, so with the judge on, both cases should start failing once agents skip the PRD. #432 has to change both rubrics. Merge #432 with this ticket or right after it
 
 ## Out of scope
@@ -111,6 +113,7 @@ Not needed. Only agent prompt text changes; nothing the user sees in the app doe
 - PRD file: `docs/prd/t416-decide-needs-prd.md` (on the branch)
 
 ## Decisions
+- The rule says that edge cases the app's existing behaviour already settles are not open choices (user, relayed by the orchestrators)
 - Unsure means a PRD is needed, following #354's "If unsure, pick Design" (Idea agent)
 - The `prd/clear` eval case is left to #432 (Idea agent)
 - The rule lives in the prompt file, and the lane prompt points to it (PRD agent, from `withAdditionalContext` in `src/shared/agents.ts`)
@@ -120,4 +123,4 @@ Not needed. Only agent prompt text changes; nothing the user sees in the app doe
 
 ## Open questions
 - Does the user approve the new wording of the saved PRD lane prompt?
-- Is it fine that the rule often picks "Needed" for a small ticket?
+- With Full auto on, small tickets still mostly get "Needed" (5 of 6 runs). Merge anyway, or change the rule again?
