@@ -15,6 +15,7 @@ const API_TESTS = [
   ...API_ONLY_TESTS
 ]
 const RUNS_API_TESTS = Boolean(process.env.TEST_DATABASE_URL || process.env.CI)
+const TEST_GIT_CONFIG = fileURLToPath(new URL('./electron/testing/test.gitconfig', import.meta.url))
 
 export default defineConfig(({ mode }) => ({
   plugins: [vue()],
@@ -29,6 +30,7 @@ export default defineConfig(({ mode }) => ({
     }
   },
   test: {
+    env: { GIT_CONFIG_GLOBAL: TEST_GIT_CONFIG, GIT_CONFIG_NOSYSTEM: '1' },
     // Behavioral evals run real agents; they're opt-in via `bun run eval`.
     // .worktrees/ holds full checkouts of other branches; collecting them runs
     // every suite once per worktree and hangs the run.

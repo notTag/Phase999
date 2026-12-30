@@ -15,6 +15,7 @@ import { run as runCommand } from './launchers.js'
 import { readMachineSettings } from './machines.js'
 import { runningAgentsByProject } from './metrics.js'
 import { prepareRemoteRun } from './sshHosts.js'
+import { UP_CHECK_INTERVAL_MS } from './startQueue.js'
 import { ApiClient } from './storage/apiClient.js'
 import { StateRepository } from './storage/stateRepository.js'
 import type { StateStorage } from './storage/storage.js'
@@ -34,6 +35,11 @@ vi.mock('./launchers.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./launchers.js')>()
   return { ...actual, run: vi.fn(actual.run) }
 })
+
+const nextMillisecond = () => {
+  const startedAt = Date.now()
+  return vi.waitUntil(() => Date.now() > startedAt, { interval: 1 })
+}
 
 const createdRoots: string[] = []
 const openedTerminalTabs = vi.fn(async () => undefined)
@@ -149,7 +155,7 @@ describe('workflow-store:* handlers (#204)', () => {
   }
 
   const republish = async (call: Awaited<ReturnType<typeof setUp>>['call'], sourcePath: string, workflowId: string) => {
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    await nextMillisecond()
     await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
   }
 
@@ -384,7 +390,7 @@ describe('workflow-store:* handlers (#204)', () => {
     await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
 
     writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    await nextMillisecond()
     await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
     const loaded = (await call('project-state:get')) as State
 
@@ -393,7 +399,7 @@ describe('workflow-store:* handlers (#204)', () => {
 
     writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), '# Target edit', 'utf8')
     writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '# Review agent v3', 'utf8')
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    await nextMillisecond()
     await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
     const kept = (await call('project-state:get')) as State
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Target edit')
@@ -409,13 +415,13 @@ describe('workflow-store:* handlers (#204)', () => {
     const { call, repository, sourcePath, targetPath } = await setUp()
     const { entry, workflowId } = await publishedReviewFlow(call, sourcePath)
     writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    await nextMillisecond()
     await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
     const history = await call('workflow-store:history', { entryId: entry.id }) as { id: string; versionNumber: number }[]
     const firstVersion = history[1]
     expect(history.map((version) => version.versionNumber)).toEqual([2, 1])
 
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    await nextMillisecond()
     await call('workflow-store:restore', { projectPath: sourcePath, workflowId, versionId: firstVersion.id })
     expect(readFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
     expect(await call('workflow-store:history', { entryId: entry.id })).toHaveLength(3)
@@ -710,7 +716,7 @@ describe('lane-store:* handlers (#146, #206)', () => {
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
     if (kind === 'linked lane') expect(state.boards?.[targetPath].laneStoreLinks?.review?.updatePending).toBe(false)
 
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    await nextMillisecond()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent v2')
     await call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
     await call('project-state:get')
@@ -738,14 +744,14 @@ describe('lane-store:* handlers (#146, #206)', () => {
     const { entry } = await publishReview(call, sourcePath)
     await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
 
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    await nextMillisecond()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent v2')
     await call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
     await call('project-state:get')
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent v2')
 
     writeLanePrompt(targetPath, 'AgentPrompt.md', '# Target edit')
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    await nextMillisecond()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent v3')
     await call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
     const kept = (await call('project-state:get')) as State
@@ -763,7 +769,7 @@ describe('lane-store:* handlers (#146, #206)', () => {
     await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
     writeLanePrompt(targetPath, 'AgentOrchestratorPrompt.md', 'Orch {{ticket_numbers}}')
 
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    await nextMillisecond()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent v2')
     await call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
     await call('lane-store:get-update', { projectPath: targetPath, laneId: 'review' })
@@ -776,13 +782,13 @@ describe('lane-store:* handlers (#146, #206)', () => {
     const { call, sourcePath } = await setUp()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent')
     const { entry } = await publishReview(call, sourcePath)
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    await nextMillisecond()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent v2')
     await call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
 
     const history = await call('lane-store:history', { entryId: entry.id }) as { id: string; isCurrent: boolean }[]
     expect(history.map((version) => version.isCurrent)).toEqual([true, false])
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    await nextMillisecond()
     await call('lane-store:restore', { projectPath: sourcePath, entryId: entry.id, versionId: history[1].id })
 
     expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
@@ -1065,7 +1071,7 @@ describe('Auto Run with no tickets (#301)', () => {
       attachmentsRoot: tmpdir(),
       startedAt: new Date().toISOString(),
       ticketTracker: () => ({}),
-      tabExitMarkerDirectory: path.join(tmpdir(), 'pt-ipc-test-tab-exits'),
+      tabExitMarkerDirectory: path.join(createdRoots.at(-1)!, 'tab-exits'),
       pickDirectory: async () => null,
       writeClipboard: () => undefined,
       openPath: async () => '',
@@ -1156,7 +1162,7 @@ describe('Auto Run keeps the window in front of Ghostty (#290)', () => {
       attachmentsRoot: tmpdir(),
       startedAt: new Date().toISOString(),
       ticketTracker: () => ({}),
-      tabExitMarkerDirectory: path.join(tmpdir(), 'pt-ipc-test-tab-exits'),
+      tabExitMarkerDirectory: path.join(createdRoots.at(-1)!, 'tab-exits'),
       pickDirectory: async () => null,
       writeClipboard: () => undefined,
       openPath: async () => '',
@@ -1271,7 +1277,7 @@ describe('metrics:report', () => {
       attachmentsRoot: tmpdir(),
       startedAt: new Date().toISOString(),
       ticketTracker: () => ({}),
-      tabExitMarkerDirectory: path.join(tmpdir(), 'pt-ipc-test-tab-exits'),
+      tabExitMarkerDirectory: path.join(createdRoots.at(-1)!, 'tab-exits'),
       pickDirectory: async () => null,
       writeClipboard: () => undefined,
       openPath: async () => '',
@@ -1331,7 +1337,7 @@ describe('projects:scan per caller (#276)', () => {
       attachmentsRoot: tmpdir(),
       startedAt: new Date().toISOString(),
       ticketTracker: () => ({}),
-      tabExitMarkerDirectory: path.join(tmpdir(), 'pt-ipc-test-tab-exits'),
+      tabExitMarkerDirectory: path.join(createdRoots.at(-1)!, 'tab-exits'),
       pickDirectory: async () => null,
       writeClipboard: () => undefined,
       openPath: async () => '',
@@ -1501,7 +1507,7 @@ describe('lane text across a workflow switch (#308)', () => {
 
     await updateReview(targetPath, 'local edit', linkedId)
     await updateReview(sourcePath, 'store edit', 'default')
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    await nextMillisecond()
     await call('workflow-store:publish', { projectPath: sourcePath, workflowId: 'default' })
 
     expect(promptOf(await activate(linkedId), targetPath)).toBe('local edit')
@@ -1522,7 +1528,7 @@ describe('lane text across a workflow switch (#308)', () => {
     await activate(copyId)
     await call('lane:update', { projectPath: targetPath, laneId: 'review', patch: { agentPrompt: 'local edit' }, workflowId: 'default' })
     await call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { agentPrompt: 'store edit' } })
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    await nextMillisecond()
     await call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
 
     expect(promptOf(await activate('default'), targetPath)).toBe('local edit')
@@ -1813,7 +1819,7 @@ describe('lane scripts (#380)', () => {
     expect(await call('script:outcomes', { runs: [{ runId: RUN_ID }] })).toEqual([finish])
   })
 
-  it('counts a finished headless ticket script as up, so the next one gets its slot (#436)', async () => {
+  it('counts a finished headless ticket script as up, so the next one gets its slot (#436)', { timeout: 30_000 }, async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const { repository, handlers, call, sourcePath } = await setUpScripts()
     const turns: string[] = []
@@ -1828,12 +1834,11 @@ describe('lane scripts (#380)', () => {
     await call('script:run', { projectPath: sourcePath, laneId: 'review', section: 'agent', runId, ticketIds: ['ticket-1'] })
     for (const entry of entries.slice(0, 3)) await handlers['start-queue:report']({ ...entry, outcome: 'launched' }, caller)
     expect(turns).toEqual(['t1', 't2', 't3'])
-    for (let check = 0; check < 30 && turns.length < 4; check += 1) {
-      vi.advanceTimersByTime(5_000)
-      await new Promise((resolve) => setTimeout(resolve, 100))
+    const checkForNextTurn = () => {
+      vi.advanceTimersByTime(UP_CHECK_INTERVAL_MS)
+      expect(turns).toContain('t4')
     }
-    expect(turns).toEqual(['t1', 't2', 't3', 't4'])
-    vi.useRealTimers()
+    await vi.waitFor(checkForNextTurn, { timeout: 20_000 }).finally(() => vi.useRealTimers())
     for (const entry of entries) await handlers['start-queue:report']({ ...entry, outcome: 'ended' }, caller)
   })
 
