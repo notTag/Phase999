@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -121,11 +121,16 @@ describe('workflow-store:* handlers (#204)', () => {
     mkdirSync(path.dirname(laneFile(sourcePath, 'AgentPrompt.md')), { recursive: true })
     writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent', 'utf8')
     writeFileSync(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'), '# Review orchestrator', 'utf8')
+    const entry = await publishedWorkflow(call, sourcePath)
+    return { entry, workflowId: entry.workflowId }
+  }
+
+  const publishedWorkflow = async (call: Awaited<ReturnType<typeof setUp>>['call'], sourcePath: string) => {
     const cloned = await call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' }) as State
     const workflowId = reviewFlowOf(cloned, sourcePath)?.id ?? ''
     await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
     const [entry] = await call('workflow-store:list') as { id: string; laneCount: number }[]
-    return { entry, workflowId }
+    return { ...entry, workflowId }
   }
 
   const reviewFlowOf = (state: State, projectPath: string) =>
@@ -213,16 +218,56 @@ describe('workflow-store:* handlers (#204)', () => {
     const { entry } = await publishedReviewFlow(call, sourcePath)
     const lane = { id: 'own-review', name: 'In Review', agentPrompt: '', agentFilePath: '' }
     await call('lane:create', { projectPath: targetPath, lane })
-    writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'hand-written', 'utf8')
+    writeTargetPrompt(targetPath, 'hand-written')
 
     const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
 
     expect((await repository.lane(targetPath, 'own-review'))?.agentFilePath).toBe(laneFile(targetPath, 'AgentPrompt.md'))
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
-    expect(readFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('')
+    expect(existsSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'))).toBe(false)
 
     await call('workflow:activate', { projectPath: targetPath, workflowId: reviewFlowOf(added, targetPath)?.id })
     expect((await repository.lane(targetPath, 'review'))?.agentFilePath).toBe(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
+  })
+
+  it('writes only the prompt with text into a separate folder (#401)', async () => {
+    const { call, repository, sourcePath, targetPath } = await setUp()
+    mkdirSync(path.dirname(laneFile(sourcePath, 'AgentPrompt.md')), { recursive: true })
+    writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent', 'utf8')
+    const entry = await publishedWorkflow(call, sourcePath)
+    writeTargetPrompt(targetPath, 'hand-written')
+
+    await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
+
+    expect(await addedReviewLane(repository, targetPath)).toMatchObject({
+      agentFilePath: reviewFlowCopy(targetPath, 'AgentPrompt.md'),
+      orchestratorFilePath: reviewFlowCopy(targetPath, 'AgentOrchestratorPrompt.md')
+    })
+    expect(readFileSync(reviewFlowCopy(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+    expect(existsSync(reviewFlowCopy(targetPath, 'AgentOrchestratorPrompt.md'))).toBe(false)
+  })
+
+  it('gives lanes with the same folder name and no prompts different paths and no folders (#401)', async () => {
+    const sameFolderLane = { ...reviewLane, id: 'review-2', name: 'in review' }
+    const { call, repository, sourcePath, targetPath } = await setUp([reviewLane, sameFolderLane])
+    const entry = await publishedWorkflow(call, sourcePath)
+    writeTargetPrompt(targetPath, 'hand-written')
+    writeFileSync(path.join(targetPath, 'SwimlaneAgentPrompt', 'probe'), '', 'utf8')
+    const isCaseInsensitive = existsSync(path.join(targetPath, 'SwimlaneAgentPrompt', 'PROBE'))
+    if (!isCaseInsensitive) {
+      const lowerCaseFolder = path.join(targetPath, 'SwimlaneAgentPrompt', 'in-review')
+      mkdirSync(lowerCaseFolder)
+      writeFileSync(path.join(lowerCaseFolder, 'AgentPrompt.md'), 'hand-written', 'utf8')
+    }
+
+    await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
+
+    const [workflow] = await repository.inactiveWorkflowLanes(targetPath)
+    const separateFolders = workflow.lanes.map((lane) => path.basename(path.dirname(lane.agentFilePath)))
+    expect(separateFolders).toEqual(['In-Review-Review-Flow', 'in-review-Review-Flow-2'])
+    for (const folder of separateFolders) {
+      expect(existsSync(path.join(targetPath, 'SwimlaneAgentPrompt', folder))).toBe(false)
+    }
   })
 
   it("skips a separate folder name that is another lane's default folder (#351)", async () => {
@@ -231,7 +276,6 @@ describe('workflow-store:* handlers (#204)', () => {
     writeTargetPrompt(targetPath, 'hand-written')
     const laneWithoutFiles = { id: 'no-files', name: 'In Review Review Flow', agentPrompt: '', agentFilePath: '' }
     await call('lane:create', { projectPath: targetPath, lane: laneWithoutFiles })
-    rmSync(path.dirname(reviewFlowCopy(targetPath, 'AgentPrompt.md')), { recursive: true, force: true })
     await call('lane:update', { projectPath: targetPath, laneId: 'no-files', patch: { agentFilePath: '', orchestratorFilePath: '' } })
 
     await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
@@ -771,15 +815,54 @@ describe('lane-store:* handlers (#146, #206)', () => {
 })
 
 describe('lane markdown files (#175)', () => {
-  it('gives a created lane empty default files and stores their paths', async () => {
+  it('stores the default paths of a created lane and writes no files (#401)', async () => {
     const { call, sourcePath } = await setUp()
     const lane = { id: 'qa', name: 'In Review', agentPrompt: '', agentFilePath: '' }
     const created = await call('lane:create', { projectPath: sourcePath, lane }) as { agentFilePath: string; orchestratorFilePath: string }
     expect(created.agentFilePath).toBe(laneFile(sourcePath, 'AgentPrompt.md'))
     expect(created.orchestratorFilePath).toBe(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'))
-    expect(readFileSync(created.agentFilePath, 'utf8')).toBe('')
-    expect(readFileSync(created.orchestratorFilePath, 'utf8')).toBe('')
+    expect(existsSync(path.join(sourcePath, 'SwimlaneAgentPrompt'))).toBe(false)
   })
+
+  it('leaves a git project clean when a lane is created, opened, renamed and deleted (#401)', async () => {
+    const { call, sourcePath } = await setUp()
+    execFileSync('git', ['init', '-q'], { cwd: sourcePath })
+    const gitStatus = () => execFileSync('git', ['status', '--porcelain'], { cwd: sourcePath, encoding: 'utf8' })
+    const lane = { id: 'qa', name: 'QA', agentPrompt: '', agentFilePath: '' }
+
+    await call('lane:create', { projectPath: sourcePath, lane })
+    expect(gitStatus()).toBe('')
+    await call('lane:ensure-markdown-files', { projectPath: sourcePath, laneId: 'review' })
+    expect(gitStatus()).toBe('')
+    await call('lane:update', { projectPath: sourcePath, laneId: 'qa', patch: { name: 'In QA' } })
+    await call('lane:ensure-markdown-files', { projectPath: sourcePath, laneId: 'qa' })
+    expect(gitStatus()).toBe('')
+    await call('lane:delete', { projectPath: sourcePath, laneId: 'qa' })
+    expect(gitStatus()).toBe('')
+  })
+
+  it.each(['agent', 'orchestrator'] as const)(
+    'reads an %s file added by hand at the stored path, also after a rename (#401)',
+    async (kind) => {
+      const { call, repository, sourcePath } = await setUp()
+      await call('lane:create', { projectPath: sourcePath, lane: { id: 'qa', name: 'QA', agentPrompt: '', agentFilePath: '' } })
+      const readContext = async () => {
+        const lane = await repository.lane(sourcePath, 'qa')
+        const filePath = kind === 'agent' ? lane?.agentFilePath : lane?.orchestratorFilePath
+        const context = await call('lane:read-markdown-context', { kind, projectPath: sourcePath, laneName: lane?.name, filePath })
+        return { filePath: filePath ?? '', context }
+      }
+      const { filePath, context: missingContext } = await readContext()
+      expect(missingContext).toBeNull()
+
+      mkdirSync(path.dirname(filePath), { recursive: true })
+      writeFileSync(filePath, 'By hand.', 'utf8')
+      expect((await readContext()).context).toEqual({ filePath, content: 'By hand.' })
+
+      await call('lane:update', { projectPath: sourcePath, laneId: 'qa', patch: { name: 'In QA' } })
+      expect((await readContext()).context).toEqual({ filePath, content: 'By hand.' })
+    }
+  )
 
   it('fills only empty fields of an existing lane and never overwrites a file', async () => {
     const { call, repository, sourcePath } = await setUp()
