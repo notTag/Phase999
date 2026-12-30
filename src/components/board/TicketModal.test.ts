@@ -111,6 +111,50 @@ describe('TicketModal Full auto', () => {
   })
 })
 
+describe('#438 TicketModal story points', () => {
+  const sizedTicket: Ticket = { ...ticketWith(false), storyPoints: 5 }
+  const pointsLabel = (modal: ReturnType<typeof mountTicket>) =>
+    modal.findAll('label').find((label) => label.text().startsWith('Story points'))
+  const pointsSelect = (modal: ReturnType<typeof mountTicket>) => pointsLabel(modal)!.get('select')
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    updateTicket.mockClear()
+    preferences.value = { hiddenModalFields: [] }
+  })
+
+  it('offers Not set and the scale, right after Assignee', () => {
+    const modal = mountTicket(ticketWith(false))
+    const options = pointsSelect(modal).findAll('option').map((option) => option.text())
+    expect(options).toEqual(['Not set', '1', '2', '3', '5', '8', '13'])
+    expect((pointsSelect(modal).element as HTMLSelectElement).value).toBe('')
+    const labels = modal.findAll('label')
+    const pointsIndex = labels.findIndex((label) => label.text().startsWith('Story points'))
+    expect(labels[pointsIndex - 1].text()).toMatch(/^Assignee/)
+    expect(labels[pointsIndex + 1].text()).toMatch(/^Description/)
+  })
+
+  it('saves a picked value as a number and clears it with Not set', async () => {
+    const select = pointsSelect(mountTicket(sizedTicket))
+    expect((select.element as HTMLSelectElement).value).toBe('5')
+    await select.setValue('13')
+    expect(updateTicket).toHaveBeenLastCalledWith('/project', 't1', { storyPoints: 13 })
+    await select.setValue('')
+    expect(updateTicket).toHaveBeenLastCalledWith('/project', 't1', { storyPoints: undefined })
+  })
+
+  it('shows a value written from outside while open', async () => {
+    const modal = mountTicket(sizedTicket)
+    await modal.setProps({ ticket: { ...sizedTicket, storyPoints: 8 } })
+    expect((pointsSelect(modal).element as HTMLSelectElement).value).toBe('8')
+  })
+
+  it('is absent when the field is hidden', () => {
+    preferences.value = { hiddenModalFields: ['storyPoints'] }
+    expect(pointsLabel(mountTicket(sizedTicket))).toBeUndefined()
+  })
+})
+
 describe('TicketModal text fields while a refresh lands', () => {
   const savedTicket = { ...ticketWith(false), description: 'Saved description', title: 'Saved title' }
   const refreshedCopyOf = (ticket: Ticket, changes: Partial<Ticket> = {}) => ({ ...ticket, ...changes })
@@ -351,13 +395,14 @@ describe('TicketModal header actions', () => {
   })
 
   it('shows a Go to tab failure inside the header, after its controls', async () => {
-    vi.spyOn(phase999Api, 'focusTerminalTab').mockResolvedValue('missing' as never)
+    vi.spyOn(phase999Api, 'focusTerminalTab').mockRejectedValue(new Error('macOS refused control of iTerm2'))
     const modal = mountTicket(ticketWithTab)
     const goToTab = modal.findAll('.is-actions button').find((button) => button.text() === '↗ Go to tab')
     await goToTab!.trigger('click')
     await flushPromises()
     const error = modal.get('.ticket-modal-actions-header > .go-to-tab-error:last-child')
-    expect(error.text()).toContain("Couldn't find that tab")
+    expect(error.text()).toContain('macOS refused control of iTerm2')
+    expect(goToTab!.attributes('aria-disabled')).toBe('false')
   })
 })
 

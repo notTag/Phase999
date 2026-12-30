@@ -8,7 +8,7 @@ import { attachmentsRootOf, resolveAttachmentPath } from '../../electron/ticketI
 import { effectiveNextLaneId, UNASSIGNED_LANE_ID, UNASSIGNED_LANE_NAME } from '../../src/shared/board.ts'
 import { PULL_REQUEST_STATES } from '../../src/shared/github.ts'
 import { conditionalNextLaneRules } from '../../src/shared/moveRules.ts'
-import { isWebUrl, parseLabels } from '../../src/shared/tickets.ts'
+import { isStoryPoints, isWebUrl, parseLabels, STORY_POINTS } from '../../src/shared/tickets.ts'
 import {
   appDataFolder,
   appVariable,
@@ -25,12 +25,14 @@ export const USAGE = `Usage: pt <command> [--project <path>] [--user-data <dir>]
   ticket move <n> --to <lane> [--from <lane>]
   ticket update <n> [--description-file f | --append-description-file f] [--branch b] [--worktree p]
                     [--labels a,b] [--images-file f] [--next-lane <lane>] [--to <lane> [--from <lane>]]
-                    [--waits-for 1,2] [--hold-lane <lane>]
+                    [--waits-for 1,2] [--hold-lane <lane>] [--story-points ${STORY_POINTS.join('|')}]
+                    [--request-start <lane>]
   ticket pr <n> --url <url> [--state ${PULL_REQUEST_STATES.join('|')}]
   ticket agent-run <n> [--path a.b]
   ticket create --title <t> [--lane <lane>] [--description-file f] [--labels a,b] [--waits-for 1,2] [--hold-lane <lane>]
-A lane is an id or a name. An empty string clears --branch, --worktree, --labels, --next-lane, --waits-for and --hold-lane.
---waits-for holds the ticket's agent from the hold lane on (in-development unless set) until those tickets are finished.`
+A lane is an id or a name. An empty string clears --branch, --worktree, --labels, --next-lane, --story-points, --waits-for, --hold-lane and --request-start.
+--waits-for holds the ticket's agent from the hold lane on (in-development unless set) until those tickets are finished.
+--request-start asks the app to start the ticket's agent, naming the lane you expect the ticket to be in.`
 
 const GLOBAL_OPTIONS = ['project', 'user-data']
 
@@ -119,7 +121,9 @@ const openBoard = (repository, projectPath, attachmentsRoot) => {
       pullRequestUrl: ticket.pullRequestUrl ?? null,
       pullRequestState: ticket.pullRequestState ?? null,
       fullAuto: ticket.fullAuto,
-      updatedAt: ticket.updatedAt ?? null
+      updatedAt: ticket.updatedAt ?? null,
+      startRequest: ticket.startRequest ?? null,
+      startRefusal: ticket.startRefusal ?? null
     }
   }
 
@@ -170,6 +174,14 @@ const waitPatchOf = (board, options) => {
   return patch
 }
 
+const storyPointsOrNull = (pointsText) => {
+  const trimmedText = pointsText.trim()
+  if (!trimmedText) return null
+  const points = Number(trimmedText)
+  if (!isStoryPoints(points)) throw new Error(`storyPoints must be one of ${STORY_POINTS.join(', ')}`)
+  return points
+}
+
 const fieldPatchOf = (board, options) => {
   const patch = {}
   if (options['description-file'] !== undefined) patch.description = readTextFile(options['description-file'])
@@ -177,8 +189,14 @@ const fieldPatchOf = (board, options) => {
   if (options.worktree !== undefined) patch.worktreePath = options.worktree.trim() || null
   if (options.labels !== undefined) patch.labels = labelsOrNull(options.labels)
   if (options['images-file'] !== undefined) patch.images = readImagePaths(options['images-file'], board.attachmentsRoot)
+  if (options['story-points'] !== undefined) patch.storyPoints = storyPointsOrNull(options['story-points'])
   if (options['next-lane'] !== undefined) {
     patch.moveToLaneId = options['next-lane'] ? board.laneIdOf(options['next-lane']) : null
+  }
+  if (options['request-start'] !== undefined) {
+    patch.startRequest = options['request-start']
+      ? { id: randomUUID(), laneId: board.laneIdOf(options['request-start']) }
+      : null
   }
   Object.assign(patch, waitPatchOf(board, options))
   return patch
@@ -269,8 +287,10 @@ const UPDATE_OPTIONS = [
   'labels',
   'images-file',
   'next-lane',
+  'story-points',
   'waits-for',
   'hold-lane',
+  'request-start',
   'to',
   'from'
 ]

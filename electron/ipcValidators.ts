@@ -2,6 +2,9 @@ import {
   isLaneRunner,
   isUuid,
   isNextLaneRule,
+  isStoryPoints,
+  isStartRefusal,
+  isStartRequest,
   isTicketNumberList,
   type AutoRunTicketLaunch,
   type HeadlessScriptRequest,
@@ -89,9 +92,9 @@ export const isQueuedTicket = (value: unknown): value is QueuedTicket => {
 
 const isStartQueueEntry = (value: unknown): value is StartQueueEntry => {
   if (!isQueuedTicket(value)) return false
-  const { sessionId, scriptTabTitle } = value as Partial<StartQueueEntry>
-  const hasKnownSession = sessionId === undefined || isUuid(sessionId)
-  return hasKnownSession && (scriptTabTitle === undefined || typeof scriptTabTitle === 'string')
+  const { sessionId, scriptTabTitle, scriptRunId } = value as Partial<StartQueueEntry>
+  const hasValidIds = [sessionId, scriptRunId].every((id) => id === undefined || isUuid(id))
+  return hasValidIds && (scriptTabTitle === undefined || typeof scriptTabTitle === 'string')
 }
 
 export const isStartQueueEntryList = (value: unknown): value is StartQueueEntry[] =>
@@ -131,7 +134,7 @@ const TICKET_PATCH_FIELDS: Record<keyof TicketWritePatch, true> = {
   externalUrl: true, fullAuto: true, externalLinks: true, moveToLaneId: true, version: true,
   images: true, moveRules: true, moveRulesPassedLaneId: true, readyLaneId: true,
   lanePosition: true, lanePositionLaneId: true, machine: true, nextLaneRules: true,
-  waitsFor: true, holdLaneId: true
+  waitsFor: true, holdLaneId: true, storyPoints: true, startRequest: true, startRefusal: true
 }
 const LANE_PATCH_FIELDS: Record<keyof LaneWritePatch, true> = {
   name: true, agentPrompt: true, agentFilePath: true, orchestratorPrompt: true,
@@ -179,7 +182,10 @@ const isPatchFieldValid = (allowedKeys: Set<string>, key: string, fieldValue: un
   if (LANE_RUNNER_KEYS.has(key)) return fieldValue == null || isLaneRunner(fieldValue)
   if (key === 'graphPosition') return fieldValue == null || isGraphPosition(fieldValue)
   if (key === 'autoRunRemotePaths') return fieldValue == null || isTextRecord(fieldValue)
+  if (key === 'storyPoints') return fieldValue == null || isStoryPoints(fieldValue)
   if (key === 'waitsFor') return fieldValue == null || isTicketNumberList(fieldValue)
+  if (key === 'startRequest') return fieldValue == null || isStartRequest(fieldValue)
+  if (key === 'startRefusal') return fieldValue == null || isStartRefusal(fieldValue)
   if (key === 'nextLaneRules') return fieldValue == null || isNextLaneRuleList(fieldValue)
   return true
 }

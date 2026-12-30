@@ -12,6 +12,26 @@ export const isNextLaneRule = (value: unknown): value is NextLaneRule => {
   return typeof rule === 'string' && typeof laneId === 'string'
 }
 
+export interface StartRequest {
+  id: string
+  laneId: string
+}
+
+export interface StartRefusal extends StartRequest {
+  reason: string
+}
+
+const isFilledText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
+
+export const isStartRequest = (value: unknown): value is StartRequest => {
+  if (typeof value !== 'object' || value === null) return false
+  const { id, laneId } = value as Record<string, unknown>
+  return isFilledText(id) && isFilledText(laneId)
+}
+
+export const isStartRefusal = (value: unknown): value is StartRefusal =>
+  isStartRequest(value) && isFilledText((value as Partial<StartRefusal>).reason)
+
 export const LANE_RUNNERS = ['agent', 'script', 'none'] as const
 
 export type LaneRunner = (typeof LANE_RUNNERS)[number]
@@ -63,6 +83,12 @@ export interface SwimLane {
   agentScriptPath?: string
   orchestratorScriptPath?: string
 }
+
+export const STORY_POINTS = [1, 2, 3, 5, 8, 13] as const
+
+export type StoryPoints = (typeof STORY_POINTS)[number]
+
+export const isStoryPoints = (value: unknown): value is StoryPoints => STORY_POINTS.some((points) => points === value)
 
 export interface ChecklistItem {
   text: string
@@ -174,6 +200,7 @@ export interface Ticket {
   pullRequestMergedAt?: string
   // Who picked this ticket up. Absent means nobody has.
   assigneeId?: string
+  storyPoints?: StoryPoints
   checklist?: ChecklistItem[]
   // Which configured agent this ticket is earmarked for. Absent means none has
   // been chosen, which is every ticket until agents exist in state.
@@ -211,6 +238,8 @@ export interface Ticket {
   machine?: string
   waitsFor?: number[]
   holdLaneId?: string
+  startRequest?: StartRequest
+  startRefusal?: StartRefusal
   laneVisits?: LaneVisit[]
 }
 

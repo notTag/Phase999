@@ -28,6 +28,7 @@ import type {
   RemoteTarget,
   SavedMachine,
   ScanProgress,
+  StartRefusal,
   ScanResult,
   ScriptFinish,
   ScriptOutcome,
@@ -46,11 +47,12 @@ import type {
   WorkflowStoreVersion,
   WorkflowSummary
 } from './projectTypes.js'
-import type { QueuedTicket, StartQueueEntry, StartQueueEvent, StartQueueJoin, StartQueueLeave, StartReport } from './startQueue.js'
+import type { LeavingTicket, QueuedTicket, StartQueueEntry, StartQueueEvent, StartQueueJoin, StartQueueLeave, StartReport } from './startQueue.js'
 import type { ReportRequest, ReportResult } from './metricsReport.js'
 import type { ApiKeyProvider, ApiKeyStatus } from './apiKeys.js'
 import type { HardwareAccelerationStatus } from './launchSettings.js'
 import type { ModelDetection, TicketTracker } from './agents.js'
+import type { PromptProposalFile } from './promptProposals.js'
 import type { ReleaseCheck, ReleaseRun, ReleaseStatus } from './release.js'
 
 // Channels both transports carry: Electron IPC (preload.cts) and the local web
@@ -64,6 +66,8 @@ export const IPC_CHANNELS = [
   'ticket:create',
   'ticket:update',
   'ticket:settle-wait',
+  'ticket:claim-start-request',
+  'ticket:save-start-refusal',
   'ticket:delete',
   'ticket-images:save-bytes',
   'ticket-images:remove',
@@ -74,6 +78,7 @@ export const IPC_CHANNELS = [
   'lane:reorder',
   'lane:delete',
   'lane:prompt-folder-status',
+  'lane:prompt-proposals',
   'lane:trash-prompt-folder',
   'workflow:activate',
   'workflow:createEmpty',
@@ -203,6 +208,8 @@ export interface Phase999Bridge {
   createTicket(projectPath: string, ticket: Omit<Ticket, 'number'>): Promise<Ticket>
   updateTicket(id: string, patch: TicketWritePatch): Promise<Ticket>
   settleTicketWait(id: string, awaited: number[], remaining: number[]): Promise<Ticket | null>
+  claimStartRequest(id: string, requestId: string): Promise<Ticket | null>
+  saveStartRefusal(id: string, refusal: StartRefusal): Promise<Ticket | null>
   deleteTicket(id: string): Promise<void>
   // Each returns/accepts absolute paths of the copies under <userData>/attachments.
   pickTicketImages(ticketId: string): Promise<string[]>
@@ -217,6 +224,7 @@ export interface Phase999Bridge {
   reorderLanes(projectPath: string, laneIds: string[]): Promise<void>
   deleteLane(projectPath: string, laneId: string): Promise<void>
   lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null>
+  promptProposals(projectPath: string): Promise<PromptProposalFile[]>
   trashLanePromptFolder(projectPath: string, laneName: string): Promise<void>
   // Both return a fresh read: the board's lanes are replaced wholesale.
   activateWorkflow(projectPath: string, workflowId: string): Promise<Phase999State>
@@ -283,7 +291,7 @@ export interface Phase999Bridge {
   ): Promise<AutoRunLaunchResult>
   fetchOrigin(path: string): Promise<{ passingFailure?: string }>
   joinStartQueue(entries: StartQueueEntry[]): Promise<StartQueueJoin>
-  leaveStartQueue(ticket: QueuedTicket): Promise<StartQueueLeave>
+  leaveStartQueue(ticket: LeavingTicket): Promise<StartQueueLeave>
   reportStart(ticket: QueuedTicket, outcome: StartReport): Promise<void>
   onStartQueueEvent(callback: (event: StartQueueEvent) => void): () => void
   onReconnect?(callback: () => void): () => void
@@ -300,7 +308,8 @@ export interface Phase999Bridge {
   prepareTicketWorktrees(
     path: string,
     tickets: TicketWorktreeRequest[],
-    remote?: RemoteTarget
+    remote?: RemoteTarget,
+    isFetched?: boolean
   ): Promise<{ worktreePaths: string[] }>
   runTicketAgent(
     path: string,

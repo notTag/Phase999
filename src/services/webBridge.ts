@@ -104,6 +104,8 @@ export const webBridge = {
   createTicket: (projectPath, ticket) => invoke('ticket:create', { projectPath, ticket }),
   updateTicket: (id, patch) => invoke('ticket:update', { id, patch }),
   settleTicketWait: (id, awaited, remaining) => invoke('ticket:settle-wait', { id, awaited, remaining }),
+  claimStartRequest: (id, requestId) => invoke('ticket:claim-start-request', { id, requestId }),
+  saveStartRefusal: (id, refusal) => invoke('ticket:save-start-refusal', { id, refusal }),
   deleteTicket: (id) => invoke('ticket:delete', { id }),
   pickTicketImages,
   saveTicketImageBytes,
@@ -115,6 +117,7 @@ export const webBridge = {
   updateLane: (projectPath, laneId, patch, workflowId) => invoke('lane:update', { projectPath, laneId, patch, workflowId }),
   reorderLanes: (projectPath, laneIds) => invoke('lane:reorder', { projectPath, laneIds }),
   deleteLane: (projectPath, laneId) => invoke('lane:delete', { projectPath, laneId }),
+  promptProposals: (projectPath) => invoke('lane:prompt-proposals', { projectPath }),
   lanePromptFolderStatus: (projectPath, laneId) => invoke('lane:prompt-folder-status', { projectPath, laneId }),
   trashLanePromptFolder: (projectPath, laneName) => invoke('lane:trash-prompt-folder', { projectPath, laneName }),
   activateWorkflow: (projectPath, workflowId) => invoke('workflow:activate', { projectPath, workflowId }),
@@ -207,8 +210,8 @@ export const webBridge = {
   setRemoteRepoPath: (projectPath, machineRef, remotePath) =>
     invoke('machines:set-remote-path', { projectPath, machineRef, remotePath }),
   testMachine: (machineRef) => invoke('machines:test', machineRef),
-  prepareTicketWorktrees: (projectPath, tickets, remote) =>
-    invoke('lane:prepare-worktrees', { projectPath, tickets, ...remote }),
+  prepareTicketWorktrees: (projectPath, tickets, remote, isFetched) =>
+    invoke('lane:prepare-worktrees', { projectPath, tickets, ...remote, isFetched }),
   runTicketAgent: (projectPath, agentId, prompt, model, sessionId, cwd, remote, sessionName) =>
     invoke('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, sessionName, cwd, ...remote }),
   startBackgroundAgent: (projectPath, launch, remote) => invoke('agent:start-background', { projectPath, ...launch, ...remote }),

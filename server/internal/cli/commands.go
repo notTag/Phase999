@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,7 +20,7 @@ type edit map[string]any
 
 var updateOptions = []string{
 	"title", "description-file", "append-description-file", "branch", "worktree",
-	"labels", "images-file", "next-lane", "waits-for", "hold-lane", "to", "from",
+	"labels", "images-file", "next-lane", "story-points", "waits-for", "hold-lane", "request-start", "to", "from",
 }
 
 var checklistOptions = []string{"add", "done", "undone", "file"}
@@ -293,12 +294,25 @@ func (board board) editFrom(ctx context.Context, options options) (edit, error) 
 			return nil, err
 		}
 	}
+	if options.has("story-points") {
+		edit["storyPoints"] = numberOrText(options["story-points"])
+	}
 	if options.has("next-lane") {
 		edit["nextLane"] = nil
 		if options["next-lane"] != "" {
 			if edit["nextLane"], err = board.laneIDOf(options["next-lane"]); err != nil {
 				return nil, err
 			}
+		}
+	}
+	if options.has("request-start") {
+		edit["startRequest"] = nil
+		if options["request-start"] != "" {
+			laneID, err := board.laneIDOf(options["request-start"])
+			if err != nil {
+				return nil, err
+			}
+			edit["startRequest"] = map[string]string{"id": rand.Text(), "laneId": laneID}
 		}
 	}
 	return edit, board.addWait(ctx, edit, options)
@@ -331,6 +345,14 @@ func (board board) addWait(ctx context.Context, edit edit, options options) erro
 		}
 	}
 	return nil
+}
+
+func numberOrText(text string) any {
+	number, err := strconv.ParseInt(strings.TrimSpace(text), 10, 64)
+	if err != nil {
+		return textOrNull(text)
+	}
+	return number
 }
 
 func textOrNull(text string) any {

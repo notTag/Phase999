@@ -1,11 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { LaneMarkdownKind } from '../src/shared/projectTypes.js'
-import { ensureDefaultLaneMarkdown, readLaneMarkdownContext, resolveAgentMarkdownPath } from './agentMarkdown.js'
+import { readLaneMarkdownContext, resolveAgentMarkdownPath } from './agentMarkdown.js'
 
 const createdProjectPaths: string[] = []
 
@@ -86,24 +86,6 @@ describe('resolveAgentMarkdownPath', () => {
       const notMarkdown = target('/code/app', 'notes.rtf', 'orchestrator')
       expect(() => resolveAgentMarkdownPath(notMarkdown)).toThrow('Agent Orchestrator markdown file must end in .md or .txt.')
     })
-  })
-})
-
-describe('ensureDefaultLaneMarkdown', () => {
-  it('creates an empty default file and returns its path', () => {
-    const projectPath = freshProjectPath()
-    const filePath = ensureDefaultLaneMarkdown({ kind: 'agent', projectPath, laneName: 'In Review' })
-    expect(filePath).toBe(path.join(projectPath, 'SwimlaneAgentPrompt', 'In-Review', 'AgentPrompt.md'))
-    expect(readFileSync(filePath, 'utf8')).toBe('')
-  })
-
-  it('never overwrites an existing file', () => {
-    const projectPath = freshProjectPath()
-    const laneFolder = { kind: 'orchestrator' as const, projectPath, laneName: 'In Review' }
-    const filePath = ensureDefaultLaneMarkdown(laneFolder)
-    writeFileSync(filePath, 'Ping me on Slack.')
-    expect(ensureDefaultLaneMarkdown(laneFolder)).toBe(filePath)
-    expect(readFileSync(filePath, 'utf8')).toBe('Ping me on Slack.')
   })
 })
 

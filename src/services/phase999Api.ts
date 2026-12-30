@@ -3,6 +3,7 @@ import type { TicketTracker } from '@/shared/agents'
 import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import type { ReportRequest } from '@/shared/metricsReport'
 import { toPlainJson } from '@/shared/plainJson'
+import type { PromptProposalFile } from '@/shared/promptProposals'
 import type { ReleaseRun } from '@/shared/release'
 import type {
   AgentRetryEvent,
@@ -28,6 +29,7 @@ import type {
   ScanResult,
   ScriptRunRef,
   SessionWindowChoice,
+  StartRefusal,
   SwimLane,
   PublishMode,
   TerminalTab,
@@ -36,7 +38,7 @@ import type {
   WorkflowStoreVersion,
   WorkflowSummary
 } from '@/shared/projectTypes'
-import type { QueuedTicket, StartQueueEntry, StartQueueEvent, StartReport } from '@/shared/startQueue'
+import type { LeavingTicket, QueuedTicket, StartQueueEntry, StartQueueEvent, StartReport } from '@/shared/startQueue'
 
 // JSON drops undefined keys, so a cleared field has to cross IPC as null.
 const withNullClears = <T extends object>(patch: T): Clearable<T> => {
@@ -89,6 +91,14 @@ export const phase999Api = {
     return bridge().settleTicketWait(id, toPlainJson(awaited), toPlainJson(remaining))
   },
 
+  claimStartRequest(id: string, requestId: string): Promise<Ticket | null> {
+    return bridge().claimStartRequest(id, requestId)
+  },
+
+  saveStartRefusal(id: string, refusal: StartRefusal): Promise<Ticket | null> {
+    return bridge().saveStartRefusal(id, toPlainJson(refusal))
+  },
+
   deleteTicket(id: string): Promise<void> {
     return bridge().deleteTicket(id)
   },
@@ -111,6 +121,10 @@ export const phase999Api = {
 
   lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null> {
     return bridge().lanePromptFolderStatus(projectPath, laneId)
+  },
+
+  promptProposals(projectPath: string): Promise<PromptProposalFile[]> {
+    return bridge().promptProposals(projectPath)
   },
 
   trashLanePromptFolder(projectPath: string, laneName: string): Promise<void> {
@@ -351,7 +365,7 @@ export const phase999Api = {
     return bridge().joinStartQueue(entries)
   },
 
-  leaveStartQueue(ticket: QueuedTicket) {
+  leaveStartQueue(ticket: LeavingTicket) {
     return bridge().leaveStartQueue(ticket)
   },
 
@@ -379,8 +393,8 @@ export const phase999Api = {
     return bridge().scriptOutcomes(runs)
   },
 
-  prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[], remote?: RemoteTarget) {
-    return bridge().prepareTicketWorktrees(path, tickets, remote)
+  prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[], remote?: RemoteTarget, isFetched?: boolean) {
+    return bridge().prepareTicketWorktrees(path, tickets, remote, isFetched)
   },
 
   runTicketAgent(

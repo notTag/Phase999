@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<!-- #424 Design 1: the {{notes_folder}} line in the lane settings tips, on the app's real CSS. Open from the repo so ../src/styles resolves. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#424 Notes folder tip</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --color-destructive: #DC322F; --color-hover: #D3CBB880;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+
+  /* Mock layout only. The highlight marks the new line and is not part of the design */
+  body { width: 1160px; height: auto; margin: 0; padding: 24px; box-sizing: border-box; background: var(--color-surface); overflow: visible; }
+  .columns { display: grid; grid-template-columns: 340px 340px 380px; gap: 24px; align-items: start; }
+  .stack { display: grid; gap: 24px; }
+  .frame { padding: 12px; background: var(--color-surface); }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .tip .tooltip-bubble { position: static; display: block; margin-top: 4px; }
+  mark { color: inherit; background: color-mix(in srgb, var(--color-accent) 30%, transparent); }
+  .refusal .variable-key { flex: 2; font: 0.875rem/1.45rem ui-monospace, SFMono-Regular, monospace; }
+  .refusal .variable-value { flex: 3; }
+  .refusal textarea { resize: none; }
+  .refusal textarea[aria-invalid='true'] { border-color: var(--color-destructive); }
+</style>
+</head>
+<body>
+<div class="columns">
+<div class="stack">
+<div class="frame "><p class="frame-name">1 · Agent prompt tip</p><div class="tip"><span class="label-with-tip"><span class="eyebrow">Agent prompt</span><span class="info-tip"><button class="info-tip-button" aria-label="More info">ⓘ</button></span></span>
+<span class="tooltip-bubble">Instructions given to the agent each time it starts on a ticket in this lane. Saved with the lane. The Agent markdown file below is additional context added after this text at launch; it can hold the instructions on its own.
+
+Variables:
+{{next_lane}}: the ticket's Next Lane name (none if unset)
+{{next_lane_id}}: the ticket's Next Lane id (none if unset)
+<mark>{{notes_folder}}: the project's notes folder, outside the repo (a message instead if the agent runs on another machine). Put quotes around it</mark>
+Ticket details are added automatically.</span></div></div>
+<div class="frame dark"><p class="frame-name">2 · Agent prompt tip, dark</p><div class="tip"><span class="label-with-tip"><span class="eyebrow">Agent prompt</span><span class="info-tip"><button class="info-tip-button" aria-label="More info">ⓘ</button></span></span>
+<span class="tooltip-bubble">Instructions given to the agent each time it starts on a ticket in this lane. Saved with the lane. The Agent markdown file below is additional context added after this text at launch; it can hold the instructions on its own.
+
+Variables:
+{{next_lane}}: the ticket's Next Lane name (none if unset)
+{{next_lane_id}}: the ticket's Next Lane id (none if unset)
+<mark>{{notes_folder}}: the project's notes folder, outside the repo (a message instead if the agent runs on another machine). Put quotes around it</mark>
+Ticket details are added automatically.</span></div></div>
+</div>
+<div class="frame "><p class="frame-name">3 · Orchestrator prompt tip</p><div class="tip"><span class="label-with-tip"><span class="eyebrow">Orchestrator prompt</span><span class="info-tip"><button class="info-tip-button" aria-label="More info">ⓘ</button></span></span>
+<span class="tooltip-bubble">Instructions for this lane's orchestrator session, which dispatches and monitors ticket agents. A lane without its own prompt uses the app default, one prompt shared by every lane in every project. Editing the text gives this lane its own prompt; Save as app default makes the text the app default for every lane without its own prompt, and Restore app default drops this lane's own prompt.
+
+The Agent Orchestrator markdown file below (default SwimlaneAgentPrompt/&lt;lane&gt;/AgentOrchestratorPrompt.md) is additional prompt context added after this text at launch. It does not replace it.
+
+Variables:
+{{tickets}}: one line per launched ticket: number, title, ticket id, tab, branch, handoff tabs (required)
+{{ticket_numbers}}: comma-separated ticket numbers, e.g. for SQL IN (…) (required)
+{{ticket_ids}}: comma-separated quoted ticket ids, e.g. for SQL IN (…); unique across projects, unlike numbers
+{{lanes}}: board lanes: id — name — agent work yes/no
+{{terminal}}: the lane's Auto Run terminal tab section (list/close recipes)
+{{lane_name}}: this lane's name
+{{lane_id}}: this lane's id
+{{orchestrator_name}}: this lane and board's orchestrator session name, e.g. for a ListAgents duplicate check
+{{poll_step}}: Loop step 1, from the lane's Orchestrator poll setting
+{{database_path}}: the shell-quoted path of the app's SQLite database, or a note in its place when that file isn't live or can't be reached
+{{machine}}: where the orchestrator and ticket agents run, and what each can reach (facts only)
+{{project_path}}: the board's project path, also its project id
+{{project_name}}: the board's project name
+<mark>{{notes_folder}}: the project's notes folder, outside the repo (a message instead if the orchestrator runs on another machine). Put quotes around it</mark>
+{{ticket_state}}: the Ticket state section: the read-only command that lists the watched tickets, or a note when the orchestrator's machine can't reach them
+{{lane_instructions}}: the lane's older Lane instructions section, empty when it has none
+{{next_lane}}: this lane's Next Lane name (none if unset)
+{{next_lane_id}}: this lane's Next Lane id (none if unset)</span></div></div>
+<div class="stack">
+<div class="frame "><p class="frame-name">4 · Settings → Variables: name refused</p><div class="refusal"><div class="next-lane-rules"><div class="graph-rule next-lane-rule">
+<textarea class="variable-key" rows="1" aria-label="Key" aria-invalid="true">Notes_Folder</textarea>
+<textarea class="variable-value" rows="1" aria-label="Value">~/notes</textarea>
+<button class="secondary graph-rule-delete" aria-label="Delete variable">×</button></div>
+<span class="field-hint field-error" role="alert">Not saved: the app already uses the name notes_folder. Pick another key.</span></div></div></div>
+<div class="frame dark"><p class="frame-name">5 · Name refused, dark</p><div class="refusal"><div class="next-lane-rules"><div class="graph-rule next-lane-rule">
+<textarea class="variable-key" rows="1" aria-label="Key" aria-invalid="true">Notes_Folder</textarea>
+<textarea class="variable-value" rows="1" aria-label="Value">~/notes</textarea>
+<button class="secondary graph-rule-delete" aria-label="Delete variable">×</button></div>
+<span class="field-hint field-error" role="alert">Not saved: the app already uses the name notes_folder. Pick another key.</span></div></div></div>
+</div>
+</div>
+</body>
+</html>

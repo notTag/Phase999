@@ -340,6 +340,7 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
         ORCHESTRATOR_PROMPT_TOKENS.nextLaneId,
         ORCHESTRATOR_PROMPT_TOKENS.machine,
         ORCHESTRATOR_PROMPT_TOKENS.databasePath,
+        ORCHESTRATOR_PROMPT_TOKENS.notesFolder,
         ORCHESTRATOR_PROMPT_TOKENS.orchestratorName,
         ORCHESTRATOR_PROMPT_TOKENS.ticketIds
       ]
@@ -891,12 +892,15 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       }
     })
 
-    it('tells a terminal orchestrator, edited prompt or not, that a listed ticket may still wait to start (#403)', () => {
+    it('tells every orchestrator, edited prompt or not, that a listed ticket may still wait to start (#403, #436)', () => {
       const editedLane = { ...inDev, currentAgentOrchestratorPrompt: 'Watch {{tickets}} {{ticket_numbers}}' }
       for (const lane of [inDev, editedLane]) {
         expect(orchestratorPrompt(lane, entries, context('ghostty', 'Ghostty'))).toContain('a run with another tab title than the one listed. Report it as "waiting to start"')
         expect(orchestratorPrompt(lane, entries, context('warp', 'Warp'))).toContain('a run with another session id than the one listed')
-        expect(orchestratorPrompt(lane, entries, context('headless', 'Headless'))).not.toContain('waiting to start')
+        const headlessContext = { ...context('headless', 'Headless'), launchedAt: '2026-12-30T10:00:00.000Z' }
+        const headlessPrompt = orchestratorPrompt(lane, entries, headlessContext)
+        expect(headlessPrompt).toContain('a run that started before 2026-12-30T10:00:00.000Z, and its session can\'t be messaged. Report it as "waiting to start"')
+        expect(headlessPrompt).not.toContain('Its missing tab')
       }
     })
 

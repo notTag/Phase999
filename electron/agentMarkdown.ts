@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import {
@@ -52,17 +52,4 @@ export const readLaneMarkdownContext = (kind: LaneMarkdownKind, filePath: string
   } catch {
     return ''
   }
-}
-
-export const writeMissingLaneMarkdown = (target: Omit<AgentMarkdownTarget, 'filePath'>, content: string): string | null => {
-  const filePath = resolveAgentMarkdownPath({ ...target, filePath: '' })
-  if (existsSync(filePath)) return null
-  mkdirSync(path.dirname(filePath), { recursive: true })
-  writeFileSync(filePath, content, 'utf8')
-  return filePath
-}
-
-export const ensureDefaultLaneMarkdown = (target: Omit<AgentMarkdownTarget, 'filePath'>): string => {
-  writeMissingLaneMarkdown(target, '')
-  return resolveAgentMarkdownPath({ ...target, filePath: '' })
 }

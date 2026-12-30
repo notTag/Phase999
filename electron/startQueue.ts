@@ -1,5 +1,6 @@
 import { launchKey } from '../src/shared/launchProblem.js'
 import type {
+  LeavingTicket,
   QueuedTicket,
   StartQueueEntry,
   StartQueueEvent,
@@ -144,12 +145,12 @@ export const createStartQueue = ({ limit, areUp }: StartQueueDependencies) => {
     }
   }
 
-  const leave = (ticket: QueuedTicket): StartQueueLeave => {
+  const leave = (ticket: LeavingTicket): StartQueueLeave => {
     const start = unlaunchedStartOf(ticket)
     if (!start) return 'absent'
     if (start.isStarting) return 'starting'
     starts.delete(start)
-    notifyOwner(start, 'removed')
+    notifyOwner(start, ticket.isRunByHand ? 'run-by-hand' : 'removed')
     return 'left'
   }
 

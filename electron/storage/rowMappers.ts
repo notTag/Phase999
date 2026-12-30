@@ -1,6 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite'
 
-import { isLaneRunner, isNextLaneRule, isTicketNumberList, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type LaneRunner, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
+import { isLaneRunner, isNextLaneRule, isStartRefusal, isStartRequest, isStoryPoints, isTicketNumberList, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type LaneRunner, type NextLaneRule, type ProjectRecord, type StartRefusal, type StartRequest, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
 
 export type Row = Record<string, unknown>
 
@@ -55,6 +55,15 @@ const ticketNumbersFromJson = (value: unknown): number[] | undefined => {
   return isTicketNumberList(parsed) && parsed.length > 0 ? parsed : undefined
 }
 const ticketNumbersJson = (numbers: number[] | undefined) => (numbers?.length ? JSON.stringify(numbers) : null)
+
+const startRequestFromJson = (value: unknown): StartRequest | undefined => {
+  const parsed = parseJson<unknown>(value, undefined)
+  return isStartRequest(parsed) ? { id: parsed.id, laneId: parsed.laneId } : undefined
+}
+const startRefusalFromJson = (value: unknown): StartRefusal | undefined => {
+  const parsed = parseJson<unknown>(value, undefined)
+  return isStartRefusal(parsed) ? { id: parsed.id, laneId: parsed.laneId, reason: parsed.reason } : undefined
+}
 
 export const LEGACY_DEFAULT_ORCHESTRATOR_PROMPT_COLUMN = 'default_agent_orchestrator_prompt'
 
@@ -133,6 +142,9 @@ export const ticketFromRow = (row: Row): Ticket => ({
   machine: asNonEmptyText(row.machine),
   waitsFor: ticketNumbersFromJson(row.waits_for_json),
   holdLaneId: asText(row.hold_lane_id),
+  storyPoints: isStoryPoints(row.story_points) ? row.story_points : undefined,
+  startRequest: startRequestFromJson(row.start_request_json),
+  startRefusal: startRefusalFromJson(row.start_refusal_json),
   nextLaneRules: nextLaneRulesFromJson(row.next_lane_rules_json)
 })
 
@@ -228,5 +240,8 @@ export const ticketValues = (projectPath: string, ticket: Ticket): SQLInputValue
   ticket.machine ?? '',
   nextLaneRulesJson(ticket.nextLaneRules),
   ticketNumbersJson(ticket.waitsFor),
-  ticket.holdLaneId ?? null
+  ticket.holdLaneId ?? null,
+  ticket.storyPoints ?? null,
+  jsonOrNull(ticket.startRequest),
+  jsonOrNull(ticket.startRefusal)
 ]

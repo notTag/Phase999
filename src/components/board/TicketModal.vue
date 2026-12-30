@@ -20,7 +20,6 @@ import {
   addExternalLink,
   agentForTicket,
   boardWorkflows,
-  canGoToAgentTab,
   canResume,
   isTicketOnActiveWorkflow,
   workflowLanes,
@@ -52,6 +51,8 @@ import {
   runningAgentRuns,
   setChecklistItemDone,
   toggleModalField,
+  isStoryPoints,
+  STORY_POINTS,
   TICKET_MODAL_FIELDS,
   UNASSIGNED_LANE_ID,
   UNASSIGNED_LANE_NAME,
@@ -61,7 +62,7 @@ import {
   type TicketPatch
 } from '@/shared/projectTypes'
 import { useBackdropPress } from './backdropPress'
-import { focusAgentTab } from './focusAgentTab'
+import { useGoToTab } from './useGoToTab'
 import { useBoardContext } from './boardContext'
 import {
   formatDateTime,
@@ -263,6 +264,11 @@ const TICKET_FULL_AUTO_EXPLANATION =
   "When an agent moves this ticket on, the next lane's agent starts on it. Only works in lanes that have Full auto on. A lane with it off holds the ticket without changing this setting."
 
 const editTicketLabels = (ticket: Ticket, value: string) => editTicket(ticket, { labels: parseLabels(value) })
+
+const editTicketStoryPoints = (ticket: Ticket, select: HTMLSelectElement) => {
+  const points = Number(select.value)
+  editTicket(ticket, { storyPoints: isStoryPoints(points) ? points : undefined })
+}
 
 const pullRequestRefreshing = ref(false)
 const pullRequestError = ref<string | null>(null)
@@ -466,22 +472,7 @@ const resumeTicketAgent = (ticket: Ticket) => void store.resumeTicketAgent(proje
 
 const hasLiveAgentInLane = (ticket: Ticket) => runningAgentRuns([ticket]).length > 0
 
-const goingToTab = ref(false)
-const goToTabError = ref<string | null>(null)
-const showsGoToTab = computed(() => phase999Api.canFocusTerminalTab() && canGoToAgentTab(props.ticket))
-const goToTabTooltip = computed(() =>
-  props.ticket.agentRun?.terminalId === 'warp'
-    ? "Open Warp — Warp can't focus a specific tab"
-    : "Bring this ticket's agent tab to the front"
-)
-
-const goToAgentTab = async ({ agentRun }: Ticket) => {
-  if (!agentRun?.terminalId || !agentRun.tabTitle) return
-  goingToTab.value = true
-  goToTabError.value = null
-  goToTabError.value = await focusAgentTab({ terminalId: agentRun.terminalId, title: agentRun.tabTitle })
-  goingToTab.value = false
-}
+const { showsGoToTab, isGoToTabInactive, goToTabTooltip, goToTabError, goToTabAnnouncement, goToTab } = useGoToTab(() => props.ticket)
 
 const WORKFLOW_MOVE_BLOCK_LABELS: Record<NonNullable<WorkflowMoveBlock>, string> = {
   holdsTicketLane: 'Already in this workflow',
@@ -532,7 +523,6 @@ const requestAutoRun = () => {
 const workflowMove = ref<WorkflowSummary | null>(null)
 watch(() => props.ticket.id, () => {
   workflowMove.value = null
-  goToTabError.value = null
 })
 
 const showsStepZones = computed(() => props.boardView !== 'graph')
@@ -643,12 +633,13 @@ defineExpose({
           <button
             v-if="showsGoToTab"
             class="secondary"
-            :disabled="goingToTab"
+            :aria-disabled="isGoToTabInactive"
             :title="goToTabTooltip"
-            @click="goToAgentTab(ticket)"
+            @click="goToTab"
           >
             ↗ Go to tab
           </button>
+          <p v-if="showsGoToTab" class="go-to-tab-announcement" role="status">{{ goToTabAnnouncement }}</p>
         </div>
         <p v-if="goToTabError" class="field-hint field-error go-to-tab-error" role="status">{{ goToTabError }}</p>
       </div>
@@ -720,6 +711,14 @@ defineExpose({
             >
               <option value="">Unassigned</option>
               <option v-for="user in users" :key="user.id" :value="user.id">{{ user.name }}</option>
+            </select>
+          </label>
+
+          <label v-if="!hidesModalField('storyPoints')">
+            Story points
+            <select :value="ticket.storyPoints ?? ''" @change="editTicketStoryPoints(ticket, $event.target as HTMLSelectElement)">
+              <option value="">Not set</option>
+              <option v-for="points in STORY_POINTS" :key="points" :value="points">{{ points }}</option>
             </select>
           </label>
 

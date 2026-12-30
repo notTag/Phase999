@@ -30,6 +30,8 @@ const defaultLaneRunner = "agent"
 
 var laneRunners = []string{defaultLaneRunner, "script", "none"}
 
+var storyPointScale = []int64{1, 2, 3, 5, 8, 13}
+
 var semanticVersion = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$`)
 
 var jsonEscape = regexp.MustCompile(`\\(?:u202[89]|.)`)
@@ -41,6 +43,7 @@ var (
 	errNeedsFlag        = errors.New("must be true or false")
 	errNeedsTextList    = errors.New("must be a list of text")
 	errNeedsLaneRunner  = errors.New("must be one of " + strings.Join(laneRunners, ", "))
+	errNeedsStoryPoints = errors.New("must be one of 1, 2, 3, 5, 8, 13")
 	errNeedsVariables   = errors.New("must be a list of variables like {\"key\": \"…\", \"value\": \"…\"}")
 	errNeedsState       = errors.New("must be one of " + strings.Join(PullRequestStates, ", "))
 )
@@ -60,6 +63,9 @@ var (
 	checklist     = storedJSON(isChecklist, "must be a list of items like {\"text\": \"…\", \"done\": false}")
 	laneVisits    = storedJSON(isJSONObject, "can't be edited")
 	ticketNumbers = codec{read: readTicketNumbers, store: optional(storeTicketNumbers)}
+	storyPoints   = codec{read: readStoryPoints, store: optional(storeStoryPoints)}
+	startRequest  = filledTexts([]string{"id", "laneId"}, "must be an object like {\"id\": \"…\", \"laneId\": \"…\"}")
+	startRefusal  = filledTexts([]string{"id", "laneId", "reason"}, "must be an object like {\"id\": \"…\", \"laneId\": \"…\", \"reason\": \"…\"}")
 	rules         = codec{read: readNextLaneRules, store: optional(storeNextLaneRules)}
 
 	textOrEmpty   = codec{read: readValue, store: storeTextOrBlank}
@@ -182,6 +188,22 @@ func storeWholeNumber(value json.RawMessage) (any, error) {
 	return wholeNumber, nil
 }
 
+func readStoryPoints(stored any) json.RawMessage {
+	points, isNumber := stored.(int64)
+	if !isNumber || !slices.Contains(storyPointScale, points) {
+		return nil
+	}
+	return encodeJSON(points)
+}
+
+func storeStoryPoints(value json.RawMessage) (any, error) {
+	points, _ := decode[int64](value)
+	if !slices.Contains(storyPointScale, points) {
+		return nil, errNeedsStoryPoints
+	}
+	return points, nil
+}
+
 func storeFlag(value json.RawMessage) (any, error) {
 	isSet, valid := decode[bool](value)
 	if !valid && !isNull(value) {
@@ -276,6 +298,30 @@ func storedJSON(isValid func(json.RawMessage) bool, requirement string) codec {
 		return compact.String(), nil
 	}
 	return codec{read: readJSON, store: optional(store)}
+}
+
+func filledTexts(names []string, requirement string) codec {
+	pickTexts := func(value json.RawMessage) json.RawMessage {
+		fields, _ := decode[Object](value)
+		texts := map[string]string{}
+		for _, name := range names {
+			text, _ := decode[string](fields[name])
+			if strings.TrimSpace(text) == "" {
+				return nil
+			}
+			texts[name] = text
+		}
+		return encodeJSON(texts)
+	}
+	store := func(value json.RawMessage) (any, error) {
+		texts := pickTexts(value)
+		if texts == nil {
+			return nil, errors.New(requirement)
+		}
+		return string(texts), nil
+	}
+	read := func(stored any) json.RawMessage { return pickTexts(readJSON(stored)) }
+	return codec{read: read, store: optional(store)}
 }
 
 func storeTextList(value json.RawMessage) (any, error) {

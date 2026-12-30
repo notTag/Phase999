@@ -99,6 +99,40 @@
 .auto-run-script-path { color: var(--color-text); overflow-wrap: anywhere; }
 .auto-run-button[aria-disabled='true'], .ticket-modal-header-group button[aria-disabled='true'] { cursor: not-allowed; opacity: .55; }
 
+.prompt-proposals { display: flex; flex-direction: column; gap: 12px; color: var(--color-text); font-size: 0.875rem; }
+.modal .prompt-proposals p { margin: 0; color: var(--color-text); overflow-wrap: anywhere; }
+.prompt-proposals button.secondary { min-height: 28px; border: 1px solid var(--color-border); border-radius: 6px; padding: 0 10px; font-size: 0.875rem; }
+.prompt-proposals button:not(:disabled):hover { border-color: var(--color-accent); box-shadow: none; }
+.prompt-proposals :is(button, summary, [tabindex='-1']):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 4px; }
+.prompt-proposal { border: 1px solid var(--color-text-muted); border-radius: 8px; padding: 12px; background: var(--color-surface); }
+.prompt-proposal > summary, .prompt-proposals-unusable > summary { display: flex; align-items: baseline; gap: 6px; cursor: pointer; list-style: none; }
+.prompt-proposal > summary::-webkit-details-marker, .prompt-proposals-unusable > summary::-webkit-details-marker { display: none; }
+.prompt-proposal > summary::before, .prompt-proposals-unusable > summary::before { content: '›'; font-weight: 700; }
+.prompt-proposal[open] > summary::before, .prompt-proposals-unusable[open] > summary::before { transform: rotate(90deg); }
+.prompt-proposal-title { font-weight: 700; }
+.prompt-proposal-target { margin-left: auto; font-size: 0.75rem; white-space: nowrap; }
+.prompt-proposal-body { display: flex; flex-direction: column; gap: 12px; padding-top: 8px; }
+.prompt-proposal-reason { white-space: pre-wrap; }
+.prompt-proposal-notes { border-left: 3px solid var(--color-text-muted); padding-left: 8px; font-size: 0.8rem; }
+.prompt-change { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--color-border); padding-top: 10px; }
+.prompt-change-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.prompt-change-state { font-weight: 700; }
+.prompt-change-heading button { flex: none; }
+.prompt-diff { --prompt-diff-pole: black; color: color-mix(in srgb, var(--color-text) 75%, var(--prompt-diff-pole)); overflow: hidden; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.75rem; line-height: 1.5; }
+[data-theme-type='dark'] .prompt-diff { --prompt-diff-pole: white; }
+.prompt-diff-line { display: grid; grid-template-columns: 22px minmax(0, 1fr); border-left: 3px solid transparent; }
+.prompt-diff-line::before { content: attr(data-sign) / ''; font-weight: 700; text-align: center; }
+.prompt-diff-line > span { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; padding-right: 8px; }
+.prompt-diff-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); user-select: none; }
+.prompt-diff-line.is-removed { border-left-color: var(--color-destructive); background: color-mix(in srgb, var(--color-destructive) 10%, transparent); }
+.prompt-diff-line.is-added { border-left-color: var(--agent-status-green); background: color-mix(in srgb, var(--agent-status-green) 12%, transparent); }
+.prompt-proposal-actions { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--color-border); padding-top: 10px; }
+.prompt-proposals-unusable ul { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.prompt-proposals-unusable li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.prompt-proposals-unusable code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.75rem; overflow-wrap: anywhere; }
+.prompt-proposals-unusable button { flex: none; }
+.prompt-proposals-restore { align-self: flex-start; }
+
 /* Wider than the default modal: descriptions and the generated agent command
    are both long monospace blocks that wrap badly at 560px. */
 .ticket-modal {
@@ -289,6 +323,11 @@
 .modal-actions > .ticket-modal-header-group button.secondary:not(:disabled):hover {
   border-color: var(--color-accent);
   box-shadow: none;
+}
+
+.ticket-modal-actions-header button.secondary[aria-disabled='true']:hover {
+  border-color: var(--color-border);
+  background: var(--color-surface-raised);
 }
 
 .modal-actions > .ticket-modal-header-group button.secondary.kill-agent,

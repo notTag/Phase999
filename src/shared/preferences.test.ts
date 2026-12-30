@@ -6,9 +6,12 @@ import {
 } from './projects'
 import {
   createDefaultBoardPreferences,
+  dismissPromptProposal,
   getBoardPreferences,
   MAX_LANE_WIDTH,
   MIN_LANE_WIDTH,
+  restorePromptProposals,
+  setLaneHeightWeights,
   setLaneWidth,
   TICKET_CARD_FIELDS,
   TICKET_MODAL_FIELDS,
@@ -32,6 +35,7 @@ describe('board preferences', () => {
     const preferences = getBoardPreferences(stateWith({ hiddenLaneIds: ['github-issues'] }), '/repo')
     expect(preferences.hiddenLaneIds).toEqual(['github-issues'])
     expect(preferences.laneWidths).toEqual({})
+    expect(preferences.laneHeightWeights).toEqual({})
     expect(preferences.cardFields).toContain('description')
   })
 
@@ -125,6 +129,13 @@ describe('board preferences', () => {
     expect(savedBeforeModalFields.hiddenModalFields).toEqual(['laneTimes'])
   })
 
+  it('sets the height weights of a resized pair and leaves other lanes alone', () => {
+    const original = { ...createDefaultBoardPreferences(), laneHeightWeights: { idea: 0.7, todo: 1 } }
+    const resized = setLaneHeightWeights(original, { todo: 1.4, done: 0.6 })
+    expect(resized.laneHeightWeights).toEqual({ idea: 0.7, todo: 1.4, done: 0.6 })
+    expect(original.laneHeightWeights).toEqual({ idea: 0.7, todo: 1 })
+  })
+
   it('hides a modal field and shows it again', () => {
     const original = createDefaultBoardPreferences()
     const hidden = toggleModalField(original, 'labels')
@@ -201,6 +212,13 @@ describe('board preferences', () => {
 
     const shownAgainInIdea = toggleLaneModalFieldInLane(alsoHiddenInDone, 'idea', 'agentPrompt')
     expect(shownAgainInIdea.hiddenLaneModalFieldsByLane).toEqual({ idea: [], done: ['nextLane'] })
+  })
+
+  it('dismisses a prompt proposal, drops entries of files that are gone, and restores it', () => {
+    const original = { ...createDefaultBoardPreferences(), dismissedPromptProposals: ['a@1', 'gone@1'] }
+    const dismissed = dismissPromptProposal(original, 'b@2', ['a@1', 'b@2', 'c@3'])
+    expect(dismissed.dismissedPromptProposals).toEqual(['a@1', 'b@2'])
+    expect(restorePromptProposals(dismissed, ['a@1']).dismissedPromptProposals).toEqual(['b@2'])
   })
 
   it('clamps a lane width dragged past either limit', () => {
