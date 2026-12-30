@@ -11108,3 +11108,18 @@ UPDATE tickets SET description = CAST(readfile('<scratchpad>/new.md') AS TEXT), 
 UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## Ticket #449, Product Requirements Document lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `a663790b-6792-4243-92cd-1de3a2058dad`. The statements from the backup on run after this entry was committed. The restore order was tried on an in-memory database only.
+```sql
+SELECT id, number, lane_id, title, updated_at, length(description), images_json, branch_name, worktree_path, next_lane_rules_json FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, branch_name, substr(description,1,3500) FROM tickets WHERE project_path='<repo>' AND number=450;
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/new.md') AS TEXT), updated_at = '<now>' WHERE id='<ticket>' AND updated_at='<value read before>' RETURNING number, lane_id, typeof(description), length(description);
+UPDATE tickets SET move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, move_to_lane_id;
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
