@@ -238,7 +238,8 @@ export const describeTicketCli = (cliName, openCli) => {
           expect(await pointsOf('1')).toBe(points)
         }
         await pt('ticket', 'update', '1', '--story-points', '5', '--branch', 'sized', '--to', 'dev')
-        expect(await ticketRow('a1')).toMatchObject({ story_points: 5, branch_name: 'sized', lane_id: 'dev' })
+        expect(await pointsOf('1')).toBe(5)
+        expect(await ticketRow('a1')).toMatchObject({ branch_name: 'sized', lane_id: 'dev' })
         await pt('ticket', 'update', '1', '--story-points', '')
         expect(await pointsOf('1')).toBeNull()
       })
