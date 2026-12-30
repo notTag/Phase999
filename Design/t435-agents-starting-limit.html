@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<!-- #435: "Agents starting at once" in Settings → UI Settings, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#435 Agents starting at once</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS: panels.css. The group shell is .hardware-acceleration's: add .agent-start-limit to that rule and to its `p` rule. */
+  .agent-start-limit {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 8px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-text-muted) 45%, transparent);
+  }
+  .agent-start-limit p { margin: 0; }
+  .agent-start-limit-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 0.875rem;
+  }
+  .agent-start-limit .poll-stepper { flex: 0 0 120px; }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1488px; padding: 24px; }
+  .frames { display: grid; grid-template-columns: 688px 688px; gap: 32px 64px; align-items: start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #657b83; }
+  .ui-demo-panel { position: relative; min-width: 0; min-height: 0; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const BOARD_ROWS = [
+    ['Swimlane radius', 8, 24], ['Ticket card radius', 6, 24], ['Modal radius', 8, 24], ['Button radius', 8, 24],
+    ['Modal opacity %', 100, 100], ['Swimlane opacity %', 100, 100], ['Ticket card opacity %', 100, 100],
+    ['Swimlane hover grow %', 5, 25], ['Ticket hover grow %', 5, 25]
+  ]
+  const DASHBOARD_ROWS = BOARD_ROWS.filter(([label]) => ['Modal radius', 'Button radius', 'Modal opacity %'].includes(label))
+  const SAVE_ERROR = '<p class="field-hint field-error" role="alert">Couldn\'t save: EACCES: permission denied, launch-settings.json. The setting wasn\'t changed. Try again.</p>'
+
+  const FRAMES = [
+    { name: '1 · Board, default (3)', board: true },
+    { name: '2 · Board, dark, raised to 6', board: true, dark: true, limit: 6 },
+    { name: '3 · Dashboard, lowest (1): − is off', limit: 1 },
+    { name: '4 · Dashboard, dark, highest (10): + is off', dark: true, limit: 10 },
+    { name: '5 · Save failed: number back to the saved value', below: SAVE_ERROR },
+    { name: '6 · Rendering forced off: Rendering hidden, this one stays', renderingForcedOff: true },
+    { name: '7 · Narrowest panel (480px)', width: 480 },
+    { name: '8 · Narrowest panel (480px), dark, save failed', width: 480, dark: true, below: SAVE_ERROR }
+  ]
+
+  const sidebarGroup = (heading, items) => `<div class="settings-sidebar-group"><span class="eyebrow settings-sidebar-group-heading">${heading}</span>${items
+    .map(([icon, label]) => `<button class="settings-sidebar-item${label === 'UI Settings' ? ' selected' : ''}"><span class="settings-sidebar-icon">${icon}</span>${label}</button>`).join('')}</div>`
+  const sidebar = (board) => `<nav class="settings-sidebar">${board ? sidebarGroup('Board Settings', [['👁', 'Display'], ['📊', 'Metrics'], ['▶', 'Auto-Run'], ['🧭', 'Lead Orchestrator'], ['📌', 'Standing Answers'], ['🔤', 'Variables'], ['🔀', 'Workflows']]) : ''}${sidebarGroup('UI Settings', [['🎨', 'UI Settings']])}${sidebarGroup('App Settings', [['🖥', 'Machine'], ['🔑', 'API Keys']])}</nav>`
+  const row = ([label, value, max]) => `<label class="ui-demo-row"><span>${label}</span><input type="range" max="${max}" value="${value}"><input type="number" value="${value}"></label>`
+
+  const RENDERING = `<section class="hardware-acceleration">
+    <p class="eyebrow">Rendering</p>
+    <label><input type="checkbox" checked>Use hardware acceleration</label>
+    <p class="field-hint">Turn it off if text looks scrambled. Applies to every board and window.</p>
+  </section>`
+
+  const agentStartLimit = (index, limit, below) => `<section class="agent-start-limit" aria-labelledby="agents-heading-${index}">
+    <p class="eyebrow" id="agents-heading-${index}">Agents</p>
+    <div class="agent-start-limit-row">
+      <label id="limit-caption-${index}" for="limit-${index}">Agents starting at once</label>
+      <div class="poll-stepper" role="group" aria-labelledby="limit-caption-${index}">
+        <button type="button" aria-label="Decrease agents starting at once" aria-disabled="${limit === 1}">−</button>
+        <span class="poll-stepper-value"><input id="limit-${index}" type="number" min="1" max="10" step="1" value="${limit}" aria-describedby="limit-hint-${index}"></span>
+        <span class="poll-stepper-status" aria-live="polite">${limit} ${limit === 1 ? 'agent' : 'agents'}</span>
+        <button type="button" aria-label="Increase agents starting at once" aria-disabled="${limit === 10}">+</button>
+      </div>
+    </div>
+    <p class="field-hint" id="limit-hint-${index}">1 to 10. Lower it if agents fail to launch. Doesn't limit how many run. Applies to every board on this Mac.</p>
+    ${below}
+  </section>`
+
+  const frame = ({ name, limit = 3, board, dark, renderingForcedOff, width = 688, below = '' }, index) => `<div class="frame${dark ? ' dark' : ''}"><p class="frame-name">${name}</p>
+    <section class="ui-demo-panel" style="width:${width}px;height:${board ? '520px' : 'auto'}">
+      <header class="ui-demo-titlebar"><span class="label-with-tip"><strong>⚙ Settings</strong><span class="info-tip"><button type="button" class="info-tip-button">ⓘ</button></span></span><button class="secondary">✕</button></header>
+      <div class="settings-layout">${sidebar(board)}<div class="ui-demo-body">
+        ${renderingForcedOff ? '' : RENDERING}
+        ${agentStartLimit(index, limit, below)}
+        <p class="eyebrow">Appearance</p>
+        ${(board ? BOARD_ROWS : DASHBOARD_ROWS).map(row).join('')}
+        <button class="secondary">Reset appearance</button>
+      </div></div>
+    </section></div>`
+
+  document.querySelector('.frames').innerHTML = FRAMES.map(frame).join('')
+</script>
+</body>
+</html>

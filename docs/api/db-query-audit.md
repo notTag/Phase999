@@ -107,7 +107,7 @@ The log does not name the kind of agent on each line. Nearly all of it is ticket
 | C7 | `UPDATE tickets SET number=? WHERE id=?` | `evals/harness.ts` | write | tickets | Give the eval ticket a number no real one has | slice 6: fixture SQL, not an endpoint |
 | C8 | `SELECT * FROM tickets WHERE id=?`, `SELECT from_lane, to_lane FROM eval_moves WHERE ticket_id=?` | `evals/harness.ts` | read | tickets, eval_moves | Grade the end state | E2 in slice 6 |
 | C9 | `SELECT count(*) FROM tickets WHERE number=? OR project_path LIKE ?` | `evals/harness.ts` | read | tickets | Make sure no eval row reached the live database | E1 in slice 6 |
-| C10 | `SELECT id, name, agent_prompt, agent_file_path FROM swim_lanes WHERE project_path=? AND trim(agent_prompt)!=''` | `evals/behavioral/sync.eval.test.ts` | read | swim_lanes | Compare live prompts with the prompt files | E9 |
+| C10 | `SELECT id, name, agent_prompt, agent_file_path FROM swim_lanes WHERE project_path=? AND trim(agent_prompt)!=''` | `evals/trackers.ts` | read | swim_lanes | Give eval agents the live lane prompts | E9 |
 
 `scale-report.mjs` only describes these queries. It runs none.
 

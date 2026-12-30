@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<!-- #411 Design: the handle between two stacked lanes, on the app's real CSS. Every handle here works: drag, arrow keys, double-click, Enter.
+     Open from the repo so ../src/styles resolves. The "New CSS" block is the only styling to add to the app. Ticket data is a sample. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#411 Resize stacked lanes</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* New CSS: board.css. Replaces today's `.lane-column > .lane { flex: 1 1 0 }`. */
+  .lane-column > .lane {
+    flex: var(--lane-height-weight, 1) 1 0;
+  }
+  /* Fills the 12px gap under the upper lane. The extra 1px on each side is the lane's border. */
+  .lane-height-resize-handle {
+    position: absolute;
+    left: -1px;
+    right: -1px;
+    bottom: -13px;
+    height: 12px;
+    cursor: row-resize;
+    touch-action: none;
+  }
+  .lane-height-resize-handle:is(:active, :focus-visible) {
+    background: linear-gradient(to bottom, transparent 4px, var(--color-accent) 4px, var(--color-accent) 8px, transparent 8px);
+  }
+  .lane-height-resize-handle:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+    border-radius: 4px;
+  }
+  .board-ticket-dragging .lane-height-resize-handle {
+    pointer-events: none;
+  }
+</style>
+<style>
+  /* Mock layout only. .show-active and .show-focus copy the states above so a still picture can show them. */
+  .show-active, .show-focus { background: linear-gradient(to bottom, transparent 4px, var(--color-accent) 4px, var(--color-accent) 8px, transparent 8px); }
+  .show-active { z-index: 1; }
+  .show-focus { outline: 2px solid var(--color-accent); outline-offset: -2px; border-radius: 4px; }
+  .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-text: #657B83; --color-text-muted: #93A1A1;
+    --color-text-on-accent: #FFFFFF; --color-accent: #AC9D57; --color-border: #DDD6C1;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-text: #839496; --color-text-muted: #657B83;
+    --color-text-on-accent: #FFFFFF; --color-accent: #2AA198; --color-border: #2b3c41; color-scheme: dark;
+  }
+  .contrast {
+    --color-surface: #000000; --color-surface-raised: #0a0a0a; --color-text: #FFFFFF; --color-text-muted: #CCCCCC;
+    --color-text-on-accent: #FFFFFF; --color-accent: #FFA500; --color-border: #6FC3DF; color-scheme: dark;
+  }
+  html, body { height: auto; }
+  body { width: 1264px; margin: 0; padding: 24px; box-sizing: border-box; background: #fff; }
+  main { display: grid; grid-template-columns: repeat(4, 284px); gap: 28px 26px; }
+  .frame-name { min-height: 40px; margin: 0 0 8px; font-size: 14px; font-weight: 700; line-height: 20px; color: #333; }
+  .stage { display: flex; height: 460px; padding: 12px; box-sizing: border-box; color: var(--color-text); background: var(--color-surface); }
+  .stage .lane-column { --lane-width: 260px; }
+  .stage .lane-column:hover { width: var(--lane-width); }
+  .pointer { position: absolute; right: 56px; top: -5px; width: 22px; height: 22px; pointer-events: none; }
+  .wide { grid-column: 1 / -1; }
+  .words { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.45; color: #333; }
+  .words :is(th, td) { padding: 6px 8px; border-bottom: 1px solid #ddd; text-align: left; vertical-align: top; }
+</style>
+</head>
+<body>
+<main></main>
+<script>
+const MIN_HEIGHT = 120
+const MIN_HEIGHT_WITH_RELEASE_BUTTON = 160
+const KEYBOARD_STEP_PX = 16
+
+const TITLES = ['Resume a pending release', 'Open tab button', 'Lane settings footer', 'Retry a failed fetch', 'Hide from right click', 'Row hover', 'Support button']
+const card = (title, index) => `
+  <article class="ticket" tabindex="0"><input type="checkbox" class="ticket-select" aria-label="Select ticket">
+  <h3><span class="ticket-number">#${364 + index}</span> ${title}</h3></article>`
+const resizeCursor = `<svg class="pointer" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 1l4 5h-3v3h7v1.5H3V9h7V6H7zM3 12h16v1.5h-7V16h3l-4 5-4-5h3v-2.5H3z" fill="#111" stroke="#fff" stroke-width=".8"/></svg>`
+
+const lane = ({ name, cards, weight = 1, release = false, dragToLimit = false, firstTitle = 0 }, below, state) => `
+  <section class="lane" data-min="${release ? MIN_HEIGHT_WITH_RELEASE_BUTTON : MIN_HEIGHT}" ${dragToLimit ? 'data-drag-to-limit="true"' : ''} style="--lane-height-weight: ${weight}">
+    <header class="lane-heading"><h2>${name}</h2><span class="lane-count">${cards}</span>
+      <button class="icon-button" aria-label="Lane settings for ${name}">⚙</button></header>
+    ${release ? '<button class="secondary lane-release">Release</button>' : ''}
+    <div class="lane-body">${TITLES.slice(firstTitle, firstTitle + cards).map((title, index) => card(title, firstTitle + index)).join('')}</div>
+    ${below ? `<div class="lane-height-resize-handle ${state ? `show-${state}` : ''}" role="separator" aria-orientation="horizontal"
+      aria-label="Resize ${name} and ${below.name}" tabindex="0">${state === 'active' ? resizeCursor : ''}</div>` : ''}
+  </section>`
+
+const frame = (name, lanes, { theme = 'light', states = [] } = {}) => `
+  <div class="${theme}"><p class="frame-name">${name}</p><div class="stage"><div class="lane-column">
+    ${lanes.map((entry, index) => lane(entry, lanes[index + 1], states[index])).join('')}
+  </div></div></div>`
+
+const busy = { name: 'In Development', cards: 5 }
+const quiet = { name: 'Merge Request Review', cards: 1, firstTitle: 5 }
+const release = { name: 'Release', cards: 2, firstTitle: 5, release: true }
+const taller = { ...busy, weight: 1.4 }
+const shorter = { ...quiet, weight: 0.6 }
+
+const RULES = [
+  ['At rest and on hover', 'Nothing drawn. The row-resize cursor is the only cue and there is no tooltip, same as the width handle (#297)'],
+  ['Dragging', '4px accent line across the gap, same as the width handle. The lanes follow the pointer with no animation'],
+  ['Keyboard focus', 'The accent line plus a 2px accent ring. A mouse press does not focus the handle'],
+  ['Tab order', "After the upper lane's cards, before the lower lane's heading"],
+  ['At a minimum', 'The edge stops and the line stays. No color change, no message'],
+  ['Pair too short for both minimums', 'The handle stays, with the same cursor, and does not move'],
+  ['A short window already squeezed one lane below its minimum', 'That lane can grow but not shrink further. Nothing jumps when the drag starts'],
+  ['Ticket or lane being dragged', 'The handle ignores the pointer. The existing drop lines are unchanged'],
+  ['Screen reader', "“Resize In Development and Merge Request Review”, horizontal separator. aria-valuenow is the upper lane's share of the pair's height, 0 to 100, rounded"]
+]
+
+document.querySelector('main').innerHTML = [
+  frame('1 · Never resized: even split, nothing drawn', [busy, quiet]),
+  frame('2 · Dragging: accent line in the gap', [taller, shorter], { states: ['active'] }),
+  frame('3 · Keyboard focus: line and ring', [taller, shorter], { states: ['focus'] }),
+  frame('4 · One lane: no handle', [busy]),
+  frame('5 · Smallest lane: 120px, heading and a one-line card', [{ ...busy, dragToLimit: true }, quiet]),
+  frame('6 · Smallest Release lane: 160px, button and a one-line card', [{ ...busy, dragToLimit: true }, release]),
+  frame('7 · Three lanes: only the two beside the handle change', [{ ...busy, weight: 1.15 }, { ...quiet, weight: 0.85 }, { name: 'Design', cards: 1, firstTitle: 6 }], { states: ['active'] }),
+  frame('8 · Same stack, middle lane hidden: the rest fill the column', [{ ...busy, weight: 1.15 }, { name: 'Design', cards: 1, firstTitle: 6 }]),
+  frame('9 · Dragging, Solarized Dark', [taller, shorter], { theme: 'dark', states: ['active'] }),
+  frame('10 · Focus, Solarized Dark', [taller, shorter], { theme: 'dark', states: ['focus'] }),
+  frame('11 · Dragging, Dark High Contrast', [taller, shorter], { theme: 'contrast', states: ['active'] }),
+  frame('12 · Focus, Dark High Contrast', [taller, shorter], { theme: 'contrast', states: ['focus'] }),
+  `<div class="wide"><p class="frame-name" style="min-height:0">13 · Rules</p><table class="words"><tbody>
+    ${RULES.map(([when, what]) => `<tr><th>${when}</th><td>${what}</td></tr>`).join('')}</tbody></table></div>`
+].join('')
+
+const weightOf = (laneElement) => Number(laneElement.style.getPropertyValue('--lane-height-weight'))
+const setWeight = (laneElement, weight) => laneElement.style.setProperty('--lane-height-weight', weight)
+const heightOf = (laneElement) => laneElement.getBoundingClientRect().height
+const unscaledHeightOf = (laneElement) => {
+  const style = getComputedStyle(laneElement)
+  return ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((sum, side) => sum + parseFloat(style[side]), 0)
+}
+
+for (const handle of document.querySelectorAll('.lane-height-resize-handle')) {
+  const upper = handle.parentElement
+  const lower = upper.nextElementSibling
+
+  const announce = () => {
+    const upperShare = heightOf(upper) / (heightOf(upper) + heightOf(lower))
+    handle.setAttribute('aria-valuenow', Math.round(upperShare * 100))
+  }
+  const setUpperHeight = (wantedHeight, startUpper = heightOf(upper), startLower = heightOf(lower)) => {
+    const pairHeight = startUpper + startLower
+    const upperMinimum = Number(upper.dataset.min)
+    const lowerMinimum = Number(lower.dataset.min)
+    if (pairHeight < upperMinimum + lowerMinimum) return
+    const smallest = Math.min(upperMinimum, startUpper)
+    const largest = pairHeight - Math.min(lowerMinimum, startLower)
+    const upperHeight = Math.min(largest, Math.max(smallest, wantedHeight))
+    const pairWeight = weightOf(upper) + weightOf(lower)
+    const upperScaled = upperHeight - unscaledHeightOf(upper)
+    const pairScaled = pairHeight - unscaledHeightOf(upper) - unscaledHeightOf(lower)
+    const upperWeight = pairWeight * upperScaled / pairScaled
+    setWeight(upper, upperWeight)
+    setWeight(lower, pairWeight - upperWeight)
+    announce()
+  }
+  const evenOut = () => setUpperHeight((heightOf(upper) + heightOf(lower)) / 2)
+
+  handle.addEventListener('pointerdown', (event) => {
+    event.preventDefault()
+    const startUpper = heightOf(upper)
+    const startLower = heightOf(lower)
+    const startY = event.clientY
+    const track = (moveEvent) => setUpperHeight(startUpper + moveEvent.clientY - startY, startUpper, startLower)
+    handle.setPointerCapture(event.pointerId)
+    handle.addEventListener('pointermove', track)
+    handle.addEventListener('lostpointercapture', () => handle.removeEventListener('pointermove', track), { once: true })
+  })
+  handle.addEventListener('dblclick', evenOut)
+  handle.addEventListener('keydown', (event) => {
+    const heightChange = { ArrowUp: -KEYBOARD_STEP_PX, ArrowDown: KEYBOARD_STEP_PX }[event.key]
+    if (heightChange) setUpperHeight(heightOf(upper) + heightChange)
+    else if (event.key === 'Enter') evenOut()
+    else return
+    event.preventDefault()
+  })
+
+  if (upper.dataset.dragToLimit) setUpperHeight(Infinity)
+  announce()
+}
+</script>
+</body>
+</html>

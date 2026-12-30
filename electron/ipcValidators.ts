@@ -20,6 +20,7 @@ import {
   type TicketWorktreeRequest,
   type TicketWritePatch
 } from '../src/shared/projectTypes.js'
+import { START_REPORTS, type QueuedTicket, type StartQueueEntry, type StartReport } from '../src/shared/startQueue.js'
 
 export const isAutoRunTicketLaunch = (value: unknown): value is AutoRunTicketLaunch => {
   const candidate = value as Partial<AutoRunTicketLaunch> | null
@@ -80,6 +81,23 @@ const isScriptRunRef = (value: unknown): value is ScriptRunRef => {
 }
 
 export const isScriptRunRefList = (value: unknown): value is ScriptRunRef[] => Array.isArray(value) && value.every(isScriptRunRef)
+
+export const isQueuedTicket = (value: unknown): value is QueuedTicket => {
+  const candidate = value as Partial<QueuedTicket> | null
+  return typeof candidate?.ticketId === 'string' && typeof candidate.laneId === 'string'
+}
+
+const isStartQueueEntry = (value: unknown): value is StartQueueEntry => {
+  if (!isQueuedTicket(value)) return false
+  const { sessionId, scriptTabTitle, scriptRunId } = value as Partial<StartQueueEntry>
+  const hasValidIds = [sessionId, scriptRunId].every((id) => id === undefined || isUuid(id))
+  return hasValidIds && (scriptTabTitle === undefined || typeof scriptTabTitle === 'string')
+}
+
+export const isStartQueueEntryList = (value: unknown): value is StartQueueEntry[] =>
+  Array.isArray(value) && value.length > 0 && value.every(isStartQueueEntry)
+
+export const isStartReport = (value: unknown): value is StartReport => (START_REPORTS as readonly unknown[]).includes(value)
 
 export const isNewProjectRequest = (value: unknown): value is NewProjectRequest => {
   const candidate = value as Partial<NewProjectRequest> | null

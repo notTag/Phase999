@@ -20,7 +20,6 @@ import {
   addExternalLink,
   agentForTicket,
   boardWorkflows,
-  canGoToAgentTab,
   canResume,
   isTicketOnActiveWorkflow,
   workflowLanes,
@@ -61,16 +60,16 @@ import {
   type TicketPatch
 } from '@/shared/projectTypes'
 import { useBackdropPress } from './backdropPress'
-import { focusAgentTab } from './focusAgentTab'
+import { useGoToTab } from './useGoToTab'
 import { useBoardContext } from './boardContext'
 import {
-  formatDate,
   formatDateTime,
   attachmentFilesOf,
   isTextFieldPaste,
   trimmedInputValue
 } from './boardFormat'
 import { ipcErrorMessage } from '@/shared/ipcError'
+import { isFailedLaunch } from '@/shared/launchProblem'
 import { attachImages, editTicketImages, saveImageFiles } from './ticketImages'
 import AttachmentThumb from './AttachmentThumb.vue'
 import WorkflowMoveDialog from './WorkflowMoveDialog.vue'
@@ -140,9 +139,12 @@ const revealImageError = (error: string | null) => {
 }
 watch(imageError, revealImageError, { immediate: true })
 
-const { launchProblemOf, startLaneAgent } = useLaunchProblems()
+const { launchProblemOf, startLaneAgent, leaveStartQueue } = useLaunchProblems()
 const launchProblem = computed(() => launchProblemOf(props.ticket))
-const showsLaunchFailure = computed(() => launchProblem.value?.problem === 'launch-failed')
+const isWaitingToStart = computed(() => launchProblem.value?.problem === 'waiting-to-start')
+const showsLaunchFailure = computed(
+  () => launchProblem.value?.problem === 'launch-failed' || (isWaitingToStart.value && isFailedLaunch(props.ticket.agentRun))
+)
 const doneButton = ref<HTMLButtonElement | null>(null)
 
 const laneClock = useLaneClock()
@@ -463,22 +465,7 @@ const resumeTicketAgent = (ticket: Ticket) => void store.resumeTicketAgent(proje
 
 const hasLiveAgentInLane = (ticket: Ticket) => runningAgentRuns([ticket]).length > 0
 
-const goingToTab = ref(false)
-const goToTabError = ref<string | null>(null)
-const showsGoToTab = computed(() => phase999Api.canFocusTerminalTab() && canGoToAgentTab(props.ticket))
-const goToTabTooltip = computed(() =>
-  props.ticket.agentRun?.terminalId === 'warp'
-    ? "Open Warp — Warp can't focus a specific tab"
-    : "Bring this ticket's agent tab to the front"
-)
-
-const goToAgentTab = async ({ agentRun }: Ticket) => {
-  if (!agentRun?.terminalId || !agentRun.tabTitle) return
-  goingToTab.value = true
-  goToTabError.value = null
-  goToTabError.value = await focusAgentTab({ terminalId: agentRun.terminalId, title: agentRun.tabTitle })
-  goingToTab.value = false
-}
+const { showsGoToTab, isGoToTabInactive, goToTabTooltip, goToTabError, goToTabAnnouncement, goToTab } = useGoToTab(() => props.ticket)
 
 const WORKFLOW_MOVE_BLOCK_LABELS: Record<NonNullable<WorkflowMoveBlock>, string> = {
   holdsTicketLane: 'Already in this workflow',
@@ -518,6 +505,7 @@ const runTooltip = computed(() => {
   if (nothingRunsReason.value) return nothingRunsReason.value
   if (openTicketRunBlocker.value) return openTicketRunBlocker.value
   const isRunningElsewhere = !store.agentRunning[props.ticket.id] && hasLiveAgentInLane(props.ticket)
+  if (isWaitingToStart.value) return 'Starts now, without waiting its turn'
   if (!isRunningElsewhere) return 'Open Auto Run for this ticket'
   return `${isScriptTicketRun.value ? 'A script' : 'An agent'} is already running on this ticket in this lane`
 })
@@ -528,7 +516,6 @@ const requestAutoRun = () => {
 const workflowMove = ref<WorkflowSummary | null>(null)
 watch(() => props.ticket.id, () => {
   workflowMove.value = null
-  goToTabError.value = null
 })
 
 const showsStepZones = computed(() => props.boardView !== 'graph')
@@ -639,12 +626,13 @@ defineExpose({
           <button
             v-if="showsGoToTab"
             class="secondary"
-            :disabled="goingToTab"
+            :aria-disabled="isGoToTabInactive"
             :title="goToTabTooltip"
-            @click="goToAgentTab(ticket)"
+            @click="goToTab"
           >
             ↗ Go to tab
           </button>
+          <p v-if="showsGoToTab" class="go-to-tab-announcement" role="status">{{ goToTabAnnouncement }}</p>
         </div>
         <p v-if="goToTabError" class="field-hint field-error go-to-tab-error" role="status">{{ goToTabError }}</p>
       </div>
@@ -661,6 +649,7 @@ defineExpose({
         :lane-name="laneName(ticket.laneId)"
         detailed
         @start="startLaneAgent(ticket.id)"
+        @leave-queue="leaveStartQueue(ticket)"
         @focus-lost="doneButton?.focus()"
       />
 
@@ -1023,7 +1012,7 @@ defineExpose({
           <TrashIcon />
         </button>
         <p class="ticket-timestamps">
-          <span>Created {{ formatDate(ticket.createdAt) }}{{ ticket.updatedAt ? ' ·' : '' }}</span> <span v-if="ticket.updatedAt">Updated {{ formatDateTime(ticket.updatedAt) }}</span>
+          <span>Created {{ formatDateTime(ticket.createdAt) }}{{ ticket.updatedAt ? ' ·' : '' }}</span> <span v-if="ticket.updatedAt">Updated {{ formatDateTime(ticket.updatedAt) }}</span>
         </p>
         <div class="ticket-modal-header-group is-actions">
           <template v-if="showsKillAgent">

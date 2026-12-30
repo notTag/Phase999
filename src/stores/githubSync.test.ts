@@ -16,8 +16,7 @@ import {
   mockEntityWrites,
   openedInProject,
   PROJECT_PATH,
-  stateWithTicketIn
-} from '@/stores/projectsStoreHarness'
+  stateWithTicketIn, ticketLaunches } from '@/stores/projectsStoreHarness'
 
 vi.mock('@/services/phase999Api', async () => ({
   phase999Api: (await import('@/stores/projectsApiMock')).api
@@ -140,7 +139,7 @@ describe('refreshPullRequest', () => {
 
       expect(savedTicket(store).laneId).toBe('dev')
       expect(api.updateTicket).toHaveBeenCalledWith('ticket-1', expect.objectContaining({ laneId: 'dev' }))
-      expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+      expect(ticketLaunches()).toHaveLength(1)
     })
 
     it('leaves a merged ticket alone when the write is for another board', async () => {

@@ -51,7 +51,12 @@ Project id: /Users/me/Code/it's-mine
 5. When no ticket is left in the in-dev lane and every followed ticket is done, print a final summary (each ticket: final lane, PR url and state) once.
    Then stay on watch: keep running the ticket query on the same schedule, printing nothing until a ticket enters this lane again, then carry on from step 2.
    You are this lane's only orchestrator: while your tab is open the app hands later tickets to you instead of opening another.
-   Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen."
+   Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen.
+
+Waiting to start (from the app; overrides what the prompt above says about a missing tab):
+The app starts agents a few at a time, so a ticket listed above may start later.
+Until it starts, the ticket query leaves it out, shows no run for it, or shows a run with another tab title than the one listed. Report it as "waiting to start". Its missing tab is not a dead agent and doesn't need the user.
+If a listed ticket is still waiting 15 minutes after the last listed ticket started, tell the user: it may have been taken out of the queue."
 `;
 
 exports[`Auto Run orchestrator > buildHeadlessOrchestratorLaunch (#238) > tells the headless ticket agent to wait for the orchestrator with tool calls 1`] = `
@@ -87,8 +92,8 @@ Project id: /code/app
 - PR state per ticket (use the branch_name from the database when it differs from the one above):
   gh pr list --head <branch> --state all --json number,url,state
 - Headless run: there are no tabs. Each ticket agent runs in the background under the session name listed above, and SendMessage reaches it only while it runs.
-  A ticket's agent is running while its run's lane id is this lane and its status is running (number, ticket id, lane id, run lane id, run status):
-  sqlite3 -readonly "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'SELECT number, id, lane_id, json_extract(agent_run_json, '\\''$.laneId'\\''), json_extract(agent_run_json, '\\''$.status'\\'') FROM tickets WHERE project_path = '\\''/code/app'\\'' AND ((lane_id = '\\''in-dev'\\'' AND (json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'' OR pull_request_state = '\\''merged'\\'')) OR number IN (<FOLLOWED>));'
+  A ticket's agent is running while its run's lane id is this lane and its status is running (number, ticket id, lane id, run lane id, run status, run start time):
+  sqlite3 -readonly "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'SELECT number, id, lane_id, json_extract(agent_run_json, '\\''$.laneId'\\''), json_extract(agent_run_json, '\\''$.status'\\''), json_extract(agent_run_json, '\\''$.startedAt'\\'') FROM tickets WHERE project_path = '\\''/code/app'\\'' AND ((lane_id = '\\''in-dev'\\'' AND (json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'' OR pull_request_state = '\\''merged'\\'')) OR number IN (<FOLLOWED>));'
   Wherever these instructions mention tabs: never close one, there are none.
   "Its tab is gone while it is still in this lane" means its run status is not running while it is still in this lane.
   Ignore any rule to keep your own tab open or never exit: you run in the background and stay reachable after your turn ends.
@@ -107,5 +112,10 @@ Project id: /code/app
 5. When no ticket is left in the in-dev lane and every followed ticket is done, print a final summary (each ticket: final lane, PR url and state) once.
    Then stay on watch: keep running the ticket query on the same schedule, printing nothing until a ticket enters this lane again, then carry on from step 2.
    You are this lane's only orchestrator: while your tab is open the app hands later tickets to you instead of opening another.
-   Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen."
+   Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen.
+
+Waiting to start (from the app; overrides what the prompt above says about a run that is missing):
+The app starts agents a few at a time, so a ticket listed above may start later.
+Until it starts, the run status query shows no run for it, or a run that started before this orchestrator did, and its session can't be messaged. Report it as "waiting to start". It is not a dead agent and doesn't need the user.
+If a listed ticket is still waiting 15 minutes after the last listed ticket started, tell the user: it may have been taken out of the queue."
 `;
