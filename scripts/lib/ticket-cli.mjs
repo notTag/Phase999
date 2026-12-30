@@ -8,6 +8,7 @@ import { attachmentsRootOf, resolveAttachmentPath } from '../../electron/ticketI
 import { effectiveNextLaneId, UNASSIGNED_LANE_ID, UNASSIGNED_LANE_NAME } from '../../src/shared/board.ts'
 import { PULL_REQUEST_STATES } from '../../src/shared/github.ts'
 import { conditionalNextLaneRules } from '../../src/shared/moveRules.ts'
+import { QUESTION_ASKERS } from '../../src/shared/questions.ts'
 import { isStoryPoints, isWebUrl, parseLabels, STORY_POINTS } from '../../src/shared/tickets.ts'
 import {
   appDataFolder,
@@ -30,9 +31,17 @@ export const USAGE = `Usage: pt <command> [--project <path>] [--user-data <dir>]
   ticket pr <n> --url <url> [--state ${PULL_REQUEST_STATES.join('|')}]
   ticket agent-run <n> [--path a.b]
   ticket create --title <t> [--lane <lane>] [--description-file f] [--labels a,b] [--waits-for 1,2] [--hold-lane <lane>]
+  question ask --asker ${QUESTION_ASKERS.join('|')} --text-file f [--recommendation-file f]
+               [--ticket <n>] [--lane <lane>] [--session <id>] [--outlives-lane true]
+  question get <id>
+  question confirm <id>
+  question withdraw <id>
 A lane is an id or a name. An empty string clears --branch, --worktree, --labels, --next-lane, --story-points, --waits-for, --hold-lane and --request-start.
 --waits-for holds the ticket's agent from the hold lane on (in-development unless set) until those tickets are finished.
---request-start asks the app to start the ticket's agent, naming the lane you expect the ticket to be in.`
+--request-start asks the app to start the ticket's agent, naming the lane you expect the ticket to be in.
+question ask stores a question for the user and prints it with its id. Without --lane it gets the ticket's lane.
+Leaving that lane ends an open question, unless it was asked with --outlives-lane true.
+question confirm says you got the answer. It and question withdraw print whether they changed anything.`
 
 const GLOBAL_OPTIONS = ['project', 'user-data']
 
@@ -279,6 +288,48 @@ const createTicket = (board, options) => {
   return board.summaryOf(created)
 }
 
+const trueOrFalse = (value, optionName) => {
+  if (value !== 'true' && value !== 'false') throw new Error(`${optionName} must be true or false.`)
+  return value === 'true'
+}
+
+const askQuestion = (board, options) => {
+  const asker = required(options.asker, '--asker <who>')
+  const question = readTextFile(required(options['text-file'], '--text-file <f>'))
+  const recommendationFile = options['recommendation-file']
+  const recommendation = recommendationFile === undefined ? undefined : readTextFile(recommendationFile)
+  const outlivesLane = trueOrFalse(options['outlives-lane'] ?? 'false', '--outlives-lane')
+  const ticket = options.ticket === undefined ? undefined : board.findTicket(options.ticket)
+  const lane = options.lane === undefined ? undefined : required(options.lane, '--lane <lane>')
+  const isTicketLane = lane === ticket?.laneId
+  const laneId = lane === undefined || isTicketLane ? lane : board.laneIdOf(lane)
+  const sessionId = options.session?.trim() || undefined
+  return board.repository.askQuestion({
+    projectPath: board.projectPath,
+    ticketId: ticket?.id,
+    laneId,
+    asker,
+    sessionId,
+    question,
+    recommendation,
+    outlivesLane
+  })
+}
+
+const findQuestion = (board, idToken) => {
+  const id = idToken?.trim()
+  if (!id) throw new Error('Missing question id.')
+  const question = board.repository.question(id)
+  if (question?.projectPath !== board.projectPath) throw new Error(`Question ${id} does not exist.`)
+  return question
+}
+
+const confirmAnswer = (board, _options, idToken) => board.repository.confirmAnswer(findQuestion(board, idToken).id)
+
+const withdrawQuestion = (board, _options, idToken) => board.repository.withdrawQuestion(findQuestion(board, idToken).id)
+
+const ASK_OPTIONS = ['asker', 'text-file', 'recommendation-file', 'ticket', 'lane', 'session', 'outlives-lane']
+
 const UPDATE_OPTIONS = [
   'description-file',
   'append-description-file',
@@ -297,16 +348,20 @@ const UPDATE_OPTIONS = [
 
 const COMMANDS = {
   'lanes list': { options: [], run: (board) => board.lanes },
-  'ticket get': { options: ['fields'], takesTicket: true, run: getTicket },
+  'ticket get': { options: ['fields'], takesTarget: true, run: getTicket },
   'ticket move': {
     options: ['to', 'from'],
-    takesTicket: true,
+    takesTarget: true,
     run: (board, options, numberToken) => board.moveTicket(board.findTicket(numberToken), options)
   },
-  'ticket update': { options: UPDATE_OPTIONS, takesTicket: true, run: updateTicket },
-  'ticket pr': { options: ['url', 'state'], takesTicket: true, run: setPullRequest },
-  'ticket agent-run': { options: ['path'], takesTicket: true, run: getAgentRun },
-  'ticket create': { options: ['title', 'lane', 'description-file', 'labels', 'waits-for', 'hold-lane'], run: createTicket }
+  'ticket update': { options: UPDATE_OPTIONS, takesTarget: true, run: updateTicket },
+  'ticket pr': { options: ['url', 'state'], takesTarget: true, run: setPullRequest },
+  'ticket agent-run': { options: ['path'], takesTarget: true, run: getAgentRun },
+  'ticket create': { options: ['title', 'lane', 'description-file', 'labels', 'waits-for', 'hold-lane'], run: createTicket },
+  'question ask': { options: ASK_OPTIONS, run: askQuestion },
+  'question get': { options: [], takesTarget: true, run: (board, _options, idToken) => findQuestion(board, idToken) },
+  'question confirm': { options: [], takesTarget: true, run: confirmAnswer },
+  'question withdraw': { options: [], takesTarget: true, run: withdrawQuestion }
 }
 
 const parseCommand = ([group = '', action = '', ...rest]) => {
@@ -319,9 +374,9 @@ const parseCommand = ([group = '', action = '', ...rest]) => {
   const optionNames = [...GLOBAL_OPTIONS, ...command.options]
   const optionSpecs = Object.fromEntries(optionNames.map((name) => [name, { type: 'string' }]))
   const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: optionSpecs })
-  const [unexpectedArgument] = positionals.slice(command.takesTicket ? 1 : 0)
+  const [unexpectedArgument] = positionals.slice(command.takesTarget ? 1 : 0)
   if (unexpectedArgument !== undefined) throw new Error(`Unexpected argument "${unexpectedArgument}".`)
-  return { command, options: values, numberToken: positionals[0] }
+  return { command, options: values, target: positionals[0] }
 }
 
 const folderOption = (value, optionName, defaultFolder) =>
@@ -345,14 +400,14 @@ export const userDataPathFrom = (commandArguments) => {
 }
 
 export const runTicketCommand = (commandArguments) => {
-  const { command, options, numberToken } = parseCommand(commandArguments)
+  const { command, options, target } = parseCommand(commandArguments)
   const projectPath = folderOption(options.project, '--project <path>', mainCheckoutPath)
   const userDataPath = folderOption(options['user-data'], '--user-data <dir>', runningAppFolder)
   const databaseFileName = databaseFileNameIn(userDataPath)
   const repository = new StateRepository(userDataPath, undefined, { runsMigrations: false, databaseFileName })
   try {
     const board = openBoard(repository, projectPath, attachmentsRootOf(userDataPath))
-    return command.run(board, options, numberToken)
+    return command.run(board, options, target)
   } finally {
     repository.close()
   }
