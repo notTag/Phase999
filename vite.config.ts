@@ -30,6 +30,7 @@ export default defineConfig(({ mode }) => ({
     }
   },
   test: {
+    pool: 'threads',
     env: { GIT_CONFIG_GLOBAL: TEST_GIT_CONFIG, GIT_CONFIG_NOSYSTEM: '1' },
     // Behavioral evals run real agents; they're opt-in via `bun run eval`.
     // .worktrees/ holds full checkouts of other branches; collecting them runs
