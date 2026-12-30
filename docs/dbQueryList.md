@@ -11231,3 +11231,19 @@ SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #446 Merge Request Review lane (session 344dc906)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the Idea lane entry above.
+```sql
+SELECT id, lane_id, updated_at, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=446;
+SELECT pull_request_url, move_to_lane_id FROM tickets WHERE id='<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/Phase999/pull/434', updated_at='<now>' WHERE id='<ticket>' RETURNING number, pull_request_url;
+PRAGMA integrity_check;
+SELECT lane_id, agent_run_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+Test app: `scripts/test-app.mjs --ticket 446` copies the live database, points its scan directory at a scratch folder and reads the ticket's run for its space. The copy is deleted.

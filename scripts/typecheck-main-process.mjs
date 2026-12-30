@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -68,5 +69,6 @@ const typecheckMainProcess = () => {
 }
 
 const entryScriptPath = process.argv[1]
-const isRunDirectly = entryScriptPath !== undefined && import.meta.url === pathToFileURL(entryScriptPath).href
+const entryScriptUrl = entryScriptPath ? pathToFileURL(realpathSync(entryScriptPath)).href : null
+const isRunDirectly = import.meta.url === entryScriptUrl
 if (isRunDirectly && !typecheckMainProcess()) process.exitCode = 1
