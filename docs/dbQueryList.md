@@ -9059,3 +9059,22 @@ SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (desc
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND updated_at='<last read>' RETURNING number, lane_id, typeof(description), length(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #417 Ticket Points lane (session 14bbcf6d)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the Idea lane entry above.
+```sql
+SELECT sql FROM sqlite_master WHERE name IN ('tickets','swim_lanes');
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT agent_prompt, agent_file_path, next_lane_id, next_lane_rules_json, closes_ticket FROM swim_lanes WHERE project_path='<repo>' AND id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT lane_id, updated_at, labels_json, checklist_json, full_auto, move_to_lane_id, move_on_complete, next_lane_rules_json, length(description) FROM tickets WHERE id='<ticket>';
+SELECT number, labels_json, substr(description, max(1,instr(lower(description),'token')-300), 600) FROM tickets WHERE project_path='<repo>' AND lower(description) LIKE '%token%' AND lower(description) LIKE '%points%' ORDER BY number DESC LIMIT 4;
+SELECT r.key, r.value FROM projects p, json_each(p.global_agent_rules_json) r WHERE p.path='<repo>' AND r.value LIKE '%question%';
+SELECT r.key, r.value FROM projects p, json_each(p.global_orchestrator_rules_json) r WHERE p.path='<repo>' AND r.value LIKE '%question%';
+SELECT substr(lead_orchestrator_prompt, max(1,instr(lead_orchestrator_prompt,'open questions')-150), 600) FROM projects WHERE path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=replace(description, '## Open questions', '<estimate>## Open questions'), updated_at='<now>' WHERE id='<ticket>' AND updated_at='<last read>' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+SELECT substr(description, instr(description,'## Branch')) FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=replace(description, '<old count line>', '<new count line>'), updated_at='<now>' WHERE id='<ticket>' RETURNING number, length(description);
+PRAGMA integrity_check;
+```
