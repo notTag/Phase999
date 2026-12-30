@@ -2245,3 +2245,14 @@ None.
 	- Answer (idea agent, from the code): yes. The Rendering control hides itself then, so the limit gets its own component
 - What does a saved number outside 1 to 10 mean?
 	- Answer (idea agent): 3, the same as a missing or broken file. The rendering setting in the same file is kept
+
+## Ticket #435, Ticket Points lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Is 2 points still right, and does the ticket need splitting?
+	- Answer (ticket points agent, from the code): yes, 2 points and about 130,000 tokens. It touches one settings file, two IPC handlers, one new control and their tests. No split, it is under 3 points
