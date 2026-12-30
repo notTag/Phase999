@@ -11076,3 +11076,22 @@ Test app's own database, a scratch copy that was deleted afterwards. The app als
 SELECT path FROM projects WHERE path LIKE '%test-board%';
 SELECT id, name, substr(agent_prompt,1,60) FROM swim_lanes WHERE project_path='<scratch project>';
 ```
+
+## Ticket #451, Idea lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `cbaa7e98-3e26-49b8-bd74-ff05304d4063`. The lane move and the last check run after this entry was committed.
+```sql
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (402,417,418,442,450,451);
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT description FROM tickets WHERE id='<ticket>';
+PRAGMA table_info(tickets);
+SELECT number, lane_id, waits_for_json, description FROM tickets WHERE project_path='<repo>' AND number IN (402,450);
+SELECT number, lane_id, branch_name, worktree_path, waits_for_json, machine, agent_run_json, labels_json, checklist_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = replace(replace(description, '## Acceptance criteria\n', CAST(readfile('<scratchpad>/t451-findings.md') AS TEXT) || '## Acceptance criteria\n'), '## Open questions\n', '<branch and worktree>' || '## Open questions\n'), updated_at='<now>' WHERE id='<ticket>' AND description NOT LIKE '%## How it works today%' RETURNING number, typeof(description);
+SELECT description FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%question%' OR title LIKE '%answer%' OR description LIKE '%undelivered answer%');
+UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
