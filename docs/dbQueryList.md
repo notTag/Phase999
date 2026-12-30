@@ -9123,3 +9123,11 @@ pt ticket update 403 --append-description-file <scratchpad>/design.md --images-f
 pt ticket get 403 --fields laneId,images,description
 pt ticket move 403 --to in-development --from <design>
 ```
+
+## 2026-12-30 — ticket #403 In Development lane (session 5bffdce8)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = the main checkout, `<ticket>` = `d72ae293-1b80-4177-a076-24ed1a19f8f6`.
+```sql
+.schema agents / .schema swim_lanes  -- read-only
+-- by `bun run test-app --ticket <ticket>`: .backup of the live DB to a scratch copy; SELECT count(*) FROM tickets; SELECT the ticket's agent_run_json spaceId
+```
+Scratch copy only (deleted after): scan path changes in `user_paths`, `INSERT` of 4 lanes and 8 test tickets on throwaway boards, `UPDATE` of lane runner fields, `UPDATE tickets SET agent_run_json=NULL` between runs, `SELECT` of run states.

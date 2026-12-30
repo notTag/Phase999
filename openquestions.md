@@ -2302,3 +2302,16 @@ None
 	- Answer (Design agent): in iTerm2, Terminal and Warp it is fixed, with the reason under it. Ghostty keeps it
 - How do several failures from one batch stay readable?
 	- Answer (Design agent): one error banner with a line per ticket, until it is dismissed
+
+## Ticket #403, In Development lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Is the 5-second gap between the two checks long enough?
+	- Answer (In Development agent, measured): yes on the 8-core Mac. 8 Claude Code agents plus an orchestrator took 29 seconds to start and the load went from 4.5 to a peak of 16
+- When do tickets on another machine start in a mixed batch?
+	- Answer (In Development agent): with the orchestrator, before the local tickets join the queue. They put no load on this Mac
