@@ -2266,3 +2266,18 @@ None
 	- Answer (Ticket Points agent): no. It is 1 point, and only 3 or higher gets a split check
 - Can the tab check launch a terminal that isn't running?
 	- Answer (Ticket Points agent, from the code): no. The script returns no tabs when the app isn't running, which counts as "not found"
+
+## Ticket #410, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does an inactive button turn active while a window-focus check runs?
+	- Answer (PRD agent, assumed): no. It keeps its last state until the check answers. Only a new ticket or run starts active
+- What if a click and a check overlap?
+	- Answer (PRD agent, assumed): the newest wins, and any result for a previous ticket or run is ignored
+- What does a click do when Warp isn't running?
+	- Answer (PRD agent, from the code): Go to tab reports "not found", so the button becomes inactive. The next window-focus check can't answer for Warp, so it becomes active again
