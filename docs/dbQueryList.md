@@ -11077,6 +11077,99 @@ SELECT path FROM projects WHERE path LIKE '%test-board%';
 SELECT id, name, substr(agent_prompt,1,60) FROM swim_lanes WHERE project_path='<scratch project>';
 ```
 
+## Ticket #450, Idea lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `e337d0f7-8336-4f28-816b-b5a1cf0e4d85`. The last two run after this entry was committed.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (402,441,449,451);
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT '=== #'||number||' '||lane_id||char(10)||description FROM tickets WHERE project_path='<repo>' AND number IN (402,451,449);
+SELECT number, lane_id, updated_at, json_extract(agent_run_json,'$.status') FROM tickets WHERE project_path='<repo>' AND number IN (402,449,450,451);
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND description=CAST(readfile('<scratchpad>/old-exact.md') AS TEXT) RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+```
+
+In-memory scratch database, gone afterwards: `projects`, `tickets` and a questions table with a trigger on `lane_id` and one on ticket deletion, plus the inserts, updates and deletes that tried them.
+
+## Ticket #450, Ticket Points lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `e337d0f7-8336-4f28-816b-b5a1cf0e4d85`. The last three run after this entry was committed.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT '#'||number||' '||lane_id||char(10)||substr(description, instr(description,'## Estimate'), 900) FROM tickets WHERE project_path='<repo>' AND number IN (402,441,449,451);
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## Ticket #450, Product Requirements Document lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `e337d0f7-8336-4f28-816b-b5a1cf0e4d85`. The last five run after this entry was committed.
+```sql
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (402,449,450,451);
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=451;
+SELECT lane_id, updated_at, length(description) FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-development';
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT writefile('<scratchpad>/old.md', description) FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND description=CAST(readfile('<scratchpad>/old.md') AS TEXT) RETURNING number, lane_id, typeof(description), length(description);
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+Scratch databases, gone afterwards: SQLite in memory and Postgres in PGlite, each with the repo's schema, the `questions` table and its triggers from the PRD, plus the inserts, updates and deletes that tried them.
+
+## Ticket #450, In Development lane, 2026-12-30
+
+New queries in the app (`electron/storage/stateRepository.ts`) and the Go server (`server/internal/adapter/questions.go`, `server/internal/postgres/`):
+```sql
+SELECT * FROM questions WHERE project_path=? ORDER BY asked_at, id;
+SELECT * FROM questions WHERE id=?;
+SELECT * FROM questions WHERE id=? FOR UPDATE; -- Postgres
+INSERT INTO questions (id, project_path, ticket_id, ticket_number, lane_id, asker, session_id, question, recommendation, outlives_lane, asked_at) VALUES (…);
+UPDATE questions SET state='answered', answer=?, answered_at=? WHERE state='open' AND id=?;
+UPDATE questions SET delivered_at=? WHERE state='answered' AND delivered_at IS NULL AND id=?;
+UPDATE questions SET state='withdrawn', ended_at=? WHERE state='open' AND id=?;
+UPDATE questions SET state='open', over_reason=NULL, ended_at=NULL WHERE state='over' AND id=?;
+-- triggers tickets_questions_over_on_move and tickets_questions_over_on_delete
+UPDATE questions SET state='over', over_reason='moved', ended_at=<now> WHERE ticket_id=OLD.id AND lane_id=OLD.lane_id AND state='open' AND outlives_lane=0;
+UPDATE questions SET state='over', over_reason='deleted', ended_at=<now> WHERE ticket_id=OLD.id AND state='open';
+```
+
+Statements for agents on a SQLite board: section 8 of `docs/prd/t450-store-questions.md`.
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<ticket>` = `e337d0f7-8336-4f28-816b-b5a1cf0e4d85`. The last four run after this entry was committed.
+```sql
+.backup '<scratchpad>/live450/phase999.sqlite'
+SELECT id, lane_id, title FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', branch_name='t450-store-agents-questions', worktree_path='<worktree>', pull_request_url='<url>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+Scratch copy of the live database (twice, deleted): the upgrade to version 15, `SELECT * FROM <every table> ORDER BY rowid` before and after, the statements of section 8, `UPDATE questions SET state='answered', …`, `UPDATE tickets SET lane_id='in-pr' WHERE id='<ticket>'`, `PRAGMA integrity_check` and `PRAGMA foreign_key_check`. The tests use their own scratch databases on SQLite and Postgres.
+
+## Ticket #450, Merge Request Review lane, 2026-12-30
+
+Live database, `<ticket>` = `e337d0f7-8336-4f28-816b-b5a1cf0e4d85`. Everything from the second `agent_run_json` read on runs after this entry was committed.
+```sql
+SELECT agent_run_json, lane_id FROM tickets WHERE project_path='<project>' AND number=450;
+SELECT id, name FROM swim_lanes WHERE project_path='<project>' ORDER BY position;
+SELECT version FROM schema_meta;
+SELECT agent_run_json, lane_id FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', pull_request_url='<url>', pull_request_state='merged', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+Test app's copy of the live database (deleted): the ask statement from section 8 of the PRD three times, `UPDATE tickets SET lane_id='in-dev'` and then `'idea'` for `<ticket>`, `SELECT version FROM schema_meta`, `SELECT count(*) FROM tickets`, `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, and the app's list, answer, reopen and delete.
+
 ## 2026-12-30 — ticket #446 Idea lane (session 6459bf43)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `b8a6dc06-e15b-4209-ba59-a7e77ebe299f`.
 ```sql
@@ -11126,5 +11219,15 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), up
 PRAGMA integrity_check;
 UPDATE tickets SET move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd';
 UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, move_to_lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-30 — ticket #446 In Development lane (session 8ca8caef)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the Idea lane entry above.
+```sql
+SELECT id, lane_id, number, title FROM tickets WHERE project_path='<repo>' AND number=446;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```

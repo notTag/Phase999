@@ -42,6 +42,7 @@ var tableNamesParentsFirst = []string{
 	"schema_meta",
 	"users",
 	"projects",
+	"questions",
 	"project_members",
 	"swim_lanes",
 	"tickets",

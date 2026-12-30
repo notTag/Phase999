@@ -1221,6 +1221,24 @@ describe('#441 start request handlers', () => {
   })
 })
 
+describe('#450 question handlers', () => {
+  it('list a board without questions and return null for one that is gone', async () => {
+    const { call, sourcePath, targetPath } = await setUp()
+    expect(await call('question:list', { projectPath: sourcePath })).toEqual([])
+    expect(await call('question:list', { projectPath: targetPath })).toEqual([])
+    expect(await call('question:answer', { id: 'gone', answer: 'Yes' })).toBeNull()
+    expect(await call('question:reopen', { id: 'gone' })).toBeNull()
+  })
+
+  it('refuse a malformed payload and a blank answer', async () => {
+    const { call } = await setUp()
+    await expect(call('question:list', {})).rejects.toThrow('Invalid question list payload.')
+    await expect(call('question:answer', { id: 'question' })).rejects.toThrow('Invalid question answer payload.')
+    await expect(call('question:answer', { id: 'question', answer: ' \n' })).rejects.toThrow("answer must be text that isn't blank")
+    await expect(call('question:reopen', undefined)).rejects.toThrow('Invalid question reopen payload.')
+  })
+})
+
 describe('project:update-lead-orchestrator-settings', () => {
   it('saves a valid patch on its own board only', async () => {
     const { call, sourcePath, targetPath } = await setUp()

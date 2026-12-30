@@ -8,6 +8,10 @@ import {
   createSeedState,
   changedFields,
   createUnassignedLane,
+  boardQuestionRefusal,
+  isBlankText,
+  isQuestionAsker,
+  QUESTION_ASKERS,
   DEFAULT_USER_ID,
   DEFAULT_USER_NAME,
   DEFAULT_WORKFLOW_ID,
@@ -42,6 +46,9 @@ import {
   type BoardVariable,
   type LeadOrchestratorSettings,
   type ProjectWritePatch,
+  type NewQuestion,
+  type Question,
+  type QuestionChange,
   type User,
   type PublishMode,
   type WorkflowLane,
@@ -68,6 +75,7 @@ import {
   nextLaneRulesJson,
   parseJson,
   projectFromRow,
+  questionFromRow,
   ticketFromRow,
   ticketValues,
   withLegacyOrchestratorDefaultFolded,
@@ -125,6 +133,10 @@ import { attachmentsRootOf } from '../ticketImages.js'
 export type { PositionedLane } from './stateChanges.js'
 
 export const DATABASE_FILE_NAME = 'phase999.sqlite'
+
+const assertFilledText = (fieldName: string, text: string) => {
+  if (isBlankText(text)) throw new Error(`${fieldName} must be text that isn't blank`)
+}
 
 const LEAD_ORCHESTRATOR_COLUMNS: Record<keyof LeadOrchestratorSettings, string> = {
   orchestratorFilePath: 'lead_orchestrator_file_path',
@@ -852,6 +864,88 @@ export class StateRepository {
   deleteTicket(id: string) {
     this.transaction(() => this.deleteTicketRow(id))
     this.patchBaseline((baseline) => withoutTicket(baseline, id))
+  }
+
+  listQuestions(projectPath: string): Question[] {
+    this.readProject(projectPath)
+    const rows = this.select('SELECT * FROM questions WHERE project_path = ? ORDER BY asked_at, id', [projectPath])
+    return rows.map(questionFromRow)
+  }
+
+  question(id: string): Question | null {
+    const [row] = this.select('SELECT * FROM questions WHERE id = ?', [id])
+    return row ? questionFromRow(row) : null
+  }
+
+  askQuestion(asked: NewQuestion): Question {
+    if (!isQuestionAsker(asked.asker)) throw new Error(`asker must be one of ${QUESTION_ASKERS.join(', ')}`)
+    assertFilledText('question', asked.question)
+    const id = randomUUID()
+    return this.transaction(() => {
+      this.readProject(asked.projectPath)
+      const { ticketNumber, laneId } = this.placeOfQuestion(asked)
+      this.run(
+        `INSERT INTO questions (id, project_path, ticket_id, ticket_number, lane_id, asker, session_id, question, recommendation, outlives_lane, asked_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          id,
+          asked.projectPath,
+          asked.ticketId ?? null,
+          ticketNumber ?? null,
+          laneId ?? null,
+          asked.asker,
+          asked.sessionId ?? null,
+          asked.question,
+          asked.recommendation ?? null,
+          asked.outlivesLane ? 1 : 0,
+          new Date().toISOString()
+        ]
+      )
+      return this.question(id)!
+    })
+  }
+
+  private placeOfQuestion(asked: NewQuestion): Partial<Pick<Question, 'ticketNumber' | 'laneId'>> {
+    if (asked.ticketId === undefined) {
+      const refusal = boardQuestionRefusal(asked)
+      if (refusal) throw new Error(refusal)
+      return { laneId: asked.laneId }
+    }
+    const { ticket, projectPath } = this.readTicketWithProject(asked.ticketId)
+    if (projectPath !== asked.projectPath) throw new Error(`Ticket ${asked.ticketId} does not exist.`)
+    const laneId = asked.laneId ?? ticket.laneId
+    if (laneId !== ticket.laneId && !asked.outlivesLane) {
+      throw new Error(`Ticket #${ticket.number} is in lane "${ticket.laneId}", not "${laneId}". Nothing was changed.`)
+    }
+    return { ticketNumber: ticket.number, laneId }
+  }
+
+  answerQuestion(id: string, answer: string): QuestionChange | null {
+    assertFilledText('answer', answer)
+    return this.changeQuestion(id, "SET state = 'answered', answer = ?, answered_at = ? WHERE state = 'open'", [
+      answer,
+      new Date().toISOString()
+    ])
+  }
+
+  confirmAnswer(id: string): QuestionChange | null {
+    return this.changeQuestion(id, "SET delivered_at = ? WHERE state = 'answered' AND delivered_at IS NULL", [new Date().toISOString()])
+  }
+
+  withdrawQuestion(id: string): QuestionChange | null {
+    return this.changeQuestion(id, "SET state = 'withdrawn', ended_at = ? WHERE state = 'open'", [new Date().toISOString()])
+  }
+
+  reopenQuestion(id: string): QuestionChange | null {
+    return this.changeQuestion(id, "SET state = 'open', over_reason = NULL, ended_at = NULL WHERE state = 'over'")
+  }
+
+  private changeQuestion(id: string, guardedUpdate: string, params: SQLInputValue[] = []): QuestionChange | null {
+    return this.transaction(() => {
+      const { changes } = this.db.prepare(`UPDATE questions ${guardedUpdate} AND id = ?`).run(...params, id)
+      const question = this.question(id)
+      return question && { changed: Number(changes) === 1, question }
+    })
   }
 
   // Appended after every lane already on the board, whatever the caller's copy

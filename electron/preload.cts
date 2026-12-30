@@ -64,6 +64,9 @@ contextBridge.exposeInMainWorld('phase999', {
   claimStartRequest: (id: string, requestId: string) => invokePlain('ticket:claim-start-request', { id, requestId }),
   saveStartRefusal: (id: string, refusal: StartRefusal) => invokePlain('ticket:save-start-refusal', { id, refusal }),
   deleteTicket: (id: string) => invokePlain('ticket:delete', { id }),
+  listQuestions: (projectPath: string) => invokePlain('question:list', { projectPath }),
+  answerQuestion: (id: string, answer: string) => invokePlain('question:answer', { id, answer }),
+  reopenQuestion: (id: string) => invokePlain('question:reopen', { id }),
   // Electron-only channel: the web bridge picks files in the browser and sends their bytes.
   pickTicketImages: (ticketId: string) => ipcRenderer.invoke('ticket-images:pick', { ticketId }),
   saveTicketImageBytes: (ticketId: string, bytes: Uint8Array, fileName: string, mimeType: string) =>
