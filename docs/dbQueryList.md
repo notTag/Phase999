@@ -10745,3 +10745,33 @@ INSERT INTO q VALUES('a', NULL);
 SELECT answer FROM q WHERE id='a' AND answer IS NOT NULL;  -- once a second until answered
 UPDATE q SET answer='<text>' WHERE id='a';
 ```
+
+## 2026-12-30 — #402, Ticket Points lane (session f9c3d5bc)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = the main checkout path, `<ticket>` = `1f3d6a67-4ac1-4567-a3af-24a28ef3410f`, `<points>` = `8e949f73-f138-4fe9-a3a2-586eec8bc9e0`. The split created #450 and #451.
+```sql
+.schema tickets
+.schema swim_lanes
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id, next_lane_id, next_lane_rules_json, output_target, agent_file_path, agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='<points>';
+SELECT number, lane_id, labels_json, waits_for_json, branch_name, full_auto, title FROM tickets WHERE project_path='<repo>' AND (number IN (356,393,402,418,425,438,441,442) OR number > 436) ORDER BY number;
+SELECT number, substr(description,1,7000) FROM tickets WHERE project_path='<repo>' AND number IN (441,418);
+SELECT number, substr(description, instr(description,'## Estimate'), 1500) FROM tickets WHERE project_path='<repo>' AND number IN (442,425,435,440);
+SELECT t.number, l.name, v.entered_at, v.left_at FROM ticket_lane_visits v JOIN tickets t ON t.id=v.ticket_id JOIN swim_lanes l ON l.id=v.lane_id AND l.project_path=t.project_path WHERE t.project_path='<repo>' AND t.number IN (441,418,442,425) ORDER BY t.number, v.entered_at;
+SELECT number, lane_id, full_auto, waits_for_json, hold_lane_id, agent_id, model, machine, move_rules, created_at, updated_at FROM tickets WHERE project_path='<repo>' AND (number IN (402,418,440,441,442) OR waits_for_json IS NOT NULL);
+SELECT MAX(number) FROM tickets WHERE project_path='<repo>';
+SELECT number, lane_id, full_auto, branch_name, waits_for_json, title, description FROM tickets WHERE project_path='<repo>' AND number >= 449;
+SELECT id, full_auto, closes_ticket FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT substr(description, instr(description,'## Estimate'), 1800) FROM tickets WHERE project_path='<repo>' AND number=357;
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+CREATE TEMP TABLE split AS SELECT MAX(number)+1 AS store, MAX(number)+2 AS prompts FROM tickets WHERE project_path='<repo>';
+CREATE TEMP VIEW texts AS SELECT store, prompts, <the three scratchpad files, with the new numbers filled in> FROM split;
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, full_auto) SELECT '<uuid>', '<repo>', 'idea', store, '<title>', store_text, '<now>', '<now>', 1 FROM texts;
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, full_auto, waits_for_json, hold_lane_id) SELECT '<uuid>', '<repo>', 'idea', prompts, '<title>', prompts_text, '<now>', '<now>', 1, json_array(402,store), 'in-development' FROM texts;
+UPDATE tickets SET description=replace(description, '<open questions section>', '<estimate section>' || '<open questions section>'), waits_for_json=(SELECT json_array(store) FROM split), hold_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='<points>' AND description NOT LIKE '%## Estimate%';
+COMMIT;
+SELECT number, lane_id, full_auto, waits_for_json, hold_lane_id, typeof(description), length(description), title FROM tickets WHERE id IN ('<ticket>', '<uuid>', '<uuid>') ORDER BY number;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='<points>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
