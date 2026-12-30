@@ -11127,6 +11127,20 @@ UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticke
 PRAGMA integrity_check;
 ```
 
+## Ticket #452, In Development lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `de1abcfb-cf24-4ae5-bf85-353129bf7a5a`. The backup and the move run after this entry was committed.
+```sql
+SELECT id, lane_id, title FROM tickets WHERE project_path='<repo>' AND number=452;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+The tests use their own scratch databases on SQLite and Postgres.
+
+
 ## Ticket #450, Idea lane, 2026-12-30
 
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `e337d0f7-8336-4f28-816b-b5a1cf0e4d85`. The last two run after this entry was committed.
