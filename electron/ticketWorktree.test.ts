@@ -5,6 +5,8 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  fetchForWorktrees,
+  localRunner,
   ensureTicketWorktree,
   freshMainRef,
   isWorktreeOf,
@@ -81,6 +83,21 @@ describe('ticket worktrees', () => {
     ])
     const root = await repositoryRootOf(checkoutPath)
     expect(worktreePaths).toStrictEqual([ticketWorktreePath(root, 20), ticketWorktreePath(root, 21)])
+  })
+
+  it('makes worktrees from one shared fetch, one at a time, when launches overlap (#403)', async () => {
+    const isFetched = true
+    await fetchForWorktrees(checkoutPath)
+    const fetchedMainSha = runGit(checkoutPath, 'rev-parse', 'origin/main')
+    commit(teammatePath, 'landed after the shared fetch')
+    runGit(teammatePath, 'push', '-q', 'origin', 'main')
+
+    const numbers = [30, 31, 32, 33]
+    const prepared = await Promise.all(
+      numbers.map((number) => prepareTicketWorktrees(checkoutPath, [{ number, branchName: `ticket-${number}` }], localRunner, { isFetched }))
+    )
+
+    expect(prepared.flat().map((worktree) => runGit(worktree, 'rev-parse', 'HEAD'))).toEqual(numbers.map(() => fetchedMainSha))
   })
 
   it('accepts only checkouts git lists for the project as an agent directory', async () => {

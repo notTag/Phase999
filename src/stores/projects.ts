@@ -9,8 +9,11 @@ import * as agentRuns from '@/stores/agentRuns'
 import { ipcErrorMessage } from '@/shared/ipcError'
 import * as githubSync from '@/stores/githubSync'
 import * as launchRetries from '@/stores/launchRetries'
+import type { FailedStartGroup } from '@/stores/startFailures'
+import * as startQueue from '@/stores/startQueue'
 import * as ticketWaits from '@/stores/ticketWaits'
 import type { PendingLaunchRetry } from '@/shared/launchProblem'
+import type { StartQueueEvent } from '@/shared/startQueue'
 import {
   activeWorkflow,
   activeWorkflowId,
@@ -102,6 +105,8 @@ interface ProjectsStoreState {
   autoRunning: Record<string, boolean>
   launching: Record<string, boolean>
   launchRetries: Record<string, PendingLaunchRetry>
+  waitingToStart: Record<string, startQueue.WaitingTicket>
+  startFailures: FailedStartGroup[]
   agentFileLaneIds: Record<string, string[]>
   laneStoreEntries: LaneStoreEntry[]
   workflowStoreEntries: WorkflowStoreEntry[]
@@ -388,6 +393,8 @@ export const useProjectsStore = defineStore('projects', {
     autoRunning: {},
     launching: {},
     launchRetries: {},
+    waitingToStart: {},
+    startFailures: [],
     agentFileLaneIds: {},
     laneStoreEntries: [],
     workflowStoreEntries: [],
@@ -608,7 +615,12 @@ export const useProjectsStore = defineStore('projects', {
       const ticketLabels = board.tickets
         .filter((ticket) => this.agentRunning[ticket.id] || agentRunTicketIds.has(ticket.id))
         .map((ticket) => `#${ticket.number} ${withoutTrailingPeriods(ticket.title)}`)
-      return [...laneLabels, ...ticketLabels]
+      const waitingStarts = Object.values(this.waitingToStart).filter((waiting) => waiting.projectPath === projectPath)
+      const waitingIds = new Set(waitingStarts.map(({ ticketId }) => ticketId))
+      const waitingLabels = board.tickets
+        .filter(({ id }) => waitingIds.has(id))
+        .map(({ number }) => `#${number} (waiting to start)`)
+      return [...laneLabels, ...ticketLabels, ...waitingLabels]
     },
 
     boardAgentsRunning(projectPath: string): boolean {
@@ -1402,7 +1414,8 @@ export const useProjectsStore = defineStore('projects', {
       sessionWindows?: SessionWindowChoice,
       isHandoff?: boolean,
       onFailure?: (failure: agentRuns.LaunchFailure) => void,
-      scripts?: LaneScriptLaunch
+      scripts?: LaneScriptLaunch,
+      queueing?: agentRuns.StartQueueing
     ): Promise<boolean> {
       return agentRuns.autoRunLane(
         this,
@@ -1419,8 +1432,33 @@ export const useProjectsStore = defineStore('projects', {
         sessionWindows,
         isHandoff,
         onFailure,
-        scripts
+        scripts,
+        queueing
       )
+    },
+
+    noteFailedStart(projectPath: string, laneId: string, ticket: Ticket, failure: agentRuns.LaunchFailure): void {
+      launchRetries.noteFailedStart(this, projectPath, laneId, ticket, failure)
+    },
+
+    noteFailedQueuedHandoff(projectPath: string, handoff: LaneHandoff, failure: agentRuns.LaunchFailure): void {
+      launchRetries.noteFailedQueuedHandoff(this, projectPath, handoff, failure)
+    },
+
+    handleStartQueueEvent(event: StartQueueEvent): void {
+      startQueue.handleStartQueueEvent(this, event)
+    },
+
+    dropDepartedStarts(): Promise<void> {
+      return startQueue.dropDepartedStarts(this)
+    },
+
+    leaveStartQueue(ticket: Ticket): Promise<boolean> {
+      return startQueue.leaveStartQueue(this, ticket)
+    },
+
+    leaveStartQueueToRun(projectPath: string, ticket: Ticket): Promise<boolean> {
+      return startQueue.leaveStartQueueToRun(this, projectPath, ticket)
     },
 
     noteFailedHandoffs(projectPath: string, handoffs: LaneHandoff[], failure: agentRuns.LaunchFailure): void {

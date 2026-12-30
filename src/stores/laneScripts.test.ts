@@ -14,7 +14,7 @@ import {
 import { scriptLaunchOf } from '@/stores/agentRuns'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
-import { flushLaunches, mockEntityWrites, openedInProject, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
+import { flushLaunches, mockEntityWrites, openedInProject, PROJECT_PATH, stateWithTicketIn, orchestratorLaunches, ticketLaunches } from '@/stores/projectsStoreHarness'
 
 vi.mock('@/services/phase999Api', async () => ({
   phase999Api: (await import('@/stores/projectsApiMock')).api
@@ -56,10 +56,10 @@ describe('#380 Full auto handoffs', () => {
   it('starts the ticket script with an orchestrator agent that polls', async () => {
     const store = await handOff({ agentRunner: 'script', agentScriptPath: '~/t.sh', orchestratorPollActive: false })
 
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
-    const callArguments = api.autoRunLane.mock.calls[0]
-    expect(callArguments.at(-1)).toEqual({ laneId: 'dev', runsTickets: true, runsOrchestrator: false, ticketIds: ['ticket-1'] })
-    expect(callArguments[4].command).toContain('script')
+    expect(ticketLaunches()).toHaveLength(1)
+    expect(ticketLaunches()[0][10]).toEqual({ laneId: 'dev', runsTickets: true, runsOrchestrator: false, ticketIds: ['ticket-1'] })
+    expect(orchestratorLaunches()).toHaveLength(1)
+    expect(orchestratorLaunches()[0][4].command).toContain('script')
     expect(storedTicket(store).agentRun).toMatchObject({ runner: 'script', status: 'running', mode: 'terminal' })
     expect(storedTicket(store).agentRun?.sessionId).toBeUndefined()
   })
@@ -86,7 +86,7 @@ describe('#380 Full auto handoffs', () => {
   it('does not start a second orchestrator script while one runs', async () => {
     api.scriptOutcomes.mockResolvedValue(['running'])
     await handOff({ orchestratorRunner: 'script', orchestratorScriptPath: '~/o.sh' })
-    expect(api.autoRunLane.mock.calls[0].at(-1)).toBeUndefined()
+    expect(api.autoRunLane.mock.calls[0][10]).toBeUndefined()
   })
 })
 
@@ -112,7 +112,7 @@ describe('#380 headless orchestrator scripts', () => {
     await flushLaunches()
     await flushLaunches()
     expect(api.autoRunLane).toHaveBeenCalledTimes(1)
-    expect(api.autoRunLane.mock.calls[0].at(-1)).toBeUndefined()
+    expect(api.autoRunLane.mock.calls[0][10]).toBeUndefined()
   })
 
   it.each([
