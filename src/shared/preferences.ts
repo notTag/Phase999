@@ -48,7 +48,7 @@ export const TICKET_MODAL_FIELDS = [
   { id: 'fullAuto', label: 'Full auto', section: 'header' },
   { id: 'machine', label: 'Machine', section: 'agent' },
   { id: 'waitsFor', label: 'Waits for', section: 'agent' },
-  { id: 'nextLane', label: 'Next Lane', section: 'agent' },
+  { id: 'nextLane', label: 'Next Lane', section: 'nextLane' },
   { id: 'lastAgentRun', label: 'Last agent run', section: 'agent' },
   { id: 'laneTimes', label: 'Time in lanes', section: 'time' }
 ] as const

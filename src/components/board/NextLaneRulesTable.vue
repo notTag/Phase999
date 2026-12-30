@@ -3,12 +3,14 @@ import { computed, ref, watch } from 'vue'
 import InfoTip from '@/components/InfoTip.vue'
 import { lockedControl, lockedText } from '@/components/lockedAttributes'
 import { meaningfulNextLaneRules, nextLaneRuleErrors, type NextLaneRule, type SwimLane } from '@/shared/projectTypes'
+import { nextLaneRuleTip } from './nextLaneRuleTip'
 
 const props = defineProps<{
   rules: NextLaneRule[] | undefined
   lanes: SwimLane[]
   requiresRuleText?: boolean
   hasOtherwise?: boolean
+  hidesCaption?: boolean
   otherwiseLaneId?: string
   lockedReason?: string
 }>()
@@ -37,12 +39,7 @@ const laneName = (laneId: string) => props.lanes.find((lane) => lane.id === lane
 const errorsOf = (candidateRows: NextLaneRule[]) =>
   nextLaneRuleErrors(candidateRows, laneName, { requiresRuleText: props.requiresRuleText })
 const rowErrors = computed(() => errorsOf(rows.value))
-const noMatchTarget = computed(() => (props.hasOtherwise ? 'the Otherwise lane' : "the lane's Next Lane"))
-const ruleTip = computed(() =>
-  props.requiresRuleText
-    ? `Checked in order; the ticket goes to the first lane whose rule matches. No match → ${noMatchTarget.value}.`
-    : `Checked in order; the ticket goes to the first lane whose rule matches. One rule with no text = always go there. No match → ${noMatchTarget.value}.`
-)
+const ruleTip = computed(() => nextLaneRuleTip(props))
 
 function onOtherwiseChange(event: Event) {
   const laneSelect = event.target as HTMLSelectElement
@@ -78,7 +75,7 @@ function addRow() {
 
 <template>
   <div class="next-lane-rules">
-    <p class="field-group-caption">
+    <p v-if="!hidesCaption" class="field-group-caption">
       Next Lane rules
       <InfoTip :text="ruleTip" />
     </p>
