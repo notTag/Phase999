@@ -80,7 +80,8 @@ describe('Auto Run orchestrator', () => {
   )
   const sessionPrefix = (index: number) => (entries[index].sessionId ?? '').slice(0, 8)
   const AGENT_WITHOUT_RESUME = { ...DEFAULT_AGENT, sessionArgs: undefined, resumeArgs: undefined }
-  const withoutProjectIdentity = (prompt: string) => prompt.replace(/^Project: .*\nProject id: .*\n\n/, '')
+  const withoutStartQueue = (prompt: string) => prompt.replace(/\n\nWaiting to start \(from the app[\s\S]*?out of the queue\./, '')
+const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Project: .*\nProject id: .*\n\n/, '')
   const context = (terminalId: string, terminalLabel = terminalId) => ({
     projectPath: "/Users/me/Code/it's-mine",
     projectName: 'Me/it-s-mine',
@@ -348,10 +349,10 @@ describe('Auto Run orchestrator', () => {
 
     it('fills lane instructions, and leaves no blank lines behind when a lane has none', () => {
       const steered = { ...inDev, orchestratorPrompt: 'Poll every 2 minutes.' }
-      const steeredPrompt = orchestratorPrompt(steered, entries, context('ghostty', 'Ghostty'))
+      const steeredPrompt = withoutStartQueue(orchestratorPrompt(steered, entries, context('ghostty', 'Ghostty')))
       expect(steeredPrompt).toContain('Lane instructions')
       expect(steeredPrompt.endsWith('Poll every 2 minutes.')).toBe(true)
-      const plainPrompt = orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty'))
+      const plainPrompt = withoutStartQueue(orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty')))
       expect(plainPrompt).not.toMatch(/\n{3,}/)
       expect(plainPrompt.endsWith('Keep any open questions as the last thing on screen.')).toBe(true)
     })
@@ -434,7 +435,7 @@ describe('Auto Run orchestrator', () => {
       const board = { ...createDefaultBoard(), globalAgentRules: ['Agent only.'], globalOrchestratorRules: ['Log every DB query.'] }
       const boardContext = orchestratorPromptContext(board, '/code/app', { id: 'ghostty', label: 'Ghostty' }, 'Watch {{tickets}}')
       const launched = orchestratorPrompt(inDev, entries, { ...context('ghostty', 'Ghostty'), globalRules: boardContext.globalRules })
-      expect(withoutProjectIdentity(launched).startsWith('- Log every DB query.\n')).toBe(true)
+      expect(savedPromptIn(launched).startsWith('- Log every DB query.\n')).toBe(true)
       expect(launched).not.toContain('Agent only.')
     })
 
@@ -485,7 +486,7 @@ describe('Auto Run orchestrator', () => {
       const shownPrompt = laneOrchestratorPrompt(inDev, ghostty.appDefaultPrompt)
       const patch = orchestratorPromptPatch(`${shownPrompt}\n- Never merge on Fridays`, ghostty.appDefaultPrompt)
       const launched = orchestratorPrompt({ ...inDev, ...patch }, entries, ghostty)
-      expect(withoutProjectIdentity(launched)).toBe(`- Watch ${entries.map(({ launch }) => launch.number).join(', ')}\n- Never merge on Fridays`)
+      expect(savedPromptIn(launched)).toBe(`- Watch ${entries.map(({ launch }) => launch.number).join(', ')}\n- Never merge on Fridays`)
     })
   })
 
@@ -515,9 +516,9 @@ describe('Auto Run orchestrator', () => {
 
     it("fills this lane's Next Lane, case-insensitively", () => {
       const routedLane = { ...inDev, nextLaneId: 'in-pr', currentAgentOrchestratorPrompt: '{{tickets}} {{next_lane}} {{Next_Lane_Id}}' }
-      expect(orchestratorPrompt(routedLane, entries, ghostty)).toMatch(/ Merge Request in-pr$/)
+      expect(savedPromptIn(orchestratorPrompt(routedLane, entries, ghostty))).toMatch(/ Merge Request in-pr$/)
       const deadEndLane = { ...inDev, currentAgentOrchestratorPrompt: '{{next_lane}} {{next_lane_id}}' }
-      expect(withoutProjectIdentity(orchestratorPrompt(deadEndLane, entries, ghostty))).toBe('none none')
+      expect(savedPromptIn(orchestratorPrompt(deadEndLane, entries, ghostty))).toBe('none none')
     })
 
     it('does not expand a next lane token inside a ticket title', () => {
@@ -548,9 +549,9 @@ describe('Auto Run orchestrator', () => {
       const appDefaultContext = { ...ghostty, appDefaultPrompt: 'App {{ticket_numbers}}' }
       const withCurrent = { ...inDev, currentAgentOrchestratorPrompt: 'Current {{ticket_numbers}}' }
       const withBlankCurrent = { ...inDev, currentAgentOrchestratorPrompt: ' \n\t ' }
-      expect(withoutProjectIdentity(orchestratorPrompt(withCurrent, entries, appDefaultContext))).toBe('Current 12, 13')
-      expect(withoutProjectIdentity(orchestratorPrompt(withBlankCurrent, entries, appDefaultContext))).toBe('App 12, 13')
-      expect(withoutProjectIdentity(orchestratorPrompt(inDev, entries, appDefaultContext))).toBe('App 12, 13')
+      expect(savedPromptIn(orchestratorPrompt(withCurrent, entries, appDefaultContext))).toBe('Current 12, 13')
+      expect(savedPromptIn(orchestratorPrompt(withBlankCurrent, entries, appDefaultContext))).toBe('App 12, 13')
+      expect(savedPromptIn(orchestratorPrompt(inDev, entries, appDefaultContext))).toBe('App 12, 13')
     })
 
     it('uses the app default only for a blank lane prompt', () => {
@@ -563,9 +564,9 @@ describe('Auto Run orchestrator', () => {
       const lane = { ...inDev, currentAgentOrchestratorPrompt: 'Watch {{ticket_numbers}}' }
       const additionalContext = { filePath: '/code/app/notes.md', content: '\nPing me on Slack.\n' }
       const withContext = orchestratorPrompt(lane, entries, { ...ghostty, additionalContext })
-      expect(withoutProjectIdentity(withContext)).toBe('Watch 12, 13\n\nAdditional context (from /code/app/notes.md):\nPing me on Slack.')
+      expect(savedPromptIn(withContext)).toBe('Watch 12, 13\n\nAdditional context (from /code/app/notes.md):\nPing me on Slack.')
       const generatedWithContext = orchestratorPrompt(inDev, entries, { ...ghostty, additionalContext })
-      expect(generatedWithContext.startsWith(generated)).toBe(true)
+      expect(generatedWithContext.startsWith(withoutStartQueue(generated))).toBe(true)
     })
 
     it("names a renamed lane by its new name and id in this repo's saved orchestrator prompts", () => {
@@ -585,11 +586,11 @@ describe('Auto Run orchestrator', () => {
     it('fills the lane and poll tokens at launch, so a saved prompt follows renames and the poll stepper', () => {
       const saved = '{{lane_name}} ({{lane_id}}) {{ticket_numbers}}\n{{poll_step}}'
       const polling = { ...inDev, currentAgentOrchestratorPrompt: saved, orchestratorPollActive: true, orchestratorPollMinutes: 3 }
-      expect(withoutProjectIdentity(orchestratorPrompt(polling, entries, ghostty))).toBe(
+      expect(savedPromptIn(orchestratorPrompt(polling, entries, ghostty))).toBe(
         'In Development (in-dev) 12, 13\n1. On start, then every 3 minutes (sleep 180), gather the state above.'
       )
       const renamedNeverPolls = { ...polling, name: 'Building', orchestratorPollActive: false }
-      const filled = withoutProjectIdentity(orchestratorPrompt(renamedNeverPolls, entries, ghostty))
+      const filled = savedPromptIn(orchestratorPrompt(renamedNeverPolls, entries, ghostty))
       expect(filled.startsWith('Building (in-dev) 12, 13\n1. On start, gather the state above once.')).toBe(true)
       expect(filled).toContain('Gather the state again only when a message from a ticket agent arrives.')
       expect(filled).not.toContain('{{')
@@ -890,6 +891,18 @@ describe('Auto Run orchestrator', () => {
       }
     })
 
+    it('tells every orchestrator, edited prompt or not, that a listed ticket may still wait to start (#403, #436)', () => {
+      const editedLane = { ...inDev, currentAgentOrchestratorPrompt: 'Watch {{tickets}} {{ticket_numbers}}' }
+      for (const lane of [inDev, editedLane]) {
+        expect(orchestratorPrompt(lane, entries, context('ghostty', 'Ghostty'))).toContain('a run with another tab title than the one listed. Report it as "waiting to start"')
+        expect(orchestratorPrompt(lane, entries, context('warp', 'Warp'))).toContain('a run with another session id than the one listed')
+        const headlessContext = { ...context('headless', 'Headless'), launchedAt: '2026-12-30T10:00:00.000Z' }
+        const headlessPrompt = orchestratorPrompt(lane, entries, headlessContext)
+        expect(headlessPrompt).toContain('a run that started before 2026-12-30T10:00:00.000Z, and its session can\'t be messaged. Report it as "waiting to start"')
+        expect(headlessPrompt).not.toContain('Its missing tab')
+      }
+    })
+
     it("appends the lane's orchestrator prompt after the generated rules", () => {
       const steered = { ...inDev, orchestratorPrompt: '  Poll every 2 minutes.\n' }
       const withInstructions = orchestratorPrompt(steered, entries, context('ghostty', 'Ghostty'))
@@ -898,7 +911,7 @@ describe('Auto Run orchestrator', () => {
         '  These override the Loop above (e.g. which tabs to close), but never the report-only rule or the rule to close a tab only after its ticket has left this lane.',
         'Poll every 2 minutes.'
       ].join('\n')
-      expect(withInstructions).toBe(`${prompt}\n${expectedSection}`)
+      expect(withoutStartQueue(withInstructions)).toBe(`${withoutStartQueue(prompt)}\n${expectedSection}`)
     })
 
     it('is unchanged by an empty or whitespace-only orchestrator prompt', () => {
@@ -1118,8 +1131,8 @@ describe('Auto Run orchestrator', () => {
         })
 
         it('appends the facts to the app default, which has no {{machine}}', () => {
-          expect(withoutProjectIdentity(builtInPrompt).startsWith('- You are the Auto Run orchestrator')).toBe(true)
-          expect(builtInPrompt.endsWith(`\n\n${facts.join('\n')}`)).toBe(true)
+          expect(savedPromptIn(builtInPrompt).startsWith('- You are the Auto Run orchestrator')).toBe(true)
+          expect(withoutStartQueue(builtInPrompt).endsWith(`\n\n${facts.join('\n')}`)).toBe(true)
         })
 
         it('swaps the ticket query and tab recipes for not-reachable facts only when the orchestrator is remote', () => {
@@ -1138,7 +1151,7 @@ describe('Auto Run orchestrator', () => {
         it('fills {{machine}} in place in a saved prompt', () => {
           const savedLane = { ...inDev, currentAgentOrchestratorPrompt: 'Top\n{{machine}}\nWatch {{tickets}} {{ticket_numbers}}' }
           const prompt = orchestratorPrompt(savedLane, entries, placedContext(placement))
-          expect(withoutProjectIdentity(prompt).startsWith(`Top\n${facts.join('\n')}\nWatch `)).toBe(true)
+          expect(savedPromptIn(prompt).startsWith(`Top\n${facts.join('\n')}\nWatch `)).toBe(true)
         })
 
         it('appends the facts to a saved prompt without {{machine}}, before the lane file context', () => {

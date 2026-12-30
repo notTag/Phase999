@@ -16,6 +16,7 @@ import {
 
 import { phase999Api } from '@/services/phase999Api'
 
+import AgentStartLimitSetting from './AgentStartLimitSetting.vue'
 import ApiKeysSettings from './ApiKeysSettings.vue'
 import HardwareAccelerationSetting from './HardwareAccelerationSetting.vue'
 import InfoTip from './InfoTip.vue'
@@ -32,13 +33,19 @@ const MIN_PANEL_HEIGHT = 280
 const VIEWPORT_MARGIN = 32
 const minPanelWidth = () => Math.min(480, window.innerWidth - VIEWPORT_MARGIN)
 
+const METRICS_SECTION: SidebarSection = { id: 'metrics', icon: '📊', label: 'Metrics' }
 const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[] = [
+  {
+    id: 'dashboard',
+    label: 'Dashboard Settings',
+    sections: [METRICS_SECTION]
+  },
   {
     id: 'board',
     label: 'Board Settings',
     sections: [
       { id: 'display', icon: '👁', label: 'Display' },
-      { id: 'metrics', icon: '📊', label: 'Metrics' },
+      METRICS_SECTION,
       { id: 'autoRun', icon: '▶', label: 'Auto-Run' },
       { id: 'leadOrchestrator', icon: '🧭', label: 'Lead Orchestrator' },
       { id: 'standingAnswers', icon: '📌', label: 'Standing Answers' },
@@ -62,9 +69,15 @@ const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[
 ]
 
 const slots = useSlots()
-const hasBoard = computed(() => Boolean(slots.display || slots.metrics || slots.autoRun || slots.leadOrchestrator || slots.standingAnswers || slots.variables || slots.workflows))
+const hasBoard = computed(() => Boolean(slots.display || slots.autoRun || slots.leadOrchestrator || slots.standingAnswers || slots.variables || slots.workflows))
+const hasDashboardMetrics = computed(() => Boolean(slots.metrics) && !hasBoard.value)
 const visibleControls = computed(() => UI_DEMO_CONTROLS.filter((control) => hasBoard.value || control.scope === 'app'))
-const visibleGroups = computed(() => SECTION_GROUPS.filter((group) => hasBoard.value || group.id !== 'board'))
+const isGroupVisible = (groupId: string) => {
+  if (groupId === 'board') return hasBoard.value
+  if (groupId === 'dashboard') return hasDashboardMetrics.value
+  return true
+}
+const visibleGroups = computed(() => SECTION_GROUPS.filter((group) => isGroupVisible(group.id)))
 const visibleSectionIds = computed(() => visibleGroups.value.flatMap((group) => group.sections.map((section) => section.id)))
 const activeSection = computed<SettingsSection>(() =>
   visibleSectionIds.value.includes(selectedSettingsSection.value) ? selectedSettingsSection.value : 'ui'
@@ -318,6 +331,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
         <ApiKeysSettings v-else-if="activeSection === 'apiKeys'" />
         <template v-else>
           <HardwareAccelerationSetting v-if="phase999Api.canSetHardwareAcceleration()" />
+          <AgentStartLimitSetting v-if="phase999Api.canSetAgentStartLimit()" />
           <p class="eyebrow">Appearance</p>
           <label v-for="control in visibleControls" :key="control.key" class="ui-demo-row">
             <span>{{ control.label }}</span>

@@ -1,74 +1,24 @@
-/* Metrics panel (#27): the filter popover, widened to hold the table. */
-.metrics-menu button.secondary.active {
-  border-color: var(--color-accent);
-  color: var(--color-text-on-accent);
-  background: var(--color-accent);
-}
-
-.metrics-popover {
-  width: max-content;
-  max-width: calc(100vw - 32px);
-  max-height: 70vh;
-  overflow: auto;
+.metrics-section {
+  display: grid;
   gap: 8px;
-  padding: 10px;
+  min-height: max-content;
+  overflow-x: auto;
 }
 
-.metrics-popover-header {
+.metrics-section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.ui-demo-panel .metrics-menu {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: start;
-  gap: 8px;
-  max-width: 100%;
-}
-
-.ui-demo-panel .metrics-popover {
-  position: static;
-  width: 100%;
-  max-width: 100%;
-  max-height: none;
-  overflow-x: auto;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.ui-demo-panel .metrics-table {
-  width: 100%;
-}
-
-.ui-demo-panel .metrics-table th,
-.ui-demo-panel .metrics-table td {
-  padding: 3px 4px;
-}
-
-.ui-demo-panel .metrics-table thead th {
-  white-space: normal;
-}
-
-.ui-demo-panel .metrics-table tbody th,
-.ui-demo-panel .metrics-table tfoot th {
-  width: 100%;
-  max-width: 0;
-}
-
-/* The titlebar selector is for the Dashboard header's Metrics popover. */
-.ui-demo-panel .metrics-popover-header button,
-.titlebar-actions .metrics-popover-header button {
+.metrics-section-header button {
   min-width: 28px;
   padding: 0 8px;
 }
 
 .metrics-table {
+  width: 100%;
   border-collapse: collapse;
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
@@ -76,7 +26,7 @@
 
 .metrics-table th,
 .metrics-table td {
-  padding: 4px 8px;
+  padding: 3px 4px;
   border-bottom: 1px solid var(--color-border);
   text-align: right;
   white-space: nowrap;
@@ -86,11 +36,13 @@
   color: var(--color-text-muted);
   font-weight: 600;
   text-align: center;
+  white-space: normal;
 }
 
 .metrics-table tbody th,
 .metrics-table tfoot th {
-  max-width: min(220px, 30vw);
+  width: 100%;
+  max-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: left;
@@ -108,6 +60,106 @@
   text-align: center;
 }
 
+.metrics-dashboard {
+  container-type: inline-size;
+}
+
+.metrics-dashboard .metrics-table :is(th, td) {
+  padding: 3px;
+}
+
+@container (max-width: 459px) {
+  .metrics-dashboard .metrics-table,
+  .metrics-dashboard .metrics-table :is(thead, tbody, tfoot) {
+    display: block;
+  }
+
+  .metrics-dashboard .metrics-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(3, 2.75rem) 3rem;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .metrics-dashboard .metrics-table tfoot tr {
+    border-bottom: 0;
+  }
+
+  .metrics-dashboard .metrics-table :is(th, td) {
+    border: 0;
+    padding: 1px 3px;
+  }
+
+  .metrics-dashboard .metrics-table thead tr:first-child,
+  .metrics-dashboard .metrics-table thead tr:last-child th:nth-child(n + 5) {
+    display: none;
+  }
+
+  .metrics-dashboard .metrics-table thead tr:last-child th {
+    text-align: right;
+  }
+
+  .metrics-dashboard .metrics-table thead tr:last-child th:first-child {
+    grid-column: 2;
+  }
+
+  .metrics-dashboard .metrics-table :is(tbody, tfoot) th {
+    grid-area: 1 / 1 / 2 / -1;
+    width: auto;
+    max-width: 100%;
+  }
+
+  .metrics-dashboard .metrics-table :is(tbody, tfoot) tr::before {
+    content: 'Closed';
+    grid-area: 2 / 1;
+    padding: 1px 3px;
+  }
+
+  .metrics-dashboard .metrics-table :is(tbody, tfoot) tr::after {
+    content: 'PRs merged';
+    grid-area: 3 / 1;
+    padding: 1px 3px;
+  }
+
+  .metrics-dashboard .metrics-table tr:has(.metrics-unavailable)::after {
+    content: 'PRs';
+  }
+
+  .metrics-dashboard .metrics-table td:nth-child(-n + 5) {
+    grid-row: 2;
+  }
+
+  .metrics-dashboard .metrics-table td:nth-child(n + 7) {
+    grid-row: 3;
+  }
+
+  .metrics-dashboard .metrics-table td:nth-child(6) {
+    grid-area: 4 / 1 / 5 / 3;
+    text-align: left;
+  }
+
+  .metrics-dashboard .metrics-table td:nth-child(6)::before {
+    content: 'PRs open ';
+  }
+
+  .metrics-dashboard .metrics-table td.metrics-unavailable {
+    grid-area: 3 / 2 / 4 / -1;
+    text-align: center;
+  }
+
+  .metrics-dashboard .metrics-table td.metrics-unavailable::before {
+    content: none;
+  }
+
+  .metrics-dashboard .metrics-table td:last-child {
+    grid-area: 4 / 3 / 5 / -1;
+  }
+
+  .metrics-dashboard .metrics-table td:last-child::before {
+    content: 'Agents ';
+  }
+}
+
 .metrics-error {
   color: var(--color-destructive);
   font-size: 0.8rem;
@@ -118,6 +170,22 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+}
+
+.metrics-report-form label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: var(--color-text);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.metrics-report-form label:hover {
+  background: var(--color-hover);
 }
 
 .metrics-report-format {
@@ -310,7 +378,8 @@
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
 }
 
-.hardware-acceleration {
+.hardware-acceleration,
+.agent-start-limit {
   display: grid;
   gap: 6px;
   margin-bottom: 8px;
@@ -318,8 +387,21 @@
   border-bottom: 1px solid color-mix(in srgb, var(--color-text-muted) 45%, transparent);
 }
 
-.hardware-acceleration p {
+.hardware-acceleration p,
+.agent-start-limit p {
   margin: 0;
+}
+
+.agent-start-limit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.875rem;
+}
+
+.agent-start-limit .poll-stepper {
+  flex: 0 0 120px;
 }
 
 .hardware-acceleration label {

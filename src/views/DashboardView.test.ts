@@ -4,10 +4,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import DashboardOpenTabModal from '@/components/DashboardOpenTabModal.vue'
+import MetricsPanel from '@/components/MetricsPanel.vue'
 import { phase999Api } from '@/services/phase999Api'
 import { createSeedState, type ProjectRecord } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
-import { uiDemoPanelOpen } from '@/uiDemo'
+import { selectedSettingsSection, uiDemoPanelOpen } from '@/uiDemo'
 import DashboardView from './DashboardView.vue'
 
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
@@ -37,10 +38,10 @@ const OpenTabModalStub = defineComponent({
   }
 })
 
-const mountDashboard = async () => {
+const mountDashboard = async (stubs: Record<string, boolean> = {}) => {
   const dashboard = mount(DashboardView, {
     attachTo: document.body,
-    global: { stubs: { DashboardOpenTabModal: OpenTabModalStub, UiSettingsPanel: true, MetricsPanel: true, OpenInPicker: true, ThemePicker: true } }
+    global: { stubs: { DashboardOpenTabModal: OpenTabModalStub, UiSettingsPanel: true, MetricsPanel: true, OpenInPicker: true, ThemePicker: true, ...stubs } }
   })
   await flushPromises()
   return dashboard
@@ -74,6 +75,7 @@ beforeEach(() => {
 afterEach(() => {
   mounted.unmount()
   uiDemoPanelOpen.value = false
+  selectedSettingsSection.value = 'display'
   vi.restoreAllMocks()
 })
 
@@ -141,5 +143,42 @@ describe('Dashboard Open Tab', () => {
     vi.mocked(phase999Api.canFocusTerminalTab).mockReturnValue(false)
     mounted = await mountDashboard()
     expect(openTabButton(mounted)).toBeUndefined()
+  })
+})
+
+describe('Dashboard metrics', () => {
+  const settingsStubs = { UiSettingsPanel: false, MachineSettings: true }
+
+  it('has no Metrics button in the title strip', async () => {
+    mounted = await mountDashboard()
+    expect(mounted.get('.titlebar').text()).not.toContain('Metrics')
+  })
+
+  it('passes the filtered project paths to Metrics in Settings and follows a filter change', async () => {
+    selectedSettingsSection.value = 'metrics'
+    mounted = await mountDashboard(settingsStubs)
+    uiDemoPanelOpen.value = true
+    await flushPromises()
+    const metricsPanel = mounted.getComponent(MetricsPanel)
+    expect(metricsPanel.props()).toMatchObject({
+      scope: 'dashboard',
+      projectPaths: ['/code/alpha', '/code/beta', '/code/gamma']
+    })
+
+    const highPriority = mounted.findAll('.metric').find((tile) => tile.text().startsWith('High Priority'))
+    await highPriority!.trigger('click')
+    expect(metricsPanel.props('projectPaths')).toEqual(['/code/beta'])
+  })
+
+  it('pulls no metrics while another Settings section shows', async () => {
+    selectedSettingsSection.value = 'ui'
+    mounted = await mountDashboard({ ...settingsStubs, MetricsPanel: false })
+    uiDemoPanelOpen.value = true
+    await flushPromises()
+    expect(phase999Api.getMetrics).not.toHaveBeenCalled()
+
+    selectedSettingsSection.value = 'metrics'
+    await flushPromises()
+    expect(phase999Api.getMetrics).toHaveBeenCalledTimes(1)
   })
 })

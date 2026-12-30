@@ -93,20 +93,20 @@ const REF_LOCK_RACE_MARKERS = ['cannot lock ref', 'unable to update local ref', 
 const FETCH_RETRY_DELAYS_MS = [250, 750]
 const FETCH_TIMEOUT_RETRIES = 1
 const FETCH_TIMEOUT_MESSAGE = `git got no answer within ${GIT_TIMEOUT_MS / 1000} seconds. Check your connection and try again.`
-const fetchQueues = new Map<string, Promise<void>>()
+const repositoryQueues = new Map<string, Promise<void>>()
 
 const isRefLockRace = (message: string) => REF_LOCK_RACE_MARKERS.some((marker) => message.includes(marker))
 
 const runInQueue = <T>(queueKey: string, task: () => Promise<T>): Promise<T> => {
-  const previousTail = fetchQueues.get(queueKey) ?? Promise.resolve()
+  const previousTail = repositoryQueues.get(queueKey) ?? Promise.resolve()
   const result = previousTail.then(task)
   const tail = result.then(
     () => {},
     () => {}
   )
-  fetchQueues.set(queueKey, tail)
+  repositoryQueues.set(queueKey, tail)
   void tail.then(() => {
-    if (fetchQueues.get(queueKey) === tail) fetchQueues.delete(queueKey)
+    if (repositoryQueues.get(queueKey) === tail) repositoryQueues.delete(queueKey)
   })
   return result
 }
@@ -136,7 +136,17 @@ const fetchOrigin = async (repositoryRoot: string, runner: MachineRunner) => {
   }
 }
 
-export const freshMainRef = async (repositoryRoot: string, runner = localRunner): Promise<string> => {
+const repositoryKey = (repositoryRoot: string, runner: MachineRunner) => `${runner.machineKey ?? 'local'}:${repositoryRoot}`
+
+export interface FetchState {
+  isFetched?: boolean
+}
+
+export const freshMainRef = async (
+  repositoryRoot: string,
+  runner = localRunner,
+  { isFetched = false }: FetchState = {}
+): Promise<string> => {
   const git = gitOn(runner)
   const gitSucceeds = gitSucceedsOn(runner)
   const remotes = (await git(repositoryRoot, ['remote'])).split('\n')
@@ -146,8 +156,8 @@ export const freshMainRef = async (repositoryRoot: string, runner = localRunner)
     return LOCAL_DEFAULT_BRANCH
   }
 
-  const fetchQueueKey = `${runner.machineKey ?? 'local'}:${repositoryRoot}`
-  await runInQueue(fetchQueueKey, () => fetchOrigin(repositoryRoot, runner))
+  const fetchQueueKey = `fetch:${repositoryKey(repositoryRoot, runner)}`
+  if (!isFetched) await runInQueue(fetchQueueKey, () => fetchOrigin(repositoryRoot, runner))
   // origin/HEAD names the remote's default branch, but only once a clone or
   // `git remote set-head` has recorded it; origin/main covers repos where it hasn't.
   const remoteDefault = await git(repositoryRoot, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')
@@ -223,17 +233,30 @@ export const ensureTicketWorktree = async (
   return worktreePath
 }
 
+export const fetchForWorktrees = async (projectPath: string, runner = localRunner): Promise<void> => {
+  const repositoryRoot = await repositoryRootOf(projectPath, runner)
+  await freshMainRef(repositoryRoot, runner)
+}
+
 // Fetched once for the whole lane. Worktrees are made one at a time: git
 // locks the repository's worktree list, so parallel adds would trip on it.
-export const prepareTicketWorktrees = async (projectPath: string, tickets: TicketWorktreeRequest[], runner = localRunner) => {
+export const prepareTicketWorktrees = async (
+  projectPath: string,
+  tickets: TicketWorktreeRequest[],
+  runner = localRunner,
+  fetchState: FetchState = {}
+) => {
   const repositoryRoot = await repositoryRootOf(projectPath, runner)
-  const baseRef = await freshMainRef(repositoryRoot, runner)
-  const worktreePaths: string[] = []
-  for (const ticket of tickets) {
-    const worktreePath = await ensureTicketWorktree(repositoryRoot, ticket.number, ticket.branchName, baseRef, runner)
-    worktreePaths.push(worktreePath)
-  }
-  return worktreePaths
+  const baseRef = await freshMainRef(repositoryRoot, runner, fetchState)
+  const worktreeQueueKey = `worktrees:${repositoryKey(repositoryRoot, runner)}`
+  return runInQueue(worktreeQueueKey, async () => {
+    const worktreePaths: string[] = []
+    for (const ticket of tickets) {
+      const worktreePath = await ensureTicketWorktree(repositoryRoot, ticket.number, ticket.branchName, baseRef, runner)
+      worktreePaths.push(worktreePath)
+    }
+    return worktreePaths
+  })
 }
 
 const resolvedPath = (candidatePath: string) => {

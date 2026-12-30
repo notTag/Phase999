@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useProjectsStore } from '@/stores/projects'
+import { failedStartsText } from '@/stores/startFailures'
 
 // Render only. The notice auto-dismiss timer lives in App.vue so it survives
 // route changes; errors never get one and stay until ×.
@@ -7,6 +9,10 @@ const store = useProjectsStore()
 
 const dismissError = () => {
   store.error = null
+}
+const startFailures = computed(() => failedStartsText(store.startFailures))
+const dismissStartFailures = () => {
+  store.startFailures = []
 }
 const dismissNotice = () => {
   store.notice = null
@@ -19,6 +25,12 @@ const dismissNotice = () => {
       <div v-if="store.error" class="message error" role="alert">
         <span class="message-text">{{ store.error }}</span>
         <button class="icon-button message-dismiss" title="Dismiss" @click="dismissError">×</button>
+      </div>
+    </Transition>
+    <Transition name="fade">
+      <div v-if="startFailures" class="message error" role="alert">
+        <span class="message-text">{{ startFailures }}</span>
+        <button class="icon-button message-dismiss" title="Dismiss" @click="dismissStartFailures">×</button>
       </div>
     </Transition>
     <Transition name="fade">

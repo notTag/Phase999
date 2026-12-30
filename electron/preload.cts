@@ -26,6 +26,7 @@ import type {
   TicketWritePatch
 } from '../src/shared/projectTypes.js'
 import type { IpcChannel, PageFindResult, Phase999Bridge } from '../src/shared/bridgeApi.js'
+import type { QueuedTicket, StartQueueEntry, StartQueueEvent, StartReport } from '../src/shared/startQueue.js'
 import type { ReportRequest } from '../src/shared/metricsReport.js'
 import type { ApiKeyProvider } from '../src/shared/apiKeys.js'
 import type { ReleaseRun } from '../src/shared/release.js'
@@ -155,7 +156,8 @@ contextBridge.exposeInMainWorld('phase999', {
     leadOrchestrator?: TerminalTab,
     sessionWindows?: SessionWindowChoice,
     isHandoff?: boolean,
-    scripts?: LaneScriptLaunch
+    scripts?: LaneScriptLaunch,
+    isFetched?: boolean
   ) =>
     invokePlain('lane:auto-run', {
       projectPath,
@@ -168,8 +170,18 @@ contextBridge.exposeInMainWorld('phase999', {
       leadOrchestrator,
       sessionWindows,
       isHandoff,
-      scripts
+      scripts,
+      isFetched
     }),
+  fetchOrigin: (projectPath: string) => invokePlain('lane:fetch-origin', { projectPath }),
+  joinStartQueue: (entries: StartQueueEntry[]) => invokePlain('start-queue:join', { entries }),
+  leaveStartQueue: (ticket: QueuedTicket) => invokePlain('start-queue:leave', ticket),
+  reportStart: (ticket: QueuedTicket, outcome: StartReport) => invokePlain('start-queue:report', { ...ticket, outcome }),
+  onStartQueueEvent: (callback: (event: StartQueueEvent) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, startEvent: StartQueueEvent) => callback(startEvent)
+    ipcRenderer.on('start-queue:event', listener)
+    return () => ipcRenderer.removeListener('start-queue:event', listener)
+  },
   laneScriptRefusal: (projectPath: string, laneId: string, sections: LaneSection[]) =>
     invokePlain('lane:script-refusal', { projectPath, laneId, sections }),
   runLaneScript: (projectPath: string, request: HeadlessScriptRequest) =>
@@ -183,8 +195,8 @@ contextBridge.exposeInMainWorld('phase999', {
   setRemoteRepoPath: (projectPath: string, machineRef: string, remotePath: string) =>
     invokePlain('machines:set-remote-path', { projectPath, machineRef, remotePath }),
   testMachine: (machineRef: string) => invokePlain('machines:test', machineRef),
-  prepareTicketWorktrees: (projectPath: string, tickets: TicketWorktreeRequest[], remote?: RemoteTarget) =>
-    invokePlain('lane:prepare-worktrees', { projectPath, tickets, ...remote }),
+  prepareTicketWorktrees: (projectPath: string, tickets: TicketWorktreeRequest[], remote?: RemoteTarget, isFetched?: boolean) =>
+    invokePlain('lane:prepare-worktrees', { projectPath, tickets, ...remote, isFetched }),
   runTicketAgent: (
     projectPath: string,
     agentId: string,
@@ -237,6 +249,8 @@ contextBridge.exposeInMainWorld('phase999', {
   clearApiKey: (provider: ApiKeyProvider) => ipcRenderer.invoke('api-keys:clear', provider),
   hardwareAccelerationStatus: () => ipcRenderer.invoke('launch-settings:status'),
   setHardwareAcceleration: (enabled: boolean) => ipcRenderer.invoke('launch-settings:set', enabled),
+  agentStartLimit: () => ipcRenderer.invoke('launch-settings:agent-start-limit'),
+  setAgentStartLimit: (limit: number) => ipcRenderer.invoke('launch-settings:set-agent-start-limit', limit),
   relaunchApp: () => ipcRenderer.invoke('launch-settings:relaunch'),
   releaseStatus: (projectPath: string) => ipcRenderer.invoke('release:status', projectPath),
   checkRelease: (projectPath: string) => ipcRenderer.invoke('release:check', projectPath),

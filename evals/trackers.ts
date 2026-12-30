@@ -16,10 +16,11 @@ import {
   sqlStringLiteral,
   type Phase999State,
   type ProjectRecord,
+  type SwimLane,
   type Ticket,
   type TicketTracker
 } from '../src/shared/projectTypes.js'
-import { EVAL_TICKET_NUMBER, fixtureLanes } from './fixtures.js'
+import { EVAL_TICKET_NUMBER } from './fixtures.js'
 
 export type Row = Record<string, unknown>
 
@@ -43,6 +44,7 @@ export interface EvalApi {
 interface TrackerSeed {
   userDataPath: string
   project: ProjectRecord
+  lanes: SwimLane[]
   ticket: Ticket
 }
 
@@ -82,11 +84,11 @@ const queryDatabase = (databasePath: string, sql: string, ...values: (string | n
   }
 }
 
-export const openSqliteTracker = ({ userDataPath, project, ticket }: TrackerSeed): EvalTracker => {
+export const openSqliteTracker = ({ userDataPath, project, lanes, ticket }: TrackerSeed): EvalTracker => {
   const { number: _number, ...numberlessTicket } = ticket
   const repository = new StateRepository(userDataPath)
   repository.upsertProject(project)
-  for (const lane of fixtureLanes) repository.createSwimLane(project.path, lane)
+  for (const lane of lanes) repository.createSwimLane(project.path, lane)
   repository.createTicket(project.path, numberlessTicket)
   repository.close()
 
@@ -107,23 +109,23 @@ export const openSqliteTracker = ({ userDataPath, project, ticket }: TrackerSeed
   }
 }
 
-const seededState = (project: ProjectRecord): Phase999State => {
+const seededState = (project: ProjectRecord, lanes: SwimLane[]): Phase999State => {
   const seed = createSeedState()
   return {
     ...seed,
     scanDirectories: [path.dirname(project.path)],
     snapshot: { ...seed.snapshot, projects: [project] },
-    boards: { [project.path]: { lanes: fixtureLanes, tickets: [] } }
+    boards: { [project.path]: { lanes, tickets: [] } }
   }
 }
 
-const seedApi = async (config: ApiBackendConfig, { userDataPath, project, ticket }: TrackerSeed) => {
+const seedApi = async (config: ApiBackendConfig, { userDataPath, project, lanes, ticket }: TrackerSeed) => {
   const { number: _number, ...numberlessTicket } = ticket
   const connection = await connectToApi(config, userDataPath)
   const storage = new ApiStorage(connection)
   try {
     await storage.getState()
-    await storage.saveState(seededState(project))
+    await storage.saveState(seededState(project, lanes))
     await storage.createTicket(project.path, numberlessTicket)
   } finally {
     storage.close()
