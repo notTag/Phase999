@@ -2284,3 +2284,14 @@ None
 	- Answer (Design agent, measured in a static mock): no. At 760, 440 and 280px, with and without a running agent, nothing overlaps or leaves the footer
 - Is it OK that each date wraps before "AM" at the 280px minimum?
 	- Answer (Design agent default): yes. Updated already wraps like this today, and the buttons stay clear
+
+## Ticket #409, In Development lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- Does the footer fit in the running app, not only in the static mock?
+	- Answer (In Development agent, measured in the test app with an agent running): yes. Nothing overlaps or leaves the footer at the default 760px, at the app's 960px minimum window, or with the panel styles at 440 and 280px
