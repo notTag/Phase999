@@ -113,3 +113,5 @@ As on the ticket.
 - Merged the lane runner and variables tests into `TestEnsureSchemaUpgradesOlderVersions` (In Development): it now also checks a second start, the defaults of existing lanes, and the type and sort order of each column. The way columns are added does not depend on the version
 - Every bad port must name the 1 to 65535 range: the shorter check also matched the "can't listen" error, so it passed with the range check broken
 - The two script tests share `scripts/lib/app-schema-database.mjs`, so a renamed column fails both
+- `TestQuestionWritesReachOpenStreams` (from #450) is fixed here: it asked its first question before opening the stream, so a slow notification arrived on the stream. The server code is right
+- `release.test.mjs` keeps its 30s limit: its slowest test stayed under 10s during a full `bun run test`
