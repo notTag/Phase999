@@ -2542,3 +2542,16 @@ None.
 	- Answer (development agent): always 3. It runs its own queue and has no control for it, as the PRD says
 - Does saving one setting write the other's default into the file?
 	- Answer (development agent): no. Only the changed setting is written, so a later change of the default still reaches Macs that never set the limit
+
+## Ticket #435, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Should Esc in the number field also close Settings?
+	- Answer (review agent): no. A failed save was hidden when it did, so the first Esc leaves the field and the second closes Settings
+- Should a save keep a copy of a settings file that isn't valid JSON?
+	- Answer (review agent): no. Its settings already read as the defaults, and saving the rendering setting replaced such a file before this ticket too

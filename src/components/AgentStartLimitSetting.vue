@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { phase999Api } from '@/services/phase999Api'
 import { ipcErrorMessage } from '@/shared/ipcError'
@@ -29,9 +29,15 @@ const save = async (limit: number) => {
   }
 }
 
-onMounted(async () => {
+const loadSavedLimit = async () => {
   savedLimit.value = await phase999Api.agentStartLimit()
+}
+
+onMounted(() => {
+  window.addEventListener('focus', loadSavedLimit)
+  return loadSavedLimit()
 })
+onBeforeUnmount(() => window.removeEventListener('focus', loadSavedLimit))
 </script>
 
 <template>
@@ -57,7 +63,7 @@ onMounted(async () => {
             :value="savedLimit"
             aria-describedby="agent-start-limit-hint"
             @change="save(($event.target as HTMLInputElement).valueAsNumber)"
-            @keydown.esc="($event.target as HTMLInputElement).blur()"
+            @keydown.esc.stop="($event.target as HTMLInputElement).blur()"
           />
         </span>
         <span class="poll-stepper-status" aria-live="polite">{{ plural(savedLimit, 'agent') }}</span>

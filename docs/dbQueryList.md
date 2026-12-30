@@ -9396,3 +9396,17 @@ UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-
 PRAGMA integrity_check;
 ```
 `bun run test-app --ticket 435` also backed up the live database and wrote only to its copy (deleted after). The other app checks used an empty throwaway database.
+
+## 2026-12-30 — ticket #435 Merge Request Review lane (session fa7f275d)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #435 Idea lane entry above.
+```sql
+SELECT id, lane_id, number, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=435;
+-- just before the merge
+SELECT lane_id, agent_run_json, pull_request_url FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+-- after the merge
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+`bun run test-app --ticket 435` ran twice. Each run backed up the live database and wrote only to its copy (deleted after).

@@ -123,12 +123,27 @@ describe('agents starting at once setting (#435)', () => {
     expect(shownLimit(panel)).toBe('4')
   })
 
-  it('leaves the field on Esc', async () => {
+  it('leaves the field on Esc without closing Settings', async () => {
     stubBridge()
+    const closeSettings = vi.fn()
+    window.addEventListener('keydown', closeSettings)
     const panel = await openUiSettings()
     fieldOf(panel).element.focus()
     await fieldOf(panel).trigger('keydown', { key: 'Escape' })
+    window.removeEventListener('keydown', closeSettings)
     expect(document.activeElement).not.toBe(fieldOf(panel).element)
+    expect(closeSettings).not.toHaveBeenCalled()
+  })
+
+  it('shows a number saved in another window when this one gets the focus', async () => {
+    const bridge = stubBridge()
+    const panel = await openUiSettings()
+    bridge.agentStartLimit.mockResolvedValue(8)
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(shownLimit(panel)).toBe('8')
+    await press(panel, 'Increase')
+    expect(bridge.setAgentStartLimit).toHaveBeenCalledWith(9)
   })
 
   it('is left alone by Reset appearance', async () => {

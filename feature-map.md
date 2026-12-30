@@ -485,6 +485,7 @@ From left to right:
 - Under it, an **Agents** group (#435; `src/components/AgentStartLimitSetting.vue`, desktop only): **Agents starting at once**, a − / number / + stepper from 1 to 10, default 3. It sets the start queue's limit for every board on this Mac. It counts agents starting, not agents running.
   - Saves at once and applies without a restart. Raising it starts waiting tickets straight away; lowering it stops nothing that is already starting.
   - An empty field, a fraction or a number outside 1 to 10 goes back to the saved number. A failed save goes back too and shows the reason. The main process refuses the same values.
+  - Esc in the field saves or undoes and leaves the field; a second Esc closes Settings. The number is read again when the window gets the focus, so a change made in another window shows.
   - Stays when Rendering is hidden by the escape hatch. **Reset appearance** leaves it alone.
   - Stored as `agentStartLimit` in `launch-settings.json`. Each setting in that file is read on its own and saving one keeps the other. A missing, broken or out-of-range number means 3. Range and default: `src/shared/launchSettings.ts`. Channels `launch-settings:agent-start-limit|set-agent-start-limit`.
 - **Appearance** group below it: each row is a slider plus a number box bound to the same value; typed values clamp to the range, non-numbers revert.
