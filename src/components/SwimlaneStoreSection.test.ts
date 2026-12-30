@@ -94,6 +94,30 @@ describe('SwimlaneStoreSection', () => {
     expect(html).toContain('title="Delete from the store and its history. Linked lanes keep their settings and prompts."')
   })
 
+  it('disables + when another lane here uses the same prompt folder', async () => {
+    const { pinia, store } = seedStore(['fresh-lane'])
+    store.laneStoreEntries[0].name = onBoardLane.name
+    const wrapper = mount(SwimlaneStoreSection, { props: { projectPath }, global: { plugins: [pinia] } })
+    const add = wrapper.get(`[aria-label="Add ${onBoardLane.name} to this workflow"]`)
+    expect(add.attributes('disabled')).toBeDefined()
+    expect(add.attributes('title')).toMatch(/^Another lane here already uses the ".+" prompt folder$/)
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['Add Lane fresh-lane to this workflow', 'Confirm add Lane fresh-lane', 'addLaneFromStore'],
+    ['Delete Lane fresh-lane from the store', 'Confirm delete Lane fresh-lane', 'deleteLaneStoreEntry']
+  ] as const)('"%s" acts only once it is confirmed', async (askLabel, confirmLabel, action) => {
+    const { pinia, store } = seedStore(['fresh-lane'])
+    const runAction = vi.spyOn(store, action).mockResolvedValue(true as never)
+    const wrapper = mount(SwimlaneStoreSection, { props: { projectPath }, global: { plugins: [pinia] } })
+    await wrapper.get(`[aria-label="${askLabel}"]`).trigger('click')
+    expect(runAction).not.toHaveBeenCalled()
+    await wrapper.get(`[aria-label="${confirmLabel}"]`).trigger('click')
+    expect(runAction.mock.calls).toEqual([[projectPath, 'entry-fresh-lane']])
+    wrapper.unmount()
+  })
+
   describe('history', () => {
     const versions = [
       { id: 'v2', entryId: 'entry-fresh-lane', publishedAt: '2026-01-02T00:00:00.000Z', publishedByProjectPath: '/b', publishedByName: 'Board B', isCurrent: true },
@@ -126,6 +150,16 @@ describe('SwimlaneStoreSection', () => {
       const restore = wrapper.get('.swimlane-store-history button[aria-label^="Restore"]')
       expect(restore.attributes('disabled')).toBeDefined()
       expect(restore.attributes('title')).toContain('Restore is unavailable while agents are running')
+      wrapper.unmount()
+    })
+
+    it('restores an older version once it is confirmed', async () => {
+      const wrapper = await openHistory()
+      const restoreVersion = vi.spyOn(useProjectsStore(), 'restoreLaneStoreVersion').mockResolvedValue(true as never)
+      await wrapper.get('.swimlane-store-history button[aria-label^="Restore"]').trigger('click')
+      expect(restoreVersion).not.toHaveBeenCalled()
+      await wrapper.get('[aria-label="Confirm restore"]').trigger('click')
+      expect(restoreVersion.mock.calls).toEqual([[projectPath, 'entry-fresh-lane', 'v1']])
       wrapper.unmount()
     })
 

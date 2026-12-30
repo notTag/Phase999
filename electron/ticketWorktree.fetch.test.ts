@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { freshMainRef, type MachineRunner } from './ticketWorktree.js'
+
+const { sleep } = vi.hoisted(() => ({ sleep: vi.fn(async (_delayMs: number) => undefined) }))
+vi.mock('node:timers/promises', () => ({ setTimeout: sleep }))
+
+beforeEach(() => sleep.mockClear())
+
+const retryDelays = () => sleep.mock.calls.map(([delayMs]) => delayMs)
 
 const LOCK_RACE_STDERR =
   "error: cannot lock ref 'refs/remotes/origin/t276': is at 07aab1de but expected f7cf74ce"
@@ -95,6 +102,7 @@ describe('freshMainRef fetch', () => {
     ])
     await expect(freshMainRef('/repo-retry', runner)).resolves.toBe('origin/main')
     expect(fetchCount()).toBe(2)
+    expect(retryDelays()).toEqual([250])
   })
 
   it('retries a prune that found packed-refs locked', async () => {
@@ -114,6 +122,7 @@ describe('freshMainRef fetch', () => {
     const { runner, fetchCount } = fakeRunner([lockRace, lockRace, lockRace, lockRace])
     await expect(freshMainRef('/repo-exhausted', runner)).rejects.toThrow(`Could not fetch origin — ${LOCK_RACE_STDERR}`)
     expect(fetchCount()).toBe(3)
+    expect(retryDelays()).toEqual([250, 750])
   })
 
   it('fails at once on any other fetch error', async () => {
@@ -147,6 +156,7 @@ describe('freshMainRef fetch', () => {
     const { runner, fetchCount } = fakeRunner([timedOutFetch(), refLockRace, refLockRace])
     await expect(freshMainRef('/repo-timeout-then-race', runner)).resolves.toBe('origin/main')
     expect(fetchCount()).toBe(4)
+    expect(retryDelays()).toEqual([250, 750])
   })
 
   it('#383 allows one timeout retry even with ref-lock races in between', async () => {

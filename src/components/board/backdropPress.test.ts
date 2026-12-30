@@ -12,7 +12,7 @@ const setup = () => {
   const { notePressTarget, closeIfPressStartedOnBackdrop } = useBackdropPress()
   backdrop.addEventListener('pointerdown', (event) => notePressTarget(event as PointerEvent))
   backdrop.addEventListener('click', (event) => closeIfPressStartedOnBackdrop(event, close))
-  const press = (target: HTMLElement) => target.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+  const press = (target: HTMLElement) => target.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }))
   const click = (target: HTMLElement) => target.dispatchEvent(new MouseEvent('click', { bubbles: true }))
   return { backdrop, stepZone, modalButton, close, press, click }
 }
@@ -31,6 +31,21 @@ describe('useBackdropPress', () => {
     const { backdrop, modalButton, close, press, click } = setup()
     press(backdrop)
     click(modalButton)
+    expect(close).not.toHaveBeenCalled()
+  })
+
+  it('stays open when a press inside the modal is released over the backdrop', () => {
+    const { backdrop, modalButton, close, press, click } = setup()
+    press(modalButton)
+    click(backdrop)
+    expect(close).not.toHaveBeenCalled()
+  })
+
+  it('stays open when the press on the backdrop was taken by an edge resize', () => {
+    const { backdrop, close, press, click } = setup()
+    backdrop.addEventListener('pointerdown', (event) => event.preventDefault(), true)
+    press(backdrop)
+    click(backdrop)
     expect(close).not.toHaveBeenCalled()
   })
 })

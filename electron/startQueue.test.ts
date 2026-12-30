@@ -28,7 +28,9 @@ const setUp = (startLimit = 3) => {
     const turns = () => [...new Set(events.filter(({ kind }) => kind === 'turn').map(({ ticketId }) => ticketId))]
     const removed = () => events.filter(({ kind }) => kind === 'removed').map(({ ticketId }) => ticketId)
     const report = (number: number, outcome: 'launched' | 'ended' | 'postponed') => queue.report(id, entry(number), outcome)
-    return { join: (joining: StartQueueEntry[]) => queue.join(owner, joining), turns, removed, report, close: () => closeWindow() }
+    const turnCount = () => events.filter(({ kind }) => kind === 'turn').length
+    const runByHand = () => events.filter(({ kind }) => kind === 'run-by-hand').map(({ ticketId }) => ticketId)
+    return { join: (joining: StartQueueEntry[]) => queue.join(owner, joining), turns, turnCount, removed, runByHand, report, close: () => closeWindow() }
   }
   return { queue, settings, upSessions, openWindow }
 }
@@ -173,6 +175,26 @@ describe('start queue (#403)', () => {
     expect(window.removed()).toEqual(['t2'])
     window.report(1, 'ended')
     expect(window.turns()).toEqual(['t1', 't3'])
+  })
+
+  it('tells the window that queued a ticket when it was run by hand instead', () => {
+    const { queue, openWindow } = setUp(1)
+    const window = openWindow()
+    window.join(entries(2))
+    expect(queue.leave({ ...entry(2), isRunByHand: true })).toBe('left')
+    expect(window.runByHand()).toEqual(['t2'])
+    expect(window.removed()).toEqual([])
+  })
+
+  it('repeats a turn on every check until the window answers it', async () => {
+    const { openWindow } = setUp(1)
+    const window = openWindow()
+    window.join(entries(1))
+    await pass(2 * UP_CHECK_INTERVAL_MS)
+    expect(window.turnCount()).toBe(3)
+    window.report(1, 'launched')
+    await pass(2 * UP_CHECK_INTERVAL_MS)
+    expect(window.turnCount()).toBe(3)
   })
 
   it('does not take out a ticket whose turn came', () => {

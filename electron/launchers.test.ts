@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createGhosttyLauncher, createWindowPerGroupLauncher, ghosttyWindowKey, groupTabsByTitle } from './launchers.js'
+import { createGhosttyLauncher, createWindowPerGroupLauncher, groupTabsByTitle } from './launchers.js'
 import { orchestratorTabTitle } from '../src/shared/orchestrator.js'
 import type { SessionWindowGroup, TerminalTab } from '../src/shared/projectTypes.js'
 
@@ -37,18 +37,6 @@ const fakeGhostty = (initialSpaceId: number | null = 7) => {
   return { launch, launches, switchSpace }
 }
 
-describe('ghosttyWindowKey', () => {
-  it('keys a window by project, Space and group', () => {
-    expect(ghosttyWindowKey('/repo', 7, 'ticket')).toBe('/repo|7|ticket')
-    expect(ghosttyWindowKey('/repo', 7, 'orchestrator')).toBe('/repo|7|orchestrator')
-    expect(ghosttyWindowKey('/repo', 7, 'lead')).toBe('/repo|7|lead')
-  })
-
-  it('keys an unreadable Space as none', () => {
-    expect(ghosttyWindowKey('/repo', null, 'ticket')).toBe('/repo|none|ticket')
-  })
-})
-
 describe('createGhosttyLauncher', () => {
   it('opens ticket and orchestrator tabs of one launch in separate windows', async () => {
     const ghostty = fakeGhostty()
@@ -83,10 +71,19 @@ describe('createGhosttyLauncher', () => {
     expect(ghostty.launches.map(reusedWindowIdOf)).toEqual(['', '', 'window-1'])
   })
 
-  it('skips the orchestrator run when a launch has only ticket tabs', async () => {
-    const ghostty = fakeGhostty()
+  it('reuses a window while the Space cannot be read, apart from the ones on a known Space', async () => {
+    const ghostty = fakeGhostty(null)
     await ghostty.launch('/repo', ticketWindow)
-    expect(ghostty.launches).toHaveLength(1)
+    await ghostty.launch('/repo', ticketWindow)
+    ghostty.switchSpace(7)
+    await ghostty.launch('/repo', ticketWindow)
+    expect(ghostty.launches.map(reusedWindowIdOf)).toEqual(['', 'window-1', ''])
+  })
+
+  it('puts two launches made at once into one window (#53)', async () => {
+    const ghostty = fakeGhostty()
+    await Promise.all([ghostty.launch('/repo', ticketWindow), ghostty.launch('/repo', ticketWindow)])
+    expect(ghostty.launches.map(reusedWindowIdOf)).toEqual(['', 'window-1'])
   })
 
   it('adds a later handoff to the window tickets share with the orchestrator', async () => {
