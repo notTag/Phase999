@@ -13,7 +13,7 @@ const FIRST_MOVE = 'idea'
 const LAST_LANE = laneById('in-production')
 const evalCase = { ...loadCases()[0], expect: { endLane: LAST_LANE.id, moves: 2, fields: { branch_name: 'changed' as const } } }
 const ticketId = ticketFromCase(evalCase).id
-const agentRun = { succeeded: true, finalMessage: 'done', trajectory: [] }
+const agentRun = { lanePrompt: '', succeeded: true, finalMessage: 'done', trajectory: [] }
 
 const portOf = ({ tracker }: Sandbox) => {
   const launcher = readFileSync(tracker.promptTracker.cliPath ?? '', 'utf8')
