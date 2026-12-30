@@ -104,6 +104,8 @@ export const webBridge = {
   createTicket: (projectPath, ticket) => invoke('ticket:create', { projectPath, ticket }),
   updateTicket: (id, patch) => invoke('ticket:update', { id, patch }),
   settleTicketWait: (id, awaited, remaining) => invoke('ticket:settle-wait', { id, awaited, remaining }),
+  claimStartRequest: (id, requestId) => invoke('ticket:claim-start-request', { id, requestId }),
+  saveStartRefusal: (id, refusal) => invoke('ticket:save-start-refusal', { id, refusal }),
   deleteTicket: (id) => invoke('ticket:delete', { id }),
   pickTicketImages,
   saveTicketImageBytes,

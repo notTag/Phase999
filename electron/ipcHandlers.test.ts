@@ -1188,6 +1188,33 @@ describe('Auto Run keeps the window in front of Ghostty (#290)', () => {
   })
 })
 
+describe('#441 start request handlers', () => {
+  const startRequest = { id: 'request', laneId: 'review' }
+  const refusal = { ...startRequest, reason: 'The branch is in use' }
+
+  const setUpTicket = async () => {
+    const { call, sourcePath } = await setUp()
+    const ticket = { id: 'ticket', laneId: 'review', title: 'Ticket', description: '', createdAt: '2026-01-01T00:00:00.000Z' }
+    await call('ticket:create', { projectPath: sourcePath, ticket })
+    return call
+  }
+
+  it('claim a request once, then save its refusal', async () => {
+    const call = await setUpTicket()
+    await call('ticket:update', { id: 'ticket', patch: { startRequest } })
+    expect(await call('ticket:save-start-refusal', { id: 'ticket', refusal })).toBeNull()
+    expect(await call('ticket:claim-start-request', { id: 'ticket', requestId: 'request' })).toMatchObject({ id: 'ticket' })
+    expect(await call('ticket:claim-start-request', { id: 'ticket', requestId: 'request' })).toBeNull()
+    expect(await call('ticket:save-start-refusal', { id: 'ticket', refusal })).toMatchObject({ startRefusal: refusal })
+  })
+
+  it('refuse a claim without a request id and a refusal without a reason', async () => {
+    const call = await setUpTicket()
+    await expect(call('ticket:claim-start-request', { id: 'ticket' })).rejects.toThrow('Invalid start request claim payload.')
+    await expect(call('ticket:save-start-refusal', { id: 'ticket', refusal: startRequest })).rejects.toThrow('Invalid start refusal payload.')
+  })
+})
+
 describe('project:update-lead-orchestrator-settings', () => {
   it('saves a valid patch on its own board only', async () => {
     const { call, sourcePath, targetPath } = await setUp()

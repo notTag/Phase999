@@ -32,17 +32,19 @@ type lane struct {
 }
 
 type ticket struct {
-	ID               string  `json:"id"`
-	Number           int64   `json:"number"`
-	Title            string  `json:"title"`
-	LaneID           string  `json:"laneId"`
-	MoveToLaneID     string  `json:"moveToLaneId"`
-	BranchName       *string `json:"branchName"`
-	WorktreePath     *string `json:"worktreePath"`
-	PullRequestURL   *string `json:"pullRequestUrl"`
-	PullRequestState *string `json:"pullRequestState"`
-	FullAuto         bool    `json:"fullAuto"`
-	UpdatedAt        *string `json:"updatedAt"`
+	ID               string          `json:"id"`
+	Number           int64           `json:"number"`
+	Title            string          `json:"title"`
+	LaneID           string          `json:"laneId"`
+	MoveToLaneID     string          `json:"moveToLaneId"`
+	BranchName       *string         `json:"branchName"`
+	WorktreePath     *string         `json:"worktreePath"`
+	PullRequestURL   *string         `json:"pullRequestUrl"`
+	PullRequestState *string         `json:"pullRequestState"`
+	FullAuto         bool            `json:"fullAuto"`
+	UpdatedAt        *string         `json:"updatedAt"`
+	StartRequest     json.RawMessage `json:"startRequest"`
+	StartRefusal     json.RawMessage `json:"startRefusal"`
 	NextLaneRules    []struct {
 		Rule   string `json:"rule"`
 		LaneID string `json:"laneId"`
@@ -50,19 +52,21 @@ type ticket struct {
 }
 
 type summary struct {
-	Number           int64   `json:"number"`
-	ID               string  `json:"id"`
-	Title            string  `json:"title"`
-	LaneID           string  `json:"laneId"`
-	LaneName         *string `json:"laneName"`
-	NextLaneID       *string `json:"nextLaneId"`
-	NextLaneName     *string `json:"nextLaneName"`
-	BranchName       *string `json:"branchName"`
-	WorktreePath     *string `json:"worktreePath"`
-	PullRequestURL   *string `json:"pullRequestUrl"`
-	PullRequestState *string `json:"pullRequestState"`
-	FullAuto         bool    `json:"fullAuto"`
-	UpdatedAt        *string `json:"updatedAt"`
+	Number           int64           `json:"number"`
+	ID               string          `json:"id"`
+	Title            string          `json:"title"`
+	LaneID           string          `json:"laneId"`
+	LaneName         *string         `json:"laneName"`
+	NextLaneID       *string         `json:"nextLaneId"`
+	NextLaneName     *string         `json:"nextLaneName"`
+	BranchName       *string         `json:"branchName"`
+	WorktreePath     *string         `json:"worktreePath"`
+	PullRequestURL   *string         `json:"pullRequestUrl"`
+	PullRequestState *string         `json:"pullRequestState"`
+	FullAuto         bool            `json:"fullAuto"`
+	UpdatedAt        *string         `json:"updatedAt"`
+	StartRequest     json.RawMessage `json:"startRequest"`
+	StartRefusal     json.RawMessage `json:"startRefusal"`
 }
 
 type movedSummary struct {
@@ -74,6 +78,7 @@ type movedSummary struct {
 var summaryFields = []string{
 	"id", "number", "title", "laneId", "moveToLaneId", "branchName", "worktreePath",
 	"pullRequestUrl", "pullRequestState", "fullAuto", "updatedAt", "nextLaneRules",
+	"startRequest", "startRefusal",
 }
 
 func openBoard(ctx context.Context, client client, projectPath, attachmentsRoot string) (board, error) {
@@ -175,6 +180,8 @@ func (board board) summaryOf(ticket ticket) summary {
 		PullRequestState: ticket.PullRequestState,
 		FullAuto:         ticket.FullAuto,
 		UpdatedAt:        ticket.UpdatedAt,
+		StartRequest:     ticket.StartRequest,
+		StartRefusal:     ticket.StartRefusal,
 	}
 	if nextLaneID != nil {
 		summary.NextLaneName = board.laneNameOf(*nextLaneID)
