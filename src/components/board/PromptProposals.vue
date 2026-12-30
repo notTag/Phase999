@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import { lockedControl } from '@/components/lockedAttributes'
-import { phase999Api } from '@/services/phase999Api'
 import {
-  boardLanesWithUnassigned,
   dismissPromptProposal,
   laneRunner,
   laneUsesAppDefaultPrompt,
@@ -22,14 +20,13 @@ import {
   hasUnappliedChange,
   isProposalWaiting,
   promptChangeState,
-  sortPromptProposals,
   type DiffLineKind,
   type PromptChange,
   type PromptChangeState,
-  type PromptProposal,
-  type PromptProposalFile
+  type PromptProposal
 } from '@/shared/promptProposals'
 import { useBoardContext } from './boardContext'
+import { usePromptProposals } from './usePromptProposals'
 
 const COPIED_LABEL_MS = 2000
 const PROMPT_LABELS: Record<LaneMarkdownKind, string> = { agent: 'Agent prompt', orchestrator: 'Orchestrator prompt' }
@@ -54,18 +51,7 @@ const props = defineProps<{
 
 const { projectPath, board, preferences, savePreferences } = useBoardContext()
 
-const files = ref<PromptProposalFile[]>([])
-onMounted(async () => {
-  try {
-    files.value = await phase999Api.promptProposals(projectPath.value)
-  } catch (error) {
-    console.warn('Could not read prompt proposals', error)
-  }
-})
-
-const knownLaneIds = computed(() => boardLanesWithUnassigned(board.value).map((lane) => lane.id))
-const sortedProposals = computed(() => sortPromptProposals(files.value, knownLaneIds.value))
-const dismissedKeys = computed(() => preferences.value.dismissedPromptProposals ?? [])
+const { files, sortedProposals, dismissedKeys } = usePromptProposals({ projectPath, board, preferences })
 const unappliedProposals = computed(() =>
   sortedProposals.value.proposals.filter(
     (proposal) => proposal.laneId === props.lane.id && hasUnappliedChange(proposal, props.prompts[proposal.kind])

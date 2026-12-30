@@ -95,5 +95,10 @@ By the PRD agent, from the code:
 By the Design agent:
 - **On ⚙, not a button of its own:** both would open the same settings, and a fourth button leaves no room for the name in a narrow lane
 
+By the In Development agent:
+- **Closing settings always focuses that lane's ⚙:** also when no marker was there, so the keyboard position doesn't depend on proposals
+- **An older read may show until a newer one ends:** it never replaces a newer one, and nothing is lost when the newer one fails
+- **API backend checked by code only:** the marker uses the same saved lanes and preferences on both backends, and the files come from local git
+
 ## Open questions
 None

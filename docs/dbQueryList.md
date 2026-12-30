@@ -10795,3 +10795,26 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## Ticket #440, In Development lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `e33ac325-89d1-4a77-917a-c66b3d130084`.
+```sql
+.backup '<test app scratch>/userdata/phase999.sqlite'  -- by `bun run test-app`
+SELECT count(*) FROM tickets;  -- by `bun run test-app`
+SELECT number, lane_id, move_to_lane_id, updated_at, branch_name, pull_request_url FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id, pull_request_url;
+PRAGMA integrity_check;
+```
+
+Test app's own database, a scratch copy that was deleted afterwards. The app also wrote lane prompts, preferences and projects to it through its own code.
+```sql
+PRAGMA integrity_check;
+SELECT count(*) FROM tickets;
+BEGIN; DELETE FROM user_paths WHERE kind='scan'; INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<scratch>/projects' FROM users; COMMIT;
+SELECT path, name FROM projects WHERE path LIKE '%test-board%';
+SELECT project_path, id, name, length(agent_prompt) FROM swim_lanes WHERE project_path LIKE '%test-board%';
+PRAGMA table_info(swim_lanes);
+```

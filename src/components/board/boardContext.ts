@@ -118,6 +118,8 @@ export const useBoardContext = () => {
     projectName: projectName.value
   })
 
+  const appDefaultOrchestratorPromptFor = (lane: SwimLane) => orchestratorContextFor(autoRunTerminal(lane)).appDefaultPrompt
+
   return {
     store,
     openInStore,
@@ -146,6 +148,7 @@ export const useBoardContext = () => {
     promptContext,
     autoRunTerminal,
     autoRunAgent,
-    orchestratorContextFor
+    orchestratorContextFor,
+    appDefaultOrchestratorPromptFor
   }
 }
