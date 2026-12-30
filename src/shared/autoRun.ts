@@ -1,4 +1,4 @@
-import type { SwimLane, Ticket, TicketAgentRun } from './tickets.js'
+import { isScriptRun, type SwimLane, type Ticket, type TicketAgentRun } from './tickets.js'
 import {
   type Agent,
   type TicketPromptContext,
@@ -189,10 +189,19 @@ export const autoRunStartPicks = (
 // Long enough for a real terminal run to be well under way; past it, a tab
 // nobody can see is presumed gone.
 export const STALE_RUN_MS = 45 * 60 * 1000
+export const SESSION_START_GRACE_MS = 3 * 60 * 1000
 export const HERMES_EXIT_GRACE_MS = 60 * 1000
 
 export type TabLiveness = 'alive' | 'gone' | 'unknown'
 export type TabFocusResult = 'focused' | 'not-found' | 'unsupported'
+
+export type TabFind = { outcome: 'found'; reference: string } | { outcome: 'not-found' | 'ambiguous' | 'split-panes' }
+
+export interface TabClose {
+  outcome: 'closed' | 'not-ended' | 'in-use' | 'still-open' | 'needs-accessibility'
+  isStillRunning?: boolean
+  error?: string
+}
 
 // Sent by main when a headless run hit a transient failure and is about to retry.
 export interface AgentRetryEvent {
@@ -240,17 +249,29 @@ const runIsOver = (
   ticket: Ticket,
   livenessByTicketId: Record<string, TabLiveness>,
   now: number,
-  appStartedAt: number
+  appStartedAt: number,
+  livenessBySessionId: Record<string, TabLiveness>
 ): boolean => {
   const run = ticket.agentRun as TicketAgentRun
   const startedAt = Date.parse(run.startedAt ?? run.at)
   const startedBeforeApp = startedAt < appStartedAt
   const age = now - startedAt
   const isStale = age > STALE_RUN_MS
+  if (isScriptRun(run)) return false
   if (run.mode !== 'terminal') return startedBeforeApp
+  const sessionLiveness = livenessBySessionId[run.sessionId ?? ''] ?? 'unknown'
+  if (sessionLiveness === 'alive') return false
+  if (sessionLiveness === 'gone') {
+    const launchedAt = Date.parse(run.launchedAt ?? run.startedAt ?? run.at)
+    return now - launchedAt > SESSION_START_GRACE_MS
+  }
   const liveness = livenessByTicketId[ticket.id] ?? 'unknown'
   if (liveness === 'alive') return false
-  if (liveness === 'gone') return startedBeforeApp || isStale || (run.agentId === 'hermes' && age > HERMES_EXIT_GRACE_MS)
+  if (liveness === 'gone') {
+    const timeSinceLaunch = run.launchedAt === undefined ? 0 : now - Date.parse(run.launchedAt)
+    const hermesExited = run.agentId === 'hermes' && timeSinceLaunch > HERMES_EXIT_GRACE_MS
+    return startedBeforeApp || isStale || hermesExited
+  }
   return isStale
 }
 
@@ -258,8 +279,11 @@ export const runsToInterrupt = (
   tickets: Ticket[],
   livenessByTicketId: Record<string, TabLiveness>,
   now: number,
-  appStartedAt: number
-): Ticket[] => runningAgentRuns(tickets).filter((ticket) => runIsOver(ticket, livenessByTicketId, now, appStartedAt))
+  appStartedAt: number,
+  livenessBySessionId: Record<string, TabLiveness> = {}
+): Ticket[] => runningAgentRuns(tickets).filter((ticket) =>
+  runIsOver(ticket, livenessByTicketId, now, appStartedAt, livenessBySessionId)
+)
 
 export const leftLaneAgentRuns = (tickets: Ticket[]): Ticket[] =>
   tickets.filter((ticket) => ticket.agentRun?.status === 'running' && ticket.agentRun.laneId !== ticket.laneId)
@@ -268,8 +292,11 @@ export const runsToCloseOut = (
   tickets: Ticket[],
   livenessByTicketId: Record<string, TabLiveness>,
   now: number,
-  appStartedAt: number
-): Ticket[] => leftLaneAgentRuns(tickets).filter((ticket) => runIsOver(ticket, livenessByTicketId, now, appStartedAt))
+  appStartedAt: number,
+  livenessBySessionId: Record<string, TabLiveness> = {}
+): Ticket[] => leftLaneAgentRuns(tickets).filter((ticket) =>
+  runIsOver(ticket, livenessByTicketId, now, appStartedAt, livenessBySessionId)
+)
 
 // Enough of the title to recognise the ticket; the number already identifies it.
 const BRANCH_SLUG_WORD_COUNT = 3
@@ -325,6 +352,7 @@ const ticketTabTitleWithoutSession = (
 export interface TerminalTab {
   title?: string
   command: string
+  staysOpen?: boolean
 }
 
 export const homeRelativeRemotePath = (remotePath: string) => (remotePath.startsWith('~/') ? remotePath.slice(2) || '.' : remotePath)
@@ -361,6 +389,8 @@ export interface HeadlessOrchestratorRun {
   status: HeadlessOrchestratorStatus
   output: string
   host?: string
+  runner?: 'script'
+  runId?: string
 }
 
 export interface BackgroundAgentLaunch {
@@ -385,6 +415,7 @@ export interface AutoRunLaunchEntry {
   launch: AutoRunTicketLaunch
   agentId?: string
   sessionId?: string
+  scriptRunId?: string
 }
 
 // With worktrees on, the branch goes into the ticket before its prompt is
@@ -437,6 +468,13 @@ export const buildAutoRunLaunch = (
   return { ticket, launch, agentId: agent.id, sessionId }
 }
 
+export const buildScriptLaunch = (ticket: Ticket, lane: SwimLane): AutoRunLaunchEntry => {
+  const scriptRunId = crypto.randomUUID()
+  const title = ticketTabTitle(ticket, lane, scriptRunId)
+  const launch = { number: ticket.number, branchName: ticketBranchName(ticket), command: '', title }
+  return { ticket, launch, scriptRunId }
+}
+
 export const launchOnMachine = (entry: AutoRunLaunchEntry, machineRef: string): AutoRunLaunchEntry =>
   isRemoteMachine(machineRef) ? { ...entry, launch: { ...entry.launch, machine: machineRef } } : entry
 
@@ -472,7 +510,8 @@ export const splitRunnable = (
 export const skippedRunsNotice = (skipped: Ticket[], laneName: string): string | null => {
   if (skipped.length === 0) return null
   const ticketNumbers = skipped.map((ticket) => `#${ticket.number}`).join(', ')
-  return `Skipped ${ticketNumbers}: agent already running in ${laneName}`
+  const runnerWord = skipped.every((ticket) => isScriptRun(ticket.agentRun)) ? 'script' : 'agent'
+  return `Skipped ${ticketNumbers}: ${runnerWord} already running in ${laneName}`
 }
 
 export const joinNotices = (...notices: (string | null)[]): string | null => {
@@ -498,3 +537,16 @@ export const carriedTicketIds = (
   selectedTicketIds: ReadonlySet<string>,
   visibleTickets: Ticket[]
 ): string[] => carriedTickets(draggedTicketId, selectedTicketIds, visibleTickets).map((ticket) => ticket.id)
+
+export const ticketIdsInRange = (
+  laneTicketIds: string[],
+  anchorId: string | null,
+  clickedId: string
+): string[] => {
+  const anchorIndex = anchorId === null ? -1 : laneTicketIds.indexOf(anchorId)
+  const clickedIndex = laneTicketIds.indexOf(clickedId)
+  if (anchorIndex === -1 || clickedIndex === -1) return [clickedId]
+  const firstIndex = Math.min(anchorIndex, clickedIndex)
+  const lastIndex = Math.max(anchorIndex, clickedIndex)
+  return laneTicketIds.slice(firstIndex, lastIndex + 1)
+}

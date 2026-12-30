@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 
-import { GITHUB_UNREACHABLE_MESSAGE, type MachineSettings, type ScanProgress } from '@/shared/projectTypes'
+import type { TicketTracker } from '@/shared/agents'
+import { GITHUB_UNREACHABLE_MESSAGE, type MachineSettings, type ScanProgress, type ScriptOutcome, type ScriptRunRef, type TabLiveness } from '@/shared/projectTypes'
 
 export const api = {
   getProjectState: vi.fn(),
@@ -11,12 +12,14 @@ export const api = {
   cancelScan: vi.fn(async () => undefined),
   createTicket: vi.fn(),
   updateTicket: vi.fn(),
+  settleTicketWait: vi.fn(),
   deleteTicket: vi.fn(),
   createLane: vi.fn(),
   updateLane: vi.fn(),
   reorderLanes: vi.fn(),
   deleteLane: vi.fn(),
   updateProject: vi.fn(),
+  createProject: vi.fn(),
   autoRunLane: vi.fn(),
   openProjectIn: vi.fn(),
   listMachines: vi.fn(async (): Promise<MachineSettings> => ({ machines: [], sshConfigPath: '', configHosts: [], remoteRepoPaths: {} })),
@@ -27,13 +30,20 @@ export const api = {
   startBackgroundAgent: vi.fn(),
   stopBackgroundAgent: vi.fn(),
   killTicketAgentRun: vi.fn(),
+  agentSessionsAlive: vi.fn(async (sessionIds: string[]): Promise<TabLiveness[]> => sessionIds.map(() => 'unknown')),
   runningBackgroundAgents: vi.fn(async (): Promise<string[]> => []),
   prepareTicketWorktrees: vi.fn(),
+  laneScriptRefusal: vi.fn(async (): Promise<string | null> => null),
+  runLaneScript: vi.fn(),
+  stopLaneScript: vi.fn(),
+  scriptOutcomes: vi.fn(async (runs: ScriptRunRef[]): Promise<ScriptOutcome[]> => runs.map(() => 'gone')),
   fetchProjectGithubIssues: vi.fn(),
   fetchTicketPullRequest: vi.fn(),
   appStartedAt: vi.fn(async () => '2026-01-02T12:00:00.000Z'),
-  getDatabasePath: vi.fn(async () => '/tmp/x y/phase999.sqlite'),
+  getTicketTracker: vi.fn(async (): Promise<TicketTracker> => ({ databasePath: '/tmp/x y/phase999.sqlite' })),
   terminalTabsAlive: vi.fn(),
+  findTerminalTab: vi.fn(),
+  closeTerminalTab: vi.fn(),
   readLaneMarkdownContext: vi.fn(),
   ensureLaneMarkdownFiles: vi.fn(),
   activateWorkflow: vi.fn(),

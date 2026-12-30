@@ -1,8 +1,11 @@
 import type { SwimLane } from './tickets.js'
-import { type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } from './board.js'
-import { isFullAuto, laneHasAgentWork, promptRules, rulesToPrompt, standingAnswersSection, withGlobalRules } from './moveRules.js'
-import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext, withDatabasePathReplaced, withLiveDatabasePath } from './agents.js'
+import { type BoardVariable, type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } from './board.js'
+import { isFullAuto, laneHasAgentWork, promptRules, rulesToPrompt, withGlobalRules } from './moveRules.js'
+import { type Agent, type LaneMarkdownContext, type TicketTracker, agentShellCommand, filledMarkdownContext, filledStandingAnswersSection, fillTokens, fillVariables, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, trackerCliCommand, trackerCliNotice, trackerDatabaseReference, withAdditionalContext, withDatabasePathReplaced } from './agents.js'
+import { DEFAULT_HOLD_LANE_ID } from './ticketWaits.js'
 import { plural } from './github.js'
+import { laneRunner } from './laneRunner.js'
+import { RELEASE_LANE_ID } from './release.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
 import { type AutoRunLaunchEntry, type HeadlessOrchestratorLaunch, type TerminalTab, HEADLESS_AUTO_RUN_ID, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
 
@@ -163,7 +166,7 @@ export interface MachinePlacement {
   ticketHost?: string
 }
 
-export interface OrchestratorPromptContext {
+export interface OrchestratorPromptContext extends TicketTracker {
   projectPath: string
   projectName?: string
   // Every lane a ticket can reach, the unassigned one included.
@@ -172,11 +175,12 @@ export interface OrchestratorPromptContext {
   terminalLabel: string
   additionalContext?: LaneMarkdownContext
   lanesWithAgentFileText?: string[]
-  databasePath?: string
   placement?: MachinePlacement
   appDefaultPrompt: string
   globalRules?: string[]
   standingAnswers?: string[]
+  ticketsRunScripts?: boolean
+  variables?: BoardVariable[]
 }
 
 const THIS_MAC = 'this Mac'
@@ -199,18 +203,20 @@ const reachableFromOrchestrator = (placement: MachinePlacement | undefined): str
 
 const yesNo = (fact: boolean): string => (fact ? 'yes' : 'no')
 
-export const placementFacts = (placement: MachinePlacement | undefined, terminalLabel: string): string => {
+export const placementFacts = (placement: MachinePlacement | undefined, terminalLabel: string, cliPath?: string): string => {
   const orchestratorMachine = machineName(placement?.orchestratorHost)
   const ticketMachine = machineName(placement?.ticketHost)
   const sharesMachine = orchestratorMachine === ticketMachine
   const ticketsAreLocal = !placement?.ticketHost
+  const trackerName = cliPath ? "Ticket tracker (its CLI, on the user's Mac)" : "Ticket DB (sqlite at the app's path)"
+  const writtenTracker = cliPath ? 'to the ticket tracker' : 'the ticket DB'
   return [
     `Orchestrator machine: ${orchestratorMachine}`,
     `Ticket agents machine: ${ticketMachine}`,
-    `Ticket DB (sqlite at the app's path): ${reachableFromOrchestrator(placement)}`,
+    `${trackerName}: ${reachableFromOrchestrator(placement)}`,
     `Ticket agents can message you: ${yesNo(sharesMachine)}`,
     `Tab list/close in ${terminalLabel}: ${reachableFromOrchestrator(placement)}`,
-    `Ticket agents can write the ticket DB: ${yesNo(ticketsAreLocal)}`
+    `Ticket agents can write ${writtenTracker}: ${yesNo(ticketsAreLocal)}`
   ].join('\n')
 }
 
@@ -221,16 +227,18 @@ export const orchestratorPromptContext = (
   projectPath: string,
   terminal: { id: string; label: string },
   appDefaultPrompt: string,
-  databasePath?: string
+  tracker: TicketTracker = {}
 ): OrchestratorPromptContext => ({
   projectPath,
   lanes: boardLanesWithUnassigned(board),
   terminalId: terminal.id,
   terminalLabel: terminal.label,
-  databasePath,
+  databasePath: tracker.databasePath,
+  cliPath: tracker.cliPath,
   appDefaultPrompt,
   globalRules: board.globalOrchestratorRules,
-  standingAnswers: board.standingAnswers
+  standingAnswers: board.standingAnswers,
+  variables: board.variables
 })
 
 // Warp tabs exit with their agent (`; exit`, warpTabConfigToml), so ending the
@@ -244,18 +252,54 @@ const WARP_NO_SESSION_NOTE = ' — no session id: report its agent as unknown an
 
 const FOLLOWED_TICKETS_PLACEHOLDER = '<FOLLOWED>'
 
-const watchedTicketsWhere = (projectPath: string, laneId: string): string => {
-  const laneLiteral = sqlStringLiteral(laneId)
-  const runningInLane = `(lane_id = ${laneLiteral} AND json_extract(agent_run_json, '$.laneId') = ${laneLiteral})`
-  return `WHERE project_path = ${sqlStringLiteral(projectPath)} AND (${runningInLane} OR number IN (${FOLLOWED_TICKETS_PLACEHOLDER}));`
+const startedInLane = (laneId: string): string => `json_extract(agent_run_json, '$.laneId') = ${sqlStringLiteral(laneId)}`
+
+const laneTicketsWhere = (projectPath: string, laneId: string, belongsToLane: string): string => {
+  const watchedInLane = `(lane_id = ${sqlStringLiteral(laneId)} AND ${belongsToLane})`
+  return `WHERE project_path = ${sqlStringLiteral(projectPath)} AND (${watchedInLane} OR number IN (${FOLLOWED_TICKETS_PLACEHOLDER}));`
 }
 
+const watchedTicketsWhere = (projectPath: string, laneId: string): string => {
+  const startedOrMerged = `(${startedInLane(laneId)} OR pull_request_state = 'merged')`
+  const belongsToLane = laneId === RELEASE_LANE_ID ? startedOrMerged : startedInLane(laneId)
+  return laneTicketsWhere(projectPath, laneId, belongsToLane)
+}
+
+const watchedTicketsSqlQuery = (context: OrchestratorPromptContext, laneId: string, columns: string): string => {
+  const sql = [`SELECT ${columns} FROM tickets`, watchedTicketsWhere(context.projectPath, laneId)].join(' ')
+  return `sqlite3 -readonly ${quotedTrackerDatabasePath(context.databasePath)} ${shellQuote(sql)}`
+}
+
+const NO_FOLLOWED_TICKETS_NOTE = `With no followed tickets, leave out --numbers '${FOLLOWED_TICKETS_PLACEHOLDER}'.`
+
+const RELEASE_LANE_CLI_NOTE =
+  'That command misses merged tickets whose agent never ran here. This one lists every ticket in this lane; from it, add only those whose pullRequestState is merged:'
+
+const watchedTicketsCliQuery = (cliPath: string, projectPath: string, laneId: string, fields: string): string => {
+  const watchedOptions = { 'watch-lane': laneId, numbers: FOLLOWED_TICKETS_PLACEHOLDER, fields }
+  const watchedLines = [trackerCliCommand(cliPath, 'ticket list', projectPath, watchedOptions), NO_FOLLOWED_TICKETS_NOTE]
+  if (laneId !== RELEASE_LANE_ID) return watchedLines.join('\n')
+  const laneOptions = { lane: laneId, fields: `${fields},pullRequestState` }
+  return [...watchedLines, RELEASE_LANE_CLI_NOTE, trackerCliCommand(cliPath, 'ticket list', projectPath, laneOptions)].join('\n')
+}
+
+const watchedTicketsQuery = (
+  context: OrchestratorPromptContext,
+  laneId: string,
+  { columns, fields }: { columns: string; fields: string }
+): string =>
+  context.cliPath
+    ? watchedTicketsCliQuery(context.cliPath, context.projectPath, laneId, fields)
+    : watchedTicketsSqlQuery(context, laneId, columns)
+
+const MERGED_WITHOUT_RUN_NOTE =
+  'This lane also lists merged tickets whose agent never ran here. They have no tab or running agent, and that alone is never a reason to report them as needing the user.'
+
 const warpTabSection = (context: OrchestratorPromptContext, laneId: string): string => {
-  const handoffSql = [
-    "SELECT number, id, json_extract(agent_run_json, '$.laneId'), json_extract(agent_run_json, '$.sessionId') FROM tickets",
-    watchedTicketsWhere(context.projectPath, laneId)
-  ].join(' ')
-  const handoffQuery = `sqlite3 -readonly ${quotedTrackerDatabasePath(context.databasePath)} ${shellQuote(handoffSql)}`
+  const handoffQuery = watchedTicketsQuery(context, laneId, {
+    columns: "number, id, json_extract(agent_run_json, '$.laneId'), json_extract(agent_run_json, '$.sessionId')",
+    fields: 'number,id,agentRun.laneId,agentRun.sessionId'
+  })
   return [
     'Warp tabs are found by their agent\'s session id, not by tab title. Each ticket tab closes itself when its agent exits.',
     'This lane\'s session id is the "session <uuid>" on the ticket\'s line above. A handoff tab\'s session id (number, ticket id, lane id, session id; use it only when that lane id is not this lane). Each new handoff overwrites the last one\'s, so note every handoff session id the first time you see it:',
@@ -272,11 +316,10 @@ const warpTabSection = (context: OrchestratorPromptContext, laneId: string): str
 }
 
 const headlessSection = (context: OrchestratorPromptContext, laneId: string): string => {
-  const runStatusSql = [
-    "SELECT number, id, lane_id, json_extract(agent_run_json, '$.laneId'), json_extract(agent_run_json, '$.status') FROM tickets",
-    watchedTicketsWhere(context.projectPath, laneId)
-  ].join(' ')
-  const runStatusQuery = `sqlite3 -readonly ${quotedTrackerDatabasePath(context.databasePath)} ${shellQuote(runStatusSql)}`
+  const runStatusQuery = watchedTicketsQuery(context, laneId, {
+    columns: "number, id, lane_id, json_extract(agent_run_json, '$.laneId'), json_extract(agent_run_json, '$.status')",
+    fields: 'number,id,laneId,agentRun.laneId,agentRun.status'
+  })
   return [
     'Headless run: there are no tabs. Each ticket agent runs in the background under the session name listed above, and SendMessage reaches it only while it runs.',
     "A ticket's agent is running while its run's lane id is this lane and its status is running (number, ticket id, lane id, run lane id, run status):",
@@ -371,11 +414,11 @@ const ORCHESTRATOR_TOKEN_MEANINGS: Record<keyof typeof ORCHESTRATOR_PROMPT_TOKEN
   laneId: "this lane's id",
   orchestratorName: "this lane and board's orchestrator session name, e.g. for a ListAgents duplicate check",
   pollStep: "Loop step 1, from the lane's Orchestrator poll setting",
-  databasePath: 'the shell-quoted path of the database the app opened',
+  databasePath: "the shell-quoted path of the app's SQLite database, or a note in its place when that file isn't live or can't be reached",
   machine: 'where the orchestrator and ticket agents run, and what each can reach (facts only)',
   projectPath: "the board's project path, also its project id",
   projectName: "the board's project name",
-  ticketState: 'the Ticket state section: the read-only ticket query, or where the ticket DB is reachable from',
+  ticketState: "the Ticket state section: the read-only command that lists the watched tickets, or a note when the orchestrator's machine can't reach them",
   laneInstructions: "the lane's older Lane instructions section, empty when it has none",
   nextLane: "this lane's Next Lane name (none if unset)",
   nextLaneId: "this lane's Next Lane id (none if unset)"
@@ -393,20 +436,56 @@ export const orchestratorPromptTokenHelp = (): string => {
   return ['Variables:', ...tokenLines].join('\n')
 }
 
-export const ticketStateSection = (
-  laneId: string,
-  projectPath: string,
-  quotedDatabasePath: string,
-  placement?: MachinePlacement
-): string => {
-  if (orchestratorIsRemote(placement)) return `Ticket state: ${reachableFromOrchestrator(placement)}`
+const ticketStateQuery = (where: string, quotedDatabasePath: string, extraColumns: string[] = []): string => {
+  const selectedExtraColumns = extraColumns.map((column) => `${column}, `).join('')
   const ticketSql = [
-    "SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '$.tabTitle') AS tab_title, description FROM tickets",
-    watchedTicketsWhere(projectPath, laneId)
+    "SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '$.tabTitle') AS tab_title, " +
+      `${selectedExtraColumns}description FROM tickets`,
+    where
   ].join(' ')
   const ticketQuery = `sqlite3 -readonly ${quotedDatabasePath} ${shellQuote(ticketSql)}`
   return ['Ticket state (read-only):', ticketQuery].join('\n')
 }
+
+export const ticketStateSection = (
+  laneId: string,
+  projectPath: string,
+  quotedDatabasePath: string,
+  placement?: MachinePlacement,
+  extraColumns: string[] = []
+): string => {
+  if (orchestratorIsRemote(placement)) return `Ticket state: ${reachableFromOrchestrator(placement)}`
+  const ticketState = ticketStateQuery(watchedTicketsWhere(projectPath, laneId), quotedDatabasePath, extraColumns)
+  return laneId === RELEASE_LANE_ID ? [ticketState, MERGED_WITHOUT_RUN_NOTE].join('\n') : ticketState
+}
+
+const heldTicketsRule = (waitsFor: string, holdLane: string): string =>
+  `Held tickets: a ticket whose ${waitsFor} is set doesn't start in its ${holdLane} lane (no value means ${DEFAULT_HOLD_LANE_ID}) or any later lane. It has no agent there on purpose. The app starts it once the tickets it waits for are finished, so don't report it as missing an agent, start it, or ask the user to move it.`
+
+const CLI_FIELD_NAMES_NOTE =
+  'Other steps may use the database names for these fields: laneId is lane_id, branchName is branch_name, pullRequestUrl is pull_request_url and agentRun.tabTitle is tab_title.'
+
+const cliTicketState = (cliPath: string, projectPath: string, laneId: string): string => {
+  const fields = 'number,id,title,laneId,branchName,pullRequestUrl,agentRun.tabTitle,version,waitsFor,holdLaneId,description'
+  const stateLines = ['Ticket state (read-only):', watchedTicketsCliQuery(cliPath, projectPath, laneId, fields), CLI_FIELD_NAMES_NOTE]
+  const releaseLines = laneId === RELEASE_LANE_ID ? [MERGED_WITHOUT_RUN_NOTE] : []
+  return [...stateLines, ...releaseLines, heldTicketsRule('waitsFor', 'holdLaneId')].join('\n')
+}
+
+const ticketStateWithWaits = (laneId: string, { projectPath, placement, databasePath, cliPath }: OrchestratorPromptContext): string => {
+  if (cliPath && !orchestratorIsRemote(placement)) return cliTicketState(cliPath, projectPath, laneId)
+  const extraColumns = ['version', 'waits_for_json', 'hold_lane_id']
+  const ticketState = ticketStateSection(laneId, projectPath, quotedTrackerDatabasePath(databasePath), placement, extraColumns)
+  return orchestratorIsRemote(placement) ? ticketState : [ticketState, heldTicketsRule('waits_for_json', 'hold_lane_id')].join('\n')
+}
+
+const orchestratorDatabaseReference = (context: OrchestratorPromptContext): string =>
+  orchestratorIsRemote(context.placement)
+    ? `<ticket DB ${reachableFromOrchestrator(context.placement)}>`
+    : trackerDatabaseReference(context)
+
+const orchestratorTrackerNotice = (context: OrchestratorPromptContext): string =>
+  orchestratorIsRemote(context.placement) ? '' : trackerCliNotice(context)
 
 const orchestratorPollStep = (lane: SwimLane): string => {
   if (!orchestratorPollActive(lane)) {
@@ -430,6 +509,7 @@ const orchestratorPromptParts = (
   // match tab titles, which carry only the short suffix.
   const watchesSessions = context.terminalId === 'warp'
   const sessionPartFor = (sessionId: string | undefined): string => {
+    if (context.ticketsRunScripts) return ''
     if (watchesSessions) return isUuid(sessionId) ? ` — session ${sessionId}` : WARP_NO_SESSION_NOTE
     return sessionId ? ` — session ${tabSessionSuffix(sessionId)}` : ''
   }
@@ -439,10 +519,9 @@ const orchestratorPromptParts = (
   const ticketLines = entries.map(({ ticket, launch, sessionId }) => {
     const tabTitle = launch.title ?? `#${launch.number}`
     const line = `- #${launch.number} ${ticket.title} — id ${ticket.id}${sessionPartFor(sessionId)} — ${runPlaceWord} "${tabTitle}" — branch ${launch.branchName}`
-    if (!isFullAuto(ticket)) return line
     // ponytail: every agent lane, not the exact handoff path; closing an absent tab is a no-op.
     const handoffTitles = context.lanes
-      .filter(boardLaneHasAgentWork)
+      .filter((boardLane) => isFullAuto(ticket, boardLane) && boardLaneHasAgentWork(boardLane))
       .map((boardLane) => ticketTabTitle(ticket, boardLane))
       // A handoff's session id is picked at handoff, so only the part before " · <id>" is predictable (#124).
       .filter((title) => title !== tabTitle && !tabTitle.startsWith(`${title} · `))
@@ -455,9 +534,6 @@ const orchestratorPromptParts = (
   )
   const ticketNumbers = entries.map(({ launch }) => launch.number).join(', ')
   const ticketIds = entries.map(({ ticket }) => sqlStringLiteral(ticket.id)).join(', ')
-  const databasePath = orchestratorIsRemote(context.placement)
-    ? `<ticket DB ${reachableFromOrchestrator(context.placement)}>`
-    : quotedTrackerDatabasePath(context.databasePath)
   return {
     tickets: ticketLines.join('\n'),
     ticketNumbers,
@@ -468,11 +544,11 @@ const orchestratorPromptParts = (
     laneId: lane.id,
     orchestratorName: orchestratorTabTitle(lane, context.projectPath),
     pollStep: orchestratorPollStep(lane),
-    databasePath,
-    machine: placementFacts(context.placement, context.terminalLabel),
+    databasePath: orchestratorDatabaseReference(context),
+    machine: placementFacts(context.placement, context.terminalLabel, context.cliPath),
     projectPath: context.projectPath,
     projectName: context.projectName || context.projectPath,
-    ticketState: ticketStateSection(lane.id, context.projectPath, databasePath, context.placement),
+    ticketState: ticketStateWithWaits(lane.id, context),
     laneInstructions: laneInstructionsSection(lane.orchestratorPrompt),
     ...nextLaneTokenValues(lane.nextLaneId, context.lanes)
   }
@@ -523,7 +599,8 @@ export const orchestratorPromptPatch = (
 
 export const legacyLaneTemplate = (laneId: string, projectPath: string, laneInstructions: string): string => {
   const firstTemplate = ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS[0]
-  const localTicketState = ticketStateSection(laneId, projectPath, ORCHESTRATOR_PROMPT_TOKENS.databasePath)
+  const startedTicketsWhere = laneTicketsWhere(projectPath, laneId, startedInLane(laneId))
+  const localTicketState = ticketStateQuery(startedTicketsWhere, ORCHESTRATOR_PROMPT_TOKENS.databasePath)
   const withProjectPath = replacedToken(firstTemplate, ORCHESTRATOR_PROMPT_TOKENS.projectPath, projectPath)
   const withTicketState = replacedToken(withProjectPath, ORCHESTRATOR_PROMPT_TOKENS.ticketState, localTicketState)
   const withLaneInstructions = replacedToken(withTicketState, ORCHESTRATOR_PROMPT_TOKENS.laneInstructions, legacyLaneInstructionsSection(laneInstructions))
@@ -544,7 +621,7 @@ const filledSavedPrompt = (
   context: OrchestratorPromptContext
 ): string => {
   const tokenizedPrompt = withDatabasePathToken(savedPrompt)
-  const filledPrompt = withoutEmptyTokenGaps(fillTokens(tokenizedPrompt, ORCHESTRATOR_PROMPT_TOKENS, parts))
+  const filledPrompt = withoutEmptyTokenGaps(fillTokens(tokenizedPrompt, ORCHESTRATOR_PROMPT_TOKENS, parts, context.variables))
   const placesItsOwnFacts = savedPrompt.toLowerCase().includes(ORCHESTRATOR_PROMPT_TOKENS.machine)
   if (placesItsOwnFacts || isLocalPlacement(context.placement)) return filledPrompt
   return [filledPrompt, parts.machine].join('\n\n')
@@ -552,6 +629,25 @@ const filledSavedPrompt = (
 
 const projectIdentityLines = (parts: OrchestratorPromptParts): string =>
   [`Project: ${parts.projectName}`, `Project id: ${parts.projectPath}`].join('\n')
+
+const withTrackerNotice = (identityLines: string, context: OrchestratorPromptContext): string =>
+  [identityLines, orchestratorTrackerNotice(context)].filter(Boolean).join('\n')
+
+const ticketScriptsSection = (context: OrchestratorPromptContext, lane: SwimLane): string => {
+  if (!context.ticketsRunScripts) return ''
+  const resultQuery = watchedTicketsQuery(context, lane.id, {
+    columns: "number, id, lane_id, json_extract(agent_run_json, '$.status'), json_extract(agent_run_json, '$.exitCode')",
+    fields: 'number,id,laneId,agentRun.status,agentRun.exitCode'
+  })
+  const resultSource = context.cliPath ? 'agentRun' : 'agent_run_json'
+  return [
+    "Ticket scripts (from the app; overrides what the prompt above says about this lane's ticket agents):",
+    "This lane's tickets are run by scripts, not agents. The scripts send no messages and can't receive any, so never wait for one.",
+    `Read each result from ${resultSource} (number, ticket id, lane id, run status, exit code). The app records it within about a minute of the script ending: succeeded is exit code 0, failed is any other code, interrupted means it was stopped or its tab was closed.`,
+    resultQuery,
+    'Each script moves its own ticket. A succeeded run whose ticket is still in this lane was left there by the script: report it to the user.'
+  ].join('\n')
+}
 
 export const orchestratorPrompt = (
   lane: SwimLane,
@@ -561,10 +657,12 @@ export const orchestratorPrompt = (
   const parts = orchestratorPromptParts(lane, entries, context)
   const savedPrompt = withGlobalRules(context.globalRules, laneOrchestratorPrompt(lane, context.appDefaultPrompt))
   const filledPrompt = filledSavedPrompt(savedPrompt, parts, context)
-  const prompt = [projectIdentityLines(parts), filledPrompt].join('\n\n')
-  const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts)
+  const identity = withTrackerNotice(projectIdentityLines(parts), context)
+  const prompt = [identity, filledPrompt].join('\n\n')
+  const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts, context.variables)
   const promptWithFile = withAdditionalContext(prompt, filledOrchestratorFileContext)
-  return [promptWithFile, standingAnswersSection(context.standingAnswers)].filter(Boolean).join('\n\n')
+  const sections = [promptWithFile, ticketScriptsSection(context, lane), filledStandingAnswersSection(context.standingAnswers, context.variables)]
+  return sections.filter(Boolean).join('\n\n')
 }
 
 export const buildOrchestratorLaunch = (
@@ -631,7 +729,9 @@ const leadTabListing = (context: OrchestratorPromptContext): string => {
 
 const leadLaneLine = (lane: SwimLane, context: OrchestratorPromptContext, agentFileLaneIds: Set<string>): string => {
   const hasAgentWork = laneHasAgentWork(lane, agentFileLaneIds.has(lane.id))
-  const orchestratorPart = hasAgentWork ? ` — "${orchestratorTabTitle(lane, context.projectPath)}"` : ' — no agent work'
+  const hasOrchestrator = laneRunner(lane, 'orchestrator') === 'agent'
+  const orchestratorName = hasOrchestrator ? `"${orchestratorTabTitle(lane, context.projectPath)}"` : 'no lane orchestrator'
+  const orchestratorPart = hasAgentWork ? ` — ${orchestratorName}` : ' — no agent work'
   return `- ${lane.id} — ${lane.name}${orchestratorPart}`
 }
 
@@ -654,9 +754,14 @@ const leadTicketStateSource = (context: OrchestratorPromptContext): string => {
   if (orchestratorIsRemote(context.placement)) {
     return "Ticket state: the ticket DB lives on the user's Mac, not on this machine. Ask the lane orchestrators for their tickets' state."
   }
+  const heading = 'Ticket state (read-only; number, ticket id, title, lane id, run status):'
+  if (context.cliPath) {
+    const fields = 'number,id,title,laneId,agentRun.status'
+    return [heading, trackerCliCommand(context.cliPath, 'ticket list', context.projectPath, { fields })].join('\n')
+  }
   const boardSql = `SELECT number, id, title, lane_id, json_extract(agent_run_json, '$.status') FROM tickets WHERE project_path = ${sqlStringLiteral(context.projectPath)};`
   const boardQuery = `sqlite3 -readonly ${quotedTrackerDatabasePath(context.databasePath)} ${shellQuote(boardSql)}`
-  return ['Ticket state (read-only; number, ticket id, title, lane id, run status):', boardQuery].join('\n')
+  return [heading, boardQuery].join('\n')
 }
 
 const leadPollStep = (settings: OrchestratorPollSettings): string => {
@@ -687,15 +792,20 @@ export const knownLeadOrchestratorSettings = (
 export type LeadOrchestratorBoard = Pick<ProjectBoard, 'leadOrchestratorPrompt' | 'leadOrchestratorSettings'>
 
 export const leadOrchestratorPrompt = (context: OrchestratorPromptContext, board: LeadOrchestratorBoard): string => {
+  const { variables } = context
   const projectName = context.projectName || context.projectPath
-  const identity = [`Project: ${projectName}`, `Project id: ${context.projectPath}`].join('\n')
-  const savedPrompt = withLiveDatabasePath(leadOrchestratorSavedPrompt(board), context.databasePath).trim()
-  const promptWithFile = withAdditionalContext([identity, savedPrompt].join('\n\n'), context.additionalContext)
+  const identityLines = [`Project: ${projectName}`, `Project id: ${context.projectPath}`].join('\n')
+  const identity = withTrackerNotice(identityLines, context)
+  const databaseReference = context.cliPath ? orchestratorDatabaseReference(context) : trackerDatabaseReference(context)
+  const savedPrompt = withDatabasePathReplaced(leadOrchestratorSavedPrompt(board), databaseReference).trim()
+  const filledPrompt = fillVariables(savedPrompt, variables)
+  const filledFileContext = filledMarkdownContext(context.additionalContext, {}, {}, variables)
+  const promptWithFile = withAdditionalContext([identity, filledPrompt].join('\n\n'), filledFileContext)
   const savedPoll = board.leadOrchestratorSettings ?? {}
   const runsOnAnotherMachine = Boolean(context.placement?.orchestratorHost)
   const poll = runsOnAnotherMachine ? { ...savedPoll, orchestratorPollActive: true } : savedPoll
   const pollStep = leadPollStep(poll)
-  const standingAnswers = standingAnswersSection(context.standingAnswers)
+  const standingAnswers = filledStandingAnswersSection(context.standingAnswers, variables)
   const sections = [promptWithFile, leadBoardContext(context), pollStep, standingAnswers, LEAD_SAFETY_RULES]
   return sections.filter(Boolean).join('\n\n')
 }

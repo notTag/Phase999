@@ -5,8 +5,12 @@ import type {
   AutoRunTicketLaunch,
   BackgroundAgentLaunch,
   TicketWorktreeRequest,
+  HeadlessScriptRequest,
   LaneMarkdownKind,
+  LaneScriptLaunch,
+  LaneSection,
   LaneWritePatch,
+  BoardVariable,
   LeadOrchestratorSettings,
   Phase999State,
   ProjectWritePatch,
@@ -14,6 +18,7 @@ import type {
   SavedMachine,
   NewProjectRequest,
   ScanProgress,
+  ScriptRunRef,
   SessionWindowChoice,
   SwimLane,
   TerminalTab,
@@ -52,6 +57,8 @@ contextBridge.exposeInMainWorld('phase999', {
   refreshProjectState: () => invokePlain('project-state:refresh'),
   createTicket: (projectPath: string, ticket: Omit<Ticket, 'number'>) => invokePlain('ticket:create', { projectPath, ticket }),
   updateTicket: (id: string, patch: TicketWritePatch) => invokePlain('ticket:update', { id, patch }),
+  settleTicketWait: (id: string, awaited: number[], remaining: number[]) =>
+    invokePlain('ticket:settle-wait', { id, awaited, remaining }),
   deleteTicket: (id: string) => invokePlain('ticket:delete', { id }),
   // Electron-only channel: the web bridge picks files in the browser and sends their bytes.
   pickTicketImages: (ticketId: string) => ipcRenderer.invoke('ticket-images:pick', { ticketId }),
@@ -108,6 +115,8 @@ contextBridge.exposeInMainWorld('phase999', {
     invokePlain('project:set-global-rules', { projectPath, kind, rules }),
   setStandingAnswers: (projectPath: string, answers: string[]) =>
     invokePlain('project:set-standing-answers', { projectPath, answers }),
+  setVariables: (projectPath: string, variables: BoardVariable[]) =>
+    invokePlain('project:set-variables', { projectPath, variables }),
   setLeadOrchestratorPrompt: (projectPath: string, prompt: string) =>
     invokePlain('project:set-lead-orchestrator-prompt', { projectPath, prompt }),
   updateLeadOrchestratorSettings: (projectPath: string, patch: LeadOrchestratorSettings) =>
@@ -145,7 +154,8 @@ contextBridge.exposeInMainWorld('phase999', {
     remotePaths?: Record<string, string>,
     leadOrchestrator?: TerminalTab,
     sessionWindows?: SessionWindowChoice,
-    isHandoff?: boolean
+    isHandoff?: boolean,
+    scripts?: LaneScriptLaunch
   ) =>
     invokePlain('lane:auto-run', {
       projectPath,
@@ -157,8 +167,15 @@ contextBridge.exposeInMainWorld('phase999', {
       remotePaths,
       leadOrchestrator,
       sessionWindows,
-      isHandoff
+      isHandoff,
+      scripts
     }),
+  laneScriptRefusal: (projectPath: string, laneId: string, sections: LaneSection[]) =>
+    invokePlain('lane:script-refusal', { projectPath, laneId, sections }),
+  runLaneScript: (projectPath: string, request: HeadlessScriptRequest) =>
+    invokePlain('script:run', { projectPath, ...request }),
+  stopLaneScript: (runId: string) => invokePlain('script:stop', { runId }),
+  scriptOutcomes: (runs: ScriptRunRef[]) => invokePlain('script:outcomes', { runs }),
   listMachines: () => invokePlain('machines:list'),
   saveMachine: (machine: Omit<SavedMachine, 'id'> & { id?: string }) => invokePlain('machines:save', machine),
   removeMachine: (machineId: string) => invokePlain('machines:remove', machineId),
@@ -184,6 +201,7 @@ contextBridge.exposeInMainWorld('phase999', {
     invokePlain('agent:stop-background', { projectPath, agentId, backgroundId, ...remote }),
   killTicketAgentRun: (projectPath: string, sessionId: string, remote?: RemoteTarget) =>
     invokePlain('agent:kill-ticket-run', { projectPath, sessionId, ...remote }),
+  agentSessionsAlive: (sessionIds: string[]) => invokePlain('agent:sessions-alive', { sessionIds }),
   runningBackgroundAgents: (projectPath: string, agentId: string, remote?: RemoteTarget) =>
     invokePlain('agent:running-background', { projectPath, agentId, ...remote }),
   onAgentRetry: (callback: (notice: AgentRetryEvent) => void) => {
@@ -192,10 +210,13 @@ contextBridge.exposeInMainWorld('phase999', {
     return () => ipcRenderer.removeListener('ticket:agent-retry', listener)
   },
   appStartedAt: () => invokePlain('app:started-at'),
-  getDatabasePath: () => invokePlain('app:database-path'),
+  getTicketTracker: () => invokePlain('app:ticket-tracker'),
   terminalTabsAlive: (targetId: string, titles: string[], requiresListing?: boolean) =>
     invokePlain('terminal:tabs-alive', { targetId, titles, requiresListing }),
   focusTerminalTab: (targetId: string, title: string) => invokePlain('terminal:focus-tab', { targetId, title }),
+  findTerminalTab: (targetId: string, title: string) => invokePlain('terminal:find-tab', { targetId, title }),
+  closeTerminalTab: (targetId: string, title: string, reference: string, isAgentEnded: boolean) =>
+    invokePlain('terminal:close-tab', { targetId, title, reference, isAgentEnded }),
   readProjectReadme: (projectPath: string) => invokePlain('project:read-readme', projectPath),
   readLaneMarkdownContext: (kind: string, projectPath: string, laneName: string, filePath: string) =>
     invokePlain('lane:read-markdown-context', { kind, projectPath, laneName, filePath }),

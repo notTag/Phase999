@@ -6,12 +6,12 @@ export type CommandRunner = (projectPath: string, tabs: TerminalTab[]) => Promis
 
 export interface OpenInDependencies {
   // Throws when the path is outside the configured scan directories; returns it normalized.
-  assertScannedProjectPath: (projectPath: string) => string
+  assertScannedProjectPath: (projectPath: string) => Promise<string>
   writeClipboard: (text: string) => void
   // undefined when the target can't run commands (an editor, or not on macOS).
   commandRunnerFor: (targetId: string) => CommandRunner | undefined
   openFolder: (appName: string, projectPath: string) => Promise<unknown>
-  remoteCommandFor: (machine: unknown, remotePath: unknown, command: string) => string
+  remoteCommandFor: (machine: unknown, remotePath: unknown, command: string) => Promise<string>
 }
 
 export interface OpenInResult {
@@ -41,12 +41,12 @@ export const openProjectIn = async (payload: unknown, dependencies: OpenInDepend
   // Resolve against the shared allowlist so only known apps are ever launched.
   const target = findOpenInTarget(targetId)
   if (!target) throw new Error(`Unknown open-in target: ${targetId}`)
-  const normalized = dependencies.assertScannedProjectPath(projectPath)
+  const normalized = await dependencies.assertScannedProjectPath(projectPath)
 
   const localCommand = typeof command === 'string' && command.trim() ? command : undefined
   const runCommand = dependencies.commandRunnerFor(target.id)
   const isRemote = machine !== undefined
-  const ticketCommand = isRemote && localCommand ? dependencies.remoteCommandFor(machine, remotePath, localCommand) : localCommand
+  const ticketCommand = isRemote && localCommand ? await dependencies.remoteCommandFor(machine, remotePath, localCommand) : localCommand
   if (isRemote && !(ticketCommand && runCommand)) throw new Error('A remote run needs a command and a terminal.')
   if (ticketCommand) dependencies.writeClipboard(ticketCommand)
 

@@ -4,8 +4,10 @@ import { ipcErrorMessage } from '@/shared/ipcError'
 import {
   RELEASE_STEP_IDS,
   activeReleaseStep,
+  alreadyShippedTickets,
   canRunAgain,
   formatElapsed,
+  hasMixedVersions,
   isSameRelease,
   releaseCheckSummary,
   releaseCheckTitle,
@@ -16,6 +18,7 @@ import {
   runAgainHint,
   shippingTickets,
   stayingTickets,
+  unreleasedTickets,
   type ReleaseCheck,
   type ReleaseProblem,
   type ReleaseStepProgress
@@ -67,17 +70,22 @@ const summary = computed(() => {
   return `Checking ${props.laneTicketCount} ${ticketNoun} on GitHub…`
 })
 
+const isMixed = computed(() => plan.value !== null && hasMixedVersions(plan.value))
+const hasMovedTickets = computed(() => run.value?.status !== 'running' && run.value?.reached === 'moved')
+
 const shippingLabel = computed(() => {
   if (!run.value) return 'Ships'
   if (run.value.status === 'running') return 'Shipping'
-  return run.value.reached === 'moved' ? `Moved to ${run.value.releasedLaneName}` : 'Waiting to ship'
+  return hasMovedTickets.value ? `Moved to ${run.value.releasedLaneName}` : 'Waiting to ship'
 })
 const ticketGroups = computed(() => {
   if (!plan.value) return []
   const showsStaying = !run.value || isReleased.value
   const stayingLabel = isReleased.value ? `Still in ${props.lane.name}` : `Stays in ${props.lane.name}`
+  const separatesShipped = isMixed.value && !hasMovedTickets.value
   const groups = [
-    { label: shippingLabel.value, tickets: shippingTickets(plan.value) },
+    { label: shippingLabel.value, tickets: separatesShipped ? unreleasedTickets(plan.value) : shippingTickets(plan.value) },
+    { label: 'Already shipped', tickets: separatesShipped ? alreadyShippedTickets(plan.value) : [] },
     { label: stayingLabel, tickets: showsStaying ? stayingTickets(plan.value) : [] }
   ]
   return groups.filter((group) => group.tickets.length > 0)
@@ -243,7 +251,10 @@ onBeforeUnmount(() => {
                 >#{{ ticket.pullRequest.number }} {{ ticket.pullRequest.state }}</a>
                 <span v-else class="pull-request-pill" data-state="none">No PR</span>
                 <span v-if="ticket.reason" class="reason">{{ ticket.reason }}</span>
-                <span v-else-if="ticket.hasOpenQuestions" class="reason">⚠ Open questions in the ticket</span>
+                <template v-else>
+                  <span v-if="isMixed && ticket.shippedVersion" class="reason">Shipped in v{{ ticket.shippedVersion }}</span>
+                  <span v-if="ticket.hasOpenQuestions" class="reason">⚠ Open questions in the ticket</span>
+                </template>
               </li>
             </ul>
           </template>

@@ -16,7 +16,7 @@
 2. Make sure the app has been tested by running the application. Do not merge unless the app has been run and tested.
 - Ownership check (two agents on one ticket can merge before the other's review finishes — #121):
 1. At start, record the ticket's run and the branch head:
-   - `SELECT agent_run_json FROM tickets WHERE project_path = '<main-checkout-path>' AND number = <N>;` → note `sessionId` + `startedAt`
+   - Read the ticket's agent run from the ticket tracker → note its `sessionId` + `startedAt`
    - `git rev-parse origin/<branch>`
 2. Just before approving/merging, `git fetch` and re-read both.
    - Ticket's run `sessionId` changed (no `sessionId` → `startedAt` changed) → another agent was launched on this ticket. Do not merge. Same `sessionId` with a new `startedAt` is a Resume of this session, not a takeover.

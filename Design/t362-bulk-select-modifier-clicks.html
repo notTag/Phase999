@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<!-- #362 Design: checked cards and modifier-click selection, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. The lanes in frames 1 to 3 and 5 to 7 work: try click, Command-click and Shift-click. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#362 Bulk select with modifier clicks</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style id="proposed">
+  /* NEW: board.css, after .ticket::before. Fill and border stay as they are: the bar means checked, the accent border means hover or focus. */
+  .ticket-selected::before {
+    box-shadow: inset 4px 0 0 var(--color-accent);
+  }
+  /* NEW: board.css, inside .ticket. Shift-click must not highlight text. Needs no mousedown handler, so dragging is untouched. */
+  .ticket {
+    user-select: none;
+  }
+</style>
+<style>
+  /* Mock layout only */
+  .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-text: #657B83; --color-text-muted: #93A1A1;
+    --color-text-on-accent: #FFFFFF; --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-text: #839496; --color-text-muted: #657B83;
+    --color-text-on-accent: #FFFFFF; --color-accent: #2AA198; --color-accent-cyan: #2AA198; --color-border: #2b3c41;
+    color-scheme: dark;
+  }
+  .contrast {
+    --color-surface: #000000; --color-surface-raised: #0a0a0a; --color-text: #FFFFFF; --color-text-muted: #CCCCCC;
+    --color-text-on-accent: #FFFFFF; --color-accent: #FFA500; --color-accent-cyan: #00FFFF; --color-border: #6FC3DF;
+    color-scheme: dark;
+  }
+  html, body { height: auto; }
+  html { scrollbar-width: none; }
+  body { width: 1264px; margin: 0; padding: 24px; box-sizing: border-box; background: #fff; }
+  main { display: grid; grid-template-columns: repeat(4, 280px); gap: 28px 32px; align-items: start; }
+  .frame-name { min-height: 40px; margin: 0 0 8px; font-size: 14px; font-weight: 700; line-height: 20px; color: #333; }
+  .stage { padding: 10px; color: var(--color-text); background: var(--color-surface); }
+  .stage .lane { width: 260px; box-sizing: border-box; }
+  .state-name { margin: 4px 0 -4px; font-size: 12px; color: var(--color-text-muted); }
+  /* Paints hover and focus, which a still image can't show */
+  .shows-hover::before { border-color: var(--color-accent) !important; top: -2.5% !important; bottom: -2.5% !important; }
+  .tooltip { width: max-content; margin: 2px 0 0 18px; padding: 5px 8px; border: 1px solid #b5b5b5; border-radius: 4px; background: #f2f2f2; color: #222; font: 12px/1.45 -apple-system, sans-serif; white-space: pre; }
+</style>
+</head>
+<body>
+<main></main>
+<script>
+const TICKETS = [
+  [341, 'Export the board as CSV', '◷ 2h'],
+  [344, 'Lane header wraps on a narrow window', '☑ 2/5'],
+  [347, 'Remember the last opened project', '◷ 1d'],
+  [350, 'Warn before a lane with running agents is deleted', '⑂ t350-lane-warning'],
+  [352, 'Find on page skips closed sections', '◷ 3d'],
+  [358, 'Show the machine name in run history', '☑ 0/3']
+]
+const TOOLTIP = 'Select (run / move)\n⌘-click a card to add or remove it\n⇧-click a card to select a range'
+
+const card = ([number, title, meta], { checked = false, className = '' } = {}) => `
+  <article class="ticket ${checked ? 'ticket-selected' : ''} ${className}" data-number="${number}" draggable="true" tabindex="0">
+    <input type="checkbox" class="ticket-select" ${checked ? 'checked' : ''} aria-label="Select #${number} (run / move)" title="${TOOLTIP}">
+    <h3><span class="ticket-number">#${number}</span> ${title}</h3>
+    <p class="ticket-meta"><span>${meta}</span></p>
+  </article>`
+
+const lane = (cards, name = 'In Development', count = TICKETS.length) => `
+  <section class="lane"><header class="lane-heading"><h2>${name}</h2><span class="lane-count">${count}</span></header>
+  <div class="lane-body">${cards}</div></section>`
+
+const pickedLane = (picked) => lane(TICKETS.map((ticket) => card(ticket, { checked: picked.includes(ticket[0]) })).join(''))
+
+const STATES = [
+  ['Default', {}], ['Hover or focus', { className: 'shows-hover' }],
+  ['Checked', { checked: true }], ['Checked, hover or focus', { checked: true, className: 'shows-hover' }],
+  ['Checked, carried behind a drag', { checked: true, className: 'ticket-carried' }]
+]
+const statesLane = lane(STATES.map(([name, options]) => `<p class="state-name">${name}</p>${card(TICKETS[0], options)}`).join(''), 'Card states', STATES.length)
+const tooltipLane = lane(`${card(TICKETS[0])}<div class="tooltip">${TOOLTIP}</div>`, 'In Development', 1)
+
+const frame = (name, content, theme = 'light', knobs = '') =>
+  `<div class="${theme}" style="${knobs}"><p class="frame-name">${name}</p><div class="stage">${content}</div></div>`
+
+document.querySelector('main').innerHTML = [
+  frame('1 · ⌘-click #344: checked, now the anchor', pickedLane([344])),
+  frame('2 · ⇧-click #352: everything between is checked', pickedLane([344, 347, 350, 352])),
+  frame('3 · ⌘-click #350: only that one is dropped', pickedLane([344, 347, 352])),
+  frame('4 · Bar = checked, accent border = hover or focus', statesLane),
+  frame('5 · Solarized Dark', pickedLane([344, 347, 350, 352]), 'dark'),
+  frame('6 · Dark High Contrast', pickedLane([344, 347, 350, 352]), 'contrast'),
+  frame('7 · Card radius 24, card opacity 0', pickedLane([344, 347, 350, 352]), 'light', '--ui-radius-card:24px;--ui-alpha-card:0'),
+  frame('8 · Checkbox tooltip teaches both clicks', tooltipLane)
+].join('')
+
+const isChecked = (ticketCard) => ticketCard.classList.contains('ticket-selected')
+const setChecked = (ticketCard, checked) => {
+  ticketCard.classList.toggle('ticket-selected', checked)
+  ticketCard.querySelector('.ticket-select').checked = checked
+}
+document.querySelectorAll('.lane-body').forEach((laneBody) => {
+  let anchor = null
+  laneBody.addEventListener('click', (event) => {
+    const clicked = event.target.closest('.ticket')
+    if (!clicked) return
+    const onCheckbox = event.target.matches('.ticket-select')
+    if (event.shiftKey) {
+      const cards = [...laneBody.querySelectorAll('.ticket')]
+      anchor ??= clicked
+      const [start, end] = [cards.indexOf(anchor), cards.indexOf(clicked)].sort((a, b) => a - b)
+      const range = cards.slice(start, end + 1)
+      // The browser puts a clicked checkbox back after this handler, so set it once that is done.
+      setTimeout(() => range.forEach((ticketCard) => setChecked(ticketCard, true)))
+    } else if (event.metaKey || onCheckbox) {
+      const checked = !isChecked(clicked)
+      anchor = clicked
+      setTimeout(() => setChecked(clicked, checked))
+    }
+  })
+})
+</script>
+</body>
+</html>

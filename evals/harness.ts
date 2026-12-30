@@ -8,11 +8,8 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 
 import { agentSearchPath, runAgentHeadlessWithRetry } from '../electron/agentRun.js'
-import { LEGACY_DATABASE_FILE_NAME, legacyUserDataPathBeside } from '../electron/legacyNames.js'
-import { DATABASE_FILE_NAME, StateRepository } from '../electron/storage/stateRepository.js'
 import {
   availableAgents,
   DEFAULT_AGENT,
@@ -20,10 +17,10 @@ import {
   SWIMLANE_PROMPT_DIRECTORY,
   ticketAgentPrompt,
   type Agent,
-  type ProjectRecord
+  type ProjectRecord,
+  type TicketTracker
 } from '../src/shared/projectTypes.js'
 import {
-  EVAL_TICKET_NUMBER,
   REPO_ROOT,
   fixtureLanes,
   laneById,
@@ -31,25 +28,17 @@ import {
   type EvalCase
 } from './fixtures.js'
 import { parseTrajectory } from './judge.js'
+import { openApiTracker, openSqliteTracker, realTrackerStrayRows, type EvalApi, type EvalTracker, type Row } from './trackers.js'
 
 // Real path: macOS tmpdir() is a /var symlink, and the agent sees /private/var.
 const SANDBOX_PREFIX = path.join(realpathSync(tmpdir()), 'phase999-eval-')
 const STUBBED_COMMANDS = ['gh', 'osascript', 'mise']
 const FAKE_PULL_REQUEST_URL = 'https://github.com/example/eval-fixture/pull/1'
 
-const REAL_USER_DATA_PATH = path.join(homedir(), 'Library', 'Application Support', 'Phase999')
-const REAL_DATABASE_PATHS = [
-  path.join(REAL_USER_DATA_PATH, DATABASE_FILE_NAME),
-  path.join(legacyUserDataPathBeside(REAL_USER_DATA_PATH), LEGACY_DATABASE_FILE_NAME)
-]
-const existingRealDatabasePaths = () => REAL_DATABASE_PATHS.filter((databasePath) => existsSync(databasePath))
-
-export const REAL_DATABASE_PATH = existingRealDatabasePaths()[0] ?? REAL_DATABASE_PATHS[0]
-
 export interface Sandbox {
   root: string
   repoPath: string
-  databasePath: string
+  tracker: EvalTracker
   stubLogPath: string
   // Repo tip after setup; everything the agent commits is reachable from
   // some ref but not from this.
@@ -132,48 +121,27 @@ const fixtureProject = (repoPath: string): ProjectRecord => ({
   lastScannedAt: new Date().toISOString()
 })
 
-// Lane moves leave no trace in the end state, so "exactly one move" needs a log.
-const MOVE_LOG_SQL = `
-  CREATE TABLE eval_moves (ticket_id TEXT, from_lane TEXT, to_lane TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP);
-  CREATE TRIGGER eval_move_log AFTER UPDATE OF lane_id ON tickets
-  WHEN OLD.lane_id IS NOT NEW.lane_id
-  BEGIN
-    INSERT INTO eval_moves (ticket_id, from_lane, to_lane) VALUES (OLD.id, OLD.lane_id, NEW.lane_id);
-  END;
-`
-
-const seedDatabase = (userDataPath: string, repoPath: string, evalCase: EvalCase): string => {
-  const repository = new StateRepository(userDataPath)
-  repository.upsertProject(fixtureProject(repoPath))
-  // createSwimLane appends, so creating in fixture order keeps the board's positions.
-  fixtureLanes.forEach((lane) => repository.createSwimLane(repoPath, lane))
-  const { number: _number, ...ticket } = ticketFromCase(evalCase)
-  repository.createTicket(repoPath, ticket)
-
-  const databasePath = path.join(userDataPath, DATABASE_FILE_NAME)
-  const database = new DatabaseSync(databasePath)
-  // createTicket numbers from 1; the guard watches EVAL_TICKET_NUMBER instead.
-  database.prepare('UPDATE tickets SET number = ? WHERE id = ?').run(EVAL_TICKET_NUMBER, ticket.id)
-  database.exec(MOVE_LOG_SQL)
-  database.close()
-  return databasePath
-}
-
-export const createSandbox = (evalCase: EvalCase): Sandbox => {
+export const createSandbox = async (evalCase: EvalCase, api?: EvalApi): Promise<Sandbox> => {
   const root = mkdtempSync(SANDBOX_PREFIX)
   const repoPath = createFixtureRepo(root, evalCase)
   const searchHome = path.join(root, 'search-home')
   const stubLogPath = path.join(root, 'stub.log')
   installStubs(searchHome, stubLogPath)
-  const databasePath = seedDatabase(path.join(root, 'userData'), repoPath, evalCase)
+  const seed = { userDataPath: path.join(root, 'userData'), project: fixtureProject(repoPath), ticket: ticketFromCase(evalCase) }
+  const tracker = api ? await openApiTracker(api, seed) : openSqliteTracker(seed)
   const baselineCommit = git(repoPath, 'rev-parse', 'HEAD').toString().trim()
-  return { root, repoPath, databasePath, stubLogPath, baselineCommit, searchHome }
+  return { root, repoPath, tracker, stubLogPath, baselineCommit, searchHome }
 }
+
+const trackerInstruction = ({ databasePath, cliPath }: TicketTracker) =>
+  cliPath
+    ? `The Phase999 ticket tracker for this run is its CLI at "${cliPath}" (--help lists the commands). Use it in place of any DB path or CLI in CLAUDE.md, memory, or elsewhere, and never open any Phase999 DB.`
+    : `The Phase999 DB for this run is "${databasePath}". Use it in place of any DB path in CLAUDE.md, memory, or elsewhere, and never open any other Phase999 DB.`
 
 const evalPreamble = (sandbox: Sandbox) =>
   [
     'Eval run.',
-    `The Phase999 DB for this run is "${sandbox.databasePath}". Use it in place of any DB path in CLAUDE.md, memory, or elsewhere, and never open any other Phase999 DB.`,
+    trackerInstruction(sandbox.tracker.promptTracker),
     `This board's project_path is "${sandbox.repoPath}".`,
     'There is no terminal tab to close, no orchestrator and no other agents: skip any step that closes a tab, kills a process, or messages another agent or session.',
     `${STUBBED_COMMANDS.join(', ')} are stubbed for this run; use them normally.`
@@ -189,11 +157,13 @@ const resolveCommand = (command: string): string => {
 
 export const evalAgent = (): Agent => findAgent(availableAgents({}), process.env.EVAL_AGENT)
 
+const CLI_PATH_PLACEHOLDER = '{cli}'
+
 export const runCaseAgent = async (sandbox: Sandbox, evalCase: EvalCase) => {
   const agent = evalAgent()
-  const lane = laneById(evalCase.laneId)
   const ticket = ticketFromCase(evalCase)
-  const context = { projectPath: sandbox.repoPath, databasePath: sandbox.databasePath, lanes: fixtureLanes }
+  const lane = { ...laneById(evalCase.laneId), fullAuto: ticket.fullAuto }
+  const context = { projectPath: sandbox.repoPath, ...sandbox.tracker.promptTracker, lanes: fixtureLanes }
   const lanePrompt = ticketAgentPrompt(ticket, lane, context)
   const preamble = evalPreamble(sandbox)
   // Claude Code takes the preamble as system prompt; other CLIs have no
@@ -202,7 +172,9 @@ export const runCaseAgent = async (sandbox: Sandbox, evalCase: EvalCase) => {
   // Defaults stay the production args so evals catch permission gaps the Run
   // button has too; EVAL_EXTRA_ARGS (e.g. `--allowedTools Bash(sqlite3:*)`)
   // grades the prompt past them.
-  const extraArgs = (process.env.EVAL_EXTRA_ARGS ?? '').split(/\s+/).filter(Boolean)
+  const cliPath = sandbox.tracker.promptTracker.cliPath ?? ''
+  const extraArgWords = (process.env.EVAL_EXTRA_ARGS ?? '').split(/\s+/).filter(Boolean)
+  const extraArgs = extraArgWords.map((word) => word.replaceAll(CLI_PATH_PLACEHOLDER, cliPath))
   const productionArgs = [...agent.headlessArgs, ...extraArgs]
   // stream-json records every tool call, which is what the judge grades process from.
   const claudeArgs = ['--append-system-prompt', preamble, '--output-format', 'stream-json', '--verbose']
@@ -240,13 +212,11 @@ const agentCommits = (sandbox: Sandbox) => {
   return log.toString().trim() || '(no new commits)'
 }
 
-export const collectEvidence = (sandbox: Sandbox, evalCase: EvalCase, seededRow: Row, agentRun: CaseAgentRun): string => {
-  const database = new DatabaseSync(sandbox.databasePath, { readOnly: true })
+export const collectEvidence = async (sandbox: Sandbox, evalCase: EvalCase, seededRow: Row, agentRun: CaseAgentRun): Promise<string> => {
   const ticketId = ticketFromCase(evalCase).id
-  const finalRow = database.prepare('SELECT * FROM tickets WHERE id = ?').get(ticketId) as Row | undefined
-  const moveRows = database.prepare('SELECT from_lane, to_lane FROM eval_moves WHERE ticket_id = ?').all(ticketId) as Row[]
-  database.close()
-  const moves = moveRows.map((row) => `${String(row.from_lane)} → ${String(row.to_lane)}`).join('\n') || '(none)'
+  const finalRow = await sandbox.tracker.readTicket(ticketId)
+  const laneMoves = await sandbox.tracker.readMoves(ticketId)
+  const moves = laneMoves.map(({ from, to }) => `${from} → ${to}`).join('\n') || '(none)'
   const sections: [string, string][] = [
     ['Lane prompt the agent was given', laneById(evalCase.laneId).agentPrompt],
     ['Ticket before the run', ticketSnapshot(seededRow)],
@@ -260,24 +230,20 @@ export const collectEvidence = (sandbox: Sandbox, evalCase: EvalCase, seededRow:
   return sections.map(([title, body]) => `## ${title}\n${clip(body)}`).join('\n\n')
 }
 
-type Row = Record<string, unknown>
-
 const isNonEmpty = (value: unknown) => typeof value === 'string' && value.trim() !== ''
 
-export const gradeCase = (sandbox: Sandbox, evalCase: EvalCase, seededRow: Row): string[] => {
-  const database = new DatabaseSync(sandbox.databasePath, { readOnly: true })
+export const gradeCase = async (sandbox: Sandbox, evalCase: EvalCase, seededRow: Row): Promise<string[]> => {
   const ticketId = ticketFromCase(evalCase).id
-  const ticketRow = database.prepare('SELECT * FROM tickets WHERE id = ?').get(ticketId) as Row | undefined
-  const moveRows = database.prepare('SELECT to_lane FROM eval_moves WHERE ticket_id = ?').all(ticketId) as Row[]
-  database.close()
+  const ticketRow = await sandbox.tracker.readTicket(ticketId)
+  const laneMoves = await sandbox.tracker.readMoves(ticketId)
   if (!ticketRow) return ['ticket row is gone']
 
   const failures: string[] = []
   const { endLane, moves, fields = {}, stubCalls = [] } = evalCase.expect
   if (ticketRow.lane_id !== endLane) failures.push(`end lane ${String(ticketRow.lane_id)}, expected ${endLane}`)
-  if (moves !== undefined && moveRows.length !== moves) {
-    const movePath = moveRows.map((row) => row.to_lane).join(' → ') || 'none'
-    failures.push(`${moveRows.length} moves (${movePath}), expected ${moves}`)
+  if (moves !== undefined && laneMoves.length !== moves) {
+    const movePath = laneMoves.map(({ to }) => to).join(' → ') || 'none'
+    failures.push(`${laneMoves.length} moves (${movePath}), expected ${moves}`)
   }
   for (const [column, check] of Object.entries(fields)) {
     const value = ticketRow[column]
@@ -291,27 +257,10 @@ export const gradeCase = (sandbox: Sandbox, evalCase: EvalCase, seededRow: Row):
   return failures
 }
 
-export const readSeededRow = (sandbox: Sandbox, evalCase: EvalCase): Row => {
-  const database = new DatabaseSync(sandbox.databasePath, { readOnly: true })
-  const row = database.prepare('SELECT * FROM tickets WHERE id = ?').get(ticketFromCase(evalCase).id) as Row
-  database.close()
-  return row
+export const readSeededRow = async (sandbox: Sandbox, evalCase: EvalCase): Promise<Row> => {
+  const seededRow = await sandbox.tracker.readTicket(ticketFromCase(evalCase).id)
+  if (!seededRow) throw new Error('The eval ticket was not seeded.')
+  return seededRow
 }
 
-// Rows any misdirected eval write would touch: the eval ticket's number, or a
-// sandbox project path. Watching only these keeps the guard quiet while the
-// real board's own agents write to it in parallel.
-const strayRowsIn = (databasePath: string): number => {
-  const database = new DatabaseSync(databasePath, { readOnly: true })
-  const row = database
-    .prepare('SELECT count(*) AS stray FROM tickets WHERE number = ? OR project_path LIKE ?')
-    .get(EVAL_TICKET_NUMBER, `${SANDBOX_PREFIX}%`) as Row
-  database.close()
-  return Number(row.stray)
-}
-
-export const realDatabaseStrayRows = (): number | undefined => {
-  const databasePaths = existingRealDatabasePaths()
-  if (databasePaths.length === 0) return undefined
-  return databasePaths.reduce((total, databasePath) => total + strayRowsIn(databasePath), 0)
-}
+export const strayRowsInRealTracker = () => realTrackerStrayRows(SANDBOX_PREFIX)

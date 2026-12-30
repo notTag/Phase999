@@ -1,0 +1,334 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { StateRepository } from '../electron/storage/stateRepository'
+import { createSeedState } from '../src/shared/projectTypes'
+
+export const PROJECT = '/repo-a'
+const OTHER_PROJECT = '/repo-b'
+const lane = (id, name, extra = {}) => ({ id, name, agentPrompt: '', agentFilePath: '', ...extra })
+const ticket = (id, number, laneId, extra = {}) => ({
+  id,
+  number,
+  laneId,
+  title: id,
+  description: 'Original',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  ...extra
+})
+
+export const seedDatabase = (userDataPath) => {
+  const repository = new StateRepository(userDataPath)
+  const seed = createSeedState()
+  const [projectTemplate] = seed.snapshot.projects
+  const projects = [PROJECT, OTHER_PROJECT, '/unsaved'].map((projectPath) => ({
+    ...projectTemplate,
+    path: projectPath,
+    name: projectPath
+  }))
+  const lanes = [
+    lane('prd', 'PRD', { nextLaneId: 'dev' }),
+    lane('dev', 'Development', { fullAuto: true }),
+    lane('in-dev', 'Release'),
+    lane('release', 'Twin'),
+    lane('twin-2', 'twin')
+  ]
+  const moving = ticket('a1', 1, 'prd', {
+    moveToLaneId: 'dev',
+    readyLaneId: 'prd',
+    nextLaneRules: [{ rule: '', laneId: 'dev' }],
+    pullRequestUrl: 'https://github.com/o/r/pull/1',
+    pullRequestState: 'merged',
+    pullRequestMergedAt: '2026-01-02T00:00:00.000Z',
+    agentRun: { at: 'x', laneId: 'prd', output: 'done', status: 'succeeded' }
+  })
+  repository.saveState({
+    ...seed,
+    snapshot: { ...seed.snapshot, projects },
+    boards: {
+      [PROJECT]: { lanes, tickets: [moving, ticket('a2', 2, 'dev')] },
+      [OTHER_PROJECT]: { lanes, tickets: [ticket('b1', 1, 'prd')] }
+    }
+  })
+  repository.close()
+}
+
+export const newSeededFolder = () => {
+  const userDataPath = mkdtempSync(path.join(tmpdir(), 'ticket-cli-test-'))
+  seedDatabase(userDataPath)
+  return userDataPath
+}
+
+export const removeFolder = (folder) => rmSync(folder, { recursive: true, force: true })
+
+export const describeTicketCli = (cliName, openCli) => {
+  let cli
+
+  beforeEach(async () => {
+    cli = await openCli()
+  })
+
+  afterEach(() => cli?.close())
+
+  const boardOptions = () => ['--project', PROJECT, '--user-data', cli.userDataPath]
+  const pt = (...commandArguments) => cli.run([...commandArguments, ...boardOptions()])
+  const spawnPt = (...commandArguments) => cli.spawn([...commandArguments, ...boardOptions()])
+  const query = (sql) => cli.query(sql)
+  const allTickets = () => query('SELECT * FROM tickets ORDER BY id')
+  const ticketRow = async (id) => (await query(`SELECT * FROM tickets WHERE id = '${id}'`))[0]
+
+  const textFile = (name, text) => {
+    const filePath = path.join(cli.userDataPath, name)
+    writeFileSync(filePath, text)
+    return filePath
+  }
+
+  const expectRefusal = async (commandArguments, message) => {
+    const before = await allTickets()
+    await expect(pt(...commandArguments)).rejects.toThrow(message)
+    expect(await allTickets()).toEqual(before)
+  }
+
+  describe(cliName, () => {
+    describe('reads', () => {
+      it('summarises a ticket', async () => {
+        expect(await pt('ticket', 'get', '#1')).toMatchObject({
+          number: 1,
+          id: 'a1',
+          laneId: 'prd',
+          laneName: 'PRD',
+          nextLaneId: 'dev',
+          nextLaneName: 'Development',
+          branchName: null,
+          pullRequestState: 'merged'
+        })
+      })
+
+      it('picks fields and names the valid ones when a field is unknown', async () => {
+        expect(await pt('ticket', 'get', '1', '--fields', 'description,version')).toEqual({ description: 'Original', version: null })
+        await expectRefusal(['ticket', 'get', '1', '--fields', 'pr_url'], /Unknown field pr_url.*pullRequestUrl/)
+      })
+
+      it('lists lanes in board order, with the row-less unassigned lane first', async () => {
+        const lanes = await pt('lanes', 'list')
+        expect(lanes.map(({ id }) => id)).toEqual(['unassigned', 'prd', 'dev', 'in-dev', 'release', 'twin-2'])
+        expect(lanes[1]).toEqual({ id: 'prd', name: 'PRD', position: 0 })
+      })
+
+      it('reads an agent run, or one value in it', async () => {
+        expect(await pt('ticket', 'agent-run', '1')).toMatchObject({ output: 'done', status: 'succeeded' })
+        expect(await pt('ticket', 'agent-run', '1', '--path', 'status')).toBe('succeeded')
+        await expectRefusal(['ticket', 'agent-run', '1', '--path', 'state'], /No "state".*status/)
+        await expectRefusal(['ticket', 'agent-run', '2'], 'has no agent run')
+      })
+    })
+
+    describe('ticket move', () => {
+      it('lands like a completion move and records the lane visit', async () => {
+        const moved = await pt('ticket', 'move', '1', '--to', 'development', '--from', 'prd')
+        expect(moved).toMatchObject({ laneId: 'dev', from: 'prd', to: 'dev' })
+        expect(await ticketRow('a1')).toMatchObject({
+          lane_id: 'dev',
+          move_to_lane_id: null,
+          ready_lane_id: null,
+          next_lane_rules_json: null
+        })
+        expect((await ticketRow('a1')).updated_at).toMatch(/^202\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)
+        expect((await ticketRow('a1')).updated_at).not.toBe('2026-01-01T00:00:00.000Z')
+        const visits = await query("SELECT lane_id, CASE WHEN left_at IS NULL THEN 1 ELSE 0 END AS open FROM ticket_lane_visits WHERE ticket_id = 'a1' ORDER BY id")
+        expect(visits).toEqual([{ lane_id: 'prd', open: 0 }, { lane_id: 'dev', open: 1 }])
+      })
+
+      it('leaves the same number in another project alone', async () => {
+        const before = await ticketRow('b1')
+        await pt('ticket', 'move', '1', '--to', 'dev')
+        expect(await ticketRow('b1')).toEqual(before)
+      })
+
+      it('matches ids before names and accepts the unassigned lane', async () => {
+        expect((await pt('ticket', 'move', '1', '--to', 'release')).to).toBe('release')
+        expect(await pt('ticket', 'move', '1', '--to', 'unassigned')).toMatchObject({ laneId: 'unassigned', laneName: 'No status' })
+      })
+
+      it('moves a ticket out of a lane the board no longer has', async () => {
+        await query("UPDATE tickets SET lane_id = 'parked' WHERE id = 'a1'")
+        expect(await pt('ticket', 'move', '1', '--to', 'prd', '--from', 'parked')).toMatchObject({ from: 'parked', to: 'prd' })
+      })
+
+      it('writes nothing on a guard miss, a no-op move, or a lane it cannot resolve', async () => {
+        await expectRefusal(['ticket', 'move', '1', '--to', 'in-dev', '--from', 'dev'], 'is in lane "prd", not "dev"')
+        await expectRefusal(['ticket', 'move', '1', '--to', 'prd'], 'already in lane')
+        await expectRefusal(['ticket', 'move', '1', '--to', 'nowhere'], /Unknown lane.*prd \(PRD\)/)
+        await expectRefusal(['ticket', 'move', '1', '--to', 'TWIN'], 'Ambiguous lane')
+        await expectRefusal(['ticket', 'move', '99', '--to', 'dev'], 'No ticket #99')
+        await expectRefusal(['ticket', 'move', '1'], 'Missing --to')
+      })
+    })
+
+    describe('ticket update', () => {
+      it('writes fields as text and moves in one step', async () => {
+        const description = textFile('description.md', '# Ünïcode\n')
+        const updated = await pt('ticket', 'update', '1', '--description-file', description, '--branch', 'b', '--worktree', '/w', '--labels', 'x, y', '--to', 'dev')
+        expect(updated).toMatchObject({ laneId: 'dev', branchName: 'b', worktreePath: '/w', from: 'prd' })
+        const [stored] = await query("SELECT description, labels_json FROM tickets WHERE id = 'a1'")
+        expect(stored).toEqual({ description: '# Ünïcode\n', labels_json: '["x","y"]' })
+      })
+
+      it('writes no field when the move is refused', async () => {
+        await expectRefusal(['ticket', 'update', '1', '--branch', 'b', '--to', 'in-dev', '--from', 'dev'], 'not "dev"')
+      })
+
+      it('appends after a blank line and clears with empty strings', async () => {
+        await pt('ticket', 'update', '1', '--append-description-file', textFile('more.md', 'More'), '--labels', 'x', '--branch', 'b')
+        expect((await ticketRow('a1')).description).toBe('Original\n\nMore')
+        await pt('ticket', 'update', '1', '--labels', '', '--branch', '', '--next-lane', '')
+        expect(await ticketRow('a1')).toMatchObject({ labels_json: null, branch_name: null, move_to_lane_id: null })
+      })
+
+      it('saves the other edits when the text to append is blank', async () => {
+        const blankFile = textFile('blank.md', ' \n')
+        const moved = await pt('ticket', 'update', '1', '--append-description-file', blankFile, '--branch', 'b', '--to', 'dev')
+        expect(moved).toMatchObject({ branchName: 'b', laneId: 'dev' })
+        expect((await ticketRow('a1')).description.trim()).toBe('Original')
+      })
+
+      it('clears an unconditional next lane but keeps conditional rules', async () => {
+        await pt('ticket', 'update', '1', '--next-lane', '')
+        expect(await pt('ticket', 'get', '1', '--fields', 'nextLaneRules,moveToLaneId')).toEqual({ nextLaneRules: null, moveToLaneId: null })
+        const conditionalRules = [{ rule: 'has UI', laneId: 'dev' }]
+        await query(`UPDATE tickets SET next_lane_rules_json = '${JSON.stringify(conditionalRules)}' WHERE id = 'a1'`)
+        await pt('ticket', 'update', '1', '--next-lane', '')
+        expect((await pt('ticket', 'get', '1', '--fields', 'nextLaneRules')).nextLaneRules).toEqual(conditionalRules)
+      })
+
+      it('sets the next lane by name', async () => {
+        expect((await pt('ticket', 'update', '2', '--next-lane', 'Release')).nextLaneId).toBe('in-dev')
+      })
+
+      it('stores existing attachment paths only', async () => {
+        mkdirSync(path.join(cli.userDataPath, 'attachments'))
+        const image = textFile('attachments/shot.png', '')
+        const outsideImage = textFile('outside.png', '')
+        await expectRefusal(['ticket', 'update', '1', '--images-file', textFile('outside.json', JSON.stringify([outsideImage]))], 'only shows images inside')
+        await pt('ticket', 'update', '1', '--images-file', textFile('images.json', JSON.stringify([image])))
+        expect(JSON.parse((await ticketRow('a1')).images_json)).toEqual([image])
+        await expectRefusal(['ticket', 'update', '1', '--images-file', textFile('gone.json', '["/no/such.png"]')], 'No image at')
+        await expectRefusal(['ticket', 'update', '1', '--images-file', textFile('relative.json', '["a.png"]')], 'absolute paths')
+        await expectRefusal(['ticket', 'update', '1', '--images-file', textFile('broken.json', '[')], 'not valid JSON')
+      })
+
+      it('refuses empty, conflicting, unknown and missing input', async () => {
+        const file = textFile('text.md', 'text')
+        await expectRefusal(['ticket', 'update', '1'], 'Nothing to update')
+        await expectRefusal(['ticket', 'update', '1', '--next-lane', 'dev', '--to', 'dev'], 'cannot be combined')
+        await expectRefusal(['ticket', 'update', '1', '--description-file', file, '--append-description-file', file], 'not both')
+        await expectRefusal(['ticket', 'update', '1', '--description-file', '/no/such.md'], 'No file at')
+      })
+    })
+
+    describe('#392 ticket waits', () => {
+      const waitOf = (number) => pt('ticket', 'get', number, '--fields', 'waitsFor,holdLaneId')
+
+      it('sets a wait on create and update, and clears each part with an empty string', async () => {
+        const created = await pt('ticket', 'create', '--title', 'Next', '--waits-for', '1, #2', '--hold-lane', 'Development')
+        expect(await waitOf(String(created.number))).toEqual({ waitsFor: [1, 2], holdLaneId: 'dev' })
+        await pt('ticket', 'update', '3', '--waits-for', '2')
+        expect(await waitOf('3')).toEqual({ waitsFor: [2], holdLaneId: 'dev' })
+        await pt('ticket', 'update', '3', '--hold-lane', 'prd', '--to', 'dev')
+        expect(await waitOf('3')).toEqual({ waitsFor: [2], holdLaneId: 'prd' })
+        await pt('ticket', 'update', '3', '--waits-for', '', '--hold-lane', '')
+        expect(await waitOf('3')).toEqual({ waitsFor: null, holdLaneId: null })
+      })
+
+      it('refuses itself, loops, unknown tickets, unknown lanes and a board without a default hold lane', async () => {
+        await expectRefusal(['ticket', 'update', '1', '--waits-for', '2'], 'This board has no default hold lane. Add --hold-lane <lane>.')
+        await expectRefusal(['ticket', 'create', '--title', 'x', '--waits-for', '2'], 'no default hold lane')
+        await pt('ticket', 'update', '1', '--waits-for', '2', '--hold-lane', 'dev')
+        await expectRefusal(['ticket', 'update', '1', '--waits-for', '1'], "A ticket can't wait for itself.")
+        await expectRefusal(['ticket', 'update', '1', '--waits-for', '2,99'], `No ticket #99 in project ${PROJECT}`)
+        await expectRefusal(['ticket', 'update', '1', '--waits-for', 'two'], 'Not a ticket number')
+        await expectRefusal(['ticket', 'update', '1', '--hold-lane', 'qa'], 'Unknown lane "qa"')
+        await expectRefusal(
+          ['ticket', 'update', '2', '--waits-for', '1', '--hold-lane', 'dev'],
+          'That makes a loop: #2 waits for #1, #1 waits for #2. Clear one of those waits first.'
+        )
+      })
+
+      it('uses the in-development lane when the board has one', async () => {
+        await query("UPDATE swim_lanes SET id = 'in-development' WHERE project_path = '/repo-a' AND id = 'dev'")
+        await pt('ticket', 'update', '1', '--waits-for', '2')
+        expect(await waitOf('1')).toEqual({ waitsFor: [2], holdLaneId: null })
+      })
+    })
+
+    describe('ticket pr', () => {
+      it('drops the old state and merge date with a new URL, and keeps them with the same one', async () => {
+        const samePullRequest = await pt('ticket', 'pr', '1', '--url', 'https://github.com/o/r/pull/1')
+        expect(samePullRequest.pullRequestState).toBe('merged')
+        expect((await ticketRow('a1')).pull_request_merged_at).toBe('2026-01-02T00:00:00.000Z')
+        await pt('ticket', 'pr', '1', '--url', 'https://github.com/o/r/pull/2')
+        expect(await ticketRow('a1')).toMatchObject({ pull_request_state: null, pull_request_merged_at: null })
+        expect((await pt('ticket', 'pr', '1', '--url', 'https://github.com/o/r/pull/2', '--state', 'open')).pullRequestState).toBe('open')
+      })
+
+      it('dates a merge it is told about', async () => {
+        await pt('ticket', 'pr', '2', '--url', 'https://github.com/o/r/pull/2', '--state', 'open')
+        await pt('ticket', 'pr', '2', '--url', 'https://github.com/o/r/pull/2', '--state', 'merged')
+        expect((await ticketRow('a2')).pull_request_merged_at).toMatch(/^\d{4}-\d\d-\d\dT/)
+      })
+
+      it('refuses an unknown state and a non-web URL', async () => {
+        await expectRefusal(['ticket', 'pr', '1', '--url', 'https://x.dev/1', '--state', 'done'], 'open, draft, merged, closed')
+        await expectRefusal(['ticket', 'pr', '1', '--url', 'pull/1'], 'Not an http(s) URL')
+      })
+    })
+
+    describe('ticket create', () => {
+      it('numbers the ticket and inherits the lane Full auto', async () => {
+        const created = await pt('ticket', 'create', '--title', 'New', '--lane', 'dev', '--labels', 'x')
+        expect(created).toMatchObject({ number: 3, laneId: 'dev', fullAuto: true })
+        expect(await pt('ticket', 'create', '--title', 'Other')).toMatchObject({ number: 4, laneId: 'unassigned', fullAuto: false })
+      })
+
+      it('refuses a blank title and a project without saved lanes', async () => {
+        await expectRefusal(['ticket', 'create', '--title', ' '], 'Missing --title')
+        const unsavedArguments = ['ticket', 'create', '--title', 'x', '--project', '/unsaved', '--user-data', cli.userDataPath]
+        await expect(cli.run(unsavedArguments)).rejects.toThrow('no saved lanes')
+      })
+    })
+
+    describe('the project', () => {
+      it('must be one the tracker knows', async () => {
+        const unknownArguments = ['lanes', 'list', '--project', '/unknown', '--user-data', cli.userDataPath]
+        await expect(cli.run(unknownArguments)).rejects.toThrow('Project /unknown does not exist')
+      })
+    })
+
+    describe('the script', () => {
+      it('uses the data folder of the app instance it was started from', async () => {
+        const env = { PHASE999_USER_DATA: cli.userDataPath }
+        const { stdout } = await cli.spawn(['ticket', 'get', '1', '--project', PROJECT], env)
+        expect(JSON.parse(stdout).id).toBe('a1')
+      }, 20_000)
+
+      it('prints JSON on success and one line on stderr with exit 1 on failure', async () => {
+        const { stdout, stderr } = await spawnPt('ticket', 'get', '1')
+        expect(JSON.parse(stdout).id).toBe('a1')
+        expect(stderr).toBe('')
+        const failure = await spawnPt('ticket', 'move', '1', '--to', 'dev', '--from', 'in-dev').catch((error) => error)
+        expect(failure).toMatchObject({ code: 1, stdout: '' })
+        expect(failure.stderr.trim().split('\n')).toHaveLength(1)
+      }, 20_000)
+
+      it('gives concurrent creates different numbers', async () => {
+        const titles = ['one', 'two', 'three', 'four']
+        const results = await Promise.all(titles.map((title) => spawnPt('ticket', 'create', '--title', title)))
+        const numbers = results.map(({ stdout }) => JSON.parse(stdout).number)
+        expect(numbers.sort()).toEqual([3, 4, 5, 6])
+      }, 20_000)
+    })
+  })
+}

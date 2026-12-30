@@ -77,7 +77,7 @@ The log does not name the kind of agent on each line. Nearly all of it is ticket
 | P6 | `SELECT number, title, lane_id, branch_name, pull_request_url[, tabTitle][, version], description FROM tickets WHERE project_path=? AND number IN ({{ticket_numbers}})` | `AgentOrchestratorPrompt.md` in `Idea`, `PRD`, `In-Development`, `Merge-Request`, `In-Dev-Env` | LO | read | tickets | Poll a fixed list of tickets | E1 with `numbers` |
 | P7 | `SELECT agent_run_json FROM tickets WHERE project_path=? AND number=?` | `Merge-Request/AgentPrompt.md` | TA | read | tickets | Note session and start time before merging | E2 |
 
-- The other files under `SwimlaneAgentPrompt/` contain no SQL.
+- Since #342 no file under `SwimlaneAgentPrompt/` contains SQL: P6 is `{{ticket_state}}` and P7 is written in words. On the API, P1–P5 are CLI commands.
 - 20 lanes across 4 boards also store a filled-in orchestrator prompt containing `sqlite3` in `swim_lanes.current_agent_orchestrator_prompt`. Editing the files or the builders does not change those copies.
 - **The app default orchestrator prompt** has no SQL of its own. It uses `{{ticket_state}}`, which P2 fills in.
 - **Checklist and version:** the ticket asks for their prompt commands, but no prompt builder emits one. Agents write their own (A17), or run `bun run set-version` (C1).
@@ -172,7 +172,7 @@ All of these run in APP. Those `pt` also uses are listed above. Method names are
 |---|---|---|---|---|---|---|
 | S37 | `INSERT INTO projects (15 columns) ON CONFLICT(path) DO UPDATE`, `INSERT OR IGNORE INTO project_members` | `writeProjectRow`, `upsertProject`, `addProjectMember` | write | projects, project_members | Save a scan or an edit, and join the user | E16, E19 |
 | S38 | `DELETE FROM projects WHERE path=?` | `writeChanges` | write | projects | Remove a project | E16 |
-| S39 | `UPDATE projects SET global_agent_rules_json=?` (or `global_orchestrator_rules_json`, `standing_answers_json`, `lead_orchestrator_prompt`, or the lead settings columns) `WHERE path=?` | `setGlobalRules`, `setStandingAnswers`, `setLeadOrchestratorPrompt`, `updateLeadOrchestratorSettings` | write | projects | Board-wide rules, standing answers and Lead settings | E19 |
+| S39 | `UPDATE projects SET global_agent_rules_json=?` (or `global_orchestrator_rules_json`, `standing_answers_json`, `variables_json`, `lead_orchestrator_prompt`, or the lead settings columns) `WHERE path=?` | `setGlobalRules`, `setStandingAnswers`, `setVariables`, `setLeadOrchestratorPrompt`, `updateLeadOrchestratorSettings` | write | projects | Board-wide rules, standing answers, variables and Lead settings | E19 |
 | S40 | `INSERT INTO user_settings … ON CONFLICT DO UPDATE` | `setSetting`; called by `electron/machines.ts` | write | user_settings | Save a setting | E20, E16 |
 | S41 | `SELECT value FROM user_settings WHERE user_id=? AND key=?` | `readSetting`; called by `electron/machines.ts` | read | user_settings | Read a setting | E20, E15 |
 | S42 | `INSERT OR IGNORE INTO user_paths` or `DELETE FROM user_paths WHERE user_id=? AND kind=? AND path=?` | `writeChanges` | write | user_paths | Scan folders | E16 |
@@ -303,7 +303,7 @@ This gives three permission groups for later: *read board*, *edit tickets* and *
 |---|---|
 | Refuse with 409 | E10–E13, E25, E26, E31, E40; E24 for a rename; E32 and E41 with `force` |
 | Skip quietly | E16 skips the board's lane changes and saves the rest; E32 and E41 without `force` do nothing |
-| Not checked | E19, E22, E23, E28, E36; E24 for lock and unlock |
+| Not checked | E14, E19, E20, E22, E23, E28–E30, E36, E37, E39; E24 for lock and unlock |
 
 ### Tickets filed from this audit
 
@@ -358,7 +358,7 @@ Projects are identified by path, sent as `project` in the query or body. "From" 
 | E39 | `POST /v1/workflow-store/{id}/add` | Add to a board, optional version | S24, S63, S65, S67 |
 | E40 | `POST /v1/workflows/{id}/store-restore` | Restore a version; takes the current prompt text | S19, S62, S65 |
 | E41 | `POST /v1/workflows/{id}/store-update` | Get the update; takes the current prompt text; `force` overwrites local edits | S19, S25, S63, S66 |
-| E42 | `GET /v1/workflow-store/updates` | Boards with an update waiting | S66 |
+| E42 | `GET /v1/workflow-store/updates` | Boards and workflows with an update waiting | S66 |
 | E43 | `GET /v1/metrics/closed` | Closed counts | S68 |
 | E44 | `GET /v1/metrics/completed` | Completed work of one project | S69 |
 | E45 | `POST /v1/projects/members` | Add a member. Only tests call it today, so build it with multi-user | S9, S37 |
@@ -370,7 +370,7 @@ Projects are identified by path, sent as `project` in the query or body. "From" 
 | `ticketNumbered`; `createTicket`; `updateTicket`; `moveTicket`; `deleteTicket` | E1; E3; E4; E5; E7 |
 | `lane`, `lanesOf`; `createSwimLane`; `updateSwimLane`; `reorderSwimLanes`; `deleteSwimLane` | E9; E10; E11; E12; E13 |
 | `moveReleasedTickets` | E14 |
-| `getState`; `saveState`; `hasExternalChanges` | E15; E16; E17 |
+| `getState`, `peekState`, `scanDirectories`; `saveState`; `hasExternalChanges` | E15; E16; E17 |
 | `readProject`; `updateProject`, `setGlobalRules`, `setStandingAnswers`, `setLeadOrchestratorPrompt`, `updateLeadOrchestratorSettings`, `setDefaultWorkflow` | E18; E19 |
 | `readSetting`, `setSetting` | E20 |
 | `workflowSummaries`, `inactiveWorkflowLanes`, `isActiveWorkflowLocked`; `createEmptyWorkflow`, `cloneWorkflow`, `ensureWorkflow`; `activateWorkflow`; `renameWorkflow`, `setWorkflowLocked`; `deleteWorkflow`; `updateWorkflowLane` | E21; E22; E23; E24; E25; E26 |

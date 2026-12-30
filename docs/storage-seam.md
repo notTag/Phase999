@@ -1,10 +1,15 @@
 # Storage seam
 
-`StateRepository` (`electron/storage/stateRepository.ts`) is the only app code that touches the database (`scripts/set-ticket-version.mjs` writes `tickets.version` directly). A server-backed store would replace this class. This page lists what callers depend on, so a replacement knows what it has to keep and what it can change. For the tables themselves, see README → Data storage.
+The app reaches its data through `StateStorage` (`electron/storage/storage.ts`), an async interface with two implementations:
+
+- **SQLite, the default:** `sqliteStorage` wraps `StateRepository` (`electron/storage/stateRepository.ts`), which stays synchronous inside. `pt` and SQLite-mode evals use the class directly.
+- **API:** `ApiStorage` (`electron/storage/apiStorage.ts`) calls the Go server. `backend.json` picks it; see README → Running the app on the API.
+
+`prepareStorage` (`electron/storage/backend.ts`) picks one at launch. The same tests run against both. `scripts/set-ticket-version.mjs` writes `tickets.version` directly in SQLite mode. This page lists what callers depend on. For the tables themselves, see README → Data storage.
 
 ## Public surface
 
-Called from `electron/main.ts`, `electron/ipcHandlers.ts` (shared by IPC and the web server), `electron/release.ts`, `electron/machines.ts`, and the ticket CLI (`scripts/pt.mjs`). The methods a replacement has to get right first:
+Called from `electron/main.ts`, `electron/ipcHandlers.ts` (shared by IPC and the web server), `electron/release.ts`, `electron/machines.ts`, and the ticket CLI (`scripts/pt.mjs`). The methods that matter most, as `StateRepository` has them:
 
 | Method | Used by |
 |--------|---------|
@@ -25,8 +30,9 @@ Lanes, projects, workflows, the lane and workflow stores and settings have their
 
 ## What callers assume
 
-- **Synchronous calls.** Every method returns a value directly; nothing is awaited. Path checks call `getState()` inline in the middle of a handler.
-- **One local file.** `<userData>/phase999.sqlite`, opened once at startup and held for the life of the process. No connection pool, no reconnect.
+- **Async calls.** Every method returns a promise, except `close`, `hasBaseline` (a page without one can't save the whole state, and a reload drops it), `dropBaseline` and `hasExternalChanges`, which only read what the instance already knows. `electron/floatingPromises.test.ts` fails on a promise nothing waits for, so a path check can't be skipped by a missing `await`.
+- **Synchronous prompt files.** `read` and `write` in `WorkflowPromptFiles` stay synchronous, because SQLite runs them inside a transaction. `keepWritten` says the write was saved, so a later failure must not roll the files back.
+- **One local file (SQLite).** `<userData>/phase999.sqlite`, opened once at startup and held for the life of the process. No connection pool, no reconnect.
 - **Per-user scoping.** The constructor takes a `userId` (`'local'` today). Scan directories and settings belong to that user. Projects, lanes and tickets are shared rows, visible to members of the project.
 - **Whole-state in, changed rows out.** The renderer sends the whole `Phase999State`. `saveState` compares it with the state it last returned and writes only the differences: changed fields for tickets, changed rows for everything else.
 
@@ -40,10 +46,23 @@ The web server is a second caller of `StateRepository`. It opens one instance pe
 - `hasExternalChanges()` compares `PRAGMA data_version` with its value at the last read. The value only moves when another connection commits.
 - Conflict model: last writer wins per field. Nothing merges or detects conflicts, except the optional `fromLaneId` guard on `moveTicket`.
 
-## What a remote implementation would change
+## What prompts name
 
-- **Go async.** The IPC handlers are already `async`, so `await repository.getState()` fits there. `assertScannedProjectPath` and the other inline `getState()` reads need an `await` or a cached copy of the scan directories.
-- **Push instead of poll.** Swap the `data_version` poll for a change notification (websocket or server-sent events) that sends the same `project-state:external-change` event to the renderer.
-- **Decide the conflict model.** Per-field last-writer-wins works for one person on several machines. Several people editing the same ticket need versioning on rows, an `updated_at` check on write, or merging.
-- **Keep startup failure visible.** The local open can throw today. A remote store adds "server unreachable", which needs the same treatment: tell the user, don't hang.
-- **Keep scan directories per machine.** `user_paths` lives on each machine because paths only make sense on the machine they came from. Don't sync them as shared data.
+Agents reach the tracker from their own shell, so each prompt names it. `ticketTrackerOf` (`electron/ticketTracker.ts`) answers `app:ticket-tracker` with exactly one of:
+
+- `databasePath`, on SQLite: prompts carry `sqlite3` commands on it.
+- `cliPath`, on the API: prompts carry CLI commands, and no path of the SQLite file. It is `cliPath` from `backend.json`, or the launcher `<userData>/ticket-cli` when the port or data folder is not the CLI's default.
+
+The renderer asks before it starts any agent or orchestrator. If the answer fails, nothing starts and a notice says why, because a guessed default would be the stale file.
+
+## How the API implementation differs
+
+- **One client per window and per browser tab**, each with its own baseline and `X-Client-Id`. Releases use the startup client, so every window sees them as an outside change.
+- **Writes:** one at a time per client. `saveState` sends only the differences from the baseline (`stateChangesOf` in `electron/storage/stateChanges.ts`). Later reads wait for earlier writes. A save made while the window is still reading is compared with the state the window had, not with the one it is about to get.
+- **A write whose answer never came may have been saved.** The failure is reported and the window reloads. The baseline stays as it was, because the renderer drops the failed edit too, so nothing is sent twice.
+- **Outside changes** arrive on `GET /v1/events` (`electron/storage/apiEvents.ts`). An event from another client, a reconnect or a failed write marks the client changed and sends `project-state:external-change` at once. The 10-second poll stays as the retry. Reconnects back off up to 30 seconds, and `hasExternalChanges()` is false while disconnected.
+- **Store writes** take two calls: get the prompts, write the files, then save with what was read back. Anything that fails before the save puts the old files back. If the answer to the save was lost, the client asks the server whether it landed, and keeps the files if it did.
+- **Quitting** waits up to 10 seconds for writes that are still on their way (`settled`).
+- **Startup** checks the token, the schema version and the database within 5 seconds, and stops with the reason instead of falling back to SQLite.
+- **Path checks** read the scan directories with a request each, about 3 ms on a local server, so nothing is cached.
+- **Scan directories are paths on one Mac.** A server shared between Macs would need them kept per machine.

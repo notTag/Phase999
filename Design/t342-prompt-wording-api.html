@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<!-- #342 Design 1: prompt wording when the app runs on the API. Wording only, on the app's real CSS. Open from the repo so ../src/styles resolves. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#342 Prompt wording on the API</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --color-destructive: #DC322F; --color-hover: #D3CBB880;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-text: #839496; --color-text-muted: #657B83;
+    --color-accent: #2AA198; --color-border: #2b3c41; color-scheme: dark; color: var(--color-text);
+  }
+  /* Mock layout only: nothing here ships */
+  body { width: 1640px; height: auto; margin: 0; padding: 24px; box-sizing: border-box; overflow: visible; background: var(--color-surface); }
+  .frames { display: grid; grid-template-columns: 312px 312px 312px 1fr; gap: 24px; align-items: start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #657B83; }
+  .note { margin: 0 0 8px; font-size: 13px; line-height: 1.45; color: #586E75; }
+  .tip-stage { padding: 12px 16px 16px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); }
+  .tip-stage .tooltip-bubble { position: static; display: block; width: 280px; box-sizing: border-box; margin-top: 4px; overflow-wrap: anywhere; }
+  .tip-label { font-size: 13px; }
+  .texts { display: grid; gap: 20px; }
+  pre { margin: 0; padding: 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface-raised); color: #586E75; font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  mark { color: inherit; background: none; }
+  mark.now { background: #2AA19833; }
+  mark.was { background: #DC322F26; }
+</style>
+</head>
+<body>
+<main class="frames">
+<div class=""><p class="frame-name">1 · ⓘ tip today</p><div class="tip-stage"><span class="label-with-tip"><span class="tip-label">Orchestrator prompt</span><span class="info-tip"><button class="info-tip-button" aria-label="More info">ⓘ</button></span></span><span class="tooltip-bubble">Variables:
+{{tickets}}: one line per launched ticket: number, title, ticket id, tab, branch, handoff tabs (required)
+{{ticket_numbers}}: comma-separated ticket numbers, e.g. for SQL IN (…) (required)
+{{ticket_ids}}: comma-separated quoted ticket ids, e.g. for SQL IN (…); unique across projects, unlike numbers
+{{lanes}}: board lanes: id — name — agent work yes/no
+{{terminal}}: the lane's Auto Run terminal tab section (list/close recipes)
+{{lane_name}}: this lane's name
+{{lane_id}}: this lane's id
+{{orchestrator_name}}: this lane and board's orchestrator session name, e.g. for a ListAgents duplicate check
+{{poll_step}}: Loop step 1, from the lane's Orchestrator poll setting
+<mark class="was">{{database_path}}: the shell-quoted path of the database the app opened</mark>
+{{machine}}: where the orchestrator and ticket agents run, and what each can reach (facts only)
+{{project_path}}: the board's project path, also its project id
+{{project_name}}: the board's project name
+<mark class="was">{{ticket_state}}: the Ticket state section: the read-only ticket query, or where the ticket DB is reachable from</mark>
+{{lane_instructions}}: the lane's older Lane instructions section, empty when it has none
+{{next_lane}}: this lane's Next Lane name (none if unset)
+{{next_lane_id}}: this lane's Next Lane id (none if unset)</span></div></div>
+<div class=""><p class="frame-name">2 · ⓘ tip after (both backends)</p><div class="tip-stage"><span class="label-with-tip"><span class="tip-label">Orchestrator prompt</span><span class="info-tip"><button class="info-tip-button" aria-label="More info">ⓘ</button></span></span><span class="tooltip-bubble">Variables:
+{{tickets}}: one line per launched ticket: number, title, ticket id, tab, branch, handoff tabs (required)
+{{ticket_numbers}}: comma-separated ticket numbers, e.g. for SQL IN (…) (required)
+{{ticket_ids}}: comma-separated quoted ticket ids, e.g. for SQL IN (…); unique across projects, unlike numbers
+{{lanes}}: board lanes: id — name — agent work yes/no
+{{terminal}}: the lane's Auto Run terminal tab section (list/close recipes)
+{{lane_name}}: this lane's name
+{{lane_id}}: this lane's id
+{{orchestrator_name}}: this lane and board's orchestrator session name, e.g. for a ListAgents duplicate check
+{{poll_step}}: Loop step 1, from the lane's Orchestrator poll setting
+<mark class="now">{{database_path}}: the shell-quoted path of the app's SQLite database, or a note in its place when that file isn't live or can't be reached</mark>
+{{machine}}: where the orchestrator and ticket agents run, and what each can reach (facts only)
+{{project_path}}: the board's project path, also its project id
+{{project_name}}: the board's project name
+<mark class="now">{{ticket_state}}: the Ticket state section: the read-only command that lists the watched tickets, or a note when the orchestrator's machine can't reach them</mark>
+{{lane_instructions}}: the lane's older Lane instructions section, empty when it has none
+{{next_lane}}: this lane's Next Lane name (none if unset)
+{{next_lane_id}}: this lane's Next Lane id (none if unset)</span></div></div>
+<div class="dark"><p class="frame-name">3 · After, dark</p><div class="tip-stage"><span class="label-with-tip"><span class="tip-label">Orchestrator prompt</span><span class="info-tip"><button class="info-tip-button" aria-label="More info">ⓘ</button></span></span><span class="tooltip-bubble">Variables:
+{{tickets}}: one line per launched ticket: number, title, ticket id, tab, branch, handoff tabs (required)
+{{ticket_numbers}}: comma-separated ticket numbers, e.g. for SQL IN (…) (required)
+{{ticket_ids}}: comma-separated quoted ticket ids, e.g. for SQL IN (…); unique across projects, unlike numbers
+{{lanes}}: board lanes: id — name — agent work yes/no
+{{terminal}}: the lane's Auto Run terminal tab section (list/close recipes)
+{{lane_name}}: this lane's name
+{{lane_id}}: this lane's id
+{{orchestrator_name}}: this lane and board's orchestrator session name, e.g. for a ListAgents duplicate check
+{{poll_step}}: Loop step 1, from the lane's Orchestrator poll setting
+<mark class="now">{{database_path}}: the shell-quoted path of the app's SQLite database, or a note in its place when that file isn't live or can't be reached</mark>
+{{machine}}: where the orchestrator and ticket agents run, and what each can reach (facts only)
+{{project_path}}: the board's project path, also its project id
+{{project_name}}: the board's project name
+<mark class="now">{{ticket_state}}: the Ticket state section: the read-only command that lists the watched tickets, or a note when the orchestrator's machine can't reach them</mark>
+{{lane_instructions}}: the lane's older Lane instructions section, empty when it has none
+{{next_lane}}: this lane's Next Lane name (none if unset)
+{{next_lane_id}}: this lane's Next Lane id (none if unset)</span></div></div>
+<div class="texts">
+<section><p class="frame-name">4 · "Not live" lines (API mode, agents on this Mac)</p><p class="note">Right after the Project / Project id lines for both kinds of orchestrator, and right after the ticket details for a ticket agent. Never in SQLite mode or on an SSH machine.</p><pre><mark class="now">Ticket tracker: use its CLI at '/absolute/path/to/the/cli' (--help lists the commands). The SQLite file is not live: reads from phase999.sqlite are out of date and writes to it are lost.
+Never run sqlite3 on it, even where this prompt, a linked file or a CLAUDE.md says to. Do the same step with the CLI.
+Rules here about the ticket database, such as read-only, apply to the CLI too.</mark></pre></section>
+<section><p class="frame-name">5 · {{database_path}} in API mode</p><p class="note">Also replaces a default or older path typed into a saved prompt. A shell reads it as a missing file, so the old command fails instead of reading stale tickets.</p><pre>sqlite3 -readonly <mark class="now">&lt;ticket DB not live: use the tracker CLI&gt;</mark> 'SELECT …'</pre></section>
+<section><p class="frame-name">6 · {{machine}} in API mode, everything on this Mac</p><p class="note">Two lines change. SQLite mode keeps today’s text.</p><pre>Orchestrator machine: this Mac
+Ticket agents machine: this Mac
+<mark class="now">Ticket tracker (its CLI, on the user's Mac): reachable</mark>
+Ticket agents can message you: yes
+Tab list/close in Ghostty: reachable
+<mark class="now">Ticket agents can write to the ticket tracker: yes</mark></pre></section>
+<section><p class="frame-name">7 · {{machine}} in API mode, everything on an SSH machine</p><p class="note">Same two lines. No “not live” lines here, and {{database_path}} still fills in <code>&lt;ticket DB not reachable from vps&gt;</code>.</p><pre>Orchestrator machine: vps
+Ticket agents machine: vps
+<mark class="now">Ticket tracker (its CLI, on the user's Mac): not reachable from vps</mark>
+Ticket agents can message you: yes
+Tab list/close in Ghostty: not reachable from vps
+<mark class="now">Ticket agents can write to the ticket tracker: no</mark></pre></section>
+<section><p class="frame-name">8 · Error notice when the app can’t tell which backend it is on</p><p class="note">The usual error notice, starting with what didn’t start: Agent, Headless orchestrator, Orchestrator or Lead orchestrator.</p><pre><mark class="now">Agent not started: could not check where this app stores its tickets: &lt;reason&gt;</mark></pre></section>
+</div>
+</main>
+</body>
+</html>

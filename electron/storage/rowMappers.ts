@@ -1,6 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite'
 
-import { isNextLaneRule, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
+import { isLaneRunner, isNextLaneRule, isTicketNumberList, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type LaneRunner, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
 
 export type Row = Record<string, unknown>
 
@@ -34,6 +34,11 @@ export const parseJson = <T>(value: unknown, fallback: T): T => {
 }
 export const jsonOrNull = (value: unknown) => (value ? JSON.stringify(value) : null)
 
+const DEFAULT_LANE_RUNNER: LaneRunner = 'agent'
+const laneRunnerFromColumn = (value: unknown): LaneRunner | undefined =>
+  isLaneRunner(value) && value !== DEFAULT_LANE_RUNNER ? value : undefined
+export const laneRunnerColumn = (runner: LaneRunner | undefined): string => laneRunnerFromColumn(runner) ?? ''
+
 export const nextLaneRulesFromJson = (value: unknown): NextLaneRule[] | undefined => {
   const parsed = parseJson<unknown>(value, undefined)
   if (!Array.isArray(parsed)) return undefined
@@ -44,6 +49,12 @@ export const nextLaneRulesJson = (rules: NextLaneRule[] | undefined) => {
   const storedRows = rules.map(({ rule, laneId }) => ({ rule, laneId }))
   return JSON.stringify(storedRows)
 }
+
+const ticketNumbersFromJson = (value: unknown): number[] | undefined => {
+  const parsed = parseJson<unknown>(value, undefined)
+  return isTicketNumberList(parsed) && parsed.length > 0 ? parsed : undefined
+}
+const ticketNumbersJson = (numbers: number[] | undefined) => (numbers?.length ? JSON.stringify(numbers) : null)
 
 export const LEGACY_DEFAULT_ORCHESTRATOR_PROMPT_COLUMN = 'default_agent_orchestrator_prompt'
 
@@ -120,6 +131,8 @@ export const ticketFromRow = (row: Row): Ticket => ({
   lanePosition: row.lane_position == null ? undefined : Number(row.lane_position),
   lanePositionLaneId: asText(row.lane_position_lane_id),
   machine: asNonEmptyText(row.machine),
+  waitsFor: ticketNumbersFromJson(row.waits_for_json),
+  holdLaneId: asText(row.hold_lane_id),
   nextLaneRules: nextLaneRulesFromJson(row.next_lane_rules_json)
 })
 
@@ -155,6 +168,10 @@ export const laneFromRow = (row: Row): SwimLane => ({
   autoRunHost: asNonEmptyText(row.auto_run_host),
   autoRunRemotePaths: parseJson<SwimLane['autoRunRemotePaths']>(row.auto_run_remote_paths_json, undefined),
   orchestratorHost: asNonEmptyText(row.orchestrator_host),
+  agentRunner: laneRunnerFromColumn(row.agent_runner),
+  orchestratorRunner: laneRunnerFromColumn(row.orchestrator_runner),
+  agentScriptPath: asNonEmptyText(row.agent_script_path),
+  orchestratorScriptPath: asNonEmptyText(row.orchestrator_script_path),
   nextLaneRules: nextLaneRulesFromJson(row.next_lane_rules_json)
 })
 
@@ -209,5 +226,7 @@ export const ticketValues = (projectPath: string, ticket: Ticket): SQLInputValue
   ticket.lanePosition ?? null,
   ticket.lanePositionLaneId ?? null,
   ticket.machine ?? '',
-  nextLaneRulesJson(ticket.nextLaneRules)
+  nextLaneRulesJson(ticket.nextLaneRules),
+  ticketNumbersJson(ticket.waitsFor),
+  ticket.holdLaneId ?? null
 ]

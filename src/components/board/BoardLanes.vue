@@ -9,20 +9,30 @@ import {
   DEFAULT_LANE_WIDTH,
   hasUnseenAgentResult,
   isFullAuto,
+  isHeld,
+  isWaiting,
+  laneOverridesFullAuto,
   isReadyToMove,
   laneColumns,
+  laneScriptPath,
+  scriptFileName,
   UNASSIGNED_LANE_ID,
+  waitExplanation,
+  waitLabel,
+  type LaneLaunchPlan,
   type SwimLane,
   type Ticket
 } from '@/shared/projectTypes'
 import { autoRunStartsHeadless, orchestratorOnlyRunTooltip } from '@/shared/autoRun'
 import { RELEASE_LANE_ID } from '@/shared/release'
+import { phase999Api } from '@/services/phase999Api'
 import { useBoardContext } from './boardContext'
 import { isContextMenuKey, keyboardMenuPoint, laneMenuPoint } from './contextMenuTrigger'
 import type { MenuPoint } from './useFloatingMenu'
 import LaneReleaseButton from './LaneReleaseButton.vue'
 import { useLaneDrag } from './useLaneDrag'
 import { useLaneResize } from './useLaneResize'
+import { useLaunchProblems } from './useLaunchProblems'
 import { useTicketDrag } from './useTicketDrag'
 
 const props = defineProps<{
@@ -30,17 +40,20 @@ const props = defineProps<{
   visibleTickets: Ticket[]
   ticketsInLane: (laneId: string) => Ticket[]
   autoRunTicketCount: (lane: SwimLane) => number
+  autoRunPlan: (lane: SwimLane) => LaneLaunchPlan
   lanesNarrowed: boolean
   selectedTicketIds: Set<string>
 }>()
 const emit = defineEmits<{
   openTicket: [ticketId: string]
   openLane: [laneId: string]
+  openTab: [laneId: string]
   autoRun: [lane: SwimLane]
   release: []
   newTicket: [laneId: string]
   newLane: []
   toggleSelected: [ticketId: string]
+  selectRange: [laneId: string, ticketId: string]
   ticketMenu: [point: MenuPoint, ticketId: string]
   laneMenu: [point: MenuPoint, laneId: string]
 }>()
@@ -59,6 +72,14 @@ const {
   autoRunAgent,
   autoRunDefaults
 } = useBoardContext()
+
+const { isLaunching, launchProblemOf, startLaneAgent } = useLaunchProblems()
+const waitOf = (ticket: Ticket) => {
+  if (!isWaiting(ticket)) return undefined
+  const held = isHeld(ticket, board.value)
+  return { held, label: waitLabel(ticket, held), explanation: waitExplanation(ticket, board.value) }
+}
+const showsOpenTab = phase999Api.canFocusTerminalTab()
 
 const boardColumns = computed(() => laneColumns(board.value.lanes))
 
@@ -162,18 +183,34 @@ const handleHeadingKey = (lane: SwimLane, event: KeyboardEvent) => {
   emit('laneMenu', keyboardMenuPoint(event.currentTarget as Element), lane.id)
 }
 
+const startAutoRun = (lane: SwimLane) => {
+  if (!props.autoRunPlan(lane).blockedReason) emit('autoRun', lane)
+}
+
+const orchestratorScriptTooltip = (lane: SwimLane, terminalLabel: string) => {
+  const scriptName = scriptFileName(laneScriptPath(lane, 'orchestrator')) || 'no script yet'
+  const place = autoRunStartsHeadless(lane, autoRunDefaults.value) ? 'headless' : `in ${terminalLabel}`
+  return `Auto Run — runs the orchestrator script ${place}, running ${scriptName}`
+}
+
 const autoRunTooltip = (lane: SwimLane) => {
-  const agentName = autoRunAgent(lane).name
+  const plan = props.autoRunPlan(lane)
+  if (plan.blockedReason) return plan.blockedReason
+  const ticketScriptName = scriptFileName(laneScriptPath(lane, 'agent')) || 'no script yet'
+  const agentName = plan.tickets === 'script' ? ticketScriptName : autoRunAgent(lane).name
   const ticketCount = props.autoRunTicketCount(lane)
   const terminalLabel = autoRunTerminal(lane).label
-  if (ticketCount === 0) return orchestratorOnlyRunTooltip(lane, autoRunDefaults.value, agents.value, terminalLabel)
+  if (plan.tickets === 'none' && plan.orchestrator === 'script') return orchestratorScriptTooltip(lane, terminalLabel)
+  if (plan.tickets === 'none') return orchestratorOnlyRunTooltip(lane, autoRunDefaults.value, agents.value, terminalLabel)
   if (autoRunStartsHeadless(lane, autoRunDefaults.value)) return `Auto Run ${ticketCount} — headless, running ${agentName}`
   return `Auto Run ${ticketCount} — one ${terminalLabel} tab per ticket, running ${agentName}`
 }
 
 const autoRunLabel = (lane: SwimLane) => {
-  const ticketCount = props.autoRunTicketCount(lane)
-  return ticketCount === 0 ? `Start ${lane.name} orchestrator` : `Auto Run ${ticketCount} in ${lane.name}`
+  const plan = props.autoRunPlan(lane)
+  if (plan.blockedReason) return `Auto Run in ${lane.name}`
+  if (plan.tickets !== 'none') return `Auto Run ${props.autoRunTicketCount(lane)} in ${lane.name}`
+  return plan.orchestrator === 'script' ? `Run ${lane.name} orchestrator script` : `Start ${lane.name} orchestrator`
 }
 
 const {
@@ -204,6 +241,12 @@ const unseenAgentResultCount = (laneId: string) => unseenCountByLaneId.value.get
 
 // Claimed first in BoardView's Escape order: an unhandled Escape leaves the board.
 defineExpose({
+  focusOpenTab: (laneId: string) => {
+    const laneSelector = `[data-lane-id="${CSS.escape(laneId)}"]`
+    const openTabButton = boardElement.value?.querySelector<HTMLElement>(`${laneSelector} .lane-open-tab-button`)
+    openTabButton?.focus()
+    return Boolean(openTabButton)
+  },
   cancelDragOnEscape: () => {
     if (!laneDrag.value?.active) return false
     cancelLaneDrag()
@@ -281,10 +324,21 @@ defineExpose({
             title="Agent results you haven't opened yet"
           >{{ unseenAgentResultCount(lane.id) }}</span>
           <button
+            v-if="showsOpenTab"
+            class="icon-button lane-open-tab-button"
+            title="See and jump to this lane's running agent tabs"
+            :aria-label="`Open tabs in ${lane.name}`"
+            @click="emit('openTab', lane.id)"
+            @dblclick.stop
+          >
+            <span class="open-tab-glyph" aria-hidden="true">&gt;_</span>
+          </button>
+          <button
             class="icon-button auto-run-button"
             :title="autoRunTooltip(lane)"
             :aria-label="autoRunLabel(lane)"
-            @click="emit('autoRun', lane)"
+            :aria-disabled="Boolean(autoRunPlan(lane).blockedReason)"
+            @click="startAutoRun(lane)"
             @dblclick.stop
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -316,11 +370,17 @@ defineExpose({
             :selected="selectedTicketIds.has(ticket.id)"
             :carried="isCarriedBehind(ticket.id)"
             :agent-running="Boolean(store.agentRunning[ticket.id])"
-            :full-auto="isFullAuto(ticket)"
+            :full-auto="isFullAuto(ticket, lane)"
+            :overriding-lane-name="laneOverridesFullAuto(ticket, lane) ? lane.name : undefined"
             :ready-lane-name="readyLaneNameByTicketId.get(ticket.id)"
             :assignee-name="assigneeName(ticket.assigneeId)"
+            :launching="isLaunching(ticket)"
+            :launch-problem="launchProblemOf(ticket)"
+            :wait="waitOf(ticket)"
+            @start-agent="startLaneAgent"
             @open="emit('openTicket', $event)"
             @toggle-select="emit('toggleSelected', $event)"
+            @select-range="emit('selectRange', lane.id, $event)"
             @drag-start="startTicketDrag"
             @drag-end="endTicketDrag"
             @move="moveTicketByKeyboard(ticket, $event)"

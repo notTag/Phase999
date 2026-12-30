@@ -5,11 +5,13 @@ import electronUpdater from 'electron-updater'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { createApiKeyStore, isApiKeyProvider } from './apiKeys.js'
 import { startUpdateCheck } from './autoUpdate.js'
-import { resolveGithubToken } from './github.js'
+import { readBackendConfig, StartupError } from './backendConfig.js'
+import { refreshGithubToken, resolveGithubToken } from './github.js'
 import { createGithubAssetUpload, createGithubRequest } from './githubRequest.js'
 import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { readLaunchSettings, writeLaunchSettings } from './launchSettings.js'
@@ -20,8 +22,11 @@ import { createReleaseService } from './release.js'
 import { isReleaseCommandRunning, readBuildFile, readPackageJson, runGit, runInLoginShell, stopReleaseCommands } from './releaseHost.js'
 import { readActiveSpaceId } from './spaces.js'
 import { isLiveUserData, isTestInstance, originSpaceIdFrom, showOnOriginSpace } from './testInstance.js'
+import { prepareStorage, type OpenStorage } from './storage/backend.js'
 import { DATABASE_FILE_NAME, StateRepository } from './storage/stateRepository.js'
+import { sqliteStorage, type StateStorage } from './storage/storage.js'
 import { assertTrustedSenderUrl, isAppPageUrl } from './trustedSender.js'
+import { ticketTrackerOf } from './ticketTracker.js'
 import { addTicketImages, attachmentsRootOf, resolveAttachmentPath } from './ticketImages.js'
 import { assertDatabaseRenamed, migrateLegacyUserData } from './userDataMigration.js'
 import { API_KEY_PROVIDERS } from '../src/shared/apiKeys.js'
@@ -37,9 +42,12 @@ const appPageUrl = devServerUrl ?? pathToFileURL(bundledPagePath).href
 
 // Runs recorded as running before this moment belong to a process that is gone.
 const APP_STARTED_AT = new Date().toISOString()
-let stateRepository: StateRepository
-const windowRepositories = new Map<Electron.WebContents, StateRepository>()
+let openStorage: OpenStorage | undefined
+let snapshotRepository: StateRepository | undefined
+const windowRepositories = new Map<Electron.WebContents, StateStorage>()
 const NEW_WINDOW_OFFSET = 24
+const QUIT_WRITE_LIMIT_MS = 10_000
+let closedWindowWrites: Promise<unknown> = Promise.resolve()
 
 app.setName(APP_NAME)
 
@@ -52,9 +60,30 @@ if (testInstance && isLiveUserData(app.getPath('userData'), app.getPath('home'))
   console.error(`Test instance refused: userData is the live database folder (${app.getPath('userData')}).`)
   process.exit(1)
 }
-try {
+const showStartupError = (error: StartupError) => {
+  console.error(error.text)
+  dialog.showErrorBox(error.title, error.body)
+}
+
+const readBackendOrExit = () => {
+  try {
+    return readBackendConfig(app.getPath('userData'))
+  } catch (error) {
+    if (!(error instanceof StartupError)) throw error
+    showStartupError(error)
+    process.exit(1)
+  }
+}
+const backend = readBackendOrExit()
+const usesApi = backend.backend === 'api'
+
+const prepareLocalData = () => {
   if (userDataOverride) assertDatabaseRenamed(app.getPath('userData'))
   else migrateLegacyUserData(app.getPath('userData'), app.isPackaged)
+}
+
+try {
+  if (!usesApi) prepareLocalData()
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error)
   console.error(message)
@@ -128,8 +157,13 @@ const windowOf = ({ repository }: CallContext) => {
   return null
 }
 
+const sendExternalChange = (webContents: Electron.WebContents) => {
+  if (!webContents.isDestroyed()) webContents.send('project-state:external-change')
+}
+
 const createWindow = async () => {
-  const repository = new StateRepository(app.getPath('userData'))
+  if (!openStorage) return
+  const repository = openStorage(() => sendExternalChange(webContents))
   const window = new BrowserWindow({
     ...cascadedPosition(),
     width: 1280,
@@ -154,8 +188,10 @@ const createWindow = async () => {
   })
   const { webContents } = window
   windowRepositories.set(webContents, repository)
+  webContents.on('did-navigate', () => repository.dropBaseline())
   window.on('closed', () => {
-    windowRepositories.get(webContents)?.close()
+    closedWindowWrites = Promise.all([closedWindowWrites, repository.settled()])
+    repository.close()
     windowRepositories.delete(webContents)
   })
   if (testInstance) void showOnOriginSpace(window, originSpaceIdFrom(process.env), screen)
@@ -181,9 +217,9 @@ const createWindow = async () => {
 
 // The menu is built before the repository exists, so both handlers guard it.
 const backUpDatabaseNow = () => {
-  if (!stateRepository) return
+  if (!snapshotRepository) return
   try {
-    const snapshotPath = stateRepository.backUpNow()
+    const snapshotPath = snapshotRepository.backUpNow()
     shell.showItemInFolder(snapshotPath)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -192,8 +228,8 @@ const backUpDatabaseNow = () => {
 }
 
 const showBackupsInFinder = async () => {
-  if (!stateRepository) return
-  const snapshotsPath = stateRepository.snapshotsDirectory
+  if (!snapshotRepository) return
+  const snapshotsPath = snapshotRepository.snapshotsDirectory
   try {
     // openPath fails on a missing directory, and the first launch has no snapshot yet.
     mkdirSync(snapshotsPath, { recursive: true })
@@ -227,8 +263,16 @@ const configureApplicationMenu = () => {
         submenu: [
           { label: 'New Window', accelerator: 'CmdOrCtrl+Shift+N', click: () => void createWindow() },
           { type: 'separator' },
-          { label: 'Back Up Database Now', click: backUpDatabaseNow },
-          { label: 'Show Backups in Finder', click: showBackupsInFinder },
+          {
+            label: 'Back Up Database Now',
+            click: backUpDatabaseNow,
+            ...(usesApi && { enabled: false, sublabel: 'Not available on the API. Use pg_dump.' })
+          },
+          {
+            label: 'Show Backups in Finder',
+            click: showBackupsInFinder,
+            ...(usesApi && { enabled: false, sublabel: 'Not available on the API.' })
+          },
           { type: 'separator' },
           { role: 'close' }
         ]
@@ -273,7 +317,7 @@ const sendToEveryWindow = (channel: string, message?: unknown) => {
   }
 }
 
-const registerReleaseIpc = () => {
+const registerReleaseIpc = (storage: StateStorage) => {
   const releases = createReleaseService({
     git: runGit,
     runCommand: runInLoginShell,
@@ -282,7 +326,8 @@ const registerReleaseIpc = () => {
     requestGithub: createGithubRequest(fetch, resolveGithubToken, APP_NAME),
     uploadAsset: createGithubAssetUpload(fetch, resolveGithubToken, APP_NAME),
     resolveToken: resolveGithubToken,
-    repository: stateRepository,
+    refreshToken: refreshGithubToken,
+    repository: storage,
     onProgress: (run) => {
       sendToEveryWindow('release:progress', run)
       if (process.connected) process.send?.({ releaseStatus: run.status })
@@ -290,22 +335,22 @@ const registerReleaseIpc = () => {
     onTicketsMoved: () => sendToEveryWindow('project-state:external-change'),
     now: Date.now
   })
-  const trustedProjectPath = (event: Electron.IpcMainInvokeEvent, projectPath: unknown) => {
+  const trustedProjectPath = async (event: Electron.IpcMainInvokeEvent, projectPath: unknown) => {
     assertTrustedSender(event)
     if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
-    return assertScannedProjectPath(stateRepository, projectPath)
+    return assertScannedProjectPath(storage, projectPath)
   }
-  ipcMain.handle('release:status', (event, projectPath: unknown) => releases.status(trustedProjectPath(event, projectPath)))
-  ipcMain.handle('release:check', (event, projectPath: unknown) => releases.check(trustedProjectPath(event, projectPath)))
-  ipcMain.handle('release:run', (event, projectPath: unknown, checkId: unknown) => {
-    const trustedPath = trustedProjectPath(event, projectPath)
+  ipcMain.handle('release:status', async (event, projectPath: unknown) => releases.status(await trustedProjectPath(event, projectPath)))
+  ipcMain.handle('release:check', async (event, projectPath: unknown) => releases.check(await trustedProjectPath(event, projectPath)))
+  ipcMain.handle('release:run', async (event, projectPath: unknown, checkId: unknown) => {
+    const trustedPath = await trustedProjectPath(event, projectPath)
     if (typeof checkId !== 'string') throw new Error('Invalid release check.')
     void releases.start(trustedPath, checkId)
   })
 }
 
-const registerIpc = () => {
-  registerReleaseIpc()
+const registerIpc = (storage: StateStorage) => {
+  registerReleaseIpc(storage)
   ipcMain.handle('page-find:search', (event, text: unknown, forward: unknown, newSession: unknown) => {
     assertTrustedSender(event)
     if (typeof text !== 'string' || !text) return
@@ -390,7 +435,8 @@ const registerIpc = () => {
     homeDirectory: app.getPath('home'),
     attachmentsRoot,
     startedAt: APP_STARTED_AT,
-    databasePath,
+    ticketTracker: () => ticketTrackerOf(backend, app.getPath('userData')),
+    scriptDatabasePath: usesApi ? undefined : databasePath,
     tabExitMarkerDirectory: path.join(app.getPath('userData'), 'tab-exits'),
     pickDirectory: async (caller) => {
       const options = {
@@ -464,14 +510,22 @@ const registerIpc = () => {
   }
 }
 
-app.whenReady().then(async () => {
+void app.whenReady().then(async () => {
   app.dock?.setIcon(getIconPath())
   app.setAboutPanelOptions({ applicationName: APP_NAME, iconPath: getIconPath() })
   configureApplicationMenu()
   const userDataPath = app.getPath('userData')
+  let startupStorage: StateStorage
   try {
-    stateRepository = new StateRepository(userDataPath)
+    openStorage = await prepareStorage(backend, userDataPath)
+    if (!usesApi) snapshotRepository = new StateRepository(userDataPath)
+    startupStorage = snapshotRepository ? sqliteStorage(snapshotRepository) : openStorage()
   } catch (error) {
+    if (error instanceof StartupError) {
+      showStartupError(error)
+      app.quit()
+      return
+    }
     // Without this the rejection is swallowed by whenReady: no window, the app
     // just sits in the Dock. Recovery stays manual — never move the user's file.
     const reason = error instanceof Error ? error.message : String(error)
@@ -482,7 +536,7 @@ app.whenReady().then(async () => {
     app.quit()
     return
   }
-  registerIpc()
+  registerIpc(startupStorage)
   void refreshModelDetection()
   protocol.handle(TICKET_IMAGE_SCHEME, (request) => {
     const requestUrl = new URL(request.url)
@@ -496,26 +550,29 @@ app.whenReady().then(async () => {
 
   setInterval(() => {
     for (const [webContents, repository] of windowRepositories) {
-      if (!webContents.isDestroyed() && repository.hasExternalChanges()) webContents.send('project-state:external-change')
+      if (repository.hasExternalChanges()) sendExternalChange(webContents)
     }
   }, EXTERNAL_CHANGE_POLL_MS)
 
   // ponytail: electron-updater's defaults already download in the background
   // and swap the app in on quit, with a native notification once it lands.
   // Add a restart-now prompt if waiting for the next quit proves too slow.
-  if (app.isPackaged) startUpdateCheck(electronUpdater.autoUpdater)
+  if (app.isPackaged) void startUpdateCheck(electronUpdater.autoUpdater)
 
   app.on('activate', async () => {
     if (BrowserWindow.getAllWindows().length === 0) await createWindow()
   })
 })
 
-let hasStoppedReleaseCommands = false
+let isReadyToQuit = false
 app.on('will-quit', (event) => {
-  if (hasStoppedReleaseCommands || !isReleaseCommandRunning()) return
+  const hasWorkToFinish = usesApi || isReleaseCommandRunning()
+  if (isReadyToQuit || !hasWorkToFinish) return
   event.preventDefault()
-  hasStoppedReleaseCommands = true
-  void stopReleaseCommands().then(() => app.quit(), () => app.quit())
+  isReadyToQuit = true
+  const writesFinished = Promise.race([closedWindowWrites, delay(QUIT_WRITE_LIMIT_MS)])
+  const quitAfterCancelledQuit = () => setImmediate(() => app.quit())
+  void Promise.allSettled([writesFinished, stopReleaseCommands()]).then(quitAfterCancelledQuit)
 })
 
 app.on('window-all-closed', () => {

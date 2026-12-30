@@ -9,7 +9,14 @@ import { effectiveNextLaneId, UNASSIGNED_LANE_ID, UNASSIGNED_LANE_NAME } from '.
 import { PULL_REQUEST_STATES } from '../../src/shared/github.ts'
 import { conditionalNextLaneRules } from '../../src/shared/moveRules.ts'
 import { isWebUrl, parseLabels } from '../../src/shared/tickets.ts'
-import { appVariable, DATABASE_FILE_NAME, existingDatabase, LEGACY_DATABASE_FILE_NAME, LIVE_DB } from './live-data.mjs'
+import {
+  appDataFolder,
+  appVariable,
+  DATABASE_FILE_NAME,
+  existingDatabase,
+  LEGACY_DATABASE_FILE_NAME,
+  LIVE_DB
+} from './live-data.mjs'
 import { mainCheckoutPath } from './project-path.mjs'
 
 export const USAGE = `Usage: pt <command> [--project <path>] [--user-data <dir>]
@@ -18,10 +25,12 @@ export const USAGE = `Usage: pt <command> [--project <path>] [--user-data <dir>]
   ticket move <n> --to <lane> [--from <lane>]
   ticket update <n> [--description-file f | --append-description-file f] [--branch b] [--worktree p]
                     [--labels a,b] [--images-file f] [--next-lane <lane>] [--to <lane> [--from <lane>]]
+                    [--waits-for 1,2] [--hold-lane <lane>]
   ticket pr <n> --url <url> [--state ${PULL_REQUEST_STATES.join('|')}]
   ticket agent-run <n> [--path a.b]
-  ticket create --title <t> [--lane <lane>] [--description-file f] [--labels a,b]
-A lane is an id or a name. An empty string clears --branch, --worktree, --labels and --next-lane.`
+  ticket create --title <t> [--lane <lane>] [--description-file f] [--labels a,b] [--waits-for 1,2] [--hold-lane <lane>]
+A lane is an id or a name. An empty string clears --branch, --worktree, --labels, --next-lane, --waits-for and --hold-lane.
+--waits-for holds the ticket's agent from the hold lane on (in-development unless set) until those tickets are finished.`
 
 const GLOBAL_OPTIONS = ['project', 'user-data']
 
@@ -146,6 +155,21 @@ const labelsOrNull = (labelsText) => {
   return labels.length > 0 ? labels : null
 }
 
+const awaitedNumbersOrNull = (board, numbersText) => {
+  const tokens = parseLabels(numbersText)
+  const numbers = tokens.map((token) => board.findTicket(token).number)
+  return numbers.length > 0 ? [...new Set(numbers)] : null
+}
+
+const waitPatchOf = (board, options) => {
+  const patch = {}
+  if (options['waits-for'] !== undefined) patch.waitsFor = awaitedNumbersOrNull(board, options['waits-for'])
+  if (options['hold-lane'] !== undefined) {
+    patch.holdLaneId = options['hold-lane'] ? board.laneIdOf(options['hold-lane']) : null
+  }
+  return patch
+}
+
 const fieldPatchOf = (board, options) => {
   const patch = {}
   if (options['description-file'] !== undefined) patch.description = readTextFile(options['description-file'])
@@ -156,6 +180,7 @@ const fieldPatchOf = (board, options) => {
   if (options['next-lane'] !== undefined) {
     patch.moveToLaneId = options['next-lane'] ? board.laneIdOf(options['next-lane']) : null
   }
+  Object.assign(patch, waitPatchOf(board, options))
   return patch
 }
 
@@ -231,7 +256,7 @@ const createTicket = (board, options) => {
   const description = descriptionFile === undefined ? '' : readTextFile(descriptionFile)
   const labels = labelsOrNull(options.labels ?? '') ?? undefined
   const createdAt = new Date().toISOString()
-  const ticket = { id: randomUUID(), laneId, title, description, labels, createdAt }
+  const ticket = { id: randomUUID(), laneId, title, description, labels, createdAt, ...waitPatchOf(board, options) }
   const created = board.repository.createTicket(board.projectPath, ticket)
   return board.summaryOf(created)
 }
@@ -244,6 +269,8 @@ const UPDATE_OPTIONS = [
   'labels',
   'images-file',
   'next-lane',
+  'waits-for',
+  'hold-lane',
   'to',
   'from'
 ]
@@ -259,7 +286,7 @@ const COMMANDS = {
   'ticket update': { options: UPDATE_OPTIONS, takesTicket: true, run: updateTicket },
   'ticket pr': { options: ['url', 'state'], takesTicket: true, run: setPullRequest },
   'ticket agent-run': { options: ['path'], takesTicket: true, run: getAgentRun },
-  'ticket create': { options: ['title', 'lane', 'description-file', 'labels'], run: createTicket }
+  'ticket create': { options: ['title', 'lane', 'description-file', 'labels', 'waits-for', 'hold-lane'], run: createTicket }
 }
 
 const parseCommand = ([group = '', action = '', ...rest]) => {
@@ -289,6 +316,12 @@ const databaseFileNameIn = (userDataPath) => {
   const databasePath = join(userDataPath, DATABASE_FILE_NAME)
   const legacyDatabasePath = join(userDataPath, LEGACY_DATABASE_FILE_NAME)
   return basename(existingDatabase(databasePath, legacyDatabasePath))
+}
+
+export const userDataPathFrom = (commandArguments) => {
+  const options = { 'user-data': { type: 'string' } }
+  const { values } = parseArgs({ args: commandArguments, options, strict: false, allowPositionals: true })
+  return folderOption(values['user-data'], '--user-data <dir>', appDataFolder)
 }
 
 export const runTicketCommand = (commandArguments) => {

@@ -10,7 +10,7 @@ const api = vi.hoisted(() => ({
   refreshProjectState: vi.fn(),
   saveProjectState: vi.fn(async (state: unknown) => state),
   appStartedAt: vi.fn(async () => '2026-01-02T12:00:00.000Z'),
-  getDatabasePath: vi.fn(async () => '/tmp/phase999.sqlite'),
+  getTicketTracker: vi.fn(async () => ({ databasePath: '/tmp/phase999.sqlite' })),
   terminalTabsAlive: vi.fn(async () => ({}))
 }))
 vi.mock('@/services/phase999Api', () => ({ phase999Api: api }))

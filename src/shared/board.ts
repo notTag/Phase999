@@ -99,6 +99,11 @@ export type LeadOrchestratorSettings = Pick<
   'orchestratorFilePath' | 'orchestratorPollMinutes' | 'orchestratorPollActive' | 'orchestratorAgentId' | 'orchestratorModel'
 >
 
+export interface BoardVariable {
+  key: string
+  value: string
+}
+
 export interface ProjectBoard {
   lanes: SwimLane[]
   tickets: Ticket[]
@@ -113,6 +118,7 @@ export interface ProjectBoard {
   globalAgentRules?: string[]
   globalOrchestratorRules?: string[]
   standingAnswers?: string[]
+  variables?: BoardVariable[]
   leadOrchestratorPrompt?: string
   leadOrchestratorSettings?: LeadOrchestratorSettings
   laneStoreLinks?: Record<string, LaneStoreLink>
@@ -259,7 +265,7 @@ export const workflowLanes = (board: ProjectBoard, workflow: WorkflowSummary): W
 const workflowHasLane = (board: ProjectBoard, workflow: WorkflowSummary, laneId: string) =>
   workflowLanes(board, workflow).some((lane) => lane.id === laneId)
 
-const lanesOnlyInInactiveWorkflows = (board: ProjectBoard): Set<string> => {
+export const lanesOnlyInInactiveWorkflows = (board: ProjectBoard): Set<string> => {
   const activeId = activeWorkflow(board).id
   const inactiveWorkflows = boardWorkflows(board).filter((workflow) => workflow.id !== activeId)
   const inactiveLaneIds = inactiveWorkflows.flatMap((workflow) => workflow.lanes.map((lane) => lane.id))
@@ -559,8 +565,9 @@ export const getBoard = (state: Phase999State, projectPath: string): ProjectBoar
 const withoutLane = (ticket: Ticket, laneId: string): Ticket => {
   const laneFixed = ticket.laneId === laneId ? { ...ticket, laneId: UNASSIGNED_LANE_ID } : ticket
   const rulesFixed = withoutRulesToLane(laneFixed, laneId)
-  if (ticket.moveToLaneId !== laneId) return rulesFixed
-  return { ...rulesFixed, moveToLaneId: undefined }
+  const holdLaneFixed = ticket.holdLaneId === laneId ? { ...rulesFixed, holdLaneId: undefined } : rulesFixed
+  if (ticket.moveToLaneId !== laneId) return holdLaneFixed
+  return { ...holdLaneFixed, moveToLaneId: undefined }
 }
 
 const withoutLaneReferences = (lane: SwimLane, laneId: string): SwimLane => {

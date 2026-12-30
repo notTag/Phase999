@@ -1,7 +1,8 @@
 import type { Phase999State } from './projects.js'
 import { type AgentRunStatus, type SwimLane, type Ticket, type TicketAgentRun, formatLabels } from './tickets.js'
-import { boardLaneById, effectiveNextLaneId, routedNextLaneRules, UNASSIGNED_LANE_ID } from './board.js'
+import { type BoardVariable, boardLaneById, effectiveNextLaneId, routedNextLaneRules, UNASSIGNED_LANE_ID } from './board.js'
 import { isFullAuto, standingAnswersSection, withGlobalRules } from './moveRules.js'
+import { effectiveHoldLaneId, isWaiting, ticketNumbersText } from './ticketWaits.js'
 import { TERMINAL_TARGETS } from './openInTargets.js'
 
 // A coding agent a ticket can be handed to. `command` is the CLI that takes the
@@ -174,18 +175,22 @@ export const findAgent = (agents: Agent[], agentId?: string): Agent =>
 // hand-off works before anyone touches the picker.
 export const agentForTicket = (ticket: Ticket, agents: Agent[]): Agent => findAgent(agents, ticket.agentId)
 
-export interface TicketPromptContext {
+export interface TicketTracker {
+  databasePath?: string
+  cliPath?: string
+}
+
+export interface TicketPromptContext extends TicketTracker {
   assigneeName?: string
   projectPath?: string
   projectName?: string
-  // The DB the version instruction points at. Evals swap in a throwaway one.
-  databasePath?: string
   // This launch's session and tab, so the agent can name itself to the orchestrator (#124).
   sessionId?: string
   tabTitle?: string
   lanes?: SwimLane[]
   globalAgentRules?: string[]
   standingAnswers?: string[]
+  variables?: BoardVariable[]
   agentFileContext?: LaneMarkdownContext
   remoteHost?: string
   orchestratorHost?: string
@@ -227,6 +232,15 @@ const sessionIdentityInstruction = (ticket: Ticket, context: TicketPromptContext
   return `${ownIdentity} ${orchestratorAddress} Include both, and "${ticketReference(ticket, context.projectName)}", in every message to the orchestrator.`
 }
 
+const waitLine = (ticket: Ticket, lanes: SwimLane[]): string => {
+  if (!isWaiting(ticket)) return ''
+  const holdLaneId = effectiveHoldLaneId(ticket, lanes)
+  const holdLaneName = lanes.find((boardLane) => boardLane.id === holdLaneId)?.name ?? holdLaneId
+  const heldFrom = holdLaneName ? `From ${holdLaneName} on` : 'In every lane'
+  const awaitedNumbers = ticketNumbersText(ticket.waitsFor ?? [])
+  return `Waits for: ${awaitedNumbers}. ${heldFrom}, the app holds this ticket and starts its next agent itself once the wait is over. Finish this lane's work as usual, and don't wait in your tab.`
+}
+
 // Only fields that carry a value become lines, so a bare ticket stays a short
 // prompt instead of a column of "none"s.
 const ticketMetadataLines = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext): string => {
@@ -244,6 +258,7 @@ const ticketMetadataLines = (ticket: Ticket, lane: SwimLane, context: TicketProm
     ticket.branchName ? `Branch: ${ticket.branchName}` : '',
     ticket.worktreePath ? `Worktree: ${ticket.worktreePath}` : '',
     ticket.version ? `Version: ${ticket.version}` : '',
+    waitLine(ticket, context.lanes ?? []),
     ticket.pullRequestUrl ? `Pull request: ${ticket.pullRequestUrl}` : '',
     ticket.externalUrl ? `Source: ${ticket.externalUrl}` : '',
     linkLines.length ? ['Links:', ...linkLines].join('\n') : '',
@@ -317,8 +332,30 @@ export const withDatabasePathReplaced = (savedPrompt: string, replacement: strin
     savedPrompt
   )
 
-export const withLiveDatabasePath = (savedPrompt: string, databasePath?: string): string =>
-  withDatabasePathReplaced(savedPrompt, quotedTrackerDatabasePath(databasePath))
+const DATABASE_NOT_LIVE = '<ticket DB not live: use the tracker CLI>'
+
+export const trackerDatabaseReference = ({ databasePath, cliPath }: TicketTracker): string =>
+  cliPath ? DATABASE_NOT_LIVE : quotedTrackerDatabasePath(databasePath)
+
+export const trackerCliCommand = (
+  cliPath: string,
+  command: string,
+  projectPath: string | undefined,
+  options: Record<string, string>
+): string => {
+  const projectOption = projectPath ? { project: projectPath } : {}
+  const optionWords = Object.entries({ ...projectOption, ...options }).map(([name, value]) => `--${name} ${shellQuote(value)}`)
+  return [shellQuote(cliPath), command, ...optionWords].join(' ')
+}
+
+export const trackerCliNotice = ({ cliPath }: TicketTracker): string => {
+  if (!cliPath) return ''
+  return [
+    `Ticket tracker: use its CLI at ${shellQuote(cliPath)} (--help lists the commands). The SQLite file is not live: reads from phase999.sqlite are out of date and writes to it are lost.`,
+    'Never run sqlite3 on it, even where this prompt, a linked file or a CLAUDE.md says to. Do the same step with the CLI.',
+    'Rules here about the ticket database, such as read-only, apply to the CLI too.'
+  ].join('\n')
+}
 
 const nextLaneRulesInstruction = (
   ticket: Ticket,
@@ -330,9 +367,10 @@ const nextLaneRulesInstruction = (
   const rules = routedNextLaneRules(ticket, lane, promptBoard)
   if (rules.length === 0) return ''
   const laneNameOf = (laneId: string) => boardLaneById(promptBoard, laneId)?.name ?? laneId
-  const ruleLines = rules.map(
-    ({ rule, laneId }, index) => `${index + 1}. If ${singleLineText(rule)} → move to ${laneNameOf(laneId)} (${laneId})`
-  )
+  const ruleLines = rules.map(({ rule, laneId }, index) => {
+    const ruleText = fillVariables(singleLineText(rule), context.variables)
+    return `${index + 1}. If ${ruleText} → move to ${laneNameOf(laneId)} (${laneId})`
+  })
   const applyPickLines = context.remoteHost ? NEXT_LANE_REPORT_LINES : localNextLaneWriteLines(ticket, context)
   return [
     'Next Lane rules: pick where this ticket goes next. Check the rules in order; the first one that matches wins.',
@@ -342,13 +380,22 @@ const nextLaneRulesInstruction = (
   ].join('\n')
 }
 
-const localNextLaneWriteLines = (ticket: Ticket, context: TicketPromptContext): string[] => {
-  const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)
+const nextLaneCliCommand = (ticket: Ticket, cliPath: string, projectPath: string | undefined): string =>
+  trackerCliCommand(cliPath, `ticket update ${ticket.number}`, projectPath, { from: ticket.laneId, 'next-lane': '<lane id>' })
+
+const nextLaneSqlCommand = (ticket: Ticket, databasePath: string | undefined): string => {
+  const quotedDatabasePath = quotedTrackerDatabasePath(databasePath)
   const promptLaneId = sqlStringLiteral(ticket.laneId)
   const routeSql =
     "UPDATE tickets SET move_to_lane_id = '<lane id>', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') " +
     `WHERE id = ${sqlStringLiteral(ticket.id)} AND lane_id = ${promptLaneId};`
-  const routeCommand = `sqlite3 ${quotedDatabasePath} ${shellQuote(routeSql)}`
+  return `sqlite3 ${quotedDatabasePath} ${shellQuote(routeSql)}`
+}
+
+const localNextLaneWriteLines = (ticket: Ticket, { cliPath, databasePath, projectPath }: TicketPromptContext): string[] => {
+  const routeCommand = cliPath
+    ? nextLaneCliCommand(ticket, cliPath, projectPath)
+    : nextLaneSqlCommand(ticket, databasePath)
   return [
     "When one matches, set it before you move or complete the ticket, with that rule's lane id:",
     routeCommand,
@@ -399,14 +446,18 @@ const indentContinuationLines = (value: string, indent: string): string =>
     .map((line, lineIndex) => (lineIndex === 0 || !line ? line : `${indent}${line}`))
     .join('\n')
 
+export const variableToken = (key: string): string => `{{${key.toLowerCase()}}}`
+
 export const fillTokens = <Key extends string>(
   template: string,
   tokens: Record<Key, string>,
-  values: Record<Key, string>
+  values: Record<Key, string>,
+  variables: BoardVariable[] = []
 ): string => {
   const tokenKeys = Object.keys(tokens) as Key[]
-  const tokenValuePairs = tokenKeys.map((key) => [tokens[key].toLowerCase(), values[key]])
-  const valueByLowercaseToken: Record<string, string> = Object.fromEntries(tokenValuePairs)
+  const variablePairs = variables.map(({ key, value }) => [variableToken(key), value])
+  const builtInPairs = tokenKeys.map((key) => [tokens[key].toLowerCase(), values[key]])
+  const valueByLowercaseToken: Record<string, string> = Object.fromEntries([...variablePairs, ...builtInPairs])
   return template.replace(/\{\{\w+\}\}/g, (token, tokenOffset: number) => {
     const value = valueByLowercaseToken[token.toLowerCase()]
     if (value === undefined) return token
@@ -416,31 +467,39 @@ export const fillTokens = <Key extends string>(
   })
 }
 
+export const fillVariables = (text: string, variables: BoardVariable[] | undefined): string => fillTokens(text, {}, {}, variables)
+
+export const filledStandingAnswersSection = (answers: string[] = [], variables: BoardVariable[] | undefined): string =>
+  standingAnswersSection(answers.map((answer) => fillVariables(answer, variables)))
+
 export const filledMarkdownContext = <Key extends string>(
   markdownContext: LaneMarkdownContext | undefined,
   tokens: Record<Key, string>,
-  values: Record<Key, string>
+  values: Record<Key, string>,
+  variables?: BoardVariable[]
 ): LaneMarkdownContext | undefined =>
-  markdownContext && { ...markdownContext, content: fillTokens(markdownContext.content, tokens, values) }
+  markdownContext && { ...markdownContext, content: fillTokens(markdownContext.content, tokens, values, variables) }
 
 export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext = {}): string => {
+  const { variables } = context
   const nextLaneId = effectiveNextLaneId(ticket, lane)
   const nextLaneValues = nextLaneTokenValues(nextLaneId, context.lanes)
   const promptWithGlobalRules = withGlobalRules(context.globalAgentRules, lane.agentPrompt)
-  const promptWithLiveDatabase = withLiveDatabasePath(promptWithGlobalRules, context.databasePath)
-  const lanePrompt = fillTokens(promptWithLiveDatabase, NEXT_LANE_TOKENS, nextLaneValues)
+  const promptWithLiveDatabase = withDatabasePathReplaced(promptWithGlobalRules, trackerDatabaseReference(context))
+  const lanePrompt = fillTokens(promptWithLiveDatabase, NEXT_LANE_TOKENS, nextLaneValues, variables)
   const agentFileContext = context.agentFileContext
   const isOldAgentCopy = agentFileContext !== undefined && isAppWrittenAgentCopy(agentFileContext.content, lane)
-  const filledAgentFileContext = filledMarkdownContext(agentFileContext, NEXT_LANE_TOKENS, nextLaneValues)
+  const filledAgentFileContext = filledMarkdownContext(agentFileContext, NEXT_LANE_TOKENS, nextLaneValues, variables)
   const laneFileContext = isOldAgentCopy ? '' : additionalContextBlock(filledAgentFileContext)
   const remoteHost = context.remoteHost
   const isLocal = !remoteHost
   const metadataTicket = isLocal ? ticket : withoutLocalPaths(ticket)
   const ticketMetadata = ticketMetadataLines(metadataTicket, lane, context)
-  const ticketDescription = ticket.description.trim()
+  const trackerNotice = isLocal ? trackerCliNotice(context) : ''
+  const ticketDescription = fillVariables(ticket.description.trim(), variables)
   const localFullAutoInstruction = context.headlessSessionName ? HEADLESS_FULL_AUTO_INSTRUCTION : FULL_AUTO_INSTRUCTION
   const fullAutoInstruction = isLocal ? localFullAutoInstruction : REMOTE_FULL_AUTO_INSTRUCTION
-  const fullAuto = isFullAuto(ticket) ? fullAutoInstruction : ''
+  const fullAuto = isFullAuto(ticket, lane) ? fullAutoInstruction : ''
   const nextLaneRules = nextLaneRulesInstruction(ticket, lane, context, nextLaneValues.nextLane)
   const sharesOrchestratorMachine = remoteHost === context.orchestratorHost
   const sessionIdentity = sharesOrchestratorMachine ? sessionIdentityInstruction(ticket, context) : ''
@@ -449,10 +508,11 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
     lanePrompt,
     laneFileContext,
     ticketMetadata,
+    trackerNotice,
     sessionIdentity,
     ticketDescription,
     nextLaneRules,
-    standingAnswersSection(context.standingAnswers),
+    filledStandingAnswersSection(context.standingAnswers, variables),
     fullAuto,
     remoteNotice
   ]

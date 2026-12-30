@@ -6,11 +6,15 @@ import type {
   BackgroundAgentStart,
   TicketWorktreeRequest,
   GithubIssueLists,
+  HeadlessScriptRequest,
   LaneStoreEntry,
   LaneStoreVersion,
   LaneWritePatch,
   LaneMarkdownContext,
   LaneMarkdownKind,
+  LaneScriptLaunch,
+  LaneSection,
+  BoardVariable,
   LeadOrchestratorSettings,
   MachineSettings,
   NewProjectRequest,
@@ -25,8 +29,13 @@ import type {
   SavedMachine,
   ScanProgress,
   ScanResult,
+  ScriptFinish,
+  ScriptOutcome,
+  ScriptRunRef,
   SessionWindowChoice,
   SwimLane,
+  TabClose,
+  TabFind,
   TabFocusResult,
   TabLiveness,
   TerminalTab,
@@ -40,7 +49,7 @@ import type {
 import type { ReportRequest, ReportResult } from './metricsReport.js'
 import type { ApiKeyProvider, ApiKeyStatus } from './apiKeys.js'
 import type { HardwareAccelerationStatus } from './launchSettings.js'
-import type { ModelDetection } from './agents.js'
+import type { ModelDetection, TicketTracker } from './agents.js'
 import type { ReleaseCheck, ReleaseRun, ReleaseStatus } from './release.js'
 
 // Channels both transports carry: Electron IPC (preload.cts) and the local web
@@ -53,6 +62,7 @@ export const IPC_CHANNELS = [
   'project-state:save',
   'ticket:create',
   'ticket:update',
+  'ticket:settle-wait',
   'ticket:delete',
   'ticket-images:save-bytes',
   'ticket-images:remove',
@@ -73,6 +83,7 @@ export const IPC_CHANNELS = [
   'workflow:setLocked',
   'project:set-global-rules',
   'project:set-standing-answers',
+  'project:set-variables',
   'project:set-lead-orchestrator-prompt',
   'project:update-lead-orchestrator-settings',
   'workflow:rename',
@@ -99,6 +110,10 @@ export const IPC_CHANNELS = [
   'project:open-in',
   'lane:auto-run',
   'lane:prepare-worktrees',
+  'lane:script-refusal',
+  'script:run',
+  'script:stop',
+  'script:outcomes',
   'machines:list',
   'machines:save',
   'machines:remove',
@@ -109,11 +124,14 @@ export const IPC_CHANNELS = [
   'agent:start-background',
   'agent:stop-background',
   'agent:kill-ticket-run',
+  'agent:sessions-alive',
   'agent:running-background',
   'app:started-at',
-  'app:database-path',
+  'app:ticket-tracker',
   'terminal:tabs-alive',
   'terminal:focus-tab',
+  'terminal:find-tab',
+  'terminal:close-tab',
   'metrics:get',
   'metrics:report',
   'project:fetch-github',
@@ -141,6 +159,11 @@ export type PageFindResult = { activeMatchOrdinal: number; matches: number; fina
 
 // window.phase999. The preload and src/services/webBridge.ts both
 // `satisfies` this, so neither can drift from what the renderer calls.
+export interface AutoRunLaunchResult {
+  runDirectories: string[]
+  passingFailure?: string
+}
+
 export interface Phase999Bridge {
   // Electron-only: the web build leaves them out and the browser's own find and
   // theme handling take over.
@@ -149,6 +172,8 @@ export interface Phase999Bridge {
   onFindResult?(callback: (result: PageFindResult) => void): () => void
   setNativeTheme?(type: 'light' | 'dark'): Promise<void>
   focusTerminalTab?(targetId: string, title: string): Promise<TabFocusResult>
+  findTerminalTab?(targetId: string, title: string): Promise<TabFind>
+  closeTerminalTab?(targetId: string, title: string, reference: string, isAgentEnded: boolean): Promise<TabClose>
   activeSpaceId?(): Promise<number | null>
   generateMetricsReport?(request: ReportRequest): Promise<ReportResult>
   detectedModels?(): Promise<ModelDetection>
@@ -170,6 +195,7 @@ export interface Phase999Bridge {
   refreshProjectState(): Promise<Phase999State | null>
   createTicket(projectPath: string, ticket: Omit<Ticket, 'number'>): Promise<Ticket>
   updateTicket(id: string, patch: TicketWritePatch): Promise<Ticket>
+  settleTicketWait(id: string, awaited: number[], remaining: number[]): Promise<Ticket | null>
   deleteTicket(id: string): Promise<void>
   // Each returns/accepts absolute paths of the copies under <userData>/attachments.
   pickTicketImages(ticketId: string): Promise<string[]>
@@ -209,6 +235,7 @@ export interface Phase999Bridge {
   setWorkflowLocked(projectPath: string, workflowId: string, locked: boolean): Promise<Phase999State>
   setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<Phase999State>
   setStandingAnswers(projectPath: string, answers: string[]): Promise<Phase999State>
+  setVariables(projectPath: string, variables: BoardVariable[]): Promise<Phase999State>
   setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<Phase999State>
   updateLeadOrchestratorSettings(projectPath: string, patch: LeadOrchestratorSettings): Promise<Phase999State>
   renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<Phase999State>
@@ -243,8 +270,13 @@ export interface Phase999Bridge {
     remotePaths?: Record<string, string>,
     leadOrchestrator?: TerminalTab,
     sessionWindows?: SessionWindowChoice,
-    isHandoff?: boolean
-  ): Promise<{ runDirectories: string[] }>
+    isHandoff?: boolean,
+    scripts?: LaneScriptLaunch
+  ): Promise<AutoRunLaunchResult>
+  laneScriptRefusal(path: string, laneId: string, sections: LaneSection[]): Promise<string | null>
+  runLaneScript(path: string, request: HeadlessScriptRequest): Promise<ScriptFinish>
+  stopLaneScript(runId: string): Promise<AgentSessionKill>
+  scriptOutcomes(runs: ScriptRunRef[]): Promise<ScriptOutcome[]>
   listMachines(): Promise<MachineSettings>
   saveMachine(machine: Omit<SavedMachine, 'id'> & { id?: string }): Promise<MachineSettings>
   removeMachine(machineId: string): Promise<MachineSettings>
@@ -269,10 +301,11 @@ export interface Phase999Bridge {
   startBackgroundAgent(path: string, launch: BackgroundAgentLaunch, remote?: RemoteTarget): Promise<BackgroundAgentStart>
   stopBackgroundAgent(path: string, agentId: string, backgroundId: string, remote?: RemoteTarget): Promise<{ stopped: boolean; output: string }>
   killTicketAgentRun(path: string, sessionId: string, remote?: RemoteTarget): Promise<AgentSessionKill>
+  agentSessionsAlive(sessionIds: string[]): Promise<TabLiveness[]>
   runningBackgroundAgents(path: string, agentId: string, remote?: RemoteTarget): Promise<string[]>
   onAgentRetry(callback: (notice: AgentRetryEvent) => void): () => void
   appStartedAt(): Promise<string>
-  getDatabasePath(): Promise<string>
+  getTicketTracker(): Promise<TicketTracker>
   terminalTabsAlive(targetId: string, titles: string[], requiresListing?: boolean): Promise<TabLiveness[]>
   readProjectReadme(path: string): Promise<{ content: string | null; fileName: string | null }>
   readLaneMarkdownContext(

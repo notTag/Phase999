@@ -33,6 +33,11 @@ export const resolveGithubToken = async (): Promise<string | undefined> => {
   return undefined
 }
 
+export const refreshGithubToken = () => {
+  cachedGithubToken = undefined
+  return resolveGithubToken()
+}
+
 export const parseGithubRepo = (githubUrl: string) => {
   const match = /^https:\/\/github\.com\/([^/]+)\/([^/?#]+)/.exec(githubUrl.trim())
   if (!match) throw new Error('Not a recognized GitHub repository URL.')

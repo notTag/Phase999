@@ -12,6 +12,7 @@ import MessageBanners from '@/components/MessageBanners.vue'
 import NewProjectModal from '@/components/NewProjectModal.vue'
 import OpenInPicker from '@/components/OpenInPicker.vue'
 import ProjectToolbar from '@/components/ProjectToolbar.vue'
+import SupportButton from '@/components/SupportButton.vue'
 import ThemePicker from '@/components/ThemePicker.vue'
 import TitlebarOverflow, { TITLEBAR_OVERFLOW_MENU } from '@/components/TitlebarOverflow.vue'
 import UiSettingsPanel from '@/components/UiSettingsPanel.vue'
@@ -21,6 +22,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { phase999Api } from '@/services/phase999Api'
 import * as projectFilters from '@/shared/projectFilters'
 import type { ProjectFilters } from '@/shared/projectFilters'
+import { priorityOptions, statusOptions } from '@/shared/projectTypes'
 import type { ProjectMetrics, ProjectPriority, ProjectRecord, ProjectStatus } from '@/shared/projectTypes'
 
 type MetricFilter = 'total' | 'visible' | 'active' | 'ongoing' | 'completed' | 'high' | 'thirdparty' | 'hidden' | null
@@ -48,6 +50,7 @@ const newProjectBlockedReason = computed(() => {
 const titlebarActionsCollapsed = ref(false)
 const showsOpenTab = phase999Api.canFocusTerminalTab()
 const openTabModalOpen = ref(false)
+const openTabModalComponent = ref<InstanceType<typeof DashboardOpenTabModal> | null>(null)
 const openTabButton = ref<HTMLButtonElement | null>(null)
 const overflowMenu = ref<InstanceType<typeof TitlebarOverflow> | null>(null)
 const focusOpenTab = () => (titlebarActionsCollapsed.value ? overflowMenu.value?.focus() : openTabButton.value?.focus())
@@ -63,23 +66,6 @@ const expandedProjectPath = ref<string | null>(null)
 const activeTabs = ref<Record<string, ProjectTab>>({})
 const sortField = ref<SortField>('priority')
 const sortDirection = ref<SortDirection>('desc')
-
-const statusOptions: Array<{ value: ProjectStatus; label: string }> = [
-  { value: 'active', label: 'Active' },
-  { value: 'ongoing', label: 'Ongoing' },
-  { value: 'paused', label: 'Paused' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'archived', label: 'Archived' },
-  { value: 'hidden', label: 'Hidden' },
-  { value: 'unknown', label: 'Unknown' }
-]
-
-const priorityOptions: Array<{ value: ProjectPriority; label: string }> = [
-  { value: 'high', label: 'High' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'low', label: 'Low' },
-  { value: 'none', label: 'None' }
-]
 
 const statusRank: Record<ProjectStatus, number> = {
   active: 6,
@@ -256,7 +242,7 @@ const handleDashboardKeydown = (event: KeyboardEvent) => {
   if (newProjectOpen.value) return
   if (openTabModalOpen.value) {
     if (event.key !== 'Escape') return
-    openTabModalOpen.value = false
+    if (!openTabModalComponent.value?.closeConfirmOnEscape()) openTabModalOpen.value = false
     event.preventDefault()
     return
   }
@@ -492,6 +478,7 @@ const renderMarkdown = (markdown: string | null) => {
         </button>
         <button class="secondary" :disabled="store.scanning" @click="addScanDirectory">Add</button>
         <button class="secondary" @click="showDirs = !showDirs">Dirs</button>
+        <SupportButton />
       </Teleport>
       <span v-if="store.scanning" class="scan-progress" :title="store.scanProgress?.currentPath">
         <span>{{ scanProgressLabel }}</span>
@@ -540,7 +527,12 @@ const renderMarkdown = (markdown: string | null) => {
 
     <NewProjectModal v-if="newProjectOpen" @close="newProjectOpen = false" />
 
-    <DashboardOpenTabModal v-if="openTabModalOpen" :projects="openTabProjects" @close="openTabModalOpen = false" />
+    <DashboardOpenTabModal
+      v-if="openTabModalOpen"
+      ref="openTabModalComponent"
+      :projects="openTabProjects"
+      @close="openTabModalOpen = false"
+    />
 
     <section class="metrics">
       <button class="metric" :class="{ selected: activeMetric === 'total' }" @click="setMetricFilter('total')">

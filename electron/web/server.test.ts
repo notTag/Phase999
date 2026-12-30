@@ -4,9 +4,10 @@ import { request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSeedState, UNASSIGNED_LANE_ID, type Phase999State } from '../../src/shared/projectTypes.js'
+import { prepareUserData, usesApi } from '../storage/testing/backends.js'
 import { startWebServer, type RunningWebServer } from './server.js'
 
 interface Reply {
@@ -63,6 +64,7 @@ describe('web server', () => {
     staticDirectory = mkdtempSync(path.join(tmpdir(), 'phase999-web-static-'))
     writeFileSync(path.join(staticDirectory, 'index.html'), '<!doctype html><title>Phase999</title>')
     pickedDirectory = '/Users/example/Code'
+    prepareUserData(userDataPath)
     running = await startWebServer({ userDataPath, staticDirectory, port: 0, pickDirectory: async () => pickedDirectory })
     await invoke('project-state:get')
     await invoke('project-state:save', seededState())
@@ -74,8 +76,11 @@ describe('web server', () => {
     rmSync(staticDirectory, { recursive: true, force: true })
   })
 
-  it('reports the database it opened under its user data folder', async () => {
-    expect(await invoke('app:database-path')).toBe(path.join(userDataPath, 'phase999.sqlite'))
+  it('reports the ticket tracker it opened under its user data folder', async () => {
+    const expectedTracker = usesApi
+      ? { cliPath: path.join(userDataPath, 'ticket-cli') }
+      : { databasePath: path.join(userDataPath, 'phase999.sqlite') }
+    expect(await invoke('app:ticket-tracker')).toEqual(expectedTracker)
   })
 
   it('serves the built renderer with anti-framing headers', async () => {
@@ -107,7 +112,7 @@ describe('web server', () => {
         ticket: { id: 'from-other-tab', laneId: 'idea', title: 'Other tab', description: '', createdAt: '2026-11-16T00:00:00.000Z' }
       }, otherTab)
 
-      const refreshed = (await invoke('project-state:refresh')) as Phase999State
+      const refreshed = (await vi.waitUntil(() => invoke('project-state:refresh'))) as Phase999State
       expect(refreshed.boards?.[projectPath].tickets.map((ticket) => ticket.id)).toEqual(['from-other-tab'])
     })
 
