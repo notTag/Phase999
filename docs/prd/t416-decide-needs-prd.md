@@ -110,5 +110,14 @@ Not needed. Only agent prompt text changes; nothing the user sees in the app doe
 - Branch `t416-decide-needs-a`, worktree `/Users/nicktag/Code/Projects/Phase999/electron-app/.worktrees/t416`
 - PRD file: `docs/prd/t416-decide-needs-prd.md` (on the branch)
 
+## Decisions
+- Unsure means a PRD is needed, following #354's "If unsure, pick Design" (Idea agent)
+- The `prd/clear` eval case is left to #432 (Idea agent)
+- The rule lives in the prompt file, and the lane prompt points to it (PRD agent, from `withAdditionalContext` in `src/shared/agents.ts`)
+- The live lane prompt changes only after the merge and a pull of `main`, so it never points to a missing rule (PRD agent)
+- Evals read the lane prompt from the live board and the file from the branch being tested (In Development agent, from `evals/lanePrompts.ts`)
+- No screenshot in the pull request: nothing shown in the app changes (Merge Request Review agent)
+
 ## Open questions
-None
+- Does the user approve the new wording of the saved PRD lane prompt?
+- Is it fine that the rule often picks "Needed" for a small ticket?
