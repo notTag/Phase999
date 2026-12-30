@@ -10724,3 +10724,19 @@ INSERT INTO projects (...) VALUES (...);  -- likewise project_members, 2 swim_la
 UPDATE tickets SET start_request_json=json_object('id', lower(hex(randomblob(16))), 'laneId', '<lane>'), start_refusal_json=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE number=<N>;
 SELECT number, lane_id, start_request_json, start_refusal_json, agent_run_json FROM tickets ORDER BY number;
 ```
+
+## Ticket #440, Idea lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `e33ac325-89d1-4a77-917a-c66b3d130084`.
+```sql
+SELECT id, number, lane_id, title, updated_at FROM tickets WHERE project_path='<repo>' AND number IN (425, 440);
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT number, branch_name, worktree_path, pull_request_url, pull_request_state, pull_request_merged_at, waits_for_json, updated_at FROM tickets WHERE project_path='<repo>' AND number IN (425, 440);
+SELECT number, lane_id, title, updated_at FROM tickets WHERE project_path='<repo>' AND number <> 440 AND (description LIKE '%#440%' OR title LIKE '%prompt change%' OR title LIKE '%proposal%');
+SELECT labels_json, checklist_json, external_links_json, length(description) FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description), length(description);
+UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
