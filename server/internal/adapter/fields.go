@@ -54,6 +54,7 @@ var ticketFields = []field{
 	{"waitsFor", "waits_for_json", ticketNumbers},
 	{"holdLaneId", "hold_lane_id", optionalText},
 	{"nextLaneRules", "next_lane_rules_json", rules},
+	{"storyPoints", "story_points", storyPoints},
 	{"laneVisits", LaneVisitsColumn, laneVisits},
 }
 

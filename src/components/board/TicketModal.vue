@@ -52,6 +52,8 @@ import {
   runningAgentRuns,
   setChecklistItemDone,
   toggleModalField,
+  isStoryPoints,
+  STORY_POINTS,
   TICKET_MODAL_FIELDS,
   UNASSIGNED_LANE_ID,
   UNASSIGNED_LANE_NAME,
@@ -263,6 +265,11 @@ const TICKET_FULL_AUTO_EXPLANATION =
   "When an agent moves this ticket on, the next lane's agent starts on it. Only works in lanes that have Full auto on. A lane with it off holds the ticket without changing this setting."
 
 const editTicketLabels = (ticket: Ticket, value: string) => editTicket(ticket, { labels: parseLabels(value) })
+
+const editTicketStoryPoints = (ticket: Ticket, select: HTMLSelectElement) => {
+  const points = Number(select.value)
+  editTicket(ticket, { storyPoints: isStoryPoints(points) ? points : undefined })
+}
 
 const pullRequestRefreshing = ref(false)
 const pullRequestError = ref<string | null>(null)
@@ -720,6 +727,14 @@ defineExpose({
             >
               <option value="">Unassigned</option>
               <option v-for="user in users" :key="user.id" :value="user.id">{{ user.name }}</option>
+            </select>
+          </label>
+
+          <label v-if="!hidesModalField('storyPoints')">
+            Story points
+            <select :value="ticket.storyPoints ?? ''" @change="editTicketStoryPoints(ticket, $event.target as HTMLSelectElement)">
+              <option value="">Not set</option>
+              <option v-for="points in STORY_POINTS" :key="points" :value="points">{{ points }}</option>
             </select>
           </label>
 

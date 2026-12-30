@@ -417,6 +417,7 @@ describe('cloning a ticket', () => {
     moveRulesPassedLaneId: 'prd',
     readyLaneId: 'prd',
     version: '1.2.0',
+    storyPoints: 5,
     branchName: 't2-build',
     worktreePath: '/wt/t2',
     pullRequestUrl: 'https://github.com/o/r/pull/3',
@@ -449,7 +450,8 @@ describe('cloning a ticket', () => {
       externalUrl: original.externalUrl,
       moveToLaneId: 'idea',
       moveRules: 'tests pass',
-      version: '1.2.0'
+      version: '1.2.0',
+      storyPoints: 5
     })
     const resetFields = [
       'updatedAt',

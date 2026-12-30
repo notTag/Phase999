@@ -1,6 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite'
 
-import { isLaneRunner, isNextLaneRule, isTicketNumberList, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type LaneRunner, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
+import { isLaneRunner, isNextLaneRule, isStoryPoints, isTicketNumberList, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type LaneRunner, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
 
 export type Row = Record<string, unknown>
 
@@ -133,6 +133,7 @@ export const ticketFromRow = (row: Row): Ticket => ({
   machine: asNonEmptyText(row.machine),
   waitsFor: ticketNumbersFromJson(row.waits_for_json),
   holdLaneId: asText(row.hold_lane_id),
+  storyPoints: isStoryPoints(row.story_points) ? row.story_points : undefined,
   nextLaneRules: nextLaneRulesFromJson(row.next_lane_rules_json)
 })
 
@@ -228,5 +229,6 @@ export const ticketValues = (projectPath: string, ticket: Ticket): SQLInputValue
   ticket.machine ?? '',
   nextLaneRulesJson(ticket.nextLaneRules),
   ticketNumbersJson(ticket.waitsFor),
-  ticket.holdLaneId ?? null
+  ticket.holdLaneId ?? null,
+  ticket.storyPoints ?? null
 ]

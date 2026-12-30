@@ -25,8 +25,8 @@ const boardRows = `
 	INSERT INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position, closes_ticket)
 	VALUES ('todo', '/p', 'Todo', '', '', 0, 0), ('done', '/p', 'Done', '', '', 1, 1);
 	INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, images_json)
-	VALUES ('open', '/p', 'todo', 1, 'Ünïcode ✓', '', 'created', '["/x/Phase999/attachments/t302-rename-to-project999.md"]'),
-	       ('closed', '/p', 'done', 2, 't', '{broken json', 'created', NULL);
+	VALUES ('open', '/p', 'todo', 1, 'Ünïcode ✓', '', 'created', '["/x/Phase999/attachments/t302-rename-to-project999.md"]', 5),
+	       ('closed', '/p', 'done', 2, 't', '{broken json', 'created', NULL, NULL);
 	UPDATE tickets SET closed_at = '2020-01-01T00:00:00.000Z' WHERE id = 'closed';
 	UPDATE ticket_lane_visits SET id = id + 40, entered_at = '2020-01-01T00:00:00.000Z', backfilled = 1;
 	INSERT INTO workflows (id, project_path, name, position, lanes_json, display_number) VALUES ('w', '/p', 'w', 0, '[]', '123');
@@ -123,6 +123,7 @@ func TestMigrationCopiesEverything(t *testing.T) {
 	}{
 		{"SELECT id || '|' || title || '|' || description || '|' || coalesce(closed_at, 'null') FROM tickets ORDER BY number",
 			[]string{"open|Ünïcode ✓|from readfile ✓|null", "closed|t|{broken json|2020-01-01T00:00:00.000Z"}},
+		{"SELECT id || '|' || coalesce(story_points::text, 'not set') FROM tickets ORDER BY number", []string{"open|5", "closed|not set"}},
 		{"SELECT id || '|' || ticket_id || '|' || entered_at || '|' || backfilled FROM ticket_lane_visits ORDER BY id",
 			[]string{"41|open|2020-01-01T00:00:00.000Z|1", "42|closed|2020-01-01T00:00:00.000Z|1"}},
 		{"SELECT id FROM lane_store_versions ORDER BY sequence", []string{"z-first", "m-second", "a-third"}},
