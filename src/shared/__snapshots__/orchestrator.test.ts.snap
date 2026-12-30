@@ -17,7 +17,7 @@ Project id: /Users/me/Code/it's-mine
   - done — Done — agent work: no
   - unassigned — No status — agent work: no
 - Ticket state (read-only):
-  sqlite3 -readonly "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, version, waits_for_json, hold_lane_id, description FROM tickets WHERE project_path = '\\''/Users/me/Code/it'\\'''\\''s-mine'\\'' AND ((lane_id = '\\''in-dev'\\'' AND (json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'' OR pull_request_state = '\\''merged'\\'')) OR number IN (<FOLLOWED>));'
+  sqlite3 -readonly "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, version, waits_for_json, hold_lane_id, start_request_json, start_refusal_json, description FROM tickets WHERE project_path = '\\''/Users/me/Code/it'\\'''\\''s-mine'\\'' AND ((lane_id = '\\''in-dev'\\'' AND (json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'' OR pull_request_state = '\\''merged'\\'')) OR number IN (<FOLLOWED>));'
   This lane also lists merged tickets whose agent never ran here. They have no tab or running agent, and that alone is never a reason to report them as needing the user.
   Held tickets: a ticket whose waits_for_json is set doesn't start in its hold_lane_id lane (no value means in-development) or any later lane. It has no agent there on purpose. The app starts it once the tickets it waits for are finished, so don't report it as missing an agent, start it, or ask the user to move it.
 - PR state per ticket (use the branch_name from the database when it differs from the one above):
@@ -56,7 +56,10 @@ Project id: /Users/me/Code/it's-mine
 Waiting to start (from the app; overrides what the prompt above says about a missing tab):
 The app starts agents a few at a time, so a ticket listed above may start later.
 Until it starts, the ticket query leaves it out, shows no run for it, or shows a run with another tab title than the one listed. Report it as "waiting to start". Its missing tab is not a dead agent and doesn't need the user.
-If a listed ticket is still waiting 15 minutes after the last listed ticket started, tell the user: it may have been taken out of the queue."
+If a listed ticket is still waiting 15 minutes after the last listed ticket started, tell the user: it may have been taken out of the queue.
+
+Agent starts in this lane (from the app):
+Releases are started from this lane, and only by the user. Never start a release, and never request an agent start for a ticket in this lane."
 `;
 
 exports[`Auto Run orchestrator > buildHeadlessOrchestratorLaunch (#238) > tells the headless ticket agent to wait for the orchestrator with tool calls 1`] = `
@@ -86,7 +89,7 @@ Project id: /code/app
   - done — Done — agent work: no
   - unassigned — No status — agent work: no
 - Ticket state (read-only):
-  sqlite3 -readonly "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, version, waits_for_json, hold_lane_id, description FROM tickets WHERE project_path = '\\''/code/app'\\'' AND ((lane_id = '\\''in-dev'\\'' AND (json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'' OR pull_request_state = '\\''merged'\\'')) OR number IN (<FOLLOWED>));'
+  sqlite3 -readonly "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, version, waits_for_json, hold_lane_id, start_request_json, start_refusal_json, description FROM tickets WHERE project_path = '\\''/code/app'\\'' AND ((lane_id = '\\''in-dev'\\'' AND (json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'' OR pull_request_state = '\\''merged'\\'')) OR number IN (<FOLLOWED>));'
   This lane also lists merged tickets whose agent never ran here. They have no tab or running agent, and that alone is never a reason to report them as needing the user.
   Held tickets: a ticket whose waits_for_json is set doesn't start in its hold_lane_id lane (no value means in-development) or any later lane. It has no agent there on purpose. The app starts it once the tickets it waits for are finished, so don't report it as missing an agent, start it, or ask the user to move it.
 - PR state per ticket (use the branch_name from the database when it differs from the one above):
