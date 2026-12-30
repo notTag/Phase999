@@ -9054,3 +9054,20 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #433 Ticket Points lane (session f0ee1976)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `3c95918e-b00d-4ecf-acfb-2a5d31bd2412`.
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id, lane_id, number, title FROM tickets WHERE id='<ticket>';
+SELECT name, type FROM pragma_table_info('tickets');
+SELECT number, lane_id, labels_json, substr(description, max(1, instr(lower(description),'fibo')-60), 260) AS around_points FROM tickets WHERE project_path='<repo>' AND (description LIKE '%fibo%' OR description LIKE '%points%' OR labels_json LIKE '%point%') ORDER BY number DESC LIMIT 8;
+SELECT labels_json FROM tickets WHERE id='<ticket>';
+SELECT number, substr(description, max(1, instr(lower(description),'tokens')-200), 420) || char(10) || '-----' FROM tickets WHERE project_path='<repo>' AND description LIKE '%tokens%' AND (description LIKE '%estimate%' OR description LIKE '%points%') ORDER BY number DESC LIMIT 5;
+SELECT substr(description, instr(description,'## Estimate')) FROM tickets WHERE project_path='<repo>' AND number=409;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/estimate.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND description NOT LIKE '%## Estimate%' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

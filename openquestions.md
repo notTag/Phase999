@@ -2249,3 +2249,14 @@ None
 	- Answer (Idea agent, assumed): in its own Dashboard Settings group, above UI Settings
 - Does Generate report show on the Dashboard?
 	- Answer (Idea agent, assumed): no. It covers one project and stays on the board
+
+## Ticket #433, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does the ticket need splitting?
+	- Answer (Ticket Points agent): no. It is 2 points, under the 3 that calls for a split
