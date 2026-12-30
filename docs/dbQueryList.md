@@ -10187,3 +10187,10 @@ SELECT number, lane_id, pull_request_url, pull_request_state, branch_name FROM t
 UPDATE tickets SET pull_request_url='https://github.com/notTag/Phase999/pull/427', updated_at='<now>' WHERE id='<ticket>' RETURNING number, lane_id, pull_request_url;
 PRAGMA integrity_check;
 ```
+Also read, live and in the test app's throwaway copy:
+```sql
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=432;
+-- test copy
+SELECT project_path, agent_file_path, substr(agent_prompt,1,300) FROM swim_lanes WHERE id='prd' AND project_path LIKE '%electron-app';
+SELECT path, name FROM projects;
+```

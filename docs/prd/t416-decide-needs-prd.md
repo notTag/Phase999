@@ -88,7 +88,7 @@ Agents already running keep the prompt they started with.
 
 ## Known effect on evals
 - The Cmd+N ticket got "Not needed" in 4 of 9 runs, and in none of the 4 with Full auto on. Agents counted edge cases the ticket doesn't mention, such as a modal already being open, as open choices. The rule errs towards writing a PRD
-- The judge's rubric for `prd/clear` asks for a full PRD, so with the judge on, the case should start failing once agents skip the PRD. #432 changes that rubric. Merge #432 with this ticket or right after it
+- The judge's rubrics for `prd/clear` and `prd/full-auto` ask for a full PRD, so with the judge on, both cases should start failing once agents skip the PRD. #432 has to change both rubrics. Merge #432 with this ticket or right after it
 
 ## Out of scope
 - App code, database fields, card badges
