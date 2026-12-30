@@ -9429,6 +9429,7 @@ SELECT description FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/description.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description), length(description);
 PRAGMA integrity_check;
+-- the description UPDATE above ran a second time, to add a note from #441's agent
 -- last step of the lane
 UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
