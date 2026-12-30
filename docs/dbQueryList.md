@@ -9696,4 +9696,9 @@ SELECT name FROM pragma_table_info('tickets');
 SELECT 'before', pull_request_url, pull_request_state FROM tickets WHERE id='<ticket>';
 UPDATE tickets SET pull_request_url='https://github.com/notTag/Phase999/pull/416', updated_at='<now>' WHERE id='<ticket>' RETURNING number, lane_id, pull_request_url;
 PRAGMA integrity_check;
+-- after the running-app check (`bun run test-app` makes and scans its own copy)
+SELECT lane_id, agent_run_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
 ```

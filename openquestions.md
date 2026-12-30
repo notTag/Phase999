@@ -2792,9 +2792,11 @@ None
 
 ### Open
 
-- May an agent launch the test app (`bun run test-app`) to check #401 in the running app, or will the user do that check? PR #416 stays open until this is settled
+None
 
 ### Answered
 
+- May an agent launch the test app to check #401 in the running app, or will the user do that check?
+	- Answer (user, relayed by the orchestrators): yes, the agent may, and may merge PR #416 if it works. Checked on a test copy: create, open settings, rename and delete each left `git status --porcelain` empty, and the default paths were shown
 - Does the change add a security risk?
 	- Answer (review agent, from the diff): no. Separate folder names still go through `laneFolderName`, and the scan directory checks are unchanged
