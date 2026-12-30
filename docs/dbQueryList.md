@@ -9410,3 +9410,17 @@ UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='m
 PRAGMA integrity_check;
 ```
 `bun run test-app --ticket 435` ran twice. Each run backed up the live database and wrote only to its copy (deleted after).
+
+## 2026-12-30 — ticket #441 Idea lane (session fcaa7b24)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = the main checkout path, `<ticket>` = `6310446e-c0a6-45cd-8c6e-2cd507c728d0`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, title, description FROM tickets WHERE project_path='<repo>' AND number IN (418,442);
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/head.md') AS TEXT) || description || CAST(readfile('<scratchpad>/tail.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND updated_at='<last read>' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+-- last step of the lane
+UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

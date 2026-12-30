@@ -2555,3 +2555,20 @@ None.
 	- Answer (review agent): no. A failed save was hidden when it did, so the first Esc leaves the field and the second closes Settings
 - Should a save keep a copy of a settings file that isn't valid JSON?
 	- Answer (review agent): no. Its settings already read as the defaults, and saving the rendering setting replaced such a file before this ticket too
+
+## Ticket #441, Idea lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Is naming the lane enough to tell two start requests apart?
+	- Answer (Idea agent, from `settleTicketWait`): no. It compares values, so a second request for the same lane would be lost with the first. Each request gets its own id
+- Who clears the old refusal when a request is written with `sqlite3`?
+	- Answer (Idea agent): the same `UPDATE` does, because a raw write skips the app's code. The server does it on the API. #442 puts that statement in the prompt
+- Can a late refusal land on top of a newer request?
+	- Answer (Idea agent): it must not. A refusal is saved only when no newer request is waiting, and a claim clears any earlier refusal
+- Which ticket CLI gets the new option?
+	- Answer (Idea agent): both, `scripts/lib/ticket-cli.mjs` for SQLite and `server/internal/cli/commands.go` for the API. The same suite runs against each
