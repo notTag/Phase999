@@ -195,8 +195,8 @@ contextBridge.exposeInMainWorld('phase999', {
   setRemoteRepoPath: (projectPath: string, machineRef: string, remotePath: string) =>
     invokePlain('machines:set-remote-path', { projectPath, machineRef, remotePath }),
   testMachine: (machineRef: string) => invokePlain('machines:test', machineRef),
-  prepareTicketWorktrees: (projectPath: string, tickets: TicketWorktreeRequest[], remote?: RemoteTarget) =>
-    invokePlain('lane:prepare-worktrees', { projectPath, tickets, ...remote }),
+  prepareTicketWorktrees: (projectPath: string, tickets: TicketWorktreeRequest[], remote?: RemoteTarget, isFetched?: boolean) =>
+    invokePlain('lane:prepare-worktrees', { projectPath, tickets, ...remote, isFetched }),
   runTicketAgent: (
     projectPath: string,
     agentId: string,
