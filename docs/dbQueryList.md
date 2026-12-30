@@ -9040,3 +9040,22 @@ PRAGMA integrity_check;
 ```sql
 SELECT lane_id FROM tickets WHERE id='be4b255c-c264-4484-8749-2b426d022dcb';
 ```
+
+## 2026-12-30 — ticket #417 Idea lane (session c4474181)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` is the main checkout path, `<ticket>` is `c041e9b2-6851-4bf2-ad5e-51b9c40fc877`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,title,lane_id,substr(description,1,3000) FROM tickets WHERE project_path='<repo>' AND number IN (402,356);
+SELECT name FROM pragma_table_info('projects');
+SELECT * FROM projects WHERE path='<repo>' OR id='<repo>';  -- failed, no id column
+SELECT * FROM swim_lanes WHERE project_path='<repo>';
+SELECT r.value FROM projects p, json_each(p.global_agent_rules_json) r WHERE p.path='<repo>';
+SELECT r.value FROM projects p, json_each(p.global_orchestrator_rules_json) r WHERE p.path='<repo>' AND r.value LIKE '%question%';
+SELECT standing_answers_json FROM projects WHERE path='<repo>';
+SELECT substr(lead_orchestrator_prompt, max(1,instr(lower(lead_orchestrator_prompt),'question')-200), 700) FROM projects WHERE path='<repo>';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (description LIKE '%## Decisions%' OR number IN (370,393,402,356) OR title LIKE '%question%') ORDER BY number;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND updated_at='<last read>' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+```
