@@ -171,10 +171,11 @@ describe('ticketShellCommand', () => {
       expect(prompt).toContain('Go {{next_lane_id}}')
     })
 
-    it('lists both tokens in the agent prompt tip', () => {
+    it('lists every token in the agent prompt tip', () => {
       const help = agentPromptTokenHelp()
       expect(help).toContain('{{next_lane}}:')
       expect(help).toContain('{{next_lane_id}}:')
+      expect(help).toContain('{{notes_folder}}:')
       expect(help).not.toContain('No {{variables}}')
     })
   })

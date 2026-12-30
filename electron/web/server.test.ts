@@ -77,9 +77,10 @@ describe('web server', () => {
   })
 
   it('reports the ticket tracker it opened under its user data folder', async () => {
+    const notesRoot = path.join(userDataPath, 'orchestrator-notes')
     const expectedTracker = usesApi
-      ? { cliPath: path.join(userDataPath, 'ticket-cli') }
-      : { databasePath: path.join(userDataPath, 'phase999.sqlite') }
+      ? { cliPath: path.join(userDataPath, 'ticket-cli'), notesRoot }
+      : { databasePath: path.join(userDataPath, 'phase999.sqlite'), notesRoot }
     expect(await invoke('app:ticket-tracker')).toEqual(expectedTracker)
   })
 

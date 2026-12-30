@@ -1,7 +1,7 @@
 import type { SwimLane } from './tickets.js'
 import { type BoardVariable, type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } from './board.js'
 import { isFullAuto, laneHasAgentWork, promptRules, rulesToPrompt, withGlobalRules } from './moveRules.js'
-import { type Agent, type LaneMarkdownContext, type TicketTracker, agentShellCommand, filledMarkdownContext, filledStandingAnswersSection, fillTokens, fillVariables, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, trackerCliCommand, trackerCliNotice, trackerDatabaseReference, withAdditionalContext, withDatabasePathReplaced } from './agents.js'
+import { type Agent, type LaneMarkdownContext, type TicketTracker, agentShellCommand, filledMarkdownContext, filledStandingAnswersSection, fillTokens, fillVariables, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, NOTES_FOLDER_TOKENS, notesFolderMeaning, notesFolderReference, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, trackerCliCommand, trackerCliNotice, trackerDatabaseReference, withAdditionalContext, withDatabasePathReplaced } from './agents.js'
 import { DEFAULT_HOLD_LANE_ID } from './ticketWaits.js'
 import { plural } from './github.js'
 import { laneRunner } from './laneRunner.js'
@@ -236,6 +236,7 @@ export const orchestratorPromptContext = (
   terminalLabel: terminal.label,
   databasePath: tracker.databasePath,
   cliPath: tracker.cliPath,
+  notesRoot: tracker.notesRoot,
   appDefaultPrompt,
   globalRules: board.globalOrchestratorRules,
   standingAnswers: board.standingAnswers,
@@ -391,6 +392,7 @@ export const ORCHESTRATOR_PROMPT_TOKENS = {
   machine: '{{machine}}',
   projectPath: '{{project_path}}',
   projectName: '{{project_name}}',
+  ...NOTES_FOLDER_TOKENS,
   ticketState: '{{ticket_state}}',
   laneInstructions: '{{lane_instructions}}',
   ...NEXT_LANE_TOKENS
@@ -419,6 +421,7 @@ const ORCHESTRATOR_TOKEN_MEANINGS: Record<keyof typeof ORCHESTRATOR_PROMPT_TOKEN
   machine: 'where the orchestrator and ticket agents run, and what each can reach (facts only)',
   projectPath: "the board's project path, also its project id",
   projectName: "the board's project name",
+  notesFolder: notesFolderMeaning('orchestrator'),
   ticketState: "the Ticket state section: the read-only command that lists the watched tickets, or a note when the orchestrator's machine can't reach them",
   laneInstructions: "the lane's older Lane instructions section, empty when it has none",
   nextLane: "this lane's Next Lane name (none if unset)",
@@ -549,6 +552,7 @@ const orchestratorPromptParts = (
     machine: placementFacts(context.placement, context.terminalLabel, context.cliPath),
     projectPath: context.projectPath,
     projectName: context.projectName || context.projectPath,
+    notesFolder: notesFolderReference(context.notesRoot, context.projectPath, orchestratorIsRemote(context.placement)),
     ticketState: ticketStateWithWaits(lane.id, context),
     laneInstructions: laneInstructionsSection(lane.orchestratorPrompt),
     ...nextLaneTokenValues(lane.nextLaneId, context.lanes)
