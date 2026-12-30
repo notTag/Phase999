@@ -430,6 +430,10 @@ export const useProjectsStore = defineStore('projects', {
       return this.updateBoard(projectPath, mutate, [], { keepsShownError: true })
     },
 
+    async saveAgentRunKeepingError(projectPath: string, ticketId: string, agentRun: NonNullable<Ticket['agentRun']>) {
+      return this.updateBoardForHandoff(projectPath, agentRuns.agentRunsUpdate(new Map([[ticketId, agentRun]])))
+    },
+
     boardPreferences(projectPath: string): BoardPreferences {
       return getBoardPreferences(this.state, projectPath)
     },
@@ -1478,9 +1482,22 @@ export const useProjectsStore = defineStore('projects', {
       useWorktrees: boolean,
       orchestrator?: HeadlessOrchestratorLaunch,
       leadOrchestrator?: HeadlessOrchestratorLaunch,
-      scripts?: LaneScriptLaunch
+      scripts?: LaneScriptLaunch,
+      waitsForTurns = false
     ): Promise<boolean> {
-      return agentRuns.autoRunLaneHeadless(this, path, laneId, agentId, model, entries, useWorktrees, orchestrator, leadOrchestrator, scripts)
+      return agentRuns.autoRunLaneHeadless(
+        this,
+        path,
+        laneId,
+        agentId,
+        model,
+        entries,
+        useWorktrees,
+        orchestrator,
+        leadOrchestrator,
+        scripts,
+        waitsForTurns
+      )
     },
 
     isLeadOrchestratorRunning(path: string): Promise<boolean> {
@@ -1513,12 +1530,12 @@ export const useProjectsStore = defineStore('projects', {
       ticket: Ticket,
       agentId: string,
       prompt: string,
-      { model = ticket.model, cwd, remote, sessionName, spaceId }: agentRuns.TicketAgentRunOptions = {}
+      options?: agentRuns.TicketAgentRunOptions
     ): Promise<void> {
-      return agentRuns.runTicketAgent(this, projectPath, ticket, agentId, prompt, { model, cwd, remote, sessionName, spaceId })
+      return agentRuns.runTicketAgent(this, projectPath, ticket, agentId, prompt, options)
     },
 
-    runTicketScript(projectPath: string, ticket: Ticket, laneId: string, options?: { cwd?: string; spaceId?: number }): Promise<void> {
+    runTicketScript(projectPath: string, ticket: Ticket, laneId: string, options?: laneScripts.TicketScriptRunOptions): Promise<void> {
       return laneScripts.runTicketScript(this, projectPath, ticket, laneId, options)
     },
 

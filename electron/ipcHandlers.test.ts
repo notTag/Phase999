@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -1761,6 +1762,30 @@ describe('lane scripts (#380)', () => {
     expect(await call('script:outcomes', { runs: [{ runId: RUN_ID }] })).toEqual([finish])
   })
 
+  it('counts a finished headless ticket script as up, so the next one gets its slot (#436)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const { repository, handlers, call, sourcePath } = await setUpScripts()
+    const turns: string[] = []
+    const caller = {
+      repository,
+      onStartQueueEvent: ({ ticketId }: StartQueueEvent) => void turns.push(ticketId),
+      onPageGone: () => () => undefined
+    } as unknown as CallContext
+    const runId = randomUUID()
+    const entries = ['t1', 't2', 't3', 't4'].map((ticketId) => ({ ticketId, laneId: 'review', scriptRunId: ticketId === 't1' ? runId : randomUUID() }))
+    await handlers['start-queue:join']({ entries }, caller)
+    await call('script:run', { projectPath: sourcePath, laneId: 'review', section: 'agent', runId, ticketIds: ['ticket-1'] })
+    for (const entry of entries.slice(0, 3)) await handlers['start-queue:report']({ ...entry, outcome: 'launched' }, caller)
+    expect(turns).toEqual(['t1', 't2', 't3'])
+    for (let check = 0; check < 30 && turns.length < 4; check += 1) {
+      vi.advanceTimersByTime(5_000)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    expect(turns).toEqual(['t1', 't2', 't3', 't4'])
+    vi.useRealTimers()
+    for (const entry of entries) await handlers['start-queue:report']({ ...entry, outcome: 'ended' }, caller)
+  })
+
   it('refuses a project outside the scan directories', async () => {
     const { call } = await setUpScripts()
     const outside = { projectPath: '/etc', laneId: 'review', section: 'agent', sections: ['agent'], runId: RUN_ID, ticketIds: ['ticket-1'] }
@@ -1820,6 +1845,7 @@ describe('start queue handlers (#403)', () => {
   it.each([
     ['start-queue:join', { entries: [] }, 'Invalid start queue entries.'],
     ['start-queue:join', { entries: [{ ...entry('t1'), sessionId: '; rm -rf ~' }] }, 'Invalid start queue entries.'],
+    ['start-queue:join', { entries: [{ ticketId: 't1', laneId: 'review', scriptRunId: 'x' }] }, 'Invalid start queue entries.'],
     ['start-queue:leave', { ticketId: 't1' }, 'Invalid start queue ticket.'],
     ['start-queue:report', { ...entry('t1'), outcome: 'done' }, 'Invalid start report.']
   ] as const)('%s refuses %j', async (channel, payload, message) => {

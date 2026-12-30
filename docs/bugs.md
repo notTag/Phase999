@@ -28,6 +28,17 @@
 - An eval check keeps a rule the lane prompts have dropped or never had (#434: the sync check still expected #175's old autosave, and `in-development/basic` wants a `worktree_path` no prompt asks for; #432: two cases contradict their lane prompts). Evals are opt-in, so nobody sees it until the next run. Mitigation: #432 fixes the remaining cases. After a prompt change, run that lane with `EVAL_LANE`.
 - Auto Run refuses a busy lane without a word: `autoRunLane` returns `false` while the lane is launching, so every caller has to check first (#392 review: Run ended a wait without starting an agent; #403 review: ▶ Run took a ticket out of the start queue without starting it). Mitigation: #437, one refusal inside the launch that says why.
 - A run is told apart by a field that changes while it is still the same run, or read before its launch is saved (#410 review: `at` is rewritten when a run ends, and the run is saved before its tab opens). Mitigation: compare `startedAt` and `sessionId`, as `isSameRun` does, and wait for `launchedAt` before judging the tab. No ticket needed: #410 was the only new caller.
+- An argument added to one bridge is dropped by the other, and nothing complains: TypeScript accepts a function that takes fewer parameters, and store tests mock the API above both bridges (#436 review: the desktop app fetched origin for every queued ticket). Mitigation: `electron/preload.test.ts` compares the argument counts of both bridges. No ticket needed.
+
+## #436 — Headless start queue review findings (2026-12-30, never released)
+
+- In the desktop app every queued headless ticket ran its own `git fetch`, because the preload dropped the new `isFetched` argument. Fix: it is passed on, and a test compares both bridges.
+- A ticket killed while its worktree was being made could still get its agent, because the kill is saved a moment after it is asked for. Fix: a kill under way is waited for before the run is sent.
+- A run killed before its agent was sent offered Resume for a session that never existed. Fix: the session id is removed and the text says Run.
+- In the browser build, a running agent that lost its connection was listed as "Couldn't start". Fix: a lost connection counts as a failed run and keeps its session.
+- With worktrees off, the prompt of a waiting ticket named a branch nobody had made. This also affected terminal launches since #403. Fix: the queued branch goes into the prompt only with worktrees on.
+- The failed starts banner showed the ticket number twice for a worktree failure ("#7: #7: could not create worktree"), found in the running app, in terminal launches too. Fix: the banner drops the number the reason already starts with.
+- Tests: `src/stores/headlessStartQueue.test.ts`, `electron/preload.test.ts`
 
 ## #410 — Go to tab check review findings (2026-12-30, never released)
 
