@@ -1,3 +1,5 @@
+import { watch } from 'vue'
+
 import { phase999Api } from '@/services/phase999Api'
 import { launchKey } from '@/shared/launchProblem'
 import { boardLaneById, isFullAuto, isHeld, skippedRunsNotice, splitRunnable, type Ticket, type TicketAgentRun } from '@/shared/projectTypes'
@@ -20,6 +22,15 @@ export interface HeadlessTurn {
   prepareDirectory?: (run: TicketAgentRun) => Promise<string>
   onSent: () => void
   onNeverStarted: (failure: LaunchFailure) => void
+}
+
+export const hasLostConnection = (error: unknown): boolean => error instanceof TypeError
+
+export const killSettled = async (store: ProjectsStore, ticketId: string): Promise<void> => {
+  if (!store.agentKilling[ticketId]) return
+  await new Promise<void>((resolve) => {
+    watch(() => store.agentKilling[ticketId], () => resolve(), { once: true })
+  })
 }
 
 export interface JoinedStarts {

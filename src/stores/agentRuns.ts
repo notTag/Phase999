@@ -83,8 +83,10 @@ import {
 import { autoRunKey, launchKey } from '@/shared/launchProblem'
 import {
   alreadyWaitingNotice,
+  hasLostConnection,
   isWaitingToStart,
   joinStartQueue,
+  killSettled,
   leaveStartQueueToRun,
   type HeadlessTurn,
   type JoinedStarts,
@@ -215,6 +217,8 @@ const interruptedRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
 const interruptedOutputOf = (run: TicketAgentRun) => (isScriptRun(run) ? SCRIPT_INTERRUPTED_OUTPUT : INTERRUPTED_OUTPUT)
 
 const KILLED_OUTPUT = 'Killed from Phase999. Resume picks it back up; Run starts over.'
+
+const KILLED_BEFORE_START_OUTPUT = 'Killed from Phase999 before the agent started. Run starts it again.'
 
 const STOPPED_SCRIPT_OUTPUT = 'Stopped from Phase999. Run starts it again.'
 
@@ -1395,10 +1399,17 @@ export async function runTicketAgent(
   let runDirectory = cwd
   const sendRun = async () => {
     if (turn?.prepareDirectory) runDirectory = await turn.prepareDirectory(runningRecord)
+    if (turn) await killSettled(store, ticket.id)
     if (turn && !isStillThisRun()) return undefined
     const sentRun = phase999Api.runTicketAgent(projectPath, agentId, prompt, model, runningRecord.sessionId, runDirectory, remote, sessionName)
     turn?.onSent()
     return sentRun
+  }
+  const removeUnusedSession = async () => {
+    const stored = storedTicket()
+    if (!stored?.agentRun || !isSameRun(stored, runningRecord)) return
+    const unsentRun = { ...stored.agentRun, sessionId: undefined, output: KILLED_BEFORE_START_OUTPUT }
+    await store.saveAgentRunKeepingError(projectPath, ticket.id, unsentRun)
   }
   try {
     if (turn) await store.saveAgentRunKeepingError(projectPath, ticket.id, runningRecord)
@@ -1411,11 +1422,11 @@ export async function runTicketAgent(
       blocked: false,
       attempts: 1,
       killed: false,
-      neverStarted: true
+      neverStarted: !hasLostConnection(error)
     }))
-    if (!result) return
-    // A rejected call never launched the agent, so no session exists to resume.
-    const sessionId = 'neverStarted' in result ? undefined : runningRecord.sessionId
+    if (!result) return await removeUnusedSession()
+    const hasNeverStarted = 'neverStarted' in result && result.neverStarted
+    const sessionId = hasNeverStarted ? undefined : runningRecord.sessionId
     const agentRun: TicketAgentRun = {
       ...runningRecord,
       cwd: runDirectory ?? runningRecord.cwd,
@@ -1426,7 +1437,7 @@ export async function runTicketAgent(
       status: result.killed ? 'interrupted' : finishedRunStatus(result),
       attempts: result.attempts ?? 1
     }
-    if (turn && 'neverStarted' in result) {
+    if (turn && hasNeverStarted) {
       await store.saveAgentRunKeepingError(projectPath, ticket.id, agentRun)
       turn.onNeverStarted({ reason: result.output, canPass: false })
       return

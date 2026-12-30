@@ -259,9 +259,55 @@ describe('headless Auto Run in the start queue (#436)', () => {
     await store.killTicketAgentRun(PROJECT_PATH, ticketOf(store, 1))
     finishWorktree()
     await settle()
-    expect(ticketOf(store, 1).agentRun?.status).toBe('interrupted')
+    expect(ticketOf(store, 1).agentRun).toMatchObject({ status: 'interrupted', sessionId: undefined })
+    expect(ticketOf(store, 1).agentRun?.output).not.toContain('Resume')
     expect(startedNumbers(store)).toEqual([1, 2, 3, 4])
     expect(api.runTicketAgent).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([
+    ['agents', undefined, api.killTicketAgentRun, api.runTicketAgent],
+    ['scripts', SCRIPTS, api.stopLaneScript, api.runLaneScript]
+  ])('waits for a kill that is still going before sending %s', async (_name, scripts, killCall, sendCall) => {
+    let finishWorktree: () => void = () => undefined
+    let finishKill: () => void = () => undefined
+    sendCall.mockImplementation(() => new Promise(() => undefined))
+    api.prepareTicketWorktrees.mockImplementationOnce(
+      () => new Promise((resolve) => (finishWorktree = () => resolve({ worktreePaths: ['/w/t1'] })))
+    )
+    killCall.mockImplementationOnce(() => new Promise((resolve) => (finishKill = () => resolve({ outcome: 'not-found' }))))
+    const store = openStore(1)
+    await autoRunHeadless(store, { scripts })
+    const kill = store.killTicketAgentRun(PROJECT_PATH, ticketOf(store, 1))
+    finishWorktree()
+    await settle()
+    finishKill()
+    await kill
+    await settle()
+    expect(ticketOf(store, 1).agentRun?.status).toBe('interrupted')
+    expect(sendCall).not.toHaveBeenCalled()
+  })
+
+  it('does not call a run that lost its connection one that never started', async () => {
+    const store = openStore(1)
+    await autoRunHeadless(store)
+    const sessionId = ticketOf(store, 1).agentRun?.sessionId
+    runOf(store, 1).reject(new TypeError('Failed to fetch'))
+    await settle()
+    expect(failedStartsText(store.startFailures)).toBeFalsy()
+    expect(store.error).toBe("Agent run on #1 failed — see the ticket's last run.")
+    expect(ticketOf(store, 1).agentRun).toMatchObject({ status: 'failed', sessionId })
+  })
+
+  it.each([
+    [true, true],
+    [false, false]
+  ])('names the branch in a waiting ticket\'s prompt only with worktrees (%s)', async (useWorktrees, namesBranch) => {
+    const store = openStore(4)
+    await autoRunHeadless(store, { useWorktrees })
+    runOf(store, 1).finish({ succeeded: true, output: 'done' })
+    await settle()
+    expect(api.runTicketAgent.mock.calls[3][2].includes('t4-ticket-4')).toBe(namesBranch)
   })
 
   it('keeps the queued session, branch and name, and uses the text at its turn', async () => {

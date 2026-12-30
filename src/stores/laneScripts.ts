@@ -17,7 +17,7 @@ import {
 } from '@/shared/projectTypes'
 import { useMachinesStore } from '@/stores/machines'
 import type { ProjectsStore } from '@/stores/projects'
-import type { HeadlessTurn } from '@/stores/startQueue'
+import { hasLostConnection, killSettled, type HeadlessTurn } from '@/stores/startQueue'
 
 export const SCRIPT_INTERRUPTED_OUTPUT = 'The script ended before it finished. Run starts it again.'
 
@@ -125,6 +125,7 @@ export async function runTicketScript(
     await saveStart(runningRecord)
     const directory = turn?.prepareDirectory ? await turn.prepareDirectory(runningRecord) : cwd
     runningRecord = { ...runningRecord, cwd: directory ?? projectPath }
+    if (turn) await killSettled(store, ticket.id)
     const hasBeenStopped = currentRunOf(store, projectPath, ticket.id)?.status !== 'running'
     if (turn && hasBeenStopped) return
     const sentRun = phase999Api.runLaneScript(projectPath, { laneId, section: 'agent', runId, ticketIds: [ticket.id], cwd: directory })
@@ -139,7 +140,7 @@ export async function runTicketScript(
     const output = ipcErrorMessage(error)
     const failedRun: TicketAgentRun = { ...runningRecord, at: new Date().toISOString(), status: 'failed', succeeded: false, output }
     await saveStart(failedRun)
-    if (turn) turn.onNeverStarted({ reason: output, canPass: false })
+    if (turn && !hasLostConnection(error)) turn.onNeverStarted({ reason: output, canPass: false })
     else store.error = output
   } finally {
     store.agentRunning[ticket.id] = false

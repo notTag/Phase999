@@ -424,8 +424,8 @@ export interface AutoRunLaunchEntry {
 // built, so the agent is told which branch it is working on. Any older
 // worktree path is dropped from the prompt: the tab runs in the one main
 // returns, which for a ticket that already has one is the same path.
-const ticketAsAutoRun = (ticket: Ticket, useWorktrees: boolean) => {
-  const branchName = ticketBranchName(ticket)
+const ticketAsAutoRun = (ticket: Ticket, useWorktrees: boolean, queuedBranchName?: string) => {
+  const branchName = queuedBranchName ?? ticketBranchName(ticket)
   const ticketAsRun = useWorktrees ? { ...ticket, branchName, worktreePath: undefined } : ticket
   return { branchName, ticketAsRun }
 }
@@ -437,8 +437,7 @@ export const buildHeadlessAutoRunEntry = (
   useWorktrees: boolean,
   queuedEntry?: HeadlessAutoRunEntry
 ): HeadlessAutoRunEntry => {
-  const ticketOnBranch = queuedEntry ? { ...ticket, branchName: queuedEntry.branchName } : ticket
-  const { branchName, ticketAsRun } = ticketAsAutoRun(ticketOnBranch, useWorktrees)
+  const { branchName, ticketAsRun } = ticketAsAutoRun(ticket, useWorktrees, queuedEntry?.branchName)
   const sessionName = queuedEntry?.sessionName ?? ticketSessionName(ticket, lane)
   const headlessContext = { ...context, headlessSessionName: sessionName }
   const prompt = ticketAgentPrompt(ticketAsRun, lane, headlessContext)
@@ -463,9 +462,7 @@ export const buildAutoRunLaunch = (
   autoApprove?: boolean,
   queuedEntry?: AutoRunLaunchEntry
 ): AutoRunLaunchEntry => {
-  const queuedBranchName = queuedEntry?.launch.branchName
-  const ticketOnBranch = queuedBranchName ? { ...ticket, branchName: queuedBranchName } : ticket
-  const { branchName, ticketAsRun } = ticketAsAutoRun(ticketOnBranch, useWorktrees)
+  const { branchName, ticketAsRun } = ticketAsAutoRun(ticket, useWorktrees, queuedEntry?.launch.branchName)
   // Fresh per launch: the CLI refuses a session id that is already in use.
   const sessionId = queuedEntry ? queuedEntry.sessionId : newAgentSessionId(agent)
   const title = queuedEntry?.launch.title ?? ticketTabTitle(ticket, lane, sessionId)
