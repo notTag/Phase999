@@ -75,6 +75,16 @@ describe('hardware acceleration setting', () => {
     expect(buttonNamed(panel, 'Restarting…')!.attributes('disabled')).toBeDefined()
   })
 
+  it('says why a restart failed and lets the user try again', async () => {
+    const bridge = stubBridge({ saved: false })
+    bridge.relaunchApp.mockRejectedValueOnce(new Error("Error invoking remote method 'app:relaunch': Error: app is busy"))
+    const panel = await openUiSettings()
+    await buttonNamed(panel, 'Restart now')!.trigger('click')
+    await flushPromises()
+    expect(panel.get('[role="alert"]').text()).toBe("Couldn't restart: app is busy")
+    expect(buttonNamed(panel, 'Restart now')!.attributes('disabled')).toBeUndefined()
+  })
+
   it('leaves out the restart button when the app cannot relaunch itself', async () => {
     stubBridge({ saved: false, canRelaunch: false })
     const panel = await openUiSettings()

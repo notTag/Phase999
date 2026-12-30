@@ -1,9 +1,10 @@
 import { effectScope, nextTick, ref, type EffectScope } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { PULL_REQUEST_RECHECK_MS, usePullRequestRecheck } from './usePullRequestRecheck'
+import { usePullRequestRecheck } from './usePullRequestRecheck'
 
 describe('usePullRequestRecheck (#372)', () => {
+  const FIVE_MINUTES_MS = 300_000
   const GITHUB_URL = 'https://github.com/o/r'
   const projectPath = ref('/code/a')
   const githubUrl = ref<string | undefined>()
@@ -12,7 +13,7 @@ describe('usePullRequestRecheck (#372)', () => {
 
   const openBoard = () => boardScope.run(() => usePullRequestRecheck(projectPath, githubUrl, checkPullRequests))
   const checkedPaths = () => checkPullRequests.mock.calls.map(([path]) => path)
-  const waitOneInterval = () => vi.advanceTimersByTimeAsync(PULL_REQUEST_RECHECK_MS)
+  const waitOneInterval = () => vi.advanceTimersByTimeAsync(FIVE_MINUTES_MS)
 
   beforeEach(() => {
     vi.useFakeTimers()
@@ -31,7 +32,7 @@ describe('usePullRequestRecheck (#372)', () => {
     openBoard()
     expect(checkPullRequests).toHaveBeenCalledTimes(1)
 
-    await vi.advanceTimersByTimeAsync(PULL_REQUEST_RECHECK_MS - 1)
+    await vi.advanceTimersByTimeAsync(FIVE_MINUTES_MS - 1)
     expect(checkPullRequests).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(1)
     expect(checkPullRequests).toHaveBeenCalledTimes(2)

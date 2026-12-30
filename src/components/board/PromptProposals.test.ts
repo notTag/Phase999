@@ -209,15 +209,25 @@ describe('PromptProposals', () => {
 
   it('keeps both of two quick dismissals', async () => {
     await mountWith([proposalFile('broken', { ticket: 1 }), proposalFile('broken', { ticket: 2 })])
-    const saveSlowly = async (next: BoardPreferences) => {
-      await new Promise((resolve) => setTimeout(resolve))
-      preferences.value = next
-      return true
-    }
-    savePreferences.mockImplementationOnce(saveSlowly).mockImplementationOnce(saveSlowly)
+    const finishSaves: (() => void)[] = []
+    const saveWhenTold = (next: BoardPreferences) =>
+      new Promise<true>((resolve) => {
+        finishSaves.push(() => {
+          preferences.value = next
+          resolve(true)
+        })
+      })
+    savePreferences.mockImplementationOnce(saveWhenTold).mockImplementationOnce(saveWhenTold)
     const dismissals = ['t1.md', 't2.md'].map((name) => wrapper.get(`[aria-label="Dismiss ${name}"]`).trigger('click', { detail: 1 }))
     await Promise.all(dismissals)
-    await vi.waitFor(() => expect(preferences.value.dismissedPromptProposals).toHaveLength(2))
+    finishSaves[0]()
+    await flushPromises()
+    finishSaves[1]()
+    await flushPromises()
+    expect(preferences.value.dismissedPromptProposals).toEqual([
+      'docs/prompt-proposals/t1.md@blob',
+      'docs/prompt-proposals/t2.md@blob'
+    ])
   })
 
   it('still shows a proposal whose lane was unknown when it was dismissed in another workflow', async () => {
