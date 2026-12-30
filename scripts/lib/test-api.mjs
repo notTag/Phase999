@@ -98,7 +98,9 @@ export const openTestApi = async ({ binary, administratorUrl, userDataPath, befo
   const tables = await database.query(
     `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('schema_meta', 'users')`
   )
+  const tableNames = ['users', ...tables.map(({ tablename }) => `"${tablename}"`)].join(', ')
   const deleteEveryRow = [
+    `LOCK TABLE ${tableNames} IN ACCESS EXCLUSIVE MODE`,
     ...tables.map(({ tablename }) => `DELETE FROM "${tablename}"`),
     `DELETE FROM users WHERE id <> '${defaultUser.id}'`
   ].join(';\n')
