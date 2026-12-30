@@ -140,8 +140,16 @@ In Development lane, 2026-12-30:
 - After asking, a ticket listed with no request and no refusal is "accepted, waiting to start": the app has claimed the request and the ticket is in the start queue. The first version of the table missed it
 - A followed ticket leaves the list as soon as its request is accepted, because its old run is from this lane. So "not listed" means accepted, and the agent counts as started once its new run shows
 - An agent that died within 3 minutes of its launch is refused as "already running" until then (#418). The prompt says so
-- Checked in the running app on a copied database, in Ghostty, with a saved lane prompt that forbids writes, tells it to ignore unlisted tickets and to ask the user to start agents. The orchestrator requested a ticket that never ran (its agent started) and one on an unknown machine (it reported the refusal and didn't ask again). It left a parked ticket and a held one alone. The API, Warp and iTerm2 were checked in unit tests only
+- Checked in the running app on a copied database, in Ghostty, with a saved lane prompt that forbids writes, tells it to ignore unlisted tickets and to ask the user to start agents. The orchestrator requested a ticket that never ran (its agent started) and one on an unknown machine (it reported the refusal and didn't ask again). It left a parked ticket and a held one alone. The API, Warp and iTerm2 were checked in unit tests only (all three were run live in the review)
 - The query also returns the lane of the last run, to tell a ticket that never ran here from one listed for its refusal
+
+Merge Request Review lane, 2026-12-30:
+
+- The list also returns the lane's current Full auto (`lane_full_auto`, or `lanes list` on the API), because the user can turn it off after the orchestrator opened. A lane with it off at launch still leaves the reason out
+- "Not listed any more" can also mean the ticket left the lane, so the orchestrator reports a start only once the new run shows
+- One check after a minute missed later results. A ticket still waiting is checked again after 5 and 15 minutes, and an agent that died within 3 minutes of its launch may be requested once more after that
+- Not changed: a request ends the automatic retries of a failed Full auto launch. That is #418's design, and a failed request is reported
+- A Full auto ticket the user takes out of the start queue leaves no trace, so an orchestrator can request it again. The app has to record it, so it is its own ticket
 
 From the earlier lanes:
 

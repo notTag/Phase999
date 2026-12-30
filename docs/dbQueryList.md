@@ -10828,3 +10828,40 @@ SELECT lane_id, move_to_lane_id, pull_request_url FROM tickets WHERE id='<ticket
 UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, branch_name='t442-tell-orchestrators-how', worktree_path='<repo>/.worktrees/t442', pull_request_url='<pr url>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #442 Merge Request Review lane (session cea8ba2b)
+Live database, `<repo>` and `<ticket>` as in the #442 Idea lane entry above.
+```sql
+SELECT lane_id, agent_run_json, pull_request_url FROM tickets WHERE project_path='<repo>' AND number=442;  -- again before the merge
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT sql FROM sqlite_master WHERE type='table' AND name IN ('projects','project_members','swim_lanes','tickets','users','user_paths','user_settings','workflows');
+SELECT name FROM sqlite_master WHERE type='table';
+SELECT key, substr(value,1,200) FROM user_settings;
+SELECT DISTINCT status, priority, source FROM projects LIMIT 5;
+SELECT number, lane_id, title, substr(description,1,1500) FROM tickets WHERE project_path='<repo>' AND number=387;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND closed_at IS NULL AND (title LIKE '%orchestrator%' OR title LIKE '%queue%' OR title LIKE '%tab%') ORDER BY number DESC LIMIT 45;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (description LIKE '%taken out of the%queue%' OR description LIKE '%couldn''t check for an open one%' OR description LIKE '%missingTitleMeansGone%') ORDER BY number DESC;
+.backup '<scratch>/userdata/phase999.sqlite'  -- three times, for the test copies
+.backup '<scratchpad>/db-backup.sqlite'  -- before each write
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) SELECT '<uuid>', project_path, 'af61e99e-30c1-407c-a215-d9b479ab84f9', MAX(number)+1, '<title>', CAST(readfile('<file>') AS TEXT), '<now>' FROM tickets WHERE project_path='<repo>' RETURNING number, title;  -- #457 and #458
+PRAGMA integrity_check;
+```
+On the test copies only (SQLite, and once a throwaway Postgres made from one), deleted after:
+```sql
+SELECT count(*) FROM tickets;
+DELETE FROM tickets; DELETE FROM workflows; DELETE FROM swim_lanes; DELETE FROM project_members; DELETE FROM projects;
+DELETE FROM user_settings WHERE key='board_preferences';
+DELETE FROM user_paths WHERE kind='scan';
+INSERT INTO user_paths (...) SELECT id, 'scan', '<test folder>' FROM users;
+INSERT INTO projects (...) VALUES (...);  -- likewise project_members, 1 or 2 swim_lanes, 5 to 12 tickets
+SELECT count(*) FROM pragma_table_info('tickets') WHERE name='start_request_json';
+UPDATE tickets SET start_request_json=json_object('id','t442-seed','laneId',lane_id), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='t442-ghostty-1' RETURNING number;
+UPDATE tickets SET agent_run_json=NULL, start_refusal_json=NULL, start_request_json=NULL, branch_name=NULL, worktree_path=NULL;
+SELECT number, json_extract(agent_run_json,'$.status'), json_extract(agent_run_json,'$.tabTitle'), json_extract(agent_run_json,'$.terminalId'), start_request_json, start_refusal_json FROM tickets ORDER BY number;
+-- the test orchestrators also ran the list query and the request UPDATE from their prompt, and SELECTs on their own tickets
+```
+Handoff, on the live database:
+```sql
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', pull_request_merged_at='<merged at>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

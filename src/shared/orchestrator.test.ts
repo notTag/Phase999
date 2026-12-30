@@ -943,7 +943,10 @@ const savedPromptIn = (prompt: string) => withoutStartSections(prompt).replace(/
           'It isn\'t held, it isn\'t "waiting to start", and it has no request yet.',
           'Held tickets: a ticket whose waits_for_json is set',
           'Leave any other ticket alone: it may be parked here on purpose.',
+          'Not listed any more: the app accepted, or the ticket left this lane.',
           'Listed with no request and no refusal: accepted, waiting to start.',
+          'Check once more after 5 minutes and after 15',
+          'if its tab is still gone then, ask once more.',
           "Don't ask the user to start the agent, and don't ask the app again until the reason is gone."
         ]) {
           expect(startPrompt).toContain(rule)
@@ -958,8 +961,13 @@ const savedPromptIn = (prompt: string) => withoutStartSections(prompt).replace(/
       })
 
       it("offers a ticket's Full auto as a reason only when the lane has it on", () => {
-        expect(promptFor(review)).toContain('- Its full_auto is 1.')
-        expect(promptFor({ ...review, fullAuto: false })).not.toContain('- Its full_auto is 1.')
+        const sqlReason = '- Its full_auto and lane_full_auto are both 1 in the list.'
+        expect(promptFor(review)).toContain(sqlReason)
+        expect(promptFor({ ...review, fullAuto: false })).not.toContain(sqlReason)
+        const laneCommand = "'/bin/pt' lanes list --project '/code/app' --lane 'in-pr' --fields 'id,fullAuto'"
+        const apiContext = { cliPath: '/bin/pt', projectPath: '/code/app' }
+        expect(promptFor(review, apiContext)).toContain(laneCommand)
+        expect(promptFor({ ...review, fullAuto: false }, apiContext)).not.toContain(laneCommand)
         expect(promptFor({ ...review, fullAuto: false })).toContain('- The user or the Lead orchestrator asked you to start it.')
       })
 

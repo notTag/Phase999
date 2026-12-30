@@ -204,6 +204,6 @@ describe("#442 SQL in a lane orchestrator's prompt", () => {
 
     const rows = runOutsideApp(promptSql(projectPath).listSql)
     expect(rows.map(({ id }) => id).sort()).toEqual(['held', 'ran-elsewhere', 'refused', 'requested', 'ticket'])
-    expect(rows.find(({ id }) => id === 'held')).toMatchObject({ waits_for_json: '[1]', run_lane_id: null, full_auto: 0 })
+    expect(rows.find(({ id }) => id === 'held')).toMatchObject({ waits_for_json: '[1]', run_lane_id: null, full_auto: 0, lane_full_auto: 0 })
   })
 })

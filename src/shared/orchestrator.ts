@@ -683,7 +683,7 @@ interface StartRequestStore {
   requestCommand: string
   requestNotes: string[]
   heldRule: string
-  fullAutoIsOn: string
+  fullAutoReason: string
 }
 
 const sqlStartRequestStore = (context: OrchestratorPromptContext, laneId: string): StartRequestStore => {
@@ -692,8 +692,9 @@ const sqlStartRequestStore = (context: OrchestratorPromptContext, laneId: string
   const runLaneId = "json_extract(agent_run_json, '$.laneId')"
   const openWithoutRunHere = `(${runLaneId} IS NOT ${quotedLaneId} AND closed_at IS NULL)`
   const hasRequestOrRefusal = 'start_request_json IS NOT NULL OR start_refusal_json IS NOT NULL'
+  const laneFullAuto = '(SELECT full_auto FROM swim_lanes WHERE project_path = tickets.project_path AND id = tickets.lane_id)'
   const listSql = [
-    `SELECT number, id, title, full_auto, ${runLaneId} AS run_lane_id, waits_for_json, hold_lane_id, start_request_json, start_refusal_json`,
+    `SELECT number, id, title, full_auto, ${laneFullAuto} AS lane_full_auto, ${runLaneId} AS run_lane_id, waits_for_json, hold_lane_id, start_request_json, start_refusal_json`,
     `FROM tickets WHERE project_path = ${sqlStringLiteral(context.projectPath)} AND lane_id = ${quotedLaneId}`,
     `AND (${openWithoutRunHere} OR ${hasRequestOrRefusal});`
   ].join(' ')
@@ -708,12 +709,13 @@ const sqlStartRequestStore = (context: OrchestratorPromptContext, laneId: string
     requestCommand: `sqlite3 ${quotedDatabasePath} ${shellQuote(requestSql)}`,
     requestNotes: ['If it prints nothing, the ticket has left this lane and nothing was requested.'],
     heldRule: heldTicketsRule('waits_for_json', 'hold_lane_id'),
-    fullAutoIsOn: 'full_auto is 1'
+    fullAutoReason: '- Its full_auto and lane_full_auto are both 1 in the list.'
   }
 }
 
 const cliStartRequestStore = (cliPath: string, projectPath: string, laneId: string): StartRequestStore => {
   const fields = 'number,id,title,fullAuto,agentRun.laneId,waitsFor,holdLaneId,startRequest,startRefusal'
+  const laneFullAutoCommand = trackerCliCommand(cliPath, 'lanes list', projectPath, { lane: laneId, fields: 'id,fullAuto' })
   return {
     listCommand: trackerCliCommand(cliPath, 'ticket list', projectPath, { lane: laneId, fields }),
     listNotes: [
@@ -722,7 +724,7 @@ const cliStartRequestStore = (cliPath: string, projectPath: string, laneId: stri
     requestCommand: trackerCliCommand(cliPath, 'ticket update <N>', projectPath, { 'request-start': laneId }),
     requestNotes: [],
     heldRule: heldTicketsRule('waitsFor', 'holdLaneId'),
-    fullAutoIsOn: 'fullAuto is true'
+    fullAutoReason: `- Its fullAuto is true, and so is the lane's. Check the lane first: ${laneFullAutoCommand}`
   }
 }
 
@@ -734,9 +736,9 @@ const RELEASE_LANE_START_RULE = [
   'Releases are started from this lane, and only by the user. Never start a release, and never request an agent start for a ticket in this lane.'
 ].join('\n')
 
-const startRequestReasons = (lane: SwimLane, fullAutoIsOn: string): string[] => [
+const startRequestReasons = (lane: SwimLane, fullAutoReason: string): string[] => [
   '- You follow it.',
-  ...(lane.fullAuto ? [`- Its ${fullAutoIsOn}. Full auto is on for this lane too.`] : []),
+  ...(lane.fullAuto ? [fullAutoReason] : []),
   '- The user or the Lead orchestrator asked you to start it.'
 ]
 
@@ -767,7 +769,7 @@ const startRequestSection = (context: OrchestratorPromptContext, lane: SwimLane)
     "- It has no agent: its agent never ran here, or you follow it and its tab is gone. An \"unknown\" agent is not gone.",
     "- It isn't held, it isn't \"waiting to start\", and it has no request yet.",
     'and at least one of these:',
-    ...startRequestReasons(lane, store.fullAutoIsOn),
+    ...startRequestReasons(lane, store.fullAutoReason),
     'Leave any other ticket alone: it may be parked here on purpose.',
     "Don't ask for a followed ticket whose agent stopped with open questions: report the questions. Don't ask for one that has waited over 15 minutes to start: tell the user, as above.",
     store.heldRule,
@@ -777,9 +779,9 @@ const startRequestSection = (context: OrchestratorPromptContext, lane: SwimLane)
     ...store.requestNotes,
     '',
     "Then wait about a minute and run the list command above once more, even if you don't poll. What it shows for that ticket:",
-    '- Not listed any more: the app accepted. Once its new run shows here, say its agent started and follow it.',
-    '- Listed with no request and no refusal: accepted, waiting to start. Report it as "waiting to start" and don\'t ask again.',
-    '- A refusal that says an agent is already running, or is already starting or waiting to start: nothing needs the user. An agent that died within 3 minutes of its launch counts as running until those minutes are over.',
+    "- Not listed any more: the app accepted, or the ticket left this lane. Say its agent started, and follow it, only once the ticket query shows its new run here.",
+    '- Listed with no request and no refusal: accepted, waiting to start. Report it as "waiting to start" and don\'t ask again. Check once more after 5 minutes and after 15, because the start can still be refused. If it still waits then, tell the user.',
+    '- A refusal that says an agent is already running, or is already starting or waiting to start: nothing needs the user. An agent that died within 3 minutes of its launch counts as running until those minutes are over: if its tab is still gone then, ask once more.',
     "- Any other refusal: report its reason. Don't ask the user to start the agent, and don't ask the app again until the reason is gone.",
     "- The request is still there: report that it waits for the app, which may be closed. Don't write it again."
   ].join('\n')
