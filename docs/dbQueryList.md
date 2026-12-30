@@ -9447,3 +9447,18 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='<points>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #438 Product Requirements Document lane (session 47bef5e4)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #438 Idea lane entry above, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`.
+```sql
+SELECT id, lane_id, move_to_lane_id, number, title, length(description) AS description_length, updated_at FROM tickets WHERE id='<ticket>';
+SELECT description FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t438-description.md') AS TEXT), branch_name='t438-add-a-story', worktree_path='<repo>/.worktrees/t438', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND length(description)=3692 RETURNING number, lane_id, typeof(description), length(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+UPDATE tickets SET move_to_lane_id='<design>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, move_to_lane_id;
+UPDATE tickets SET lane_id='<design>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

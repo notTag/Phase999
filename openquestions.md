@@ -2581,3 +2581,18 @@ None.
 
 - Can this 3-point ticket be split?
 	- Answer (Ticket Points agent): no. A test ties the app's schema to the copy the Go server tests use, so both stores change together, and the rest is too small for its own ticket
+
+## Ticket #438, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Does the new column raise the schema version?
+	- Answer (PRD agent, from the code): no. It is optional and older builds ignore it, and a higher version would make older checkouts refuse to write
+- What happens to a value outside the scale that was written straight to the database?
+	- Answer (PRD agent, from the ticket's decision): it reads as not set, and the app's next save of that ticket may clear it
+- Does the field start visible for people with saved Ticket fields choices?
+	- Answer (PRD agent, from the code): yes. Only fields listed as hidden by default start hidden
