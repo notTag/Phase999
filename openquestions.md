@@ -2262,3 +2262,22 @@ None
 
 - Can this ticket be split?
 	- Answer (Ticket Points agent): yes. The board marker is now #440, 2 points, and waits for this ticket to merge. The rest stays together at 3 points: a diff without accept, or accept without the outdated check, isn't safe or useful alone
+
+## Ticket #425, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Where do proposal files live, and in what format?
+	- Answer (PRD agent): `docs/prompt-proposals/`, a short header plus one `diff` block. Folders in `SwimlaneAgentPrompt/` are named after lanes, so one there could collide
+- Where are dismissals saved?
+	- Answer (PRD agent, from the code): in the board preferences, by file path and git blob id. No schema change on either backend, and a changed file shows again
+- What happens on a lane that follows the app default prompt?
+	- Answer (PRD agent): a note says before the click that accepting gives the lane its own copy
+- When are finished proposal files deleted?
+	- Answer (PRD agent): never by the app. An applied file shows nothing, and another board may still need it. Any later pull request may delete it
+- Are the "Self Improvement:" prefixes in the saved Release prompt part of #390's change?
+	- Answer (PRD agent, from git history): no. No version of the #390 file has them, so they stay

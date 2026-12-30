@@ -9094,3 +9094,23 @@ SELECT id, number, title, lane_id, typeof(description), length(description), upd
 SELECT substr(description, instr(description,'- Split: yes'),70) FROM tickets WHERE id='<ticket>';
 PRAGMA integrity_check;  -- after each try
 ```
+
+## 2026-12-30 — ticket #425 Product Requirements Document lane (session d10d7abd)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `ca5115b6-1c66-4e44-8531-56cd5603805e`.
+```sql
+SELECT id, lane_id, move_to_lane_id, updated_at, length(description) AS len FROM tickets WHERE id='<ticket>';
+SELECT id, name, position, length(agent_prompt) a, length(current_agent_orchestrator_prompt) o FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='in-dev';  -- and id='in-pr'
+SELECT current_agent_orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='in-dev';  -- and id='in-pr'
+.schema swim_lanes
+.schema projects
+SELECT number, lane_id, title, description FROM tickets WHERE project_path='<repo>' AND number=440;
+SELECT description FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, title, pull_request_url FROM tickets WHERE project_path='<repo>' AND number IN (342,390,402);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc-new.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND updated_at='2026-12-30T17:05:37.000Z' RETURNING number, typeof(description), length(description);
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
