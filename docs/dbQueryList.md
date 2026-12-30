@@ -9508,3 +9508,27 @@ INSERT INTO swim_lanes(agent_prompt,agent_file_path,id,project_path,name,positio
 UPDATE tickets SET lane_id='idea' WHERE id LIKE 't410-%';
 UPDATE tickets SET project_path='<test-project>', number=number+900, lane_id=(SELECT id FROM swim_lanes WHERE project_path='<test-project>' ORDER BY position LIMIT 1) WHERE id LIKE 't410-%';
 ```
+
+## 2026-12-30 — ticket #410 Merge Request Review lane (session 516d054a)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #410 Idea lane entry above.
+```sql
+SELECT agent_run_json, lane_id FROM tickets WHERE project_path='<repo>' AND number=410;
+SELECT id,lane_id,move_to_lane_id,pull_request_url,pull_request_state FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+`bun run test-app --ticket 410` ran twice. Each run backed up the live database and wrote only to its copy (deleted after). On the copy:
+```sql
+SELECT path,name,status FROM projects WHERE name='test-board';
+SELECT number,lane_id,agent_run_json FROM tickets WHERE number IN (410,411,433) AND project_path LIKE '%Phase999/electron-app';
+SELECT id,name FROM swim_lanes WHERE project_path='<test-project>' ORDER BY position LIMIT 3;
+SELECT count(*) FROM tickets WHERE project_path='<test-project>';
+SELECT s.project_path, count(DISTINCT s.id), (SELECT count(*) FROM tickets t WHERE t.project_path=s.project_path) c FROM swim_lanes s GROUP BY 1 ORDER BY c LIMIT 8;
+SELECT count(*) FROM tickets WHERE id LIKE 't410-%';
+SELECT id,lane_id,number,project_path FROM tickets WHERE id LIKE 't410-%';
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,agent_run_json) SELECT 't410-<n>','<test-project>',id,<n>,'#410 test: <title>','','<now>','<run>' FROM swim_lanes WHERE project_path='<test-project>' ORDER BY position LIMIT 1;
+UPDATE tickets SET project_path='<test-project>', lane_id=(SELECT id FROM swim_lanes WHERE project_path='<test-project>' ORDER BY position LIMIT 1) WHERE id LIKE 't410-%';
+UPDATE tickets SET agent_run_json=json_remove(agent_run_json,'$.launchedAt') WHERE id='t410-<n>';
+```

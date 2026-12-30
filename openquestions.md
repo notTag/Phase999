@@ -2634,3 +2634,16 @@ None.
 	- Answer (development agent): no. It starts a check, but the button keeps its state. A click that finds no tab marks the run as interrupted (#378), so a reset would flash the button active and clear the announcement
 - Does returning to the app start a check while a click is still pending?
 	- Answer (development agent): no. The click's own answer is newer and says the same thing
+
+## Ticket #410, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Should the check run while the agent's tab is still opening?
+	- Answer (review agent): no. The run is saved before its tab opens, so an early check would wrongly say the tab is closed. It runs once the launch is saved
+- What makes a run a new run?
+	- Answer (review agent, from the code): its `startedAt` and `sessionId`. `at` also changes when the same run ends

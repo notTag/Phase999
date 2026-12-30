@@ -50,8 +50,13 @@ export const useGoToTab = (currentTicket: () => Ticket) => {
     goToTabAnnouncement.value = ''
   }
 
+  const isTabStillOpening = () => {
+    const { agentRun } = currentTicket()
+    return agentRun?.status === 'running' && !agentRun.launchedAt
+  }
+
   const checkTab = async () => {
-    if (!agentTab.value || isFocusingTab.value) return
+    if (!agentTab.value || isFocusingTab.value || isTabStillOpening()) return
     const request = startRequest()
     const isMissing = await isTabMissing(agentTab.value)
     if (request.isStale()) return
@@ -77,11 +82,12 @@ export const useGoToTab = (currentTicket: () => Ticket) => {
 
   const runIdentity = computed(() => {
     const { id, agentRun } = currentTicket()
-    return JSON.stringify([id, agentRun?.at, agentRun?.terminalId, agentRun?.tabTitle])
+    return JSON.stringify([id, agentRun?.startedAt, agentRun?.sessionId, agentRun?.terminalId, agentRun?.tabTitle])
   })
   const runStatus = computed(() => currentTicket().agentRun?.status)
+  const runLaunchedAt = computed(() => currentTicket().agentRun?.launchedAt)
   watch(
-    [runIdentity, runStatus],
+    [runIdentity, runStatus, runLaunchedAt],
     ([identity], [previousIdentity]) => {
       if (identity !== previousIdentity) resetForNewRun()
       void checkTab()

@@ -39,6 +39,7 @@ const GONE_OR_RENAMED = "Couldn't find that tab. It may be closed, or the agent 
 const ACTIVE = "Bring this ticket's agent tab to the front"
 const FOUND: TabFind = { outcome: 'found', reference: 'tab-1' }
 const NOT_FOUND: TabFind = { outcome: 'not-found' }
+const STARTED_AT = '2026-12-04T00:00:00.000Z'
 
 interface Deferred<T> {
   promise: Promise<T>
@@ -60,7 +61,7 @@ const ticketWithRun = (run: Partial<TicketAgentRun> = {}, id = 't1') =>
     description: '',
     laneId: 'build',
     createdAt: '2026-12-04T00:00:00.000Z',
-    agentRun: { laneId: 'build', at: '2026-12-04T00:00:00.000Z', status: 'running', output: '', mode: 'terminal', terminalId: 'ghostty', tabTitle: '1-Build', ...run }
+    agentRun: { laneId: 'build', at: STARTED_AT, startedAt: STARTED_AT, launchedAt: '2026-12-04T00:00:05.000Z', status: 'running', output: '', mode: 'terminal', terminalId: 'ghostty', tabTitle: '1-Build', ...run }
   }) as Ticket
 
 describe('TicketModal Go to tab check (#410)', () => {
@@ -156,7 +157,7 @@ describe('TicketModal Go to tab check (#410)', () => {
     const modal = await openTicket()
     await clickGoToTab(modal)
     findTab.mockReturnValue(new Promise(() => undefined))
-    await modal.setProps({ ticket: ticketWithRun({ status: 'interrupted' }) })
+    await modal.setProps({ ticket: ticketWithRun({ status: 'interrupted', at: '2026-12-04T00:10:00.000Z' }) })
     expectButton(modal, { inactive: true, tooltip: GONE })
     expect(announcement(modal)).toBe(GONE)
   })
@@ -187,7 +188,7 @@ describe('TicketModal Go to tab check (#410)', () => {
 
   it.each([
     ['ticket', ticketWithRun({}, 't2')],
-    ['run', ticketWithRun({ at: '2026-12-05T00:00:00.000Z' })]
+    ['run', ticketWithRun({ startedAt: '2026-12-05T00:00:00.000Z' })]
   ])('ignores a check that answers after the %s changed', async (_changed, nextTicket) => {
     const lateCheck = deferred<TabFind>()
     findTab.mockReturnValueOnce(lateCheck.promise)
@@ -214,6 +215,18 @@ describe('TicketModal Go to tab check (#410)', () => {
     expectButton(modal, { inactive: false, tooltip: ACTIVE })
     expect(modal.find('.go-to-tab-error').exists()).toBe(false)
     expect(announcement(modal)).toBe('')
+  })
+
+  it('stays active while the tab is still opening, and checks once it has opened', async () => {
+    findTab.mockResolvedValue(NOT_FOUND)
+    const modal = await openTicket(ticketWithRun({ launchedAt: undefined }))
+    await refocusWindow()
+    expectButton(modal, { inactive: false, tooltip: ACTIVE })
+    expect(findTab).not.toHaveBeenCalled()
+    await modal.setProps({ ticket: ticketWithRun() })
+    await flushPromises()
+    expect(findTab).toHaveBeenCalledOnce()
+    expectButton(modal, { inactive: true, tooltip: GONE })
   })
 
   it('checks again on a status change, but not when the same run is only marked seen', async () => {

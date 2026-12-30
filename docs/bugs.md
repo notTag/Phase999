@@ -27,6 +27,13 @@
 - A saved prompt holds a pasted copy of something the app generates, so an app fix does not reach it (#390: the ticket query; #355: lane names). Mitigation: use the prompt tokens (`{{ticket_state}}`, `{{database_path}}`, `{{project_path}}`). No ticket needed.
 - An eval check keeps a rule the lane prompts have dropped or never had (#434: the sync check still expected #175's old autosave, and `in-development/basic` wants a `worktree_path` no prompt asks for; #432: two cases contradict their lane prompts). Evals are opt-in, so nobody sees it until the next run. Mitigation: #432 fixes the remaining cases. After a prompt change, run that lane with `EVAL_LANE`.
 - Auto Run refuses a busy lane without a word: `autoRunLane` returns `false` while the lane is launching, so every caller has to check first (#392 review: Run ended a wait without starting an agent; #403 review: ▶ Run took a ticket out of the start queue without starting it). Mitigation: #437, one refusal inside the launch that says why.
+- A run is told apart by a field that changes while it is still the same run, or read before its launch is saved (#410 review: `at` is rewritten when a run ends, and the run is saved before its tab opens). Mitigation: compare `startedAt` and `sessionId`, as `isSameRun` does, and wait for `launchedAt` before judging the tab. No ticket needed: #410 was the only new caller.
+
+## #410 — Go to tab check review findings (2026-12-30, never released)
+
+- Go to tab could turn inactive for an agent that was just launched, and stay so with its tab open: the run is saved before the tab opens, and nothing checked again. Fix: no check until the run has `launchedAt`, then one check.
+- After a click found no tab, the button could flash active and lose its screen reader message, because ending the run changes `at`. Fix: a run is identified by `startedAt` and `sessionId`.
+- Tests: `src/components/board/TicketModalGoToTab.test.ts`
 
 ## #435 — Agents starting limit review findings (2026-12-30, never released)
 
