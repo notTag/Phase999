@@ -11076,3 +11076,20 @@ Test app's own database, a scratch copy that was deleted afterwards. The app als
 SELECT path FROM projects WHERE path LIKE '%test-board%';
 SELECT id, name, substr(agent_prompt,1,60) FROM swim_lanes WHERE project_path='<scratch project>';
 ```
+
+## Ticket #450, Idea lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `e337d0f7-8336-4f28-816b-b5a1cf0e4d85`. The last two run after this entry was committed.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (402,441,449,451);
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT '=== #'||number||' '||lane_id||char(10)||description FROM tickets WHERE project_path='<repo>' AND number IN (402,451,449);
+SELECT number, lane_id, updated_at, json_extract(agent_run_json,'$.status') FROM tickets WHERE project_path='<repo>' AND number IN (402,449,450,451);
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND description=CAST(readfile('<scratchpad>/old-exact.md') AS TEXT) RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+```
+
+In-memory scratch database, gone afterwards: `projects`, `tickets` and a questions table with a trigger on `lane_id` and one on ticket deletion, plus the inserts, updates and deletes that tried them.
