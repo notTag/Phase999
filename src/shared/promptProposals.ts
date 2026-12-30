@@ -156,6 +156,13 @@ const readProposal = (text: string | null) => {
 
 export const proposalKey = ({ path, blobId }: Pick<PromptProposalFile, 'path' | 'blobId'>) => `${path}@${blobId}`
 
+const unknownLaneKey = (key: string) => `${key}#unknown-lane`
+
+export const dismissibleKeys = (file: PromptProposalFile) => {
+  const key = proposalKey(file)
+  return [key, unknownLaneKey(key)]
+}
+
 export const parsePromptProposal = (file: PromptProposalFile): PromptProposal | UnusableProposal => {
   const identity = { key: proposalKey(file), fileName: fileNameOf(file.path) }
   try {
@@ -177,7 +184,7 @@ export const sortPromptProposals = (files: PromptProposalFile[], knownLaneIds: s
       proposals.push(parsed)
     } else {
       const { key, fileName, laneId } = parsed
-      unusable.push({ key, fileName, problem: `Names the lane "${laneId}", which this workflow doesn't have.` })
+      unusable.push({ key: unknownLaneKey(key), fileName, problem: `Names the lane "${laneId}", which this workflow doesn't have.` })
     }
   }
   proposals.sort((first, second) => first.ticketNumber - second.ticketNumber || first.fileName.localeCompare(second.fileName))
@@ -187,14 +194,22 @@ export const sortPromptProposals = (files: PromptProposalFile[], knownLaneIds: s
 const startsOf = (soughtLines: string[], lines: string[]): number[] =>
   lines.flatMap((_, start) => (soughtLines.every((soughtLine, offset) => lines[start + offset] === soughtLine) ? [start] : []))
 
+const appearInOrder = (soughtLines: string[], lines: string[]) => {
+  let foundCount = 0
+  for (const line of lines) {
+    if (line === soughtLines[foundCount]) foundCount += 1
+  }
+  return foundCount === soughtLines.length
+}
+
 export const promptChangeState = ({ oldLines, newLines }: PromptChange, prompt: string): PromptChangeState => {
   const promptLines = prompt.split('\n')
-  const promptHasNewText = startsOf(newLines, promptLines).length > 0
-  const newTextKeepsOldText = startsOf(oldLines, newLines).length > 0
-  if (promptHasNewText && newTextKeepsOldText) return { status: 'applied' }
+  const onlyAddsLines = startsOf(oldLines, newLines).length > 0
+  if (onlyAddsLines && appearInOrder(newLines, promptLines)) return { status: 'applied' }
   const oldTextStarts = startsOf(oldLines, promptLines)
   if (oldTextStarts.length === 1) return { status: 'ready', startLine: oldTextStarts[0] }
   if (oldTextStarts.length > 1) return { status: 'repeated', count: oldTextStarts.length }
+  const promptHasNewText = startsOf(newLines, promptLines).length > 0
   return { status: promptHasNewText ? 'applied' : 'missing' }
 }
 
@@ -208,9 +223,10 @@ export const acceptPromptChange = (change: PromptChange, prompt: string): string
 }
 
 export const acceptAllPromptChanges = (changes: PromptChange[], prompt: string) => {
+  const changesOfferedToUser = changes.filter((change) => promptChangeState(change, prompt).status === 'ready')
   let nextPrompt = prompt
   let acceptedCount = 0
-  for (const change of changes) {
+  for (const change of changesOfferedToUser) {
     const acceptedPrompt = acceptPromptChange(change, nextPrompt)
     if (acceptedPrompt === null) continue
     nextPrompt = acceptedPrompt

@@ -33,21 +33,24 @@ const proposalFile = (diff: string, { ticket = 342, prompt = 'agent', blobId = '
 })
 const reviewLane = { id: 'review', name: 'Review', agentPrompt: 'old', agentFilePath: '' } as SwimLane
 
+const savePrompt = vi.fn(async (kind: 'agent' | 'orchestrator', prompt: string) => {
+  await wrapper.setProps({ prompts: { ...shownPrompts, [kind]: prompt } })
+  return true
+})
+
+let shownPrompts = { agent: '', orchestrator: '' }
 let wrapper: VueWrapper
 const mountWith = async (files: PromptProposalFile[], options: { agent?: string; orchestrator?: string; lane?: SwimLane; lockedReason?: string } = {}) => {
   readFiles.mockResolvedValue(files)
   const { agent = 'old\nsecond', orchestrator = 'old', lane = reviewLane, lockedReason } = options
-  let prompts = { agent, orchestrator }
+  shownPrompts = { agent, orchestrator }
   wrapper = mount(PromptProposals, {
     attachTo: document.body,
     props: {
       lane,
-      prompts,
+      prompts: shownPrompts,
       lockedReason,
-      onAccept: (kind: 'agent' | 'orchestrator', prompt: string) => {
-        prompts = { ...prompts, [kind]: prompt }
-        void wrapper.setProps({ prompts })
-      }
+      savePrompt
     }
   })
   await flushPromises()
@@ -68,6 +71,7 @@ const stateLabels = () => wrapper.findAll('.prompt-change-heading > span').map((
 beforeEach(() => {
   preferences.value = createDefaultBoardPreferences()
   savePreferences.mockClear()
+  savePrompt.mockClear()
 })
 afterEach(() => wrapper.unmount())
 
@@ -78,7 +82,7 @@ describe('PromptProposals', () => {
     wrapper.unmount()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     readFiles.mockRejectedValueOnce(new Error('no git'))
-    wrapper = mount(PromptProposals, { props: { lane: reviewLane, prompts: { agent: '', orchestrator: '' } } })
+    wrapper = mount(PromptProposals, { props: { lane: reviewLane, prompts: { agent: '', orchestrator: '' }, savePrompt } })
     await flushPromises()
     expect(wrapper.find('.prompt-proposals').exists()).toBe(false)
     warn.mockRestore()
@@ -95,13 +99,13 @@ describe('PromptProposals', () => {
     ])
     expect(stateLabels()).toEqual(['Can be accepted'])
     expect(buttonLabels()).toEqual(['Accept', 'Dismiss'])
-    expect(wrapper.emitted('accept')).toBeUndefined()
+    expect(savePrompt).not.toHaveBeenCalled()
   })
 
   it('accepting one of several keeps the row, focuses its label and leaves the rest', async () => {
     await mountWith([proposalFile(TWO)])
     await click('Accept')
-    expect(wrapper.emitted('accept')).toEqual([['agent', 'new\nsecond']])
+    expect(savePrompt.mock.calls).toEqual([['agent', 'new\nsecond']])
     expect(stateLabels()).toEqual(['Change 1 of 2 · ✓ Applied', 'Change 2 of 2 · Can be accepted'])
     expect(document.activeElement?.textContent).toBe('Change 1 of 2 · ✓ Applied')
   })
@@ -109,7 +113,7 @@ describe('PromptProposals', () => {
   it('ignores the second click of a double click', async () => {
     await mountWith([proposalFile(TWO)])
     await button('Accept').trigger('click', { detail: 2 })
-    expect(wrapper.emitted('accept')).toBeUndefined()
+    expect(savePrompt).not.toHaveBeenCalled()
   })
 
   it('accepting the last change removes the proposal and focuses the result', async () => {
@@ -123,7 +127,7 @@ describe('PromptProposals', () => {
   it('accepts all that fit and says what stayed', async () => {
     await mountWith([proposalFile(WITH_OUTDATED)])
     await click('Accept all 2')
-    expect(wrapper.emitted('accept')).toEqual([['agent', 'new\nchanged']])
+    expect(savePrompt.mock.calls).toEqual([['agent', 'new\nchanged']])
     expect(resultText()).toBe("Accepted 2 changes from #342 in the Agent prompt. Cancel undoes them. 1 was written for an older version and wasn't changed.")
     expect(stateLabels().at(-1)).toContain('Written for an older version of this prompt')
   })
@@ -147,7 +151,7 @@ describe('PromptProposals', () => {
     expect(preferences.value.dismissedPromptProposals).toEqual(['docs/prompt-proposals/t342.md@blob'])
     expect(wrapper.find('.prompt-proposal').exists()).toBe(false)
     expect(resultText()).toBe("Dismissed the change from #342. The prompt wasn't changed.")
-    expect(wrapper.emitted('accept')).toBeUndefined()
+    expect(savePrompt).not.toHaveBeenCalled()
 
     await click('Show 1 dismissed')
     expect(document.activeElement).toBe(wrapper.get('.prompt-proposal > summary').element)
@@ -175,7 +179,7 @@ describe('PromptProposals', () => {
       "This lane's Orchestrator is set to None, so nothing uses this prompt now."
     ])
     await click('Accept')
-    expect(wrapper.emitted('accept')).toEqual([['orchestrator', 'new']])
+    expect(savePrompt.mock.calls).toEqual([['orchestrator', 'new']])
   })
 
   it('reports files it cannot use beside the good ones, and dismisses them for good', async () => {
@@ -195,5 +199,40 @@ describe('PromptProposals', () => {
     expect(wrapper.findAll('.prompt-proposal-title').map((title) => title.text().split('#')[1])).toEqual(['342', '401'])
     await click('Accept')
     expect(wrapper.text()).toContain("Its old lines aren't in the prompt.")
+  })
+
+  it.each([
+    [ONE, 'Accept'],
+    [TWO, 'Accept all 2']
+  ])('says so when the save fails, and keeps the proposal', async (diff, label) => {
+    savePrompt.mockResolvedValueOnce(false)
+    await mountWith([proposalFile(diff)])
+    await click(label)
+    expect(resultText()).toBe("Couldn't save the change from #342. The prompt wasn't changed.")
+    expect(buttonLabels()).toContain(label)
+  })
+
+  it('keeps both of two quick dismissals', async () => {
+    await mountWith([proposalFile('broken', { ticket: 1 }), proposalFile('broken', { ticket: 2 })])
+    const saveSlowly = async (next: BoardPreferences) => {
+      await new Promise((resolve) => setTimeout(resolve))
+      preferences.value = next
+      return true
+    }
+    savePreferences.mockImplementationOnce(saveSlowly).mockImplementationOnce(saveSlowly)
+    const dismissals = ['t1.md', 't2.md'].map((name) => wrapper.get(`[aria-label="Dismiss ${name}"]`).trigger('click', { detail: 1 }))
+    await Promise.all(dismissals)
+    await vi.waitFor(() => expect(preferences.value.dismissedPromptProposals).toHaveLength(2))
+  })
+
+  it('still shows a proposal whose lane was unknown when it was dismissed in another workflow', async () => {
+    await mountWith([proposalFile(ONE, { lane: 'gone' })])
+    await wrapper.get('[aria-label="Dismiss t342.md"]').trigger('click', { detail: 1 })
+    await flushPromises()
+    const [dismissedKey] = preferences.value.dismissedPromptProposals ?? []
+    expect(dismissedKey).toBe('docs/prompt-proposals/t342.md@blob#unknown-lane')
+    wrapper.unmount()
+    await mountWith([proposalFile(ONE)])
+    expect(wrapper.find('.prompt-proposal').exists()).toBe(true)
   })
 })

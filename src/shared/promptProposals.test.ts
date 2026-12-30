@@ -105,6 +105,9 @@ describe('state of a change', () => {
 
   it.each([
     ['row 1: an accepted addition', addition, 'top\nkept\nadded', { status: 'applied' }],
+    ['row 1: an accepted addition with a line put in between', addition, 'kept\nother\nadded', { status: 'applied' }],
+    ['row 2: the added line stands before its place', addition, 'added\nkept', { status: 'ready', startLine: 1 }],
+    ['row 4: a removed line that was edited, between unchanged lines', changeOf('@@\n a\n-old\n b'), 'a\nold, edited\nb', { status: 'missing' }],
     ['row 2: old text once', replacement, 'top\nold\nend', { status: 'ready', startLine: 1 }],
     ['row 2: an addition not made yet', addition, 'kept\nother', { status: 'ready', startLine: 0 }],
     ['row 3: new text without the old', replacement, 'top\nnew', { status: 'applied' }],
@@ -134,8 +137,15 @@ describe('accepting', () => {
   })
 
   it('accepts what fits, top to bottom, against the result so far', () => {
-    const { changes } = parsed('@@\n-one\n+two\n@@\n-two\n+three\n@@\n-gone\n+x')
-    expect(acceptAllPromptChanges(changes, 'one\nend')).toEqual({ prompt: 'three\nend', acceptedCount: 2 })
+    const { changes } = parsed('@@\n-one\n+two\n@@\n-one\n+other\n@@\n-end\n+END\n@@\n-gone\n+x')
+    expect(acceptAllPromptChanges(changes, 'one\nend')).toEqual({ prompt: 'two\nEND', acceptedCount: 2 })
+  })
+
+  it('never writes a change that only fits after another one, since its diff was not offered', () => {
+    const { changes } = parsed('@@\n Never merge without approval.\n-\n Run the tests.\n@@\n-Never merge without approval.\n Run the tests.\n@@\n-teh\n+the')
+    const prompt = 'Never merge without approval.\n\nRun the tests.\nteh'
+    expect(changes.map((change) => promptChangeState(change, prompt).status)).toEqual(['ready', 'applied', 'ready'])
+    expect(acceptAllPromptChanges(changes, prompt)).toEqual({ prompt: 'Never merge without approval.\nRun the tests.\nthe', acceptedCount: 2 })
   })
 })
 

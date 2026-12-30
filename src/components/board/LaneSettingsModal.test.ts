@@ -677,7 +677,7 @@ describe('LaneSettingsModal accepting a proposed prompt change (#425)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     editLane.mockClear()
-    updateWorkflowLane.mockReset()
+    updateWorkflowLane.mockReset().mockResolvedValue(true)
     shownBoard.value = emptyBoard
     preferences.value = { hiddenLaneModalFields: [], hiddenLaneModalFieldsByLane: {} }
     Object.assign(lanePromptView, PROMPT_VIEWS)
@@ -696,7 +696,7 @@ describe('LaneSettingsModal accepting a proposed prompt change (#425)', () => {
     await promptBox.trigger('input')
     expect(proposalsOf(modal).props('prompts').agent).toBe('saved\ntyped')
 
-    proposalsOf(modal).vm.$emit('accept', 'agent', 'accepted\ntyped')
+    void proposalsOf(modal).props('savePrompt')('agent', 'accepted\ntyped')
     await flushPromises()
     expect(updateWorkflowLane.mock.calls).toEqual([['/project', 'default', 'build', { agentPrompt: 'accepted\ntyped' }]])
 
@@ -707,7 +707,7 @@ describe('LaneSettingsModal accepting a proposed prompt change (#425)', () => {
   it('gives a lane on the app default its own prompt, and leaves the default alone', async () => {
     const modal = mountLane(lane)
     expect(proposalsOf(modal).props('prompts').orchestrator).toBe(APP_DEFAULT)
-    proposalsOf(modal).vm.$emit('accept', 'orchestrator', `${APP_DEFAULT}\nadded`)
+    void proposalsOf(modal).props('savePrompt')('orchestrator', `${APP_DEFAULT}\nadded`)
     await flushPromises()
     expect(updateWorkflowLane.mock.lastCall?.[3]).toEqual({ currentAgentOrchestratorPrompt: `${APP_DEFAULT}\nadded`, orchestratorPrompt: '' })
   })
@@ -715,26 +715,26 @@ describe('LaneSettingsModal accepting a proposed prompt change (#425)', () => {
   it('saves nothing while the workflow is locked', async () => {
     shownBoard.value = { ...emptyBoard, workflows: [{ id: 'default', name: 'default', lanes: [], locked: true }], activeWorkflowId: 'default' }
     const modal = mountLane(lane)
-    proposalsOf(modal).vm.$emit('accept', 'agent', 'accepted')
+    void proposalsOf(modal).props('savePrompt')('agent', 'accepted')
     await flushPromises()
     expect(updateWorkflowLane).not.toHaveBeenCalled()
     expect(agentText(modal)).toBe('saved')
   })
 
   it('keeps the second accept in view while the first one lands', async () => {
-    const finishSave: (() => void)[] = []
-    updateWorkflowLane.mockImplementation(() => new Promise<void>((resolve) => finishSave.push(resolve)))
+    const finishSave: ((saved: boolean) => void)[] = []
+    updateWorkflowLane.mockImplementation(() => new Promise<boolean>((resolve) => finishSave.push(resolve)))
     const modal = mountLane(lane)
-    proposalsOf(modal).vm.$emit('accept', 'agent', 'first')
-    proposalsOf(modal).vm.$emit('accept', 'agent', 'first and second')
+    void proposalsOf(modal).props('savePrompt')('agent', 'first')
+    void proposalsOf(modal).props('savePrompt')('agent', 'first and second')
 
     await modal.setProps({ lane: { ...lane, agentPrompt: 'first' } })
-    finishSave[0]()
+    finishSave[0](true)
     await flushPromises()
     expect(agentText(modal)).toBe('first and second')
 
     await modal.setProps({ lane: { ...lane, agentPrompt: 'first and second' } })
-    finishSave[1]()
+    finishSave[1](true)
     await flushPromises()
     expect(agentText(modal)).toBe('first and second')
     await modal.setProps({ lane: { ...lane, agentPrompt: 'edited elsewhere' } })
@@ -742,14 +742,28 @@ describe('LaneSettingsModal accepting a proposed prompt change (#425)', () => {
   })
 
   it('goes back to the saved text when the second accept fails to save', async () => {
-    const settleSave: (() => void)[] = []
-    updateWorkflowLane.mockImplementation(() => new Promise<void>((resolve) => settleSave.push(resolve)))
+    const settleSave: ((saved: boolean) => void)[] = []
+    updateWorkflowLane.mockImplementation(() => new Promise<boolean>((resolve) => settleSave.push(resolve)))
     const modal = mountLane(lane)
-    proposalsOf(modal).vm.$emit('accept', 'agent', 'first')
-    proposalsOf(modal).vm.$emit('accept', 'agent', 'first and second')
+    void proposalsOf(modal).props('savePrompt')('agent', 'first')
+    void proposalsOf(modal).props('savePrompt')('agent', 'first and second')
     await modal.setProps({ lane: { ...lane, agentPrompt: 'first' } })
-    settleSave.forEach((settle) => settle())
+    settleSave[0](true)
+    settleSave[1](false)
     await flushPromises()
     expect(agentText(modal)).toBe('first')
+  })
+
+  it('goes back to the typed text, still unsaved, when the accept fails', async () => {
+    updateWorkflowLane.mockResolvedValue(false)
+    const modal = mountLane(lane)
+    const promptBox = modal.get('#lane-agent-prompt')
+    ;(promptBox.element as HTMLTextAreaElement).value = 'saved\ntyped'
+    await promptBox.trigger('input')
+    expect(await proposalsOf(modal).props('savePrompt')('agent', 'accepted\ntyped')).toBe(false)
+    await flushPromises()
+    expect(agentText(modal)).toBe('saved\ntyped')
+    modal.unmount()
+    expect(updateWorkflowLane.mock.lastCall?.[3]).toEqual({ agentPrompt: 'saved\ntyped' })
   })
 })

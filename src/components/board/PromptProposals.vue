@@ -10,6 +10,7 @@ import {
   laneUsesAppDefaultPrompt,
   plural,
   restorePromptProposals,
+  type BoardPreferences,
   type LaneMarkdownKind,
   type LaneRunner,
   type SwimLane
@@ -17,10 +18,10 @@ import {
 import {
   acceptAllPromptChanges,
   acceptPromptChange,
+  dismissibleKeys,
   hasUnappliedChange,
   isProposalWaiting,
   promptChangeState,
-  proposalKey,
   sortPromptProposals,
   type DiffLineKind,
   type PromptChange,
@@ -44,8 +45,12 @@ const STATE_LABELS: Record<PromptChangeState['status'], string> = {
 const DIFF_SIGNS: Record<DiffLineKind, string> = { unchanged: ' ', removed: '−', added: '+' }
 const SPOKEN_KINDS: Record<DiffLineKind, string> = { unchanged: '', removed: 'Removed: ', added: 'Added: ' }
 
-const props = defineProps<{ lane: SwimLane; prompts: Record<LaneMarkdownKind, string>; lockedReason?: string }>()
-const emit = defineEmits<{ accept: [kind: LaneMarkdownKind, prompt: string] }>()
+const props = defineProps<{
+  lane: SwimLane
+  prompts: Record<LaneMarkdownKind, string>
+  lockedReason?: string
+  savePrompt: (kind: LaneMarkdownKind, prompt: string) => Promise<boolean>
+}>()
 
 const { projectPath, board, preferences, savePreferences } = useBoardContext()
 
@@ -116,6 +121,9 @@ const showResult = async (message: string) => {
   resultLine.value?.focus()
 }
 
+const showSaveFailure = (proposal: PromptProposal) =>
+  showResult(`Couldn't save the change from #${proposal.ticketNumber}. The prompt wasn't changed.`)
+
 const isRepeatedClick = (event: MouseEvent) => event.detail > 1
 
 const acceptChange = async (proposal: PromptProposal, change: PromptChange, event: MouseEvent) => {
@@ -123,7 +131,10 @@ const acceptChange = async (proposal: PromptProposal, change: PromptChange, even
   const acceptButton = event.currentTarget as HTMLElement
   const changeLabel = acceptButton.previousElementSibling as HTMLElement
   const acceptedPrompt = acceptPromptChange(change, props.prompts[proposal.kind])
-  if (acceptedPrompt !== null) emit('accept', proposal.kind, acceptedPrompt)
+  if (acceptedPrompt !== null) {
+    const saved = await props.savePrompt(proposal.kind, acceptedPrompt)
+    if (!saved) return showSaveFailure(proposal)
+  }
   const isFinished = acceptedPrompt !== null && !hasUnappliedChange(proposal, acceptedPrompt)
   if (isFinished) {
     const promptLabel = PROMPT_LABELS[proposal.kind]
@@ -141,19 +152,27 @@ const outdatedSentence = (count: number) => {
   return ` ${count} ${wereWritten} for an older version and ${werentChanged} changed.`
 }
 
-const acceptAll = (proposal: PromptProposal, event: MouseEvent) => {
+const acceptAll = async (proposal: PromptProposal, event: MouseEvent) => {
   if (isRepeatedClick(event)) return
   const { prompt, acceptedCount } = acceptAllPromptChanges(proposal.changes, props.prompts[proposal.kind])
-  if (acceptedCount > 0) emit('accept', proposal.kind, prompt)
-  const outdatedCount = proposal.changes.filter((change) => promptChangeState(change, prompt).status !== 'applied').length
+  const saved = await props.savePrompt(proposal.kind, prompt)
+  if (!saved) return showSaveFailure(proposal)
+  const outdatedCount = proposal.changes.filter((change) => outdatedReason(promptChangeState(change, prompt))).length
   const accepted = `Accepted ${plural(acceptedCount, 'change')} from #${proposal.ticketNumber} in the ${PROMPT_LABELS[proposal.kind]}.`
   const undo = acceptedCount === 1 ? ' Cancel undoes it.' : ' Cancel undoes them.'
   return showResult(`${accepted}${undo}${outdatedSentence(outdatedCount)}`)
 }
 
+let latestPreferencesSave: Promise<unknown> = Promise.resolve()
+const savePreferencesInTurn = (change: (current: BoardPreferences) => BoardPreferences) => {
+  const save = latestPreferencesSave.then(() => savePreferences(change(preferences.value)))
+  latestPreferencesSave = save.catch(() => undefined)
+  return save
+}
+
 const dismiss = async (dismissedKey: string, message: string) => {
-  const existingKeys = files.value.map(proposalKey)
-  const saved = await savePreferences(dismissPromptProposal(preferences.value, dismissedKey, existingKeys))
+  const existingKeys = files.value.flatMap(dismissibleKeys)
+  const saved = await savePreferencesInTurn((current) => dismissPromptProposal(current, dismissedKey, existingKeys))
   if (saved) await showResult(message)
 }
 
@@ -173,7 +192,7 @@ const dismissFile = (key: string, fileName: string, event: MouseEvent) => {
 
 const showDismissed = async () => {
   const restoredKeys = dismissedProposals.value.map(({ key }) => key)
-  const saved = await savePreferences(restorePromptProposals(preferences.value, restoredKeys))
+  const saved = await savePreferencesInTurn((current) => restorePromptProposals(current, restoredKeys))
   if (!saved) return
   result.value = ''
   await nextTick()

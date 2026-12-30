@@ -48,7 +48,7 @@ Compared with the text now in the prompt box, whole lines, exact match. First ma
 
 | # | Prompt has | State |
 |---|---|---|
-| 1 | The new text, when the new text contains the old text | Applied |
+| 1 | The new lines in order, other lines in between allowed, when the new text contains the old text | Applied |
 | 2 | The old text exactly once | Can be accepted |
 | 3 | The new text, and not the old text | Applied |
 | 4 | Anything else | Outdated: "Written for an older version of this prompt". Can't be accepted, its new text can be copied |
@@ -60,7 +60,7 @@ Row 1 comes first because an accepted addition still contains its old lines, and
 | Action | Result |
 |---|---|
 | Accept a change | Its old text is replaced with its new text. Everything else stays as it was |
-| Accept all | Accepts every change that can be accepted, top to bottom, checking each against the result so far. Outdated ones stay listed |
+| Accept all | Accepts every change shown as acceptable, top to bottom, checking each against the result so far. A change that only fits after another one isn't written, since its diff wasn't offered. Outdated ones stay listed |
 | Dismiss | Hides the whole proposal on this board, without touching the prompt. Changes already accepted stay |
 | Show dismissed | Brings dismissed proposals of this lane back |
 | Cancel in the lane settings | Undoes accepts like any other edit. The changes can then be accepted again. Dismissals stay |

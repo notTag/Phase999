@@ -312,7 +312,7 @@ const saveHeldEdit = async (field: LaneTextField, held: HeldLaneEdit) => {
   rememberValuesBeforeEdit(fieldsOf(held.patch))
   savesInFlight[field] += 1
   try {
-    await store.updateWorkflowLane(held.projectPath, held.workflowId, held.laneId, held.patch)
+    return await store.updateWorkflowLane(held.projectPath, held.workflowId, held.laneId, held.patch)
   } finally {
     savesInFlight[field] -= 1
     void showDelayedTextAfterLastSave(field)
@@ -419,8 +419,23 @@ const saveRulesPrompt = (lane: SwimLane, kind: LaneMarkdownKind, text: string) =
   commitHeldEdits()
 }
 
-const acceptProposedPrompt = (kind: LaneMarkdownKind, text: string) => {
-  if (!activeWorkflowLockedReason.value) saveRulesPrompt(props.lane, kind, text)
+const saveProposedPrompt = async (kind: LaneMarkdownKind, text: string) => {
+  if (activeWorkflowLockedReason.value) return false
+  const { lane } = props
+  const laneKey = shownLaneKey.value
+  const textBeforeAccept = laneTextDraft.value[kind]
+  laneTextDraft.value[kind] = text
+  holdLaneText(lane, kind, text)
+  const proposedEdit = heldEdits[kind]!
+  delete heldEdits[kind]
+  const saved = Boolean(await saveHeldEdit(kind, proposedEdit))
+  if (saved || shownLaneKey.value !== laneKey) return saved
+  const showsUnsavedProposedText = laneTextDraft.value[kind] === text && savedLaneText[kind]() !== text
+  if (showsUnsavedProposedText) {
+    laneTextDraft.value[kind] = textBeforeAccept
+    if (textBeforeAccept !== savedLaneText[kind]()) holdLaneText(lane, kind, textBeforeAccept)
+  }
+  return saved
 }
 
 const restartPromptUndoFromCurrentText = (kind: LaneMarkdownKind) => {
@@ -602,7 +617,7 @@ defineExpose({
         :lane="lane"
         :prompts="laneTextDraft"
         :locked-reason="activeWorkflowLockedReason"
-        @accept="acceptProposedPrompt"
+        :save-prompt="saveProposedPrompt"
       />
 
       <div v-if="showsRunnerSection('agent', lane)" class="runner-section">
