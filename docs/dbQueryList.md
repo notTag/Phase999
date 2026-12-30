@@ -9114,3 +9114,22 @@ SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #409 Merge Request Review lane (session 97e76c2e)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #409 Idea lane entry above.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=409;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+PRAGMA table_info(tickets);
+-- isolated test-app copy (its own .backup and scan-path rewrite, one scratch ticket, deleted after)
+SELECT created_at, updated_at FROM tickets WHERE id='<ticket>';
+-- live, before the merge
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/Phase999/pull/415', updated_at='<now>' WHERE id='<ticket>' RETURNING number, lane_id, pull_request_url;
+PRAGMA integrity_check;
+SELECT lane_id, agent_run_json FROM tickets WHERE id='<ticket>';
+-- live, after the merge
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

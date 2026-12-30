@@ -532,7 +532,7 @@ In graph view this opens as a side panel instead of a centered modal.
 
 **Delete ticket** (trash icon, first in the footer, at its left edge): 40px outlined icon button in the destructive color, faint destructive wash on hover, browser focus ring like its neighbors. `title` / `aria-label` "Delete ticket"; opens the delete confirm.
 
-**Timestamps:** `Created <date> · Updated <date time>`, small muted text in the footer, right of Delete ticket, vertically centered with Cancel and Done. It takes the footer's free space, so the buttons after it stay on the right. When space is short the two dates stack, never breaking inside one. No Updated part when the ticket has never been updated.
+**Timestamps:** `Created <date time> · Updated <date time>`, both to the second in the user's locale and time zone, small muted text in the footer, right of Delete ticket, vertically centered with Cancel and Done. It takes the footer's free space, so the buttons after it stay on the right. When space is short the two dates stack. Near the graph panel's 280px minimum each also wraps inside. No Updated part when the ticket has never been updated.
 
 **Expand / Collapse** button (right of `#N`, left of Clone; in the New ticket modal top right): widens the modal to 85% of the window, click again for normal width. Shared by both ticket modals (not the Lane settings modal) and kept until the app restarts. Not shown in the graph side panel. (`src/components/ExpandToggle.vue`, state in `src/modalWidth.ts`)
 
