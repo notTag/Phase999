@@ -5,7 +5,7 @@ Branch `t357-trash-for-deleted` · worktree `/Users/nicktag/Code/Projects/Phase9
 This PRD is the spec. Where it differs from the earlier text on the ticket, the PRD wins. Written from the code at `93e3c532`.
 
 ## Design
-Mock: `Design/t357-trash-for-deleted-tickets.html`, 15 frames on the app's real CSS. To be attached to the ticket as "Design 1". Stitch timed out with no screen. Its "NEW CSS" blocks say which file they go in. Where this section differs from the rest of the PRD, this section wins.
+Mock: `Design/t357-trash-for-deleted-tickets.html`, 15 frames on the app's real CSS. Attached to the ticket as "Design 1". Stitch timed out with no screen. Its "NEW CSS" blocks say which file they go in. Where this section differs from the rest of the PRD, this section wins.
 
 ### The button
 - In the board's filter row, directly left of the graph/lanes switch: trashcan and "Trash", secondary. Tooltip: "See and restore deleted tickets"
