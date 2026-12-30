@@ -9035,3 +9035,8 @@ UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND 
 SELECT lane_id FROM tickets WHERE id='<ticket>';
 PRAGMA integrity_check;
 ```
+
+## #397 release agent (session 3af62346), 2026-12-29
+```sql
+SELECT lane_id FROM tickets WHERE id='be4b255c-c264-4484-8749-2b426d022dcb';
+```
