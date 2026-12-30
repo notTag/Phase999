@@ -3036,3 +3036,18 @@ None.
 	- Answer (In Development agent): no. The fields, columns, CLI option and `sqlite3` statement are as written
 - Where did the Postgres tests run?
 	- Answer (In Development agent): in CI. Docker on this Mac answers every call with a 500 error
+
+## Ticket #441, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Did the code review or the security review find anything?
+	- Answer (Merge Request Review agent): no, neither did, so `docs/bugs.md` gets no entry and no new pattern
+- Does it work in the running app?
+	- Answer (Merge Request Review agent): yes, on a copy of the live database. It upgraded from 13 to 14, and of two claims at once one got the ticket. A late refusal was dropped, and a malformed value read as none
+- Does the PR need a screenshot?
+	- Answer (Merge Request Review agent): no, nothing is shown in the app

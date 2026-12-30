@@ -10005,3 +10005,26 @@ WHERE id = '<ticket id>' AND lane_id = '<lane id>'
 RETURNING number, start_request_json;
 ```
 The tests ran these on throwaway databases only.
+
+## 2026-12-30 — ticket #441 Merge Request Review lane (session ab5482ea)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #441 Idea lane entry above.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=441;
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE 'pull%' OR name LIKE '%move%' OR name LIKE 'start_%';
+SELECT pull_request_url, pull_request_state, move_to_lane_id FROM tickets WHERE id='<ticket>';
+SELECT version FROM schema_meta;
+-- ownership check before the merge
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE id='<ticket>';
+-- after the merge, last step of the lane
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', pull_request_merged_at='<now>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+On the test app's copy of the database, deleted after:
+```sql
+SELECT version FROM schema_meta;
+SELECT id, lane_id FROM tickets WHERE project_path='<repo>' AND number=418;
+UPDATE tickets SET start_request_json = json_object('id', lower(hex(randomblob(16))), 'laneId', lane_id), start_refusal_json = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = '<#418 id>' AND lane_id = '<lane id>' RETURNING number, start_request_json;
+UPDATE tickets SET start_request_json='{bad', start_refusal_json='[]' WHERE id='<#418 id>';
+PRAGMA integrity_check;
+```
