@@ -5,7 +5,61 @@ Branch `t357-trash-for-deleted` · worktree `/Users/nicktag/Code/Projects/Phase9
 This PRD is the spec. Where it differs from the earlier text on the ticket, the PRD wins. Written from the code at `93e3c532`.
 
 ## Design
-Needed: a new trash dialog with its button, two new confirms, a changed delete confirm and new notices.
+Mock: `Design/t357-trash-for-deleted-tickets.html`, 15 frames on the app's real CSS. To be attached to the ticket as "Design 1". Stitch timed out with no screen. Its "NEW CSS" blocks say which file they go in. Where this section differs from the rest of the PRD, this section wins.
+
+### The button
+- In the board's filter row, directly left of the graph/lanes switch: trashcan and "Trash", secondary. Tooltip: "See and restore deleted tickets"
+- Not in the title strip, which is full at 1280px. The filter row wraps, and shows with no lanes and in both views
+- One wrapper holds the button and the switch, so they never split over two rows
+- No count: it would need loading with every board, and nothing in the trash needs attention
+- Not one of the controls that right-click can hide
+
+### The dialog
+- Reuses the Open Tab dialog's shell: 560px, near the top, "Trash", × at the right, the list scrolls between header and footer. Focus starts on ×
+- **Row:** `#412` and the title, at most two lines, full title on hover. Below it the lane and "Deleted " with `formatDateTime`. Restore and Delete forever at the right, both in words: the trashcan icon already means "move to the trash" in the ticket window
+- **Footer:** "3 tickets", and Empty trash at the right. Only there when tickets are listed
+- **Loading:** "Loading…" in place of the list
+- **Empty:** "The trash is empty." and "Deleted tickets go here, and you can restore them."
+- **Load failed:** "Couldn't load the trash: <reason>" and Try again
+- **Busy row:** "Restoring…" or "Deleting…" on the pressed button, both buttons `aria-disabled`. Other rows keep working. While emptying, every button in the list and footer is `aria-disabled`
+
+### Results
+One line above the list, `role="status"`, or `role="alert"` for a failure. The next action replaces it. It isn't a toast: at narrow widths a toast covers the dialog's × and row buttons. If the dialog was closed before the answer came, the same text shows as a toast.
+
+A restore's line is these parts, in this order, each only when it applies:
+
+| Case | Text |
+|---|---|
+| Always | "Restored #412 to In Development." With a new number: "Restored #412 as #431 to In Development." |
+| Number taken | "The number #412 was taken." |
+| Lane gone (restored to "No status") | "Its lane, QA, is gone." |
+| Lane only in another workflow | "That lane is in the Marketing workflow: switch to it to see the ticket." |
+| Full auto would have started it | "Its agent doesn't start by itself: use Run." |
+
+- Failed: "Couldn't restore #412: <reason>", or "Couldn't delete #412: <reason>"
+- Already gone: "#412 is no longer in the trash. The list was reloaded."
+- Deleted: "Deleted #412 forever." / "Deleted 3 tickets forever." If some stayed because of an error: "Couldn't delete 1 ticket: <reason>"
+
+### Focus after an action
+- A ticket left the list: the next row, or the one above if it was last. The row itself (`tabindex="-1"`), not its button, so a second Enter does nothing
+- Nothing left: ×
+- Failed, or a confirm cancelled: back on the button that was pressed
+- Closing the dialog: the Trash button. Use `ignoreHeldKey` on Restore
+
+### Confirms
+All use `ConfirmDeleteModal`, focus on Cancel. The two for the trash open over the dialog. Escape closes only the confirm.
+
+| Confirm | Question | Below it | Button |
+|---|---|---|---|
+| Delete ticket | Are you sure you want to delete ticket #412? | It goes to the trash. You can restore it from there. | Delete |
+| Delete forever | Delete ticket #412 forever? | The title, then "This can't be undone. Its attachments and history go too. Its branch and worktree stay." | Delete forever |
+| Empty trash | Delete 3 tickets forever? (Delete 1 ticket forever?) | "This can't be undone. Their attachments and history go too. Their branches and worktrees stay." | Empty trash |
+
+The detail lines use `--color-text`, not the muted hint colour, because they carry the consequence.
+
+No motion added.
+
+Checked as a static mock in headless Chrome: Solarized Light, Solarized Dark and a high-contrast palette, and the filter row at 1280px and 960px. Not checked: the running app, real focus, screen readers, other themes, measured contrast.
 
 ## What we're building
 A trash per project, on the board. Deleted tickets go there and can be restored, deleted forever one by one, or all removed at once.
@@ -137,4 +191,7 @@ If #449 merges without one of these, this ticket adds it. A new column then mean
 - `restoredAt` is saved on the ticket: nothing saved today tells a restored ticket from any other, and other windows, restarts and orchestrators need to know
 - An old start request isn't restored: it asks for something at a moment that has passed, and it isn't the user's content
 - Restore has no confirm: it loses nothing and can be undone by deleting again
+- Trash sits in the filter row, not the title strip: the strip is full at 1280px, and an extra button there would push others into its "⋯" menu
+- No count on the Trash button: it would need loading with every board, and nothing in the trash needs attention
+- Restore results show in the dialog, not as a toast: a toast covers the dialog's buttons at narrow widths
 - The GitHub re-import stays as it is: it already happens today, and changing it is separate work

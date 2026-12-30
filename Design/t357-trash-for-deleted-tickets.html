@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<!-- #357: the trash on the board, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#357 Trash for deleted tickets</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS: board.css, after the .board-view-switch rules */
+  /* One wrapper, so the pair never splits over two rows. It takes the switch's margin-left: auto */
+  .board-filters-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .board-trash { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
+
+  /* NEW CSS: modal.css, after the .open-tab-* rules. The dialog reuses .open-tab-modal, -header and -lists */
+  .trash-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .trash-row { display: flex; align-items: center; gap: 8px; border: 1px solid var(--color-border); border-radius: 6px; padding: 8px 8px 8px 10px; background: var(--color-surface); font-size: 0.875rem; }
+  .trash-row-text { flex: 1; min-width: 0; }
+  .trash-row-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  .trash-row-number { font-weight: 500; font-variant-numeric: tabular-nums; }
+  .trash-row-meta { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; font-size: 0.75rem; overflow-wrap: anywhere; }
+  .trash-row-time { white-space: nowrap; }
+  .trash-modal button.trash-button { flex: none; min-height: 28px; border: 1px solid var(--color-border); border-radius: 6px; padding: 0 10px; font-size: 0.875rem; }
+  .trash-row button.trash-restore { min-width: 96px; }
+  .trash-modal button.trash-button[aria-disabled='true'] { cursor: not-allowed; opacity: 0.55; }
+  .trash-modal button.trash-button.danger { color: var(--color-destructive); }
+  .trash-modal :is(button, .trash-row, .trash-result):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .modal p.trash-result { margin: 0 24px 8px; border-left: 3px solid var(--color-accent-cyan); padding: 2px 0 2px 10px; color: var(--color-text); font-size: 0.875rem; }
+  .modal p.trash-result.field-error { border-left-color: var(--color-destructive); color: var(--color-destructive); }
+  .modal .trash-message { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: 0.875rem; }
+  .modal .trash-message p { margin: 0; color: var(--color-text); }
+  .modal .trash-message p.field-error { color: var(--color-destructive); }
+  .trash-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--color-border); padding: 12px 24px; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+  .modal p.confirm-detail { color: var(--color-text); font-size: 0.875rem; overflow-wrap: anywhere; }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1290px; padding: 24px; }
+  .frames { display: grid; grid-template-columns: repeat(2, 560px); gap: 32px 60px; align-items: start; }
+  .wide { grid-column: 1 / -1; }
+  .frame-name { margin: 0 0 8px; min-height: 40px; font-size: 14px; font-weight: 700; }
+  .wide .frame-name { min-height: 0; }
+  .stage .modal { box-sizing: border-box; width: 560px; max-height: none; margin: 0; box-shadow: none; }
+  .stage .modal + .modal { margin-top: 12px; }
+  .board-row { box-sizing: border-box; border: 1px dashed var(--color-border); padding: 12px 16px; background: var(--color-surface); }
+  .board-row + .board-row { margin-top: 12px; }
+  .board-row input { width: 200px; }
+  .forced-focus { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+  .contrast {
+    --color-surface: #000; --color-surface-raised: #0a0a0a; --color-surface-overlay: #111; --color-text: #fff; --color-text-muted: #ccc;
+    --color-accent: #ffd700; --color-accent-cyan: #6fc3df; --color-border: #6fc3df; --color-destructive: #ff6b6b; --color-hover: #333; color-scheme: dark; color: var(--color-text);
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const trashIcon = (size) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/></svg>`
+  const GRAPH = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 7L17 12L6 18"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="12" r="3"/><circle cx="5" cy="19" r="3"/></svg>'
+  const LANES = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>'
+
+  const boardRow = (width, chips, count) => `<div class="board-row" style="width:${width}px"><section class="board-filters">
+    <button class="workflow-label">Default</button><input type="search" class="filter-query" placeholder="Filter tickets…">
+    <div class="filter-menu"><button class="filter-trigger">Swim lanes: <b>All</b></button></div>
+    <button class="secondary">Assigned to me</button>${chips.map((chip) => `<button class="secondary active">${chip}</button>`).join('')}
+    <span class="filter-count">${count}</span>
+    <div class="board-filters-end"><button class="secondary board-trash" title="See and restore deleted tickets">${trashIcon(16)}Trash</button>
+    <div class="board-view-switch"><span class="view-switch-slider"></span><button>${GRAPH}</button><button aria-pressed="true">${LANES}</button></div></div>
+  </section></div>`
+
+  const TICKETS = [
+    { number: 412, title: 'Export the board as CSV', lane: 'In Development', deleted: '12/30/2026, 2:14:05 PM' },
+    { number: 398, title: 'Keep the scroll position of each lane when the window is resized, the board is switched to the graph and back, or a lane is hidden', lane: 'Merge Request Review', deleted: '12/29/2026, 6:40:51 PM' },
+    { number: 377, title: 'Shorter release notes', lane: 'QA', deleted: '12/21/2026, 9:02:33 AM' }
+  ]
+  const row = ({ number, title, lane, deleted }, { busy, focused } = {}) => `<li class="trash-row${focused ? ' forced-focus' : ''}" tabindex="-1"${busy ? ' aria-busy="true"' : ''}>
+    <span class="trash-row-text"><span class="trash-row-title"><span class="trash-row-number">#${number}</span> ${title}</span><span class="trash-row-meta"><span>${lane}</span><span class="trash-row-time">Deleted ${deleted}</span></span></span>
+    <button class="secondary trash-button trash-restore"${busy ? ' aria-disabled="true"' : ''}>${busy ? 'Restoring…' : 'Restore'}</button>
+    <button class="secondary trash-button danger"${busy ? ' aria-disabled="true"' : ''}>Delete forever</button></li>`
+
+  const dialog = ({ result, error, tickets = [], busy, focused, message, closeFocused }) => `<section class="modal open-tab-modal trash-modal">
+    <header class="open-tab-header"><h2>Trash</h2><button class="secondary icon-button${closeFocused ? ' forced-focus' : ''}">×</button></header>
+    ${result ? `<p class="trash-result" role="status">${result}</p>` : ''}${error ? `<p class="trash-result field-error" role="alert">${error}</p>` : ''}
+    <div class="open-tab-lists">${message ? `<div class="trash-message">${message}</div>` : `<ul class="trash-list">${tickets.map((ticket) => row(ticket, { busy: busy === ticket.number, focused: focused === ticket.number })).join('')}</ul>`}</div>
+    ${tickets.length ? `<footer class="trash-footer"><span>${tickets.length} ${tickets.length === 1 ? 'ticket' : 'tickets'}</span><button class="secondary trash-button danger">Empty trash</button></footer>` : ''}</section>`
+
+  const confirm = ({ eyebrow, question, details, label }) => `<section class="modal"><p class="eyebrow">${eyebrow}</p><p>${question}</p>
+    ${details.map((detail) => `<p class="confirm-detail">${detail}</p>`).join('')}
+    <div class="modal-actions"><button class="secondary forced-focus">Cancel</button><button class="secondary danger">${label}</button></div></section>`
+  const resultOnly = (result) => `<p class="trash-result" role="status">${result}</p>`
+
+  const NOTICES = [
+    'Restored #412 to In Development.',
+    'Restored #377 to No status. Its lane, QA, is gone.',
+    'Restored #398 to Copy. That lane is in the Marketing workflow: switch to it to see the ticket.',
+    'Restored #412 as #431 to In Development. The number #412 was taken.',
+    'Restored #412 to In Development. Its agent doesn\'t start by itself: use Run.',
+    'Restored #377 as #432 to No status. The number #377 was taken. Its lane, QA, is gone.'
+  ]
+  const CHIPS = ['Idea (4)', 'Design (2)', 'In Development (3)', 'Done (212)']
+  const EMPTY = '<p>The trash is empty.</p><p>Deleted tickets go here, and you can restore them.</p>'
+
+  const FRAMES = [
+    { name: '1 · The board\'s filter row at 1280px and 960px: Trash sits beside the view switch, in both views, with no count', wide: true, content: boardRow(1280, CHIPS, '221 of 221') + boardRow(960, CHIPS, '221 of 221') },
+    { name: '2 · The trash, newest first. Long titles take two lines', content: dialog({ tickets: TICKETS }) },
+    { name: '3 · Restore running on #412: its buttons ignore presses, the other rows work', content: dialog({ tickets: TICKETS, busy: 412 }) },
+    { name: '4 · Restored: the result shows here, and the next row takes focus, not its button', content: dialog({ tickets: TICKETS.slice(1), result: NOTICES[0], focused: 398 }) },
+    { name: '5 · Restoring failed: the ticket stays, with the reason', content: dialog({ tickets: TICKETS.slice(0, 2), error: 'Couldn\'t restore #412: the database is locked. Try again.' }) },
+    { name: '6 · Another window was faster: said, and the list reloaded', content: dialog({ tickets: TICKETS.slice(1), result: '#412 is no longer in the trash. The list was reloaded.', focused: 398 }) },
+    { name: '7 · Every other restore result', content: `<section class="modal trash-modal" style="padding:16px 0 8px">${NOTICES.slice(1).map(resultOnly).join('')}</section>` },
+    { name: '8 · Empty. Focus on ×', content: dialog({ message: EMPTY, closeFocused: true }) },
+    { name: '9 · Couldn\'t load: never says "empty"', content: dialog({ message: '<p class="field-error" role="alert">Couldn\'t load the trash: the server didn\'t answer.</p><button class="secondary trash-button">Try again</button>' }) },
+    { name: '10 · Delete confirm in the ticket window: new second line', content: confirm({ eyebrow: 'Delete ticket', question: 'Are you sure you want to delete ticket #412?', details: ['It goes to the trash. You can restore it from there.'], label: 'Delete' }) },
+    { name: '11 · Delete forever, over the trash', content: confirm({ eyebrow: 'Delete forever', question: 'Delete ticket #412 forever?', details: ['Export the board as CSV', 'This can\'t be undone. Its attachments and history go too. Its branch and worktree stay.'], label: 'Delete forever' }) },
+    { name: '12 · Empty trash, over the trash', content: confirm({ eyebrow: 'Empty trash', question: 'Delete 3 tickets forever?', details: ['This can\'t be undone. Their attachments and history go too. Their branches and worktrees stay.'], label: 'Empty trash' }) },
+    { name: '13 · Trash emptied', content: dialog({ message: EMPTY, result: 'Deleted 3 tickets forever.', closeFocused: true }) },
+    { name: '14 · Solarized Dark', theme: 'dark', content: dialog({ tickets: TICKETS, result: NOTICES[0] }) },
+    { name: '15 · High contrast', theme: 'contrast', content: dialog({ tickets: TICKETS, result: NOTICES[0] }) }
+  ]
+  document.querySelector('.frames').innerHTML = FRAMES.map(({ name, theme = '', content, wide }) =>
+    `<div class="${wide ? 'wide' : ''}"><p class="frame-name">${name}</p><div class="stage ${theme}"${theme ? ' data-theme-type="dark"' : ''}>${content}</div></div>`).join('')
+</script>
+</body>
+</html>
