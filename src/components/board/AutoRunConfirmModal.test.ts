@@ -362,7 +362,7 @@ describe('AutoRunConfirmModal session windows (#363)', () => {
     isLeadOrchestratorRunning.mockResolvedValue(false)
   })
 
-  const mountModal = (props: { tickets?: Ticket[]; startsOrchestratorOnly?: boolean } = {}) => {
+  const mountModal = (props: { lane?: SwimLane; tickets?: Ticket[]; startsOrchestratorOnly?: boolean; startsNow?: boolean } = {}) => {
     const wrapper = mount(AutoRunConfirmModal, { props: { lane, tickets: [ticketWithoutMachine], ...props } })
     const boxLabelled = (text: string) =>
       wrapper.findAll('label').find((label) => label.text() === text)?.find<HTMLInputElement>('input')
@@ -373,7 +373,7 @@ describe('AutoRunConfirmModal session windows (#363)', () => {
   }
 
   it("starts each box on the picked terminal's default", async () => {
-    const { boxLabelled, isChecked, pickTerminal } = mountModal()
+    const { boxLabelled, isChecked, pickTerminal } = mountModal({ startsNow: true })
     await boxLabelled(START_LEAD_LABEL)!.setValue(true)
     expect([isChecked(TICKET_LABEL), isChecked(LEAD_LABEL)]).toEqual([true, false])
     for (const terminalId of ['terminal', 'iterm2', 'warp']) {
@@ -384,7 +384,7 @@ describe('AutoRunConfirmModal session windows (#363)', () => {
 
   it('keeps a saved or changed box when the terminal changes', async () => {
     savedSessionWindows.value = { ticketsSeparate: false }
-    const { boxLabelled, isChecked, pickTerminal } = mountModal()
+    const { boxLabelled, isChecked, pickTerminal } = mountModal({ startsNow: true })
     expect(isChecked(TICKET_LABEL)).toBe(false)
     await boxLabelled(TICKET_LABEL)!.setValue(true)
     await pickTerminal('warp')
@@ -423,7 +423,7 @@ describe('AutoRunConfirmModal session windows (#363)', () => {
   })
 
   it('shows one hint, described by every unchecked box', async () => {
-    const { boxLabelled, pickTerminal, hints } = mountModal()
+    const { boxLabelled, pickTerminal, hints } = mountModal({ startsNow: true })
     await boxLabelled(START_LEAD_LABEL)!.setValue(true)
     expect(hints()).toHaveLength(0)
     await pickTerminal('iterm2')
@@ -436,6 +436,29 @@ describe('AutoRunConfirmModal session windows (#363)', () => {
     expect(hints()[0].element.closest('.auto-run-lead-window')).not.toBeNull()
     await boxLabelled(LEAD_LABEL)!.setValue(true)
     expect(hints()).toHaveLength(0)
+  })
+
+  it.each([
+    ['iterm2', true, "iTerm2 can't add tabs to a window that's already open, so each ticket agent opens in its own window."],
+    ['terminal', true, "Terminal can't add tabs to a window that's already open, so each ticket agent opens in its own window."],
+    ['warp', false, "Warp adds each ticket agent's tab to whichever of its windows is focused."]
+  ])('fixes the ticket box where tickets open later, and saves no choice for it: %s (#403)', async (terminalId, isSeparate, hint) => {
+    const { wrapper, boxLabelled, pickTerminal } = mountModal()
+    await boxLabelled(TICKET_LABEL)!.setValue(false)
+    await pickTerminal(terminalId)
+    const ticketBox = boxLabelled(TICKET_LABEL)!
+    expect([ticketBox.element.checked, ticketBox.element.disabled]).toEqual([isSeparate, true])
+    expect(wrapper.get(`#${ticketBox.attributes('aria-describedby')}`).text()).toBe(hint)
+    const picks = await emittedPicks(wrapper)
+    expect(picks.changedSessionWindows).toEqual({})
+  })
+
+  it('shows the ticket window hint alone in a lane without an orchestrator (#403)', async () => {
+    const scriptLane = { ...lane, agentRunner: 'script', agentScriptPath: '~/t.sh', orchestratorRunner: 'none' } as SwimLane
+    const { wrapper, boxLabelled, pickTerminal } = mountModal({ lane: scriptLane })
+    await pickTerminal('warp')
+    expect(boxLabelled(TICKET_LABEL)).toBeUndefined()
+    expect(wrapper.get('#auto-run-ticket-window-hint').text()).toContain("each ticket script's tab")
   })
 
   it('emits only the boxes the user changed', async () => {

@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 
 import type { TicketTracker } from '@/shared/agents'
 import { GITHUB_UNREACHABLE_MESSAGE, type MachineSettings, type ScanProgress, type ScriptOutcome, type ScriptRunRef, type TabLiveness } from '@/shared/projectTypes'
+import type { QueuedTicket, StartQueueEntry, StartQueueJoin, StartQueueLeave, StartReport } from '@/shared/startQueue'
 
 export const api = {
   getProjectState: vi.fn(),
@@ -21,6 +22,10 @@ export const api = {
   updateProject: vi.fn(),
   createProject: vi.fn(),
   autoRunLane: vi.fn(),
+  fetchOrigin: vi.fn(async (): Promise<{ passingFailure?: string }> => ({})),
+  joinStartQueue: vi.fn(async (_entries: StartQueueEntry[]): Promise<StartQueueJoin> => ({ joined: [], startingCount: 0 })),
+  leaveStartQueue: vi.fn(async (_ticket: QueuedTicket): Promise<StartQueueLeave> => 'absent'),
+  reportStart: vi.fn(async (_ticket: QueuedTicket, _outcome: StartReport) => undefined),
   openProjectIn: vi.fn(),
   listMachines: vi.fn(async (): Promise<MachineSettings> => ({ machines: [], sshConfigPath: '', configHosts: [], remoteRepoPaths: {} })),
   testMachine: vi.fn(async () => ({ ok: true, message: 'Connected.' })),

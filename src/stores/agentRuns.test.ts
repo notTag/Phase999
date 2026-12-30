@@ -17,8 +17,7 @@ import {
   mockEntityWrites,
   openedInProject,
   PROJECT_PATH,
-  stateWithTicketIn
-} from '@/stores/projectsStoreHarness'
+  stateWithTicketIn, ticketLaunches } from '@/stores/projectsStoreHarness'
 
 vi.mock('@/services/phase999Api', async () => ({
   phase999Api: (await import('@/stores/projectsApiMock')).api
@@ -41,8 +40,8 @@ describe('full auto handoff', () => {
     await store.refresh()
     await flushLaunches()
 
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
-    const [projectPath, terminalId, launches, useWorktrees] = api.autoRunLane.mock.calls[0]
+    expect(ticketLaunches()).toHaveLength(1)
+    const [projectPath, terminalId, launches, useWorktrees] = ticketLaunches()[0]
     expect(projectPath).toBe(PROJECT_PATH)
     expect(terminalId).toBe('iterm2')
     expect(useWorktrees).toBe(true)
@@ -92,11 +91,12 @@ describe('full auto handoff', () => {
     const switchedBack = onWorkflow('default', 'dev')
     api.workflowSummaries.mockResolvedValue(getBoard(switchedBack, PROJECT_PATH).workflows)
     api.activateWorkflow.mockResolvedValue(switchedBack)
+    api.refreshProjectState.mockResolvedValue(null)
     await store.switchWorkflow(PROJECT_PATH, 'default')
     await flushLaunches()
 
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
-    const [, , launches] = api.autoRunLane.mock.calls[0]
+    expect(ticketLaunches()).toHaveLength(1)
+    const [, , launches] = ticketLaunches()[0]
     expect(launches[0].command).toContain('Build it.')
   })
 
@@ -123,7 +123,7 @@ describe('full auto handoff', () => {
     await store.switchWorkflow(PROJECT_PATH, 'default')
     await flushLaunches()
 
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(ticketLaunches()).toHaveLength(1)
   })
 
   it('hands off a ticket an agent moved just before a published lane was added', async () => {
@@ -134,8 +134,8 @@ describe('full auto handoff', () => {
     await store.addLaneFromStore(PROJECT_PATH, 'entry')
     await flushLaunches()
 
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
-    const [, , launches] = api.autoRunLane.mock.calls[0]
+    expect(ticketLaunches()).toHaveLength(1)
+    const [, , launches] = ticketLaunches()[0]
     expect(launches[0].command).toContain('Build it.')
   })
 
@@ -159,7 +159,7 @@ describe('full auto handoff', () => {
     await flushLaunches()
 
     expect(getBoard(store.state, PROJECT_PATH).tickets[0].laneId).toBe('dev')
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(ticketLaunches()).toHaveLength(1)
   })
 
   it('starts no agent for a parked ticket whose lane comes back with a published lane', async () => {
@@ -369,8 +369,8 @@ describe('full auto handoff', () => {
     await flushLaunches()
 
     expect(store.error).toBeNull()
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
-    const [, , launches] = api.autoRunLane.mock.calls[0]
+    expect(ticketLaunches()).toHaveLength(1)
+    const [, , launches] = ticketLaunches()[0]
     expect(launches[0].command).toContain('Add the thing')
   })
 
@@ -390,7 +390,7 @@ describe('full auto handoff', () => {
     await flushLaunches()
 
     expect(api.readLaneMarkdownContext).toHaveBeenCalledWith('agent', PROJECT_PATH, 'In Development', 'docs/dev.txt')
-    const [, , launches] = api.autoRunLane.mock.calls[0]
+    const [, , launches] = ticketLaunches()[0]
     expect(launches[0].command).toContain('Additional context (from /code/app/docs/dev.txt):\nBuild it from the file.')
   })
 
@@ -429,8 +429,8 @@ describe('full auto handoff', () => {
     await store.saveBoardPreferences(PROJECT_PATH, store.boardPreferences(PROJECT_PATH))
     await flushLaunches()
 
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
-    expect(api.autoRunLane.mock.calls[0][0]).toBe(PROJECT_PATH)
+    expect(ticketLaunches()).toHaveLength(1)
+    expect(ticketLaunches()[0][0]).toBe(PROJECT_PATH)
     expect(store.notice).toBe('Full auto: #7 → In Development')
   })
 
@@ -446,12 +446,12 @@ describe('full auto handoff', () => {
 
     await store.refresh()
     await flushLaunches()
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(ticketLaunches()).toHaveLength(0)
     expect(store.notice).toBe('Full auto queued #7: In Development Auto Run already running')
 
     finishFirstLaunch()
     await flushLaunches()
-    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+    expect(ticketLaunches()).toHaveLength(1)
     expect(store.notice).toBe('Full auto: #7 → In Development')
   })
 
@@ -484,8 +484,8 @@ describe('full auto handoff', () => {
   })
 
   it.each([
-    { fullAutoOnReturn: false, launchCount: 1 },
-    { fullAutoOnReturn: true, launchCount: 2 }
+    { fullAutoOnReturn: false, launchCount: 0 },
+    { fullAutoOnReturn: true, launchCount: 1 }
   ])(
     'holds a queued handoff while a workflow hides its lane, then follows the lane (on: $fullAutoOnReturn) (#396)',
     async ({ fullAutoOnReturn, launchCount }) => {
@@ -503,12 +503,12 @@ describe('full auto handoff', () => {
       store.state = hideLane(stateWithTicketIn('dev'), 'dev')
       finishFirstLaunch()
       await flushLaunches()
-      expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+      expect(ticketLaunches()).toHaveLength(0)
 
       api.refreshProjectState.mockResolvedValue(stateWithDevFullAuto('dev', fullAutoOnReturn))
       await store.refresh()
       await flushLaunches()
-      expect(api.autoRunLane).toHaveBeenCalledTimes(launchCount)
+      expect(ticketLaunches()).toHaveLength(launchCount)
     }
   )
 
@@ -533,8 +533,8 @@ describe('full auto handoff', () => {
     await store.refresh()
     await flushLaunches()
 
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
-    expect(api.autoRunLane.mock.calls[0][0]).toBe(PROJECT_PATH)
+    expect(ticketLaunches()).toHaveLength(1)
+    expect(ticketLaunches()[0][0]).toBe(PROJECT_PATH)
     expect(store.notice).toBe('Full auto: #7 → In Development')
   })
 })
