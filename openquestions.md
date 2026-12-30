@@ -2232,3 +2232,20 @@ None
 	- Answer (review agent, from the diff): yes. Only the P6 query lines and the P7 line changed. The `<db>` placeholder went with the P6 query, which the ticket says to replace with `{{ticket_state}}`
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
 	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac
+
+## Ticket #436, Idea lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Can the app's session check tell that a headless agent is up?
+	- Answer (idea agent, from the code): not as it is. `checkableSessionId` only accepts terminal runs, but `agent:sessions-alive` works for a headless session id
+- Does "process found" mean a headless agent has finished starting?
+	- Answer (idea agent, from the code): no. The app starts the process directly, so it is found almost at once. The PRD should hold the slot a little longer, and measure it
+- Does a headless run's own retry take a new slot?
+	- Answer (idea agent): no. Its first start took one, and retries are 30 seconds and 2 minutes apart
+- Do lane scripts started by a headless Auto Run take a slot?
+	- Answer (idea agent): the same as #403 decides for scripts in general
