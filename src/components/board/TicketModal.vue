@@ -64,7 +64,6 @@ import { useBackdropPress } from './backdropPress'
 import { focusAgentTab } from './focusAgentTab'
 import { useBoardContext } from './boardContext'
 import {
-  formatDate,
   formatDateTime,
   attachmentFilesOf,
   isTextFieldPaste,
@@ -1023,7 +1022,7 @@ defineExpose({
           <TrashIcon />
         </button>
         <p class="ticket-timestamps">
-          <span>Created {{ formatDate(ticket.createdAt) }}{{ ticket.updatedAt ? ' ·' : '' }}</span> <span v-if="ticket.updatedAt">Updated {{ formatDateTime(ticket.updatedAt) }}</span>
+          <span>Created {{ formatDateTime(ticket.createdAt) }}{{ ticket.updatedAt ? ' ·' : '' }}</span> <span v-if="ticket.updatedAt">Updated {{ formatDateTime(ticket.updatedAt) }}</span>
         </p>
         <div class="ticket-modal-header-group is-actions">
           <template v-if="showsKillAgent">
