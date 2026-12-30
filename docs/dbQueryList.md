@@ -9040,3 +9040,21 @@ PRAGMA integrity_check;
 ```sql
 SELECT lane_id FROM tickets WHERE id='be4b255c-c264-4484-8749-2b426d022dcb';
 ```
+
+## 2026-12-30 — ticket #434 Idea lane (session 4c405c5d)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = the main checkout path, `<ticket>` = `b310178b-a858-46ba-a71a-e6e6a9990d95`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%eval%' OR description LIKE '%bun run eval%') ORDER BY number;
+SELECT number, id, lane_id, description, branch_name, worktree_path, created_at, updated_at FROM tickets WHERE project_path='<repo>' AND number=432;
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+PRAGMA table_info(swim_lanes);
+SELECT name, agent_prompt, agent_file_path FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name, store_entry_id, synced_at, agent_runner FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND description='' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+`bun run eval` also ran its own queries: the sync check's lane prompt read and the stray row count on the live database, the rest on throwaway databases.

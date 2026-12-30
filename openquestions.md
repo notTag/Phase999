@@ -2232,3 +2232,18 @@ None
 	- Answer (review agent, from the diff): yes. Only the P6 query lines and the P7 line changed. The `<db>` placeholder went with the P6 query, which the ticket says to replace with `{{ticket_state}}`
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
 	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac
+
+## Ticket #434, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Which failures does the ticket mean? It was filed without details
+	- Answer (Idea agent, from running the evals): the 8 prompt sync failures and the tracker permission failures. `in-dev/basic` and `prd/clear` stay in #432
+- Should the lane prompt files be made to match the live board again?
+	- Answer (Idea agent, from #175): no. The files are extra context the app never writes, so the check is out of date. The evals should use the live prompts
+- Should a plain `bun run eval` keep the Run button's permissions?
+	- Answer (Idea agent): no, it can't pass that way. An empty `EVAL_EXTRA_ARGS` keeps that mode available
