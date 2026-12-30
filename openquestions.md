@@ -2233,6 +2233,51 @@ None
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
 	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac
 
+## Ticket #434, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Which failures does the ticket mean? It was filed without details
+	- Answer (Idea agent, from running the evals): the 8 prompt sync failures and the tracker permission failures. `in-dev/basic` and `prd/clear` stay in #432
+- Should the lane prompt files be made to match the live board again?
+	- Answer (Idea agent, from #175): no. The files are extra context the app never writes, so the check is out of date. The evals should use the live prompts
+- Should a plain `bun run eval` keep the Run button's permissions?
+	- Answer (Idea agent): no, it can't pass that way. An empty `EVAL_EXTRA_ARGS` keeps that mode available
+
+## Ticket #434, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Is it a 3, and should it be split?
+	- Answer (Ticket Points agent): 3, not split. Both fixes change `runCaseAgent` and the README, and the full eval run needs both
+- Which prompt does a case get when its lane isn't on the live board, like `github-value-determination`?
+	- Answer (Ticket Points agent): the committed file, with the source recorded per lane in the results
+
+## Ticket #434, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Which checkout do the lane markdown files come from, when the live board stores absolute paths into the main checkout?
+	- Answer (PRD agent): the checkout running the evals, so a file edited on a branch can be graded there
+- Do lane routes come from the live board too?
+	- Answer (PRD agent): no. They stay in `board.json`, since the cases expect its lanes. Live Idea goes to Ticket Points, `idea/clear` expects `prd`
+- Do board-wide agent rules, standing answers and board variables go into the eval prompt?
+	- Answer (PRD agent): no. They belong to the board, and some need an orchestrator, which evals don't have
+- Does the default `--allowedTools` apply to every `EVAL_AGENT`?
+	- Answer (PRD agent): no, Claude only. It is a Claude flag
+
 ## Ticket #403, Idea lane, 2026-12-30
 
 ### Open
@@ -2389,3 +2434,29 @@ None
 
 - Did the review change the code?
 	- Answer (review agent): no. The code and security reviews had no findings. Only the feature map's Timestamps line was out of date, and it now describes the time and the wrap at 280px
+
+## Ticket #434, In Development lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Why does `in-development/basic` still fail with both fixes in?
+	- Answer (In Development agent, from the full eval run): the case requires `worktree_path` on the ticket, and neither the saved prompt nor the lane file asks for it. Added to #432, as the PRD says to
+- What do evals do with a live lane whose saved prompt is blank?
+	- Answer (PRD): use the committed file as the prompt
+
+## Ticket #434, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Should the default permissions allow every `rtk` command, as the PRD lists?
+	- Answer (review agent): no. `rtk proxy` runs any command, so it would get past the PRD's own rule that the real `/usr/bin/osascript` stays blocked. Only the forms the hook writes for common commands are allowed
+- What happens when a live prompt names the real ticket database?
+	- Answer (review agent): the app's own quoted path is swapped for the sandbox one, as in a real launch. Any other spelling fails the case before its agent starts

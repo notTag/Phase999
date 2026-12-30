@@ -14,6 +14,7 @@ import {
   strayRowsInRealTracker
 } from '../harness.js'
 import { runJudge, type CriterionVerdict } from '../judge.js'
+import { evalLaneById, loadEvalLanes, type EvalLane, type PromptSource } from '../lanePrompts.js'
 import { evalBackend, openEvalApi } from '../trackers.js'
 
 const RUNS = Number(process.env.EVAL_RUNS ?? 3)
@@ -37,6 +38,7 @@ interface RunFailure {
 interface CaseResult {
   lane: string
   case: string
+  promptSource: PromptSource
   runs: number
   passes: number
   failures: RunFailure[]
@@ -54,14 +56,16 @@ const casesByLane = Map.groupBy(selectedCases, (evalCase) => evalCase.laneId)
 let strayRowsBefore: number | undefined
 
 let evalApi: Awaited<ReturnType<typeof openEvalApi>>
+let evalLanes: EvalLane[]
 
 beforeAll(async () => {
+  evalLanes = await loadEvalLanes()
   evalApi = await openEvalApi()
   strayRowsBefore = await strayRowsInRealTracker()
 }, 120_000)
 
 const runOnce = async (evalCase: EvalCase, run: number): Promise<RunFailure | undefined> => {
-  const sandbox = await createSandbox(evalCase, evalApi.api)
+  const sandbox = await createSandbox(evalCase, evalApi.api, evalLanes)
   try {
     const seededRow = await readSeededRow(sandbox, evalCase)
     const agentResult = await runCaseAgent(sandbox, evalCase)
@@ -119,7 +123,8 @@ for (const [laneId, laneCases] of casesByLane) {
             if (failure) failures.push(failure)
           }
           const passes = RUNS - failures.length
-          results.push({ lane: laneId, case: evalCase.name, runs: RUNS, passes, failures, rubric: runVerdicts })
+          const { promptSource } = evalLaneById(evalLanes, laneId)
+          results.push({ lane: laneId, case: evalCase.name, promptSource, runs: RUNS, passes, failures, rubric: runVerdicts })
 
           const realTrackerTouched = failures.some((failure) => failure.reason.includes('REAL TRACKER TOUCHED'))
           expect(realTrackerTouched, 'an eval run wrote to the real Phase999 tracker').toBe(false)
@@ -149,6 +154,7 @@ afterAll(() => {
   const table = results.map((result) => ({
     lane: result.lane,
     case: result.case,
+    prompt: result.promptSource,
     passed: `${result.passes}/${result.runs}`,
     rubric: rubricScore(result)
   }))
