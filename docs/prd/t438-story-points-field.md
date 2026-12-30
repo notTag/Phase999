@@ -112,3 +112,10 @@ Ticket Points agents fill in the field themselves (user decision, relayed by the
 - Both ticket CLIs take `ticket update <n> --story-points <points>`. An empty string clears it, and values outside the scale are refused
 - With `sqlite3`, agents write `tickets.story_points`
 - The new lane prompt line is in the PR. The saved prompt changes only after the user has seen the wording and their app has the column
+
+## Decisions
+- PRD agent: a stored value outside the scale reads as not set, and the app's next save of that ticket may clear it
+- In Development agent: a value written from outside shows after about 10 seconds, like every other field
+- Review agent: main moved to schema version 14 with #441. Version 14 stays, with both tickets' columns
+- Review agent: `pt` refuses a database that lacks a needed column as an older schema and names the column. Before, every write failed with a raw SQLite error
+- Review agent: the review showed no new pattern for `docs/bugs.md`
