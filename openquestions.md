@@ -2249,3 +2249,16 @@ None
 	- Answer (Idea agent): #424. #401 doesn't touch the release check
 - Are the empty prompt files already committed in this repo removed?
 	- Answer (Idea agent, assumed): no. They don't make main dirty
+
+## Ticket #401, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- How big is this ticket, and should it be split?
+	- Answer (Ticket Points agent, from the code): 2 points, about 130,000 tokens. Under 3 points, so no split
+- Can two lanes of one published workflow get the same prompt folder once empty folders are no longer created?
+	- Answer (Ticket Points agent, from the code): yes, if both have the same folder name and no prompt text, because the folder on disk is what marks the name as taken. Added to the ticket's notes for development
