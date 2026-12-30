@@ -44,6 +44,21 @@ describe('WorkflowMoveDialog', () => {
     expect(dialog.emitted('confirm')).toEqual([['qa']])
   })
 
+  it('confirms with the picked lane', async () => {
+    const dialog = mountDialog([ticket(1)])
+    await dialog.get('select').setValue('prod')
+    await dialog.findAll('button')[1].trigger('click')
+    expect(dialog.emitted('confirm')).toEqual([['prod']])
+  })
+
+  it('cancels on a backdrop click, not on a click inside the dialog', async () => {
+    const dialog = mountDialog([ticket(1)])
+    await dialog.get('.modal').trigger('click')
+    expect(dialog.emitted('cancel')).toBeUndefined()
+    await dialog.get('.modal-backdrop').trigger('click')
+    expect(dialog.emitted('cancel')).toHaveLength(1)
+  })
+
   it('disables Move when every ticket is skipped', () => {
     const dialog = mountDialog([], [{ ticket: ticket(1), reason: 'holdsTicketLane' }])
     expect(dialog.findAll('button')[1].attributes('disabled')).toBeDefined()

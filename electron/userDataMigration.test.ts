@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, readlinkSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -140,6 +140,13 @@ describe('migrateLegacyUserData', () => {
     expect(existsSync(path.join(newPath, 'api-keys.json'))).toBe(true)
     expect(existsSync(path.join(newPath, 'DevToolsActivePort'))).toBe(false)
     expect(existsSync(path.join(newPath, 'project999.sqlite'))).toBe(false)
+  })
+
+  it("copies past the lock links a crashed app leaves behind", () => {
+    symlinkSync('old-mac.local-4242', path.join(legacyPath, 'SingletonLock'))
+    migrateLegacyUserData(newPath, true)
+    expect(readlinkSync(path.join(newPath, 'SingletonLock'))).toBe('old-mac.local-4242')
+    expect(ticketRows(newDatabasePath)).toHaveLength(TICKET_TOTAL)
   })
 
   it('leaves the old contents unchanged and read-only', () => {

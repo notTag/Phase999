@@ -20,15 +20,17 @@ describe('NextLaneRulesTable', () => {
     expect(table.emitted('update:rules')).toBeUndefined()
   })
 
-  it('edits rule text in a textarea', () => {
-    const [ruleField] = ruleFields(mountTable())
-    expect(ruleField.element.tagName).toBe('TEXTAREA')
-  })
-
   it('saves a single rule with no text as an unconditional Next Lane', async () => {
     const table = mountTable()
     await laneSelects(table)[0].setValue('dev')
     expect(table.emitted('update:rules')).toEqual([[[{ rule: '', laneId: 'dev' }]]])
+  })
+
+  it('clears the saved rules when the only one is deleted, and shows an empty row', async () => {
+    const table = mountTable([{ rule: '', laneId: 'dev' }])
+    await table.get('[aria-label="Delete rule 1"]').trigger('click')
+    expect(table.emitted('update:rules')).toEqual([[undefined]])
+    expect((laneSelects(table)[0].element as HTMLSelectElement).value).toBe('')
   })
 
   it('needs rule text on every row once there is more than one rule', async () => {

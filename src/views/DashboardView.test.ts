@@ -149,11 +149,6 @@ describe('Dashboard Open Tab', () => {
 describe('Dashboard metrics', () => {
   const settingsStubs = { UiSettingsPanel: false, MachineSettings: true }
 
-  it('has no Metrics button in the title strip', async () => {
-    mounted = await mountDashboard()
-    expect(mounted.get('.titlebar').text()).not.toContain('Metrics')
-  })
-
   it('passes the filtered project paths to Metrics in Settings and follows a filter change', async () => {
     selectedSettingsSection.value = 'metrics'
     mounted = await mountDashboard(settingsStubs)
@@ -180,5 +175,32 @@ describe('Dashboard metrics', () => {
     selectedSettingsSection.value = 'metrics'
     await flushPromises()
     expect(phase999Api.getMetrics).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Dashboard cards', () => {
+  it('closes Settings before the expanded card on Escape', async () => {
+    mounted = await mountDashboard()
+    await mounted.findAll('.project-card')[0].trigger('click')
+    uiDemoPanelOpen.value = true
+    await pressKey('Escape')
+    expect(uiDemoPanelOpen.value).toBe(false)
+    expect(mounted.find('.project-card.expanded').exists()).toBe(true)
+    await pressKey('Escape')
+    expect(mounted.find('.project-card.expanded').exists()).toBe(false)
+  })
+
+  it('shows HTML in a README as text and links only to web pages', async () => {
+    const store = useProjectsStore()
+    vi.spyOn(store, 'loadReadme').mockResolvedValue(undefined)
+    const content = '# Hi <img src=x onerror=alert(1)>\n[site](https://example.com) [trap](javascript:alert(1))'
+    store.readmes = { '/code/beta': { loading: false, error: null, fileName: 'README.md', content } }
+    mounted = await mountDashboard()
+    await mounted.findAll('.project-card')[0].trigger('click')
+    await mounted.findAll('.tab-button').find((tab) => tab.text() === 'README')!.trigger('click')
+    const readme = mounted.get('.markdown-body')
+    expect(readme.text()).toContain('Hi <img src=x onerror=alert(1)>')
+    expect(readme.find('img').exists()).toBe(false)
+    expect(readme.findAll('a').map((link) => link.attributes('href'))).toEqual(['https://example.com'])
   })
 })

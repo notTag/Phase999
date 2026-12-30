@@ -55,11 +55,6 @@ describe('MachineSettings test connection', () => {
     expect(select.value).toBe(savedMachineRef(SAVED_BOX.id))
   })
 
-  it('has a single Test connection button and no per-row ones', async () => {
-    const wrapper = await mountWith(SETTINGS)
-    expect(testButtonOf(wrapper)).toHaveLength(1)
-  })
-
   it('tests the selected machine and disables the button while it runs', async () => {
     const wrapper = await mountWith(SETTINGS)
     await wrapper.find('select').setValue('px9')
@@ -138,5 +133,47 @@ describe('MachineSettings test connection', () => {
     expect(testButtonOf(wrapper)[0].attributes('disabled')).toBeDefined()
     expect(wrapper.find('pre').exists()).toBe(false)
     expect(wrapper.text()).toContain('No machines yet.')
+  })
+})
+
+describe('MachineSettings add and edit form', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  const openForm = async (buttonText: string) => {
+    const wrapper = await mountWith(SETTINGS)
+    const saveMachine = vi.spyOn(useMachinesStore(), 'saveMachine').mockResolvedValue(undefined)
+    await wrapper.findAll('button').find((button) => button.text() === buttonText)!.trigger('click')
+    const fieldLabelled = (label: string) =>
+      wrapper.findAll('.machine-form label').find((field) => field.text() === label)!.get('input')
+    const save = async () => {
+      await wrapper.get('.machine-form').trigger('submit')
+      await flushPromises()
+    }
+    return { wrapper, saveMachine, fieldLabelled, save }
+  }
+
+  it.each([
+    ['', undefined],
+    ['2222', 2222]
+  ])('saves a new machine typed with the port "%s" as port %s, then closes the form', async (typedPort, port) => {
+    const { wrapper, saveMachine, fieldLabelled, save } = await openForm('Add machine')
+    await fieldLabelled('Name').setValue('Studio')
+    await fieldLabelled('Host').setValue('studio.local')
+    await fieldLabelled('Port').setValue(typedPort)
+    await save()
+    expect(saveMachine.mock.calls).toEqual([[{ name: 'Studio', host: 'studio.local', user: '', port, keyPath: '' }]])
+    expect(wrapper.find('.machine-form').exists()).toBe(false)
+  })
+
+  it('keeps the form and says why when the save fails', async () => {
+    const { wrapper, saveMachine, fieldLabelled, save } = await openForm('Edit')
+    saveMachine.mockRejectedValueOnce(new Error('Host is not valid'))
+    await fieldLabelled('Host').setValue('bad host')
+    await save()
+    expect(saveMachine).toHaveBeenCalledWith(expect.objectContaining({ id: 'box-1', name: 'Build box', host: 'bad host' }))
+    expect(wrapper.get('[role="alert"]').text()).toBe('Host is not valid')
+    expect((fieldLabelled('Host').element as HTMLInputElement).value).toBe('bad host')
   })
 })

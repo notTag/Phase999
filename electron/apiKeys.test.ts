@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -73,7 +73,17 @@ describe('API key store', () => {
   it('refuses to save without secure storage, and never falls back to plain text', () => {
     const store = createApiKeyStore(userDataPath, reversingCipher(false), {})
     expect(() => store.set('anthropic', FAKE_KEY)).toThrow(/Secure storage is unavailable/)
-    expect(store.resolve('anthropic')).toBeUndefined()
+    expect(existsSync(path.join(userDataPath, API_KEYS_FILE_NAME))).toBe(false)
+  })
+
+  it('uses the environment when a saved key can no longer be decrypted', () => {
+    createApiKeyStore(userDataPath, reversingCipher(), {}).set('anthropic', FAKE_KEY)
+    const decryptString = () => {
+      throw new Error('Error while decrypting the ciphertext')
+    }
+    const store = createApiKeyStore(userDataPath, { ...reversingCipher(), decryptString }, { ANTHROPIC_API_KEY: 'env-anthropic' })
+    expect(store.resolve('anthropic')).toBe('env-anthropic')
+    expect(store.statuses()[0]).toEqual({ provider: 'anthropic', source: 'env', envVariable: 'ANTHROPIC_API_KEY' })
   })
 
   it('masks a short key completely', () => {
