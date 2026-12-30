@@ -139,12 +139,12 @@ func TestPostgresHasEverythingSQLiteHas(t *testing.T) {
 		postgresQuery string
 		count         int
 	}{
-		{"tables", "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite%'", "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public'", 15},
+		{"tables", "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite%'", "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public'", 16},
 		{"columns", sqliteColumns, postgresColumns, 0},
-		{"named indexes", sqliteIndexes, postgresIndexes, 9},
+		{"named indexes", sqliteIndexes, postgresIndexes, 11},
 		{"unique keys", sqliteUniqueKeys, postgresUniqueKeys, 0},
 		{"foreign keys", sqliteForeignKeys, postgresForeignKeys, 0},
-		{"triggers", sqliteTriggers, postgresTriggers, 7},
+		{"triggers", sqliteTriggers, postgresTriggers, 9},
 	}
 	for _, comparison := range comparisons {
 		expected := sqliteLines(t, source, comparison.sqliteQuery)
@@ -175,9 +175,9 @@ func TestPostgresTextSortsByByte(t *testing.T) {
 	flags := postgresLines(t, board, `
 		SELECT table_name || '.' || column_name FROM information_schema.columns
 		WHERE table_schema = 'public' AND data_type = 'integer'`)
-	checks := postgresLines(t, board, "SELECT conname::text FROM pg_constraint WHERE contype = 'c' AND connamespace = 'public'::regnamespace")
-	if len(flags) != 17 || len(checks) != len(flags) {
-		t.Fatalf("#338: %d flags and %d checks, want 17 of each", len(flags), len(checks))
+	checks := postgresLines(t, board, "SELECT conname::text FROM pg_constraint WHERE contype = 'c' AND connamespace = 'public'::regnamespace AND pg_get_constraintdef(oid) LIKE '%ARRAY[0, 1]%'")
+	if len(flags) != 18 || len(checks) != len(flags) {
+		t.Fatalf("#338: %d flags and %d checks, want 18 of each", len(flags), len(checks))
 	}
 }
 
@@ -191,6 +191,65 @@ const boardRows = `
 func insertTicket(id string, number int, lane, updatedAt string) string {
 	return fmt.Sprintf(`INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, lane_position, lane_position_lane_id)
 		VALUES ('%s', '/p', '%s', %d, 't', '', 'created', %s, 4, '%s')`, id, lane, number, updatedAt, lane)
+}
+
+func askQuestion(id, ticketID, lane string) string {
+	return fmt.Sprintf(`INSERT INTO questions (id, project_path, ticket_id, ticket_number, lane_id, asker, question, asked_at)
+		VALUES ('%s', '/p', '%s', 1, '%s', 'ticket-agent', 'q', 'asked')`, id, ticketID, lane)
+}
+
+func TestQuestionRulesMatchSQLite(t *testing.T) {
+	board := newBoardDatabase(t)
+	source, _ := testsupport.NewSQLite(t)
+	testsupport.ExecSQLite(t, source, "PRAGMA foreign_keys = ON")
+	steps := []struct {
+		statement string
+		isRefused bool
+	}{
+		{boardRows, false},
+		{insertTicket("a", 1, "todo", "NULL"), false},
+		{insertTicket("b", 2, "todo", "NULL"), false},
+		{askQuestion("open", "a", "todo"), false},
+		{askQuestion("outliving", "a", "todo"), false},
+		{"UPDATE questions SET outlives_lane = 1 WHERE id = 'outliving'", false},
+		{askQuestion("answered", "a", "todo"), false},
+		{"UPDATE questions SET state = 'answered', answer = ' yes ', answered_at = 'then' WHERE id = 'answered'", false},
+		{askQuestion("neighbour", "b", "todo"), false},
+		{"INSERT INTO questions (id, project_path, lane_id, asker, question, asked_at) VALUES ('board', '/p', 'todo', 'lane-orchestrator', 'q', 'asked')", false},
+		{"UPDATE questions SET asker = 'user'", true},
+		{"UPDATE questions SET question = ' ' || chr(9) || chr(10) || chr(13)", true},
+		{"UPDATE questions SET answer = '' WHERE id = 'answered'", true},
+		{"UPDATE questions SET answer = 'x' WHERE id = 'open'", true},
+		{"UPDATE questions SET answered_at = 'x' WHERE id = 'open'", true},
+		{"UPDATE questions SET delivered_at = 'x' WHERE id = 'open'", true},
+		{"UPDATE questions SET state = 'answered' WHERE id = 'open'", true},
+		{"UPDATE questions SET state = 'over', ended_at = 'x' WHERE id = 'open'", true},
+		{"UPDATE questions SET state = 'over', over_reason = 'moved' WHERE id = 'open'", true},
+		{"UPDATE questions SET state = 'withdrawn' WHERE id = 'open'", true},
+		{"UPDATE questions SET over_reason = 'moved' WHERE id = 'open'", true},
+		{"UPDATE questions SET ended_at = 'x' WHERE id = 'open'", true},
+		{"UPDATE questions SET ticket_number = NULL WHERE id = 'open'", true},
+		{"UPDATE tickets SET lane_id = 'todo', title = 'same lane' WHERE id = 'a'", false},
+		{"UPDATE tickets SET lane_id = 'doing' WHERE id = 'a'", false},
+		{"UPDATE questions SET state = 'open', over_reason = NULL, ended_at = NULL WHERE id = 'open'", false},
+		{"UPDATE tickets SET lane_id = 'done' WHERE id = 'a'", false},
+		{"DELETE FROM tickets WHERE id = 'a'", false},
+		{"DELETE FROM projects WHERE path = '/p'", false},
+	}
+	const questionState = `SELECT id || '|' || state || '|' || coalesce(over_reason, '-') || '|' || coalesce(ended_at, '-') || '|' || coalesce(answer, '-')
+		|| '|' || coalesce(CAST(ticket_number AS text), '-') FROM questions ORDER BY id`
+	for _, step := range steps {
+		_, sqliteErr := source.Exec(strings.ReplaceAll(step.statement, "chr(", "char("))
+		_, postgresErr := board.Exec(ctx, step.statement)
+		if (sqliteErr != nil) != step.isRefused || (postgresErr != nil) != step.isRefused {
+			t.Fatalf("#450: %s\nSQLite:   %v\nPostgres: %v", step.statement, sqliteErr, postgresErr)
+		}
+		expected := withoutTimes(sqliteLines(t, source, questionState))
+		actual := withoutTimes(postgresLines(t, board, questionState))
+		if !slices.Equal(expected, actual) {
+			t.Fatalf("#450: after %s\nSQLite:   %q\nPostgres: %q", step.statement, expected, actual)
+		}
+	}
 }
 
 func TestTriggersMatchSQLite(t *testing.T) {
@@ -279,7 +338,7 @@ func TestEnsureSchemaRunsOnceAcrossServers(t *testing.T) {
 	board := testsupport.ConnectPostgres(t, databaseURL)
 	versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
 	users := postgresLines(t, board, "SELECT id || '|' || name || '|' || (created_at ~ '^[0-9-]{10}T[0-9:]{8}\\.[0-9]{3}Z$') FROM users")
-	if !slices.Equal(versions, []string{"14"}) || !slices.Equal(users, []string{"local|Local|true"}) {
+	if !slices.Equal(versions, []string{"15"}) || !slices.Equal(users, []string{"local|Local|true"}) {
 		t.Fatalf("#338: got versions %q and users %q", versions, users)
 	}
 }
@@ -327,11 +386,13 @@ func TestEnsureSchemaAddsStoryPointsToAnOlderDatabase(t *testing.T) {
 
 func TestEnsureSchemaUpgradesOlderVersions(t *testing.T) {
 	const (
-		dropStartRequests = "ALTER TABLE tickets DROP COLUMN start_request_json, DROP COLUMN start_refusal_json; UPDATE schema_meta SET version = 13;"
+		dropQuestions     = "DROP TABLE questions; DROP FUNCTION tickets_questions_over_on_move, tickets_questions_over_on_delete CASCADE; UPDATE schema_meta SET version = 14;"
+		dropStartRequests = dropQuestions + "ALTER TABLE tickets DROP COLUMN start_request_json, DROP COLUMN start_refusal_json; UPDATE schema_meta SET version = 13;"
 		dropTicketWaits   = dropStartRequests + "ALTER TABLE tickets DROP COLUMN waits_for_json, DROP COLUMN hold_lane_id; UPDATE schema_meta SET version = 12;"
 	)
 	wantColumns := []string{"agent_runner", "agent_script_path", "hold_lane_id", "orchestrator_runner", "orchestrator_script_path", "start_refusal_json", "start_request_json", "variables_json", "waits_for_json"}
 	cases := []struct{ name, statements string }{
+		{"version 14", dropQuestions},
 		{"version 13", dropStartRequests},
 		{"with variables", dropTicketWaits},
 		{"without variables", dropTicketWaits + "ALTER TABLE projects DROP COLUMN variables_json"},
@@ -352,8 +413,13 @@ func TestEnsureSchemaUpgradesOlderVersions(t *testing.T) {
 			versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
 			columns := postgresLines(t, board, "SELECT DISTINCT column_name::text FROM information_schema.columns WHERE table_name IN ('projects', 'swim_lanes', 'tickets') AND column_name IN ('agent_runner', 'agent_script_path', 'hold_lane_id', 'orchestrator_runner', 'orchestrator_script_path', 'start_refusal_json', 'start_request_json', 'variables_json', 'waits_for_json') ORDER BY 1")
 			tickets := postgresLines(t, board, "SELECT id FROM tickets")
-			if !slices.Equal(versions, []string{"14"}) || !slices.Equal(columns, wantColumns) || !slices.Equal(tickets, []string{"kept"}) {
+			if !slices.Equal(versions, []string{"15"}) || !slices.Equal(columns, wantColumns) || !slices.Equal(tickets, []string{"kept"}) {
 				t.Fatalf("#441: got versions %q, columns %q and tickets %q", versions, columns, tickets)
+			}
+			testsupport.ExecPostgres(t, databaseURL, askQuestion("asked", "kept", "todo")+"; UPDATE tickets SET lane_id = 'doing'")
+			questions := postgresLines(t, board, "SELECT state || '|' || over_reason FROM questions")
+			if !slices.Equal(questions, []string{"over|moved"}) {
+				t.Fatalf("#450: got questions %q", questions)
 			}
 		})
 	}
@@ -362,7 +428,7 @@ func TestEnsureSchemaUpgradesOlderVersions(t *testing.T) {
 func TestEnsureSchemaRefusesOtherDatabases(t *testing.T) {
 	cases := []struct{ name, statements, message string }{
 		{"older version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (11)", "[11]"},
-		{"newer version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (15)", "[15]"},
+		{"newer version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (16)", "[16]"},
 		{"tables without a version", "CREATE TABLE other (id int)", "no schema version"},
 		{"empty version table", "CREATE TABLE schema_meta (version bigint)", "no schema version"},
 	}
