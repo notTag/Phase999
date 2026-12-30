@@ -2256,3 +2256,18 @@ None.
 
 - Is 2 points still right, and does the ticket need splitting?
 	- Answer (ticket points agent, from the code): yes, 2 points and about 130,000 tokens. It touches one settings file, two IPC handlers, one new control and their tests. No split, it is under 3 points
+
+## Ticket #435, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Where does #403 read its limit, and how does the queue hear about a raised one?
+	- Answer (PRD agent, from #403's branch): not decided yet, #403 has no code. The PRD says what this ticket needs from it, and development checks both once #403 has merged
+- What happens to the limit when Settings are reset?
+	- Answer (PRD agent, from `feature-map.md`): it stays. Reset never changes the Rendering group either
+- Can saving the limit change the rendering setting while rendering is forced off?
+	- Answer (PRD agent, from `electron/launchSettings.ts`): only if the wrong value is merged. The PRD says to merge the saved value, not the one in use
