@@ -956,7 +956,7 @@ const launchTerminalAutoRun = async (
 
   <UiSettingsPanel v-if="uiDemoPanelOpen">
     <template #metrics>
-      <MetricsPanel :project-paths="[projectPath]" scope="board" inline />
+      <MetricsPanel :project-paths="[projectPath]" scope="board" />
     </template>
     <template #display>
       <DisplaySettings @filter-control-hidden="clearFilterOf" />
