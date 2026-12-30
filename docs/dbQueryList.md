@@ -9058,3 +9058,21 @@ UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<
 PRAGMA integrity_check;
 ```
 `bun run eval` also ran its own queries: the sync check's lane prompt read and the stray row count on the live database, the rest on throwaway databases.
+
+## 2026-12-30 — ticket #434 Ticket Points lane (session 13052fdc)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the Idea lane entry above.
+```sql
+.schema tickets
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, labels_json, substr(description, max(1,instr(lower(description),'points')-80), 300) FROM tickets WHERE project_path='<repo>' AND description LIKE '%token%' AND description LIKE '%points%' ORDER BY number DESC LIMIT 6;
+SELECT lane_id, move_to_lane_id, move_on_complete, full_auto, labels_json, ready_lane_id, next_lane_rules_json, updated_at, length(description) FROM tickets WHERE id='<ticket>';
+SELECT agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number=432;
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=433;
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=432;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/estimate.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' AND description NOT LIKE '%## Estimate%' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

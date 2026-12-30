@@ -2247,3 +2247,16 @@ None
 	- Answer (Idea agent, from #175): no. The files are extra context the app never writes, so the check is out of date. The evals should use the live prompts
 - Should a plain `bun run eval` keep the Run button's permissions?
 	- Answer (Idea agent): no, it can't pass that way. An empty `EVAL_EXTRA_ARGS` keeps that mode available
+
+## Ticket #434, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Is it a 3, and should it be split?
+	- Answer (Ticket Points agent): 3, not split. Both fixes change `runCaseAgent` and the README, and the full eval run needs both
+- Which prompt does a case get when its lane isn't on the live board, like `github-value-determination`?
+	- Answer (Ticket Points agent): the committed file, with the source recorded per lane in the results
