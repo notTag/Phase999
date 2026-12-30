@@ -112,7 +112,6 @@ const {
   laneIsHidden,
   toggleLaneVisibility,
   editLane,
-  promptContext,
   preferences,
   autoRunTerminal,
   orchestratorContextFor
@@ -783,7 +782,7 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
   deselectTickets(runnable.map((ticket) => ticket.id))
   const launch =
     picks.terminalId === HEADLESS_AUTO_RUN_ID
-      ? launchHeadlessAutoRun(lane, agent, picks, runnable, useWorktrees, scripts)
+      ? launchHeadlessAutoRun(lane, agent, picks, runnable, useWorktrees, scripts, startsNow)
       : launchTerminalAutoRun(lane, agent, picks, runnable, useWorktrees, sessionWindows, scripts, startsNow)
   // Shown whether or not the launch went ahead: a refused second Auto Run is the case this notice is for.
   void launch.then(() => {
@@ -797,24 +796,31 @@ const launchHeadlessAutoRun = async (
   picks: AutoRunChoice,
   runnable: Ticket[],
   useWorktrees: boolean,
-  scripts: LaneScriptLaunch | undefined
+  scripts: LaneScriptLaunch | undefined,
+  startsNow: boolean
 ) => {
+  const launchedAt = new Date().toISOString()
   const boardPath = projectPath.value
   const startsOrchestratorAgent = laneRunner(lane, 'orchestrator') === 'agent'
   const orchestratorChoice = startsOrchestratorAgent ? headlessOrchestratorChoice(agent, picks) : undefined
   const orchestratorName = orchestratorChoice && orchestratorSessionName(orchestratorChoice.agent, lane, boardPath)
   const orchestratorHost = orchestratorChoice && remoteHostLabel(picks.orchestratorMachine)
   const agentFileContext = await store.readLaneMarkdownContext(boardPath, lane, 'agent')
-  const entries = runnable.map((ticket) => {
-    const machine = machineForRun(ticket, picks)
+  const headlessEntryFor = (ticket: Ticket, queuedEntry?: HeadlessAutoRunEntry): HeadlessAutoRunEntry => {
+    const machine = queuedEntry ? LOCAL_MACHINE : machineForRun(ticket, picks)
     const remoteHost = remoteHostLabel(machine)
-    const ticketPromptContext = { ...promptContext(ticket), agentFileContext, remoteHost, orchestratorHost, orchestratorName }
-    const entry = buildHeadlessAutoRunEntry(ticket, lane, ticketPromptContext, useWorktrees)
+    const ticketContext = store.promptContextFor(ticket, boardPath)
+    const ticketPromptContext = { ...ticketContext, agentFileContext, remoteHost, orchestratorHost, orchestratorName }
+    const entry = buildHeadlessAutoRunEntry(ticket, lane, ticketPromptContext, useWorktrees, queuedEntry)
     return { ...entry, machine }
+  }
+  const entries = runnable.map((ticket) => {
+    const entry = headlessEntryFor(ticket)
+    return { ...entry, rebuiltFor: (ticketAtTurn: Ticket) => headlessEntryFor(ticketAtTurn, entry) }
   })
   const launchedContext = orchestratorChoice && (await headlessOrchestratorContext(lane, entries, picks))
   const ticketsRunScripts = scripts?.runsTickets ?? false
-  const orchestratorContext = launchedContext && { ...launchedContext, ticketsRunScripts }
+  const orchestratorContext = launchedContext && { ...launchedContext, ticketsRunScripts, launchedAt }
   const orchestrator =
     orchestratorContext &&
     buildHeadlessOrchestratorLaunch(ticketsRunScripts ? { ...lane, orchestratorPollActive: true } : lane, headlessOrchestratorEntries(entries), orchestratorChoice, orchestratorContext, picks.orchestratorMachine)
@@ -824,7 +830,7 @@ const launchHeadlessAutoRun = async (
       : undefined
   const leadOrchestrator =
     lead && buildHeadlessLeadOrchestratorLaunch(lead.choice, lead.context, lead.board, picks.orchestratorMachine)
-  return store.autoRunLaneHeadless(boardPath, lane.id, agent.id, picks.model, entries, useWorktrees, orchestrator, leadOrchestrator, scripts)
+  return store.autoRunLaneHeadless(boardPath, lane.id, agent.id, picks.model, entries, useWorktrees, orchestrator, leadOrchestrator, scripts, !startsNow)
 }
 
 const headlessOrchestratorChoice = (agent: Agent, picks: AutoRunPicks) => {
@@ -950,7 +956,7 @@ const launchTerminalAutoRun = async (
 
   <UiSettingsPanel v-if="uiDemoPanelOpen">
     <template #metrics>
-      <MetricsPanel :project-paths="[projectPath]" scope="board" inline />
+      <MetricsPanel :project-paths="[projectPath]" scope="board" />
     </template>
     <template #display>
       <DisplaySettings @filter-control-hidden="clearFilterOf" />

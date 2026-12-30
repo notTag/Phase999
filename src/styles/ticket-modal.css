@@ -291,6 +291,11 @@
   box-shadow: none;
 }
 
+.ticket-modal-actions-header button.secondary[aria-disabled='true']:hover {
+  border-color: var(--color-border);
+  background: var(--color-surface-raised);
+}
+
 .modal-actions > .ticket-modal-header-group button.secondary.kill-agent,
 .modal-actions > .ticket-modal-header-group button.secondary.kill-agent:not(:disabled):hover {
   border-color: var(--color-destructive);

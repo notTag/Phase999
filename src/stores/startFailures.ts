@@ -20,8 +20,11 @@ export interface FailedStartGroup {
 
 export type FailedStartLane = Omit<FailedStartGroup, 'starts'>
 
-export const withFailedStart = (groups: FailedStartGroup[], lane: FailedStartLane, start: FailedStart): FailedStartGroup[] => {
+const withoutPrefix = (text: string, prefix: string) => (text.startsWith(prefix) ? text.slice(prefix.length) : text)
+
+export const withFailedStart = (groups: FailedStartGroup[], lane: FailedStartLane, failedStart: FailedStart): FailedStartGroup[] => {
   const isSameLane = (group: FailedStartGroup) => group.laneKey === lane.laneKey && group.starter === lane.starter
+  const start = { ...failedStart, reason: withoutPrefix(failedStart.reason, `#${failedStart.number}: `) }
   if (!groups.some(isSameLane)) return [...groups, { ...lane, starts: [start] }]
   return groups.map((group) => {
     if (!isSameLane(group)) return group

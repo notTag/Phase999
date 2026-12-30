@@ -1,7 +1,10 @@
+import { watch } from 'vue'
+
 import { phase999Api } from '@/services/phase999Api'
 import { launchKey } from '@/shared/launchProblem'
-import { boardLaneById, isFullAuto, isHeld, skippedRunsNotice, splitRunnable, type Ticket } from '@/shared/projectTypes'
+import { boardLaneById, isFullAuto, isHeld, skippedRunsNotice, splitRunnable, type Ticket, type TicketAgentRun } from '@/shared/projectTypes'
 import type { QueuedTicket, StartQueueEntry, StartQueueEvent, StartReport } from '@/shared/startQueue'
+import type { LaunchFailure } from '@/stores/agentRuns'
 import type { ProjectsStore } from '@/stores/projects'
 
 export interface WaitingTicket extends QueuedTicket {
@@ -12,7 +15,22 @@ export interface QueuedStart extends WaitingTicket {
   entry: StartQueueEntry
   lastRunStartedAt: string | undefined
   needsFullAuto: boolean
-  start: (ticket: Ticket, onLaunched: () => void) => Promise<boolean>
+  start: (ticket: Ticket, onLaunched: () => void, onRunEnded: () => void) => Promise<boolean>
+}
+
+export interface HeadlessTurn {
+  prepareDirectory?: (run: TicketAgentRun) => Promise<string>
+  onSent: () => void
+  onNeverStarted: (failure: LaunchFailure) => void
+}
+
+export const hasLostConnection = (error: unknown): boolean => error instanceof TypeError
+
+export const killSettled = async (store: ProjectsStore, ticketId: string): Promise<void> => {
+  if (!store.agentKilling[ticketId]) return
+  await new Promise<void>((resolve) => {
+    watch(() => store.agentKilling[ticketId], () => resolve(), { once: true })
+  })
 }
 
 export interface JoinedStarts {
@@ -21,7 +39,7 @@ export interface JoinedStarts {
 }
 
 const queuedStarts = new Map<string, QueuedStart>()
-const turnsUnderWay = new Set<string>()
+const turnsUnderWay = new Map<string, QueuedStart>()
 
 const keyOf = ({ ticketId, laneId }: QueuedTicket) => launchKey(ticketId, laneId)
 
@@ -81,6 +99,12 @@ const startableTicket = (store: ProjectsStore, queued: QueuedStart): Ticket | un
   return hasNewerRun || hasLostFullAuto || isHeld(ticket, board) ? undefined : ticket
 }
 
+const reportRunEnd = (queued: QueuedStart) => {
+  const key = keyOf(queued)
+  const latestStart = queuedStarts.get(key) ?? turnsUnderWay.get(key) ?? queued
+  if (latestStart === queued) void reportStart(queued, 'ended')
+}
+
 const takeTurn = async (store: ProjectsStore, queued: QueuedStart): Promise<StartReport | undefined> => {
   const key = keyOf(queued)
   const isRefreshed = await store.refresh()
@@ -91,7 +115,8 @@ const takeTurn = async (store: ProjectsStore, queued: QueuedStart): Promise<Star
   if (!ticket) return 'ended'
   store.launching[key] = true
   try {
-    const hasStarted = await queued.start(ticket, () => void reportStart(queued, 'launched'))
+    const reportLaunched = () => void reportStart(queued, 'launched')
+    const hasStarted = await queued.start(ticket, reportLaunched, () => reportRunEnd(queued))
     return hasStarted ? undefined : 'ended'
   } finally {
     delete store.launching[key]
@@ -103,7 +128,7 @@ const answerTurn = async (store: ProjectsStore, ticket: QueuedTicket): Promise<v
   if (turnsUnderWay.has(key)) return
   const queued = queuedStarts.get(key)
   if (!queued) return void reportStart(ticket, 'ended')
-  turnsUnderWay.add(key)
+  turnsUnderWay.set(key, queued)
   const outcome = await takeTurn(store, queued).catch((): StartReport => 'ended')
   turnsUnderWay.delete(key)
   if (outcome) await reportStart(ticket, outcome)

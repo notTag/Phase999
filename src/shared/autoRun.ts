@@ -376,6 +376,7 @@ export interface HeadlessAutoRunEntry {
   sessionName?: string
   orchestratorFailedPrompt?: string
   machine?: string
+  rebuiltFor?: (ticket: Ticket) => HeadlessAutoRunEntry
 }
 
 export type HeadlessOrchestratorStatus = 'running' | 'failed' | 'stopped' | 'ended'
@@ -423,8 +424,8 @@ export interface AutoRunLaunchEntry {
 // built, so the agent is told which branch it is working on. Any older
 // worktree path is dropped from the prompt: the tab runs in the one main
 // returns, which for a ticket that already has one is the same path.
-const ticketAsAutoRun = (ticket: Ticket, useWorktrees: boolean) => {
-  const branchName = ticketBranchName(ticket)
+const ticketAsAutoRun = (ticket: Ticket, useWorktrees: boolean, queuedBranchName?: string) => {
+  const branchName = queuedBranchName ?? ticketBranchName(ticket)
   const ticketAsRun = useWorktrees ? { ...ticket, branchName, worktreePath: undefined } : ticket
   return { branchName, ticketAsRun }
 }
@@ -433,10 +434,11 @@ export const buildHeadlessAutoRunEntry = (
   ticket: Ticket,
   lane: SwimLane,
   context: TicketPromptContext,
-  useWorktrees: boolean
+  useWorktrees: boolean,
+  queuedEntry?: HeadlessAutoRunEntry
 ): HeadlessAutoRunEntry => {
-  const { branchName, ticketAsRun } = ticketAsAutoRun(ticket, useWorktrees)
-  const sessionName = ticketSessionName(ticket, lane)
+  const { branchName, ticketAsRun } = ticketAsAutoRun(ticket, useWorktrees, queuedEntry?.branchName)
+  const sessionName = queuedEntry?.sessionName ?? ticketSessionName(ticket, lane)
   const headlessContext = { ...context, headlessSessionName: sessionName }
   const prompt = ticketAgentPrompt(ticketAsRun, lane, headlessContext)
   if (!context.orchestratorName) return { ticket, prompt, branchName, sessionName }
@@ -460,9 +462,7 @@ export const buildAutoRunLaunch = (
   autoApprove?: boolean,
   queuedEntry?: AutoRunLaunchEntry
 ): AutoRunLaunchEntry => {
-  const queuedBranchName = queuedEntry?.launch.branchName
-  const ticketOnBranch = queuedBranchName ? { ...ticket, branchName: queuedBranchName } : ticket
-  const { branchName, ticketAsRun } = ticketAsAutoRun(ticketOnBranch, useWorktrees)
+  const { branchName, ticketAsRun } = ticketAsAutoRun(ticket, useWorktrees, queuedEntry?.launch.branchName)
   // Fresh per launch: the CLI refuses a session id that is already in use.
   const sessionId = queuedEntry ? queuedEntry.sessionId : newAgentSessionId(agent)
   const title = queuedEntry?.launch.title ?? ticketTabTitle(ticket, lane, sessionId)
@@ -520,7 +520,11 @@ export const skippedRunsNotice = (skipped: Ticket[], laneName: string): string |
 
 export const joinNotices = (...notices: (string | null)[]): string | null => {
   const shown = notices.filter((notice): notice is string => Boolean(notice))
-  return shown.length > 0 ? shown.join(' ') : null
+  if (shown.length === 0) return null
+  return shown.reduce((joined, notice) => {
+    const needsFullStop = notice.startsWith('Skipped ') && /[^.…]$/.test(joined)
+    return `${joined}${needsFullStop ? '.' : ''} ${notice}`
+  })
 }
 
 // Dragging a checked card carries every checked ticket the user can see;

@@ -305,7 +305,8 @@ export interface Phase999Bridge {
   prepareTicketWorktrees(
     path: string,
     tickets: TicketWorktreeRequest[],
-    remote?: RemoteTarget
+    remote?: RemoteTarget,
+    isFetched?: boolean
   ): Promise<{ worktreePaths: string[] }>
   runTicketAgent(
     path: string,

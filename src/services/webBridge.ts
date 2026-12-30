@@ -209,8 +209,8 @@ export const webBridge = {
   setRemoteRepoPath: (projectPath, machineRef, remotePath) =>
     invoke('machines:set-remote-path', { projectPath, machineRef, remotePath }),
   testMachine: (machineRef) => invoke('machines:test', machineRef),
-  prepareTicketWorktrees: (projectPath, tickets, remote) =>
-    invoke('lane:prepare-worktrees', { projectPath, tickets, ...remote }),
+  prepareTicketWorktrees: (projectPath, tickets, remote, isFetched) =>
+    invoke('lane:prepare-worktrees', { projectPath, tickets, ...remote, isFetched }),
   runTicketAgent: (projectPath, agentId, prompt, model, sessionId, cwd, remote, sessionName) =>
     invoke('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, sessionName, cwd, ...remote }),
   startBackgroundAgent: (projectPath, launch, remote) => invoke('agent:start-background', { projectPath, ...launch, ...remote }),

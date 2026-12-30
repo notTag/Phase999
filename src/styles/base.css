@@ -125,8 +125,7 @@ body {
 }
 
 /* Buttons pin height: 28px, so a wrapped label would spill out of the box. */
-.titlebar-actions > button,
-.titlebar-actions > .metrics-menu > button {
+.titlebar-actions > button {
   white-space: nowrap;
 }
 

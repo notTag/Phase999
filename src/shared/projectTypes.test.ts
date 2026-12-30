@@ -139,6 +139,7 @@ const RUNTIME_EXPORTS_BEFORE_SPLIT = [
   'sameRow',
   'SEEDED_CLOSING_LANE_IDS',
   'setChecklistItemDone',
+  'setLaneHeightWeights',
   'setLaneWidth',
   'shellQuote',
   'skippedRunsNotice',
