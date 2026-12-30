@@ -2256,3 +2256,16 @@ None
 
 - Can the `prd/clear` eval show that the new PRD rule works?
 	- Answer (Ticket Points agent, from `evals/fixtures.ts`): not with the rule only in the live lane prompt, because evals load the committed prompt file. The ticket's "For the PRD" section gives the PRD agent both ways to handle it
+
+## Ticket #416, PRD lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Where does the PRD rule live, the live lane prompt or the prompt file?
+	- Answer (PRD agent, from `evals/fixtures.ts` and `withAdditionalContext` in `src/shared/agents.ts`): the prompt file, with the lane prompt pointing to it. Evals load only the file, and agents get both texts either way
+- When does the live lane prompt change?
+	- Answer (PRD agent): after the pull request is merged and `main` is pulled in the main checkout, so it never points to a missing rule
