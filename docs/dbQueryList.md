@@ -10010,3 +10010,27 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), i
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
 ```
+
+## 2026-12-30 — ticket #424 In Development lane (session a4ee41a3)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` is the main checkout path, `<ticket>` is `584e38c4-d0ae-4329-85c8-cc4f6b041953`. No saved rule or lane prompt was changed.
+```sql
+SELECT global_agent_rules_json FROM projects WHERE path='<repo>';
+SELECT id, next_lane_id, agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND (agent_prompt LIKE '%dbQueryList%' OR id IN ('in-development','in-pr'));
+SELECT variables_json FROM projects WHERE path='<repo>';
+SELECT lane_id, updated_at, pull_request_url FROM tickets WHERE id='<ticket>';
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), pull_request_url='<pr url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' AND updated_at='<last read>' RETURNING number, lane_id, typeof(description), length(description);
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Test app (`bun run test-app`, a copy of the database in a temporary folder, deleted afterwards), through the app's own store: added one ticket, two global rules and two lane prompts to the throwaway `test-board`.
+```sql
+SELECT key, substr(value,1,80) FROM user_settings;
+SELECT path, name FROM projects;
+SELECT kind, path FROM user_paths;
+SELECT id, name, agent_runner, auto_run_terminal_id, auto_run_agent_id FROM swim_lanes WHERE project_path LIKE '%test-board';
+SELECT sql FROM sqlite_master WHERE name IN ('user_settings','users','tickets');
+SELECT name FROM pragma_table_info('swim_lanes');
+SELECT name FROM pragma_table_info('projects');
+```
