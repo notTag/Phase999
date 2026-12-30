@@ -10755,3 +10755,15 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), u
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='<points>' RETURNING number, lane_id;
 ```
+
+## 2026-12-30 — ticket #447 Product Requirements Document lane (session 0898d846)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `29df15bf-a94f-4a81-9ca5-721258d9ef57`, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`.
+```sql
+SELECT id, lane_id, move_to_lane_id, updated_at, length(description), typeof(description), instr(description,'## PRD'), instr(description,'## Design') FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=rtrim(description, char(10)) || '<PRD and Design sections>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND length(description)=4531 RETURNING number, lane_id, typeof(description), length(description);
+UPDATE tickets SET move_to_lane_id='<design>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='<design>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, move_to_lane_id;
+```
