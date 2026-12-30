@@ -11106,3 +11106,21 @@ SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='8e949f73-f138-4fe9-
 UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## Ticket #450, Product Requirements Document lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `e337d0f7-8336-4f28-816b-b5a1cf0e4d85`. The last five run after this entry was committed.
+```sql
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (402,449,450,451);
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=451;
+SELECT lane_id, updated_at, length(description) FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-development';
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT writefile('<scratchpad>/old.md', description) FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND description=CAST(readfile('<scratchpad>/old.md') AS TEXT) RETURNING number, lane_id, typeof(description), length(description);
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+Scratch databases, gone afterwards: SQLite in memory and Postgres in PGlite, each with the repo's schema, the `questions` table and its triggers from the PRD, plus the inserts, updates and deletes that tried them.
