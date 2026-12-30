@@ -9059,3 +9059,38 @@ SELECT description FROM tickets WHERE id='<ticket>';
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description), length(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #425 Ticket Points lane (session 846a32dc)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `ca5115b6-1c66-4e44-8531-56cd5603805e`, `<split>` = `e33ac325-89d1-4a77-917a-c66b3d130084` (#440).
+```sql
+.schema tickets
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, labels_json, checklist_json, agent_run_json, full_auto, move_to_lane_id, move_on_complete, move_rules, next_lane_rules_json, waits_for_json FROM tickets WHERE id='<ticket>';
+SELECT agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT number, title, lane_id, labels_json, substr(description, instr(lower(description),'token')-300, 600) FROM tickets WHERE project_path='<repo>' AND lower(description) LIKE '%tokens%' AND lower(description) LIKE '%point%' ORDER BY number DESC LIMIT 5;
+SELECT number, lane_id, waits_for_json, branch_name, worktree_path, agent_run_json IS NOT NULL, description FROM tickets WHERE project_path='<repo>' AND number=403;
+SELECT number, lane_id, waits_for_json, substr(description,1,900) FROM tickets WHERE project_path='<repo>' AND number IN (435,436);
+SELECT number, title, lane_id FROM tickets WHERE project_path='<repo>' AND number>436;
+SELECT t.number, substr(t.title,1,50), v.lane_id, round((julianday(v.left_at)-julianday(v.entered_at))*1440), substr(t.description, instr(t.description,'- Points:'),24) FROM ticket_lane_visits v JOIN tickets t ON t.id=v.ticket_id WHERE t.project_path='<repo>' AND v.lane_id IN ('in-development','in-pr') AND instr(t.description,'- Points:')>0 AND v.left_at IS NOT NULL ORDER BY t.number DESC LIMIT 40;
+SELECT number, title, lane_id FROM tickets WHERE project_path='<repo>' AND (title LIKE '%propos%' OR title LIKE '%marker%' OR title LIKE '%badge%');
+SELECT max(number) FROM tickets WHERE project_path='<repo>';
+SELECT length(description), updated_at FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+-- First try, for number 439 only. Another agent had taken 439, so neither statement changed a row
+BEGIN IMMEDIATE;
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) SELECT '<split>','<repo>','idea',439,'Mark lanes on the board that have a prompt change waiting',CAST(readfile('<scratchpad>/child.md') AS TEXT),'<now>' WHERE (SELECT MAX(number) FROM tickets WHERE project_path='<repo>')=438;
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc-new.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND updated_at='2026-12-30T06:02:40.000Z' AND EXISTS (SELECT 1 FROM tickets WHERE id='<split>');
+COMMIT;
+SELECT number, lane_id, typeof(description), length(description), updated_at FROM tickets WHERE project_path='<repo>' AND number IN (425,439);
+SELECT id, number, title, created_at, lane_id, length(description), quote(updated_at) FROM tickets WHERE project_path='<repo>' AND number>=438 OR id='<ticket>';
+SELECT description FROM tickets WHERE number=439 AND project_path='<repo>';
+-- Second try, applied
+BEGIN IMMEDIATE;
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) SELECT '<split>','<repo>','idea',MAX(number)+1,'Mark lanes on the board that have a prompt change waiting',CAST(readfile('<scratchpad>/child.md') AS TEXT),'<now>' FROM tickets WHERE project_path='<repo>';
+UPDATE tickets SET description=replace(CAST(readfile('<scratchpad>/desc-new.md') AS TEXT),'#439','#'||(SELECT number FROM tickets WHERE id='<split>')), updated_at='<now>' WHERE id='<ticket>' AND updated_at='2026-12-30T06:02:40.000Z';
+COMMIT;
+SELECT id, number, title, lane_id, typeof(description), length(description), updated_at, instr(description,'#439') FROM tickets WHERE id IN ('<split>','<ticket>');
+SELECT substr(description, instr(description,'- Split: yes'),70) FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;  -- after each try
+```

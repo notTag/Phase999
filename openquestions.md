@@ -2251,3 +2251,14 @@ None
 	- Answer (Idea agent): no. It is a repo file, so a pull request can change it directly
 - What happens to a dismissed proposal whose file changes later?
 	- Answer (Idea agent, assumed): it shows again
+
+## Ticket #425, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Can this ticket be split?
+	- Answer (Ticket Points agent): yes. The board marker is now #440, 2 points, and waits for this ticket to merge. The rest stays together at 3 points: a diff without accept, or accept without the outdated check, isn't safe or useful alone
