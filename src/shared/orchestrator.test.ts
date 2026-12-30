@@ -340,6 +340,7 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
         ORCHESTRATOR_PROMPT_TOKENS.nextLaneId,
         ORCHESTRATOR_PROMPT_TOKENS.machine,
         ORCHESTRATOR_PROMPT_TOKENS.databasePath,
+        ORCHESTRATOR_PROMPT_TOKENS.notesFolder,
         ORCHESTRATOR_PROMPT_TOKENS.orchestratorName,
         ORCHESTRATOR_PROMPT_TOKENS.ticketIds
       ]

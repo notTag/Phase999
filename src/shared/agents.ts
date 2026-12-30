@@ -178,6 +178,7 @@ export const agentForTicket = (ticket: Ticket, agents: Agent[]): Agent => findAg
 export interface TicketTracker {
   databasePath?: string
   cliPath?: string
+  notesRoot?: string
 }
 
 export interface TicketPromptContext extends TicketTracker {
@@ -416,6 +417,26 @@ export const NEXT_LANE_TOKENS = {
 
 type NextLaneTokenValues = Record<keyof typeof NEXT_LANE_TOKENS, string>
 
+export const NOTES_FOLDER_TOKENS = {
+  notesFolder: '{{notes_folder}}'
+} as const
+
+const AGENT_PROMPT_TOKENS = { ...NEXT_LANE_TOKENS, ...NOTES_FOLDER_TOKENS } as const
+
+type AgentPromptTokenValues = Record<keyof typeof AGENT_PROMPT_TOKENS, string>
+
+const NOTES_FOLDER_ON_ANOTHER_MACHINE = "<notes folder is on another machine: don't write this file>"
+const NOTES_FOLDER_UNKNOWN = "<notes folder is not known: don't write this file>"
+
+export const notesFolderReference = (notesRoot: string | undefined, projectPath: string | undefined, runsOnAnotherMachine: boolean): string => {
+  if (runsOnAnotherMachine) return NOTES_FOLDER_ON_ANOTHER_MACHINE
+  if (!notesRoot || !projectPath) return NOTES_FOLDER_UNKNOWN
+  return `${notesRoot}${projectPath}`
+}
+
+export const notesFolderMeaning = (reader: string): string =>
+  `the project's notes folder, outside the repo (a message instead if the ${reader} runs on another machine). Put quotes around it`
+
 const NO_NEXT_LANE = 'none'
 
 export const nextLaneTokenValues = (nextLaneId: string | undefined, lanes: SwimLane[] | undefined): NextLaneTokenValues => {
@@ -424,14 +445,15 @@ export const nextLaneTokenValues = (nextLaneId: string | undefined, lanes: SwimL
   return { nextLane: nextLane?.name ?? nextLaneId, nextLaneId }
 }
 
-const AGENT_TOKEN_MEANINGS: NextLaneTokenValues = {
+const AGENT_TOKEN_MEANINGS: AgentPromptTokenValues = {
   nextLane: "the ticket's Next Lane name (none if unset)",
-  nextLaneId: "the ticket's Next Lane id (none if unset)"
+  nextLaneId: "the ticket's Next Lane id (none if unset)",
+  notesFolder: notesFolderMeaning('agent')
 }
 
 export const agentPromptTokenHelp = (): string => {
-  const tokenKeys = Object.keys(NEXT_LANE_TOKENS) as (keyof typeof NEXT_LANE_TOKENS)[]
-  const tokenLines = tokenKeys.map((key) => `${NEXT_LANE_TOKENS[key]}: ${AGENT_TOKEN_MEANINGS[key]}`)
+  const tokenKeys = Object.keys(AGENT_PROMPT_TOKENS) as (keyof typeof AGENT_PROMPT_TOKENS)[]
+  const tokenLines = tokenKeys.map((key) => `${AGENT_PROMPT_TOKENS[key]}: ${AGENT_TOKEN_MEANINGS[key]}`)
   return ['Variables:', ...tokenLines, 'Ticket details are added automatically.'].join('\n')
 }
 
@@ -483,13 +505,16 @@ export const filledMarkdownContext = <Key extends string>(
 export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext = {}): string => {
   const { variables } = context
   const nextLaneId = effectiveNextLaneId(ticket, lane)
-  const nextLaneValues = nextLaneTokenValues(nextLaneId, context.lanes)
+  const tokenValues: AgentPromptTokenValues = {
+    ...nextLaneTokenValues(nextLaneId, context.lanes),
+    notesFolder: notesFolderReference(context.notesRoot, context.projectPath, Boolean(context.remoteHost))
+  }
   const promptWithGlobalRules = withGlobalRules(context.globalAgentRules, lane.agentPrompt)
   const promptWithLiveDatabase = withDatabasePathReplaced(promptWithGlobalRules, trackerDatabaseReference(context))
-  const lanePrompt = fillTokens(promptWithLiveDatabase, NEXT_LANE_TOKENS, nextLaneValues, variables)
+  const lanePrompt = fillTokens(promptWithLiveDatabase, AGENT_PROMPT_TOKENS, tokenValues, variables)
   const agentFileContext = context.agentFileContext
   const isOldAgentCopy = agentFileContext !== undefined && isAppWrittenAgentCopy(agentFileContext.content, lane)
-  const filledAgentFileContext = filledMarkdownContext(agentFileContext, NEXT_LANE_TOKENS, nextLaneValues, variables)
+  const filledAgentFileContext = filledMarkdownContext(agentFileContext, AGENT_PROMPT_TOKENS, tokenValues, variables)
   const laneFileContext = isOldAgentCopy ? '' : additionalContextBlock(filledAgentFileContext)
   const remoteHost = context.remoteHost
   const isLocal = !remoteHost
@@ -500,7 +525,7 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const localFullAutoInstruction = context.headlessSessionName ? HEADLESS_FULL_AUTO_INSTRUCTION : FULL_AUTO_INSTRUCTION
   const fullAutoInstruction = isLocal ? localFullAutoInstruction : REMOTE_FULL_AUTO_INSTRUCTION
   const fullAuto = isFullAuto(ticket, lane) ? fullAutoInstruction : ''
-  const nextLaneRules = nextLaneRulesInstruction(ticket, lane, context, nextLaneValues.nextLane)
+  const nextLaneRules = nextLaneRulesInstruction(ticket, lane, context, tokenValues.nextLane)
   const sharesOrchestratorMachine = remoteHost === context.orchestratorHost
   const sessionIdentity = sharesOrchestratorMachine ? sessionIdentityInstruction(ticket, context) : ''
   const remoteNotice = placementNotice(remoteHost, context.orchestratorHost)

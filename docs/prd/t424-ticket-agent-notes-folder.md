@@ -41,16 +41,19 @@ A ticket agent whose worktree is gone moves to the main checkout and appends to 
 - Saving a board variable named `notes_folder` is refused with the existing "the app already uses the name" message
 
 ### Rules for this board (live database)
+**Hold: no agent, in any lane, changes these until the user has approved the exact old and new text.** Start from each rule as it is saved at that time.
+
 1. Global agent rules: replace the two query log rules with one
 	> Record every DB query (SELECT, INSERT, UPDATE, DELETE) in "{{notes_folder}}/dbQueryList.md" (create it and its folder if missing). Only append, in one write per entry, with the ticket number in the heading: other agents write to it too. Never edit docs/dbQueryList.md in the repo.
-2. Global agent rules: replace the open questions rule
-	> Record all open questions and answers (if available) in openquestions.md at the root of your worktree (create it if missing). If you have no worktree, or it is gone, use "{{notes_folder}}/openquestions.md" instead and change only your own entries. Never leave an edit to a tracked file in the main checkout.
+2. Global agent rules: in the open questions rule, change only where the file is. #417 rewords the same rule, so keep its wording. With #417's text saved, the result is
+	> Record a question in openquestions.md at the root of your worktree (create it if it does not exist already) only when the user has to answer it. Anything only the user can answer is a question, even if you carry on with a default. If you can settle it yourself from the ticket, the code or a test, it is a decision: add one line with the reason under "## Decisions" in the ticket's PRD, or in the ticket description if it has no PRD. When a question is answered, move it to Answered and start the answer with "Answer (user):" or "Answer (<lane> agent):". If you have no question for the user, add nothing to the file. If you have no worktree, or it is gone, use "{{notes_folder}}/openquestions.md" instead and change only your own entries. Never leave an edit to a tracked file in the main checkout.
 3. Lane prompts `prd`, `in-development` and `in-pr`: remove the query log line. The global rule covers every lane
 
 ### Order
 1. In Development ships the token. It does not touch the live rules
 2. The release with the token is installed and running
-3. The Release lane's agent saves the rule changes and checks one real launch prompt. If it stops before the new version runs, it leaves this step on the ticket as not done
+3. The user approves the exact old and new text
+4. The Release lane's agent saves the rule changes and checks one real launch prompt. If it stops before the new version runs or before the approval, it leaves this step on the ticket as not done
 
 Saved earlier, agents would get a literal `{{notes_folder}}`.
 
@@ -86,3 +89,10 @@ Saved earlier, agents would get a literal `{{notes_folder}}`.
 - Get the folder from the main process beside `databasePath`, not from `$HOME` in shared code: the app's data folder can differ
 - Tests: token filled in all three places, both backends, another machine, reserved name, and the prompt snapshots in `evals/static`
 - Rule changes: back up the database first, one row each, then `PRAGMA integrity_check`
+
+## Decisions
+- When the app could not say where its data is, the token becomes `<notes folder is not known: don't write this file>`, not a guess built from `$HOME` (In Development agent, from the note above)
+- The Lead orchestrator's prompt does not fill the token: it fills only the board's variables today, and its prompt is out of scope (In Development agent, from `leadOrchestratorPrompt`)
+
+## Open questions
+- May this board's saved rules be changed to the text under "Rules for this board"? Recommended: yes, once the release with the token is installed

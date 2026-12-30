@@ -3023,3 +3023,14 @@ None
 	- Answer (Design agent): Stitch timed out and saved no screen, as on earlier tickets
 - Where does the new line go in the orchestrator tip?
 	- Answer (Design agent): right after `{{project_name}}`. The tip is over 1,000px tall and does not scroll, so a last line could be cut off
+
+## Ticket #424, In Development lane, 2026-12-30
+
+### Open
+
+- May this board's saved rules be changed to the text under "Rules for this board" in `docs/prd/t424-ticket-agent-notes-folder.md`? Recommended: yes, once the release with the token is installed
+
+### Answered
+
+- Rule 2 in the PRD would have undone #417's wording of the same rule. Which wording stays?
+	- Answer (Lead orchestrator, relayed by the In Development orchestrator): #417's. #424 changes only where the file is
