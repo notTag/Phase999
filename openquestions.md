@@ -3009,3 +3009,15 @@ None
 	- Answer (PRD agent, from `evals/fixtures.ts` and `withAdditionalContext` in `src/shared/agents.ts`): the prompt file, with the lane prompt pointing to it. Evals load only the file, and agents get both texts either way
 - When does the live lane prompt change?
 	- Answer (PRD agent): after the pull request is merged and `main` is pulled in the main checkout, so it never points to a missing rule
+
+## Ticket #416, In Development lane, 2026-12-30
+
+### Open
+
+- Does the user approve the new wording of the saved PRD lane prompt? The Lead Orchestrator is asking. Until then nobody writes it
+- Is it fine that the rule often picks "Needed" for a small ticket? The Cmd+N eval ticket got "Not needed" in 4 of 9 runs, never with Full auto on. Agents counted unmentioned edge cases as open choices
+
+### Answered
+
+- Do evals read only the committed prompt file, as the PRD said?
+	- Answer (In Development agent, from `evals/lanePrompts.ts`): no longer. They read the lane prompt from the live board and the file from the branch being tested

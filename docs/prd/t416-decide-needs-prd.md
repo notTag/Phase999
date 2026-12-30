@@ -33,7 +33,7 @@ Whether a PRD is required is never a question for the user. What the ticket want
 ## Decision: the rule lives in the prompt file
 The rule goes in `SwimlaneAgentPrompt/PRD/AgentPrompt.md`, and the live lane prompt points to it. This replaces the Idea lane's plan, which had it the other way round.
 
-- Evals load only the committed file (`evals/fixtures.ts`), so a rule in the live prompt would never be tested
+- Evals read this file from the branch being tested and the lane prompt from the live board, so a rule in the file can be tested before it merges
 - The file's change shows up in the pull request and the snapshot, and has git history
 - Agents get both texts either way: the app adds the file after the lane prompt, and never writes the lane prompt over it
 
@@ -56,6 +56,8 @@ Replace the first line of `SwimlaneAgentPrompt/PRD/AgentPrompt.md` with this. Le
 Update `evals/static/__snapshots__/snapshots.test.ts.snap`. Only the four `assembled prompt: prd` entries should change.
 
 ### 3. Live lane prompt, a database write after the merge
+**On hold: Don't write the saved PRD lane prompt until the user approves the wording.** This applies to every lane, Merge Request Review and Release included.
+
 In `swim_lanes.agent_prompt`, lane `prd`, replace the line "Determine if a Product Requirements Document is required for the feature." with:
 
 ```
@@ -85,15 +87,15 @@ Agents already running keep the prompt they started with.
 - "Needed" side: no eval case covers it. Check the next real PRD ticket after change 3
 
 ## Known effect on evals
+- The Cmd+N ticket got "Not needed" in 4 of 9 runs, and in none of the 4 with Full auto on. Agents counted edge cases the ticket doesn't mention, such as a modal already being open, as open choices. The rule errs towards writing a PRD
 - The judge's rubric for `prd/clear` asks for a full PRD, so with the judge on, the case should start failing once agents skip the PRD. #432 changes that rubric. Merge #432 with this ticket or right after it
-- `evals/behavioral/sync.eval.test.ts` expects the file and the live lane prompt to be identical. They already differ, so its PRD check should fail before and after this ticket (read from the code, not run)
 
 ## Out of scope
 - App code, database fields, card badges
 - The Design rule and the Next Lane rules (#354)
 - Cleaning up old entries in `openquestions.md`
 - The same rule on other boards
-- Eval cases (#432) and the sync check
+- Eval cases (#432)
 
 ## PRD
 Needed. The ticket left open where the rule should live, and that decides whether evals can test it.
