@@ -132,3 +132,10 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 
 - Should Ticket Points agents fill in the field themselves?
 	- Answer (user, relayed by the Lead Orchestrator): yes, through `--story-points` on both ticket CLIs. The new lane prompt line is in PR #425; the saved prompt is unchanged
+
+
+## Ticket #424, In Development lane, 2026-12-30
+
+### Open
+
+- May this board's saved rules be changed to the text under "Rules for this board" in `docs/prd/t424-ticket-agent-notes-folder.md`? Recommended: yes, once the release with the token is installed

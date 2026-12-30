@@ -21,11 +21,17 @@ describe('ticket tracker for prompts (#342)', () => {
   const apiAt = (url: string, cliPath = '/bin/echo') => ({ backend: 'api' as const, url, cliPath })
 
   it('is the database file on SQLite', () => {
-    expect(ticketTrackerOf({ backend: 'sqlite' }, folder)).toEqual({ databasePath: path.join(folder, 'phase999.sqlite') })
+    expect(ticketTrackerOf({ backend: 'sqlite' }, folder)).toEqual({
+      databasePath: path.join(folder, 'phase999.sqlite'),
+      notesRoot: path.join(folder, 'orchestrator-notes')
+    })
   })
 
   it('is the configured CLI, and no database, when the CLI finds the server by itself', () => {
-    expect(ticketTrackerOf(apiAt('http://127.0.0.1:7338'), LIVE_USER_DATA)).toEqual({ cliPath: '/bin/echo' })
+    expect(ticketTrackerOf(apiAt('http://127.0.0.1:7338'), LIVE_USER_DATA)).toEqual({
+      cliPath: '/bin/echo',
+      notesRoot: path.join(LIVE_USER_DATA, 'orchestrator-notes')
+    })
   })
 
   it('is a launcher that carries the port and data folder when they are not the defaults', () => {

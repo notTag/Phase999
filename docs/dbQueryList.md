@@ -10308,3 +10308,129 @@ SELECT lane_id, description FROM tickets;
 SELECT project_path, agent_file_path, substr(agent_prompt,1,300) FROM swim_lanes WHERE id='prd' AND project_path LIKE '%electron-app';
 SELECT path, name FROM projects;
 ```
+
+## 2026-12-30 — ticket #424 Idea lane (session e4855353)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` is the main checkout path, `<ticket>` is `584e38c4-d0ae-4329-85c8-cc4f6b041953`.
+```sql
+SELECT sql FROM sqlite_master WHERE name IN ('tickets','swim_lanes');
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title, branch_name, worktree_path, labels_json, checklist_json, length(description), updated_at FROM tickets WHERE project_path='<repo>' AND number IN (424,370,401,375,397);
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=370;
+SELECT m.name, p.name FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type='table' AND p.name LIKE '%rules%';
+SELECT name, instr(agent_prompt,'dbQueryList')>0, instr(agent_prompt,'openquestions')>0, auto_run_worktrees, agent_file_path FROM swim_lanes WHERE project_path='<repo>';
+SELECT agent_run_json, worktree_path, pull_request_state FROM tickets WHERE id='be4b255c-c264-4484-8749-2b426d022dcb';
+SELECT global_agent_rules_json, global_orchestrator_rules_json FROM projects WHERE path='<repo>';
+SELECT agent_prompt, current_agent_orchestrator_prompt FROM swim_lanes WHERE id='in-dev' AND project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT lane_id, updated_at, description FROM tickets WHERE project_path='<repo>' AND number=401;
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["bug"]', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND updated_at='<last read>' RETURNING number, typeof(description), length(description), labels_json, updated_at;
+UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND description=CAST(readfile('<scratchpad>/desc.md') AS TEXT) RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-30 — ticket #424 Ticket Points lane (session de6e8739)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` is the main checkout path, `<ticket>` is `584e38c4-d0ae-4329-85c8-cc4f6b041953`.
+```sql
+.schema tickets
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT number, lane_id, labels_json, updated_at FROM tickets WHERE project_path='<repo>' AND (number=424 OR labels_json LIKE '%oint%') ORDER BY number DESC LIMIT 15;
+SELECT number, substr(description, max(1,instr(lower(description),'token')-300), 500) FROM tickets WHERE project_path='<repo>' AND description LIKE '%stimated tokens%' ORDER BY number DESC LIMIT 4;
+SELECT move_rules, move_to_lane_id, full_auto, next_lane_rules_json FROM tickets WHERE project_path='<repo>' AND number=424;
+SELECT number, lane_id, description FROM tickets WHERE project_path='<repo>' AND (description LIKE '%fibo%' OR description LIKE '%points%' OR description LIKE '%tokens%') ORDER BY updated_at DESC LIMIT 40;
+SELECT global_agent_rules_json, global_orchestrator_rules_json FROM projects WHERE path='<repo>';
+SELECT substr(description, instr(description,'## Estimate'), 1500) FROM tickets WHERE project_path='<repo>' AND number=403;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%dirty%' OR title LIKE '%uncommitted%' OR title LIKE '%release dialog%' OR title LIKE '%query log%' OR title LIKE '%notes%') ORDER BY number;
+SELECT substr(description,1,2500) FROM tickets WHERE project_path='<repo>' AND number=435;
+SELECT labels_json, branch_name, worktree_path, assignee_id, machine, full_auto FROM tickets WHERE project_path='<repo>' AND number=435;
+SELECT MAX(number) FROM tickets WHERE project_path='<repo>';
+SELECT agent_run_json FROM tickets WHERE project_path='<repo>' AND number=397;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+SELECT updated_at, lane_id FROM tickets WHERE id='<ticket>';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) SELECT '<uuid>','<repo>','idea',COALESCE(MAX(number),0)+1,'Release dialog names the agent run that left main dirty',CAST(readfile('<scratchpad>/new.md') AS TEXT),'<now>' FROM tickets WHERE project_path='<repo>' RETURNING number, id, lane_id;  -- #439
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND updated_at='<last read>' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+```
+
+## 2026-12-30 — ticket #424 Product Requirements Document lane (session b47425fb)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` is the main checkout path, `<ticket>` is `584e38c4-d0ae-4329-85c8-cc4f6b041953`.
+```sql
+SELECT id, lane_id, move_to_lane_id, updated_at, length(description) FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT global_agent_rules_json FROM projects WHERE path='<repo>';
+SELECT number, lane_id, description FROM tickets WHERE project_path='<repo>' AND number IN (370,439);
+SELECT id, instr(agent_prompt,'dbQueryList')>0, instr(agent_prompt,'openquestions')>0, instr(current_agent_orchestrator_prompt,'orchestrator-notes')>0 FROM swim_lanes WHERE project_path='<repo>';
+SELECT global_orchestrator_rules_json FROM projects WHERE path='<repo>';
+SELECT id, agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND instr(agent_prompt,'dbQueryList')>0;
+SELECT path, machine_id FROM projects;  -- failed: no such column
+SELECT p.path FROM projects p WHERE p.global_agent_rules_json LIKE '%dbQueryList%';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND updated_at='<last read>' RETURNING number, lane_id, typeof(description), length(description);
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, move_to_lane_id;
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-30 — ticket #424 Design lane (session 2b0dab64)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` is the main checkout path, `<ticket>` is `584e38c4-d0ae-4329-85c8-cc4f6b041953`.
+```sql
+SELECT id, lane_id, title FROM tickets WHERE project_path='<repo>' AND number=424;
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name, type FROM pragma_table_info('tickets');
+SELECT number, substr(images_json,1,400) FROM tickets WHERE images_json LIKE '%Design %' ORDER BY updated_at DESC LIMIT 4;
+SELECT images_json, next_lane_rules_json, move_to_lane_id, hold_lane_id, move_rules FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%tooltip%' OR title LIKE '% tip%' OR title LIKE '%ⓘ%' OR description LIKE '%tooltip-bubble%') ORDER BY number;
+SELECT updated_at, lane_id, images_json, move_to_lane_id, length(description), full_auto FROM tickets WHERE id='<ticket>';
+SELECT id, next_lane_id FROM swim_lanes WHERE id='85cbe823-60ff-4ab2-9268-6e025800da00' AND project_path='<repo>';
+SELECT substr(description,1,1200) FROM tickets WHERE project_path='<repo>' AND number=138;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), images_json=json_array('<attachments>/Design 1.png'), updated_at='<now>' WHERE id='<ticket>' AND updated_at='<last read>' AND images_json IS NULL RETURNING number, lane_id, typeof(description), length(description), images_json;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+```
+
+## 2026-12-30 — ticket #424 In Development lane (session a4ee41a3)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` is the main checkout path, `<ticket>` is `584e38c4-d0ae-4329-85c8-cc4f6b041953`. No saved rule or lane prompt was changed.
+```sql
+SELECT global_agent_rules_json FROM projects WHERE path='<repo>';
+SELECT id, next_lane_id, agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND (agent_prompt LIKE '%dbQueryList%' OR id IN ('in-development','in-pr'));
+SELECT variables_json FROM projects WHERE path='<repo>';
+SELECT lane_id, updated_at, pull_request_url FROM tickets WHERE id='<ticket>';
+SELECT lane_id, description FROM tickets WHERE project_path='<repo>' AND number=439;
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), pull_request_url='<pr url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' AND updated_at='<last read>' RETURNING number, lane_id, typeof(description), length(description);
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Test app (`bun run test-app`, a copy of the database in a temporary folder, deleted afterwards), through the app's own store: added one ticket, two global rules and two lane prompts to the throwaway `test-board`.
+```sql
+SELECT key, substr(value,1,80) FROM user_settings;
+SELECT path, name FROM projects;
+SELECT kind, path FROM user_paths;
+SELECT id, name, agent_runner, auto_run_terminal_id, auto_run_agent_id FROM swim_lanes WHERE project_path LIKE '%test-board';
+SELECT sql FROM sqlite_master WHERE name IN ('user_settings','users','tickets');
+SELECT name FROM pragma_table_info('swim_lanes');
+SELECT name FROM pragma_table_info('projects');
+```
+
+## 2026-12-30 — ticket #424 Merge Request Review lane (session 37303678)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` is the main checkout path, `<ticket>` is `584e38c4-d0ae-4329-85c8-cc4f6b041953`. No saved rule or lane prompt was changed. The last three run around the merge.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=424;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT global_agent_rules_json FROM projects WHERE path='<repo>';
+SELECT id, agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND (instr(agent_prompt,'dbQueryList')>0 OR instr(agent_prompt,'openquestions')>0 OR id='in-pr');
+SELECT count(*), sum(variables_json IS NOT NULL AND variables_json <> '[]'), sum(lower(variables_json) LIKE '%notes_folder%') FROM projects;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+SELECT updated_at, lane_id, pull_request_url FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' AND updated_at='<last read>' RETURNING number, lane_id, typeof(description), length(description);
+SELECT agent_run_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Test app (`bun run test-app`, a copy of the database in a temporary folder, deleted afterwards): one refused variable save, nothing written.
