@@ -11092,3 +11092,22 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## Ticket #452, Ticket Points lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `de1abcfb-cf24-4ae5-bf85-353129bf7a5a`, `<lane>` = `8e949f73-f138-4fe9-a3a2-586eec8bc9e0`. The move runs after this entry was committed.
+```sql
+PRAGMA table_info(tickets);
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title, updated_at, length(description) FROM tickets WHERE project_path='<repo>' AND (number IN (446,86) OR number BETWEEN 447 AND 456);
+SELECT number, lane_id, full_auto, move_to_lane_id, move_on_complete, move_rules, ready_lane_id, next_lane_rules_json, waits_for_json, hold_lane_id, updated_at FROM tickets WHERE project_path='<repo>' AND number IN (452,453,454,455,456);
+SELECT '#'||number, substr(description, instr(description,'## Estimate'), 700) FROM tickets WHERE project_path='<repo>' AND number IN (453,454,455,456);
+PRAGMA table_info(swim_lanes);
+SELECT name, next_lane_id, next_lane_rules_json, full_auto, agent_file_path, agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='<lane>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='<lane>' AND updated_at='<last read>' RETURNING number, lane_id, typeof(description), length(description), instr(description,'Points: 2 (under 1 hour');
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='<lane>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
