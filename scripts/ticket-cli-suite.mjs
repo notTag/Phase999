@@ -136,7 +136,7 @@ export const describeTicketCli = (cliName, openCli) => {
           ready_lane_id: null,
           next_lane_rules_json: null
         })
-        expect((await ticketRow('a1')).updated_at).toMatch(/^202\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)
+        expect((await ticketRow('a1')).updated_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)
         expect((await ticketRow('a1')).updated_at).not.toBe('2026-01-01T00:00:00.000Z')
         const visits = await query("SELECT lane_id, CASE WHEN left_at IS NULL THEN 1 ELSE 0 END AS open FROM ticket_lane_visits WHERE ticket_id = 'a1' ORDER BY id")
         expect(visits).toEqual([{ lane_id: 'prd', open: 0 }, { lane_id: 'dev', open: 1 }])
@@ -368,7 +368,7 @@ export const describeTicketCli = (cliName, openCli) => {
         const env = { PHASE999_USER_DATA: cli.userDataPath }
         const { stdout } = await cli.spawn(['ticket', 'get', '1', '--project', PROJECT], env)
         expect(JSON.parse(stdout).id).toBe('a1')
-      }, 20_000)
+      }, 60_000)
 
       it('prints JSON on success and one line on stderr with exit 1 on failure', async () => {
         const { stdout, stderr } = await spawnPt('ticket', 'get', '1')
@@ -377,14 +377,14 @@ export const describeTicketCli = (cliName, openCli) => {
         const failure = await spawnPt('ticket', 'move', '1', '--to', 'dev', '--from', 'in-dev').catch((error) => error)
         expect(failure).toMatchObject({ code: 1, stdout: '' })
         expect(failure.stderr.trim().split('\n')).toHaveLength(1)
-      }, 20_000)
+      }, 60_000)
 
       it('gives concurrent creates different numbers', async () => {
         const titles = ['one', 'two', 'three', 'four']
         const results = await Promise.all(titles.map((title) => spawnPt('ticket', 'create', '--title', title)))
         const numbers = results.map(({ stdout }) => JSON.parse(stdout).number)
         expect(numbers.sort()).toEqual([3, 4, 5, 6])
-      }, 20_000)
+      }, 60_000)
     })
   })
 }

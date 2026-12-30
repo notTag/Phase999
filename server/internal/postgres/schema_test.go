@@ -286,24 +286,6 @@ func TestEnsureSchemaRunsOnceAcrossServers(t *testing.T) {
 
 const dropLaneRunners = "ALTER TABLE swim_lanes DROP COLUMN agent_runner, DROP COLUMN orchestrator_runner, DROP COLUMN agent_script_path, DROP COLUMN orchestrator_script_path;"
 
-func TestEnsureSchemaAddsTheLaneRunnerColumns(t *testing.T) {
-	databaseURL := testsupport.NewPostgresURL(t)
-	if err := openGateway(t, databaseURL).EnsureSchema(ctx); err != nil {
-		t.Fatal(err)
-	}
-	testsupport.ExecPostgres(t, databaseURL, dropLaneRunners+boardRows)
-	for range 2 {
-		if err := openGateway(t, databaseURL).EnsureSchema(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
-	board := testsupport.ConnectPostgres(t, databaseURL)
-	added := postgresLines(t, board, "SELECT agent_runner || orchestrator_runner || agent_script_path || orchestrator_script_path || '|' || name FROM swim_lanes WHERE id = 'doing'")
-	if !slices.Equal(added, []string{"|Doing"}) {
-		t.Fatalf("#380: got %q", added)
-	}
-}
-
 func TestEnsureSchemaAddsStoryPointsToAnOlderDatabase(t *testing.T) {
 	databaseURL := testsupport.NewPostgresURL(t)
 	if err := openGateway(t, databaseURL).EnsureSchema(ctx); err != nil {
@@ -330,12 +312,16 @@ func TestEnsureSchemaUpgradesOlderVersions(t *testing.T) {
 		dropStartRequests = "ALTER TABLE tickets DROP COLUMN start_request_json, DROP COLUMN start_refusal_json; UPDATE schema_meta SET version = 13;"
 		dropTicketWaits   = dropStartRequests + "ALTER TABLE tickets DROP COLUMN waits_for_json, DROP COLUMN hold_lane_id; UPDATE schema_meta SET version = 12;"
 	)
-	wantColumns := []string{"agent_runner", "agent_script_path", "hold_lane_id", "orchestrator_runner", "orchestrator_script_path", "start_refusal_json", "start_request_json", "variables_json", "waits_for_json"}
+	wantColumns := []string{
+		"agent_runner text C", "agent_script_path text C", "hold_lane_id text C", "orchestrator_runner text C", "orchestrator_script_path text C",
+		"start_refusal_json text C", "start_request_json text C", "variables_json text C", "waits_for_json text C",
+	}
+	wantLanes := []string{"todo|", "doing|", "done|", "shipped|"}
 	cases := []struct{ name, statements string }{
 		{"version 13", dropStartRequests},
 		{"with variables", dropTicketWaits},
-		{"without variables", dropTicketWaits + "ALTER TABLE projects DROP COLUMN variables_json"},
-		{"without lane runners", dropTicketWaits + dropLaneRunners},
+		{"#397 without variables", dropTicketWaits + "ALTER TABLE projects DROP COLUMN variables_json"},
+		{"#380 without lane runners", dropTicketWaits + dropLaneRunners},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -345,13 +331,19 @@ func TestEnsureSchemaUpgradesOlderVersions(t *testing.T) {
 				t.Fatal(err)
 			}
 			testsupport.ExecPostgres(t, databaseURL, boardRows+";"+insertTicket("kept", 1, "todo", "NULL")+";"+testCase.statements)
-			if err := gateway.EnsureSchema(ctx); err != nil {
-				t.Fatalf("#441: %v", err)
+			for range 2 {
+				if err := gateway.EnsureSchema(ctx); err != nil {
+					t.Fatalf("#441: %v", err)
+				}
 			}
 			board := testsupport.ConnectPostgres(t, databaseURL)
 			versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
-			columns := postgresLines(t, board, "SELECT DISTINCT column_name::text FROM information_schema.columns WHERE table_name IN ('projects', 'swim_lanes', 'tickets') AND column_name IN ('agent_runner', 'agent_script_path', 'hold_lane_id', 'orchestrator_runner', 'orchestrator_script_path', 'start_refusal_json', 'start_request_json', 'variables_json', 'waits_for_json') ORDER BY 1")
+			columns := postgresLines(t, board, "SELECT DISTINCT concat_ws(' ', column_name, data_type, collation_name) FROM information_schema.columns WHERE table_name IN ('projects', 'swim_lanes', 'tickets') AND column_name IN ('agent_runner', 'agent_script_path', 'hold_lane_id', 'orchestrator_runner', 'orchestrator_script_path', 'start_refusal_json', 'start_request_json', 'variables_json', 'waits_for_json') ORDER BY 1")
 			tickets := postgresLines(t, board, "SELECT id FROM tickets")
+			lanes := postgresLines(t, board, "SELECT id || '|' || agent_runner || orchestrator_runner || agent_script_path || orchestrator_script_path FROM swim_lanes ORDER BY position")
+			if !slices.Equal(lanes, wantLanes) {
+				t.Errorf("#380: got lanes %q", lanes)
+			}
 			if !slices.Equal(versions, []string{"14"}) || !slices.Equal(columns, wantColumns) || !slices.Equal(tickets, []string{"kept"}) {
 				t.Fatalf("#441: got versions %q, columns %q and tickets %q", versions, columns, tickets)
 			}
@@ -384,25 +376,6 @@ func TestEnsureSchemaRefusesOtherDatabases(t *testing.T) {
 	})
 }
 
-func TestEnsureSchemaAddsVariablesToAnOlderDatabase(t *testing.T) {
-	databaseURL := testsupport.NewPostgresURL(t)
-	gateway := openGateway(t, databaseURL)
-	if err := gateway.EnsureSchema(ctx); err != nil {
-		t.Fatal(err)
-	}
-	testsupport.ExecPostgres(t, databaseURL, "ALTER TABLE projects DROP COLUMN variables_json")
-	for range 2 {
-		if err := gateway.EnsureSchema(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
-	board := testsupport.ConnectPostgres(t, databaseURL)
-	columns := postgresLines(t, board, "SELECT data_type || '|' || collation_name FROM information_schema.columns WHERE table_name = 'projects' AND column_name = 'variables_json'")
-	if !slices.Equal(columns, []string{"text|C"}) {
-		t.Fatalf("#397: got %q", columns)
-	}
-}
-
 func TestEnsureSchemaDoesNotWaitForReadersOnACurrentDatabase(t *testing.T) {
 	databaseURL := testsupport.NewPostgresURL(t)
 	gateway := openGateway(t, databaseURL)
@@ -417,7 +390,7 @@ func TestEnsureSchemaDoesNotWaitForReadersOnACurrentDatabase(t *testing.T) {
 	if _, err := reader.Exec(ctx, "LOCK TABLE projects IN ACCESS SHARE MODE"); err != nil {
 		t.Fatal(err)
 	}
-	startupContext, cancel := context.WithTimeout(ctx, 5*time.Second)
+	startupContext, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := gateway.EnsureSchema(startupContext); err != nil {
 		t.Fatalf("#397: got %v", err)

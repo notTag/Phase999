@@ -110,3 +110,6 @@ As on the ticket.
 - The server stop test keeps its 5s wait. It checks that an open connection can't block the stop, and shortening it would need a change in the server
 - 30s for hang limits, because a longer limit only delays a real failure
 - Unclear tests stay: a useless test costs seconds, a lost one can let a bug through
+- Merged the lane runner and variables tests into `TestEnsureSchemaUpgradesOlderVersions` (In Development): it now also checks a second start, the defaults of existing lanes, and the type and sort order of each column. The way columns are added does not depend on the version
+- Every bad port must name the 1 to 65535 range: the shorter check also matched the "can't listen" error, so it passed with the range check broken
+- The two script tests share `scripts/lib/app-schema-database.mjs`, so a renamed column fails both

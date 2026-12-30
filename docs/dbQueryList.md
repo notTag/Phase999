@@ -11126,3 +11126,14 @@ UPDATE tickets SET move_to_lane_id='in-development', updated_at='<now>' WHERE id
 UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## Ticket #456, In Development lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `a9be4936-d5a9-48a4-a6e5-d5f2b895f6e3`. All of it runs after this entry was committed. Tests ran on a throwaway local Postgres.
+```sql
+SELECT id, lane_id, title FROM tickets WHERE project_path='<repo>' AND number=456;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='<pr url>', pull_request_state='open', lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

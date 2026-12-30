@@ -1,9 +1,9 @@
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { createAppDatabase } from './lib/app-schema-database.mjs'
 import { assertNotLiveUserData, isLiveUserData, withoutDevServer } from './lib/isolated-app.mjs'
 import { LEGACY_USER_DATA, LIVE_USER_DATA, existingDatabase } from './lib/live-data.mjs'
 import { appEnvironment, asSpaceId, parseArgs, resolveOriginSpace, testAppLine } from './test-app.mjs'
@@ -45,11 +45,11 @@ describe('resolveOriginSpace', () => {
   const dbWithRun = (agentRun) => {
     scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-test-app-spec-'))
     const dbPath = path.join(scratch, 'copy.sqlite')
-    const runJson = JSON.stringify(agentRun).replaceAll("'", "''")
-    execFileSync('/usr/bin/sqlite3', [
-      dbPath,
-      `CREATE TABLE tickets (id TEXT, number INTEGER, project_path TEXT, agent_run_json TEXT); INSERT INTO tickets VALUES ('t-1', 262, '/repo', '${runJson}');`
-    ])
+    const db = createAppDatabase(dbPath, ['/repo'])
+    const insertTicket = db.prepare(`INSERT INTO tickets (id, number, project_path, agent_run_json, lane_id, title, description, created_at)
+      VALUES ('t-1', 262, '/repo', ?, 'idea', 't', '', 'created')`)
+    insertTicket.run(JSON.stringify(agentRun))
+    db.close()
     return dbPath
   }
 
