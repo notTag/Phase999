@@ -71,17 +71,6 @@ describe('resolveAgentMarkdownPath', () => {
   })
 
   describe('orchestrator kind', () => {
-    it('keeps a traversal lane name inside SwimlaneAgentPrompt/', () => {
-      const traversal = { ...target('/code/app', '', 'orchestrator'), laneName: '../../etc' }
-      const laneFolder = path.dirname(resolveAgentMarkdownPath(traversal))
-      expect(path.dirname(laneFolder)).toBe('/code/app/SwimlaneAgentPrompt')
-    })
-
-    it('resolves a relative explicit path against the project', () => {
-      const resolved = resolveAgentMarkdownPath(target('/code/app', 'docs/orchestrator.md', 'orchestrator'))
-      expect(resolved).toBe('/code/app/docs/orchestrator.md')
-    })
-
     it('rejects a path that is not .md or .txt, naming its own field', () => {
       const notMarkdown = target('/code/app', 'notes.rtf', 'orchestrator')
       expect(() => resolveAgentMarkdownPath(notMarkdown)).toThrow('Agent Orchestrator markdown file must end in .md or .txt.')

@@ -9,7 +9,8 @@ import {
   legacyLaneTemplate,
   UNASSIGNED_LANE_ID,
   ticketAgentPrompt,
-  updateLaneInBoard} from '../../src/shared/projectTypes.js'
+  updateLaneInBoard
+} from '../../src/shared/projectTypes.js'
 import { SCHEMA_SQL } from './schema.js'
 import {
   isSnapshotFileName,
@@ -27,17 +28,11 @@ vi.mock('node:crypto', async (importOriginal) => {
   return { ...originalCrypto, randomInt }
 })
 
-
-
-
-
 const seededRepository = (userDataPath: string) => {
   const repository = new StateRepository(userDataPath)
   const saved = repository.saveState(stateWithBoard())
   return { repository, projectPath: saved.snapshot.projects[0].path }
 }
-
-
 
 const LEGACY_DEFAULT_COLUMN = 'default_agent_orchestrator_prompt'
 
@@ -56,9 +51,6 @@ const asSchemaVersion8 = (userDataPath: string, savedDefaults: LegacySavedDefaul
 
 const reopenedBoard = (userDataPath: string, projectPath: string) =>
   new StateRepository(userDataPath).getState().boards![projectPath]
-
-
-
 
 describe('legacy databases', () => {
   // sql.js wrote plain rollback-journal SQLite files, which is what a fresh

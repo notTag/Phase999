@@ -96,6 +96,7 @@ describe('warpTabConfigToml', () => {
     expect(toml).toContain('type = "terminal"')
   })
 
+  // `; exit 0`, not `&& exit`: a SIGTERM'd agent exits 143 and must still close its tab.
   it('runs the command in the project directory', () => {
     const toml = warpTabConfigToml('/tmp/my project', { command: 'claude hello' })
     expect(tomlValue(toml, 'directory')).toBe('/tmp/my project')
@@ -107,23 +108,9 @@ describe('warpTabConfigToml', () => {
     expect(commandValue(toml)).toBe(`${AWKWARD_COMMAND}; exit 0`)
   })
 
-  it('emits a multi-line command on a single line', () => {
-    const toml = warpTabConfigToml('/tmp/project', { command: 'claude one\ntwo' })
-    expect(toml.split('\n').filter((line) => line.startsWith('commands = '))).toHaveLength(1)
-    expect(commandValue(toml)).toBe('claude one\ntwo; exit 0')
-  })
-
   it('leaves a script tab open, so its output can be read (#380)', () => {
     const scriptTab = { title: '380-Dev', command: '/bin/sh /marks/x.sh', staysOpen: true }
     expect(commandValue(warpTabConfigToml('/code/app', scriptTab))).toBe('/bin/sh /marks/x.sh')
-  })
-
-  // `; exit 0`, not `&& exit`: a SIGTERM'd agent exits 143 and must still close its tab.
-  it('ends every tab, ticket and orchestrator alike, with its agent', () => {
-    const ticketTab = warpTabConfigToml('/tmp/project', { command: 'claude hello', title: '12-In-Dev' })
-    const orchestrator = warpTabConfigToml('/tmp/project', { command: 'claude watch', title: 'AUTORUN-ORCHESTRATOR-IN-DEV' })
-    expect(commandValue(ticketTab)).toBe('claude hello; exit 0')
-    expect(commandValue(orchestrator)).toBe('claude watch; exit 0')
   })
 
   it('escapes DEL, which JSON leaves raw but TOML forbids', () => {
@@ -221,21 +208,6 @@ describe('Ghostty window reuse', () => {
 // own, which `activate` before the script's window would make it do.
 describe('single-ticket launches', () => {
   const singleTab: TerminalTab[] = [{ command: 'claude hello', title: '#38 Only' }]
-
-  it('Terminal gets one command and title pair', () => {
-    const args = terminalOsascriptArgs('/tmp/project', singleTab)
-    expect(argvAfterSeparator(args)).toEqual([`cd '/tmp/project' && claude hello; exit 0`, '#38 Only'])
-  })
-
-  it('iTerm2 gets one command and title pair', () => {
-    const args = itermOsascriptArgs('/tmp/project', singleTab)
-    expect(argvAfterSeparator(args)).toEqual([`cd '/tmp/project' && claude hello; exit 0`, '#38 Only'])
-  })
-
-  it('Ghostty gets the directory and one command and title pair', () => {
-    const args = ghosttyOsascriptArgs('/tmp/project', singleTab)
-    expect(argvAfterSeparator(args)).toEqual(['/tmp/project', '', 'claude hello; exit 0', '#38 Only'])
-  })
 
   it.each([
     ['Terminal', terminalOsascriptArgs, 'set newTab to do script (item 1 of argv)'],

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ReleaseCommand } from './release.js'
 import { createLineSplitter, isReleaseCommandRunning, runInLoginShell, stopReleaseCommands } from './releaseHost.js'
@@ -22,12 +22,16 @@ describe('createLineSplitter', () => {
 describe('runInLoginShell', { timeout: 20_000 }, () => {
   let directory: string
   beforeEach(() => (directory = mkdtempSync(path.join(tmpdir(), 'release-host-'))))
-  afterEach(() => rmSync(directory, { recursive: true, force: true }))
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    rmSync(directory, { recursive: true, force: true })
+  })
 
-  it('passes the token as GH_TOKEN', async () => {
+  it('passes the token as GH_TOKEN, without the variables meant for the app itself', async () => {
     const lines: string[] = []
-    await runInLoginShell(directory, command('echo "token=$GH_TOKEN"'), 'abc', (line) => lines.push(line))
-    expect(lines).toContain('token=abc')
+    vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
+    await runInLoginShell(directory, command('echo "token=$GH_TOKEN node=$ELECTRON_RUN_AS_NODE."'), 'abc', (line) => lines.push(line))
+    expect(lines).toContain('token=abc node=.')
   })
 
   it('rejects with the exit code and last line', async () => {

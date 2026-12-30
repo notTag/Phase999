@@ -87,3 +87,9 @@ As on the ticket.
 - Mock the sleep rather than add a parameter to `freshMainRef`: no app code changes, and the test can check the delays
 - 10s for polling limits: long enough for a busy Mac, and a real failure still ends well inside the 15 to 30s test limits. Tests that use the default 5s test limit need a longer one too
 - `pageGone` and `trustedSender` stay, though the ticket lists `pageGone` as a lead: reading the code showed they check real behavior
+- The module mock of `node:timers/promises` works, so nothing is passed in and no app code changed
+- The API tests that waited 1s for a lost answer now end that request themselves, with the app's normal 30s limit: a 1s limit also applied to the setup, which a busy Mac can miss
+- The 500-project scan stays, though it is slow: it is the only test with more folders than a process may have open by default
+- `invalidPatchError` stays: nothing else checks that text
+- The API tests also ran locally, on a throwaway Postgres in the scratch folder, because Docker was down
+- Not covered here: `detectModels` as a whole, because it runs whichever `opencode` is installed on the machine
