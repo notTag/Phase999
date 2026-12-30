@@ -10348,7 +10348,7 @@ SELECT global_agent_rules_json, global_orchestrator_rules_json, lead_orchestrato
 ```
 
 ## 2026-12-30 — ticket #418 In Development lane (session cd4f058e)
-Live database, read only. `<repo>` = this project's path, `<ticket>` = 1c465b6e-ccf9-4098-abee-3a2ed1d3980a.
+Live database. `<repo>` = this project's path, `<ticket>` = 1c465b6e-ccf9-4098-abee-3a2ed1d3980a.
 ```sql
 SELECT version FROM schema_meta;
 SELECT group_concat(name) FROM pragma_table_info('projects') WHERE "notnull"=1 AND dflt_value IS NULL;
@@ -10359,6 +10359,13 @@ SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 -- the live check's copy, made twice
 .backup '<scratch>/userdata/phase999.sqlite'
 SELECT count(*) FROM tickets;
+-- last step of the lane
+SELECT lane_id, move_to_lane_id, branch_name, pull_request_url, pull_request_state, updated_at FROM tickets WHERE id='<ticket>';
+-- run twice; integrity_check on the second backup and, after the move, on the live database
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
 ```
 On the copies only, deleted after:
 ```sql
