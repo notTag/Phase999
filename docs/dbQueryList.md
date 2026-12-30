@@ -10331,3 +10331,21 @@ SELECT sql FROM sqlite_master WHERE name IN ('user_settings','users','tickets');
 SELECT name FROM pragma_table_info('swim_lanes');
 SELECT name FROM pragma_table_info('projects');
 ```
+
+## 2026-12-30 — ticket #424 Merge Request Review lane (session 37303678)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` is the main checkout path, `<ticket>` is `584e38c4-d0ae-4329-85c8-cc4f6b041953`. No saved rule or lane prompt was changed. The last three run around the merge.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=424;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT global_agent_rules_json FROM projects WHERE path='<repo>';
+SELECT id, agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND (instr(agent_prompt,'dbQueryList')>0 OR instr(agent_prompt,'openquestions')>0 OR id='in-pr');
+SELECT count(*), sum(variables_json IS NOT NULL AND variables_json <> '[]'), sum(lower(variables_json) LIKE '%notes_folder%') FROM projects;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+SELECT updated_at, lane_id, pull_request_url FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' AND updated_at='<last read>' RETURNING number, lane_id, typeof(description), length(description);
+SELECT agent_run_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Test app (`bun run test-app`, a copy of the database in a temporary folder, deleted afterwards): one refused variable save, nothing written.

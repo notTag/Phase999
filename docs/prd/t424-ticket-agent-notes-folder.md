@@ -95,6 +95,9 @@ Saved earlier, agents would get a literal `{{notes_folder}}`.
 - The entries in `openquestions.md` that agents had settled themselves are left out, as #417 asks. The one open question about #439 is on that ticket (In Development agent)
 - When the app could not say where its data is, the token becomes `<notes folder is not known: don't write this file>`, not a guess built from `$HOME` (In Development agent, from the note above)
 - The Lead orchestrator's prompt does not fill the token: it fills only the board's variables today, and its prompt is out of scope (In Development agent, from `leadOrchestratorPrompt`)
+- Same saved text: the open questions rule in `global_agent_rules_json` (#417 change 1, #424 rule 2). #424's text is #417's plus where the file is
+- Save #417's change first, then #424's. If #424's is already saved, skip #417's change 1, or it drops the notes folder part (Merge Request Review agent)
+- A saved variable already named `notes_folder` gets no migration: no board has variables saved and no release has them yet (Merge Request Review agent)
 
 ## Open questions
 - May this board's saved rules be changed to the text under "Rules for this board"? Recommended: yes, once the release with the token is installed
