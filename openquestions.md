@@ -2232,3 +2232,24 @@ None
 	- Answer (review agent, from the diff): yes. Only the P6 query lines and the P7 line changed. The `<db>` placeholder went with the P6 query, which the ticket says to replace with `{{ticket_state}}`
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
 	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac
+
+## Ticket #410, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Which check tells the modal that a tab is still open?
+	- Answer (Idea agent, from the code): `terminal:find-tab`. It matches titles the way Go to tab does and only reads. `terminal:tabs-alive` calls a tab gone once its agent exits, even if the tab is still open
+- What does the button do in Warp, or when the terminal doesn't answer?
+	- Answer (Idea agent, assumed): it stays active. Only a clear "not found" makes it inactive
+- Does removing the label also remove other Go to tab errors, such as macOS refusing control of the terminal?
+	- Answer (Idea agent, assumed): no. Only the "tab not found" label goes
+- What does the hover text say in iTerm2, where a missing title can mean the agent renamed the tab?
+	- Answer (Idea agent, assumed): it keeps today's iTerm2 wording, "Couldn't find that tab. It may be closed, or the agent renamed it."
+- Is the tab checked only when the ticket opens?
+	- Answer (Idea agent, assumed): also when the ticket or its run changes and when the app window regains focus, so a tab that was still opening doesn't leave the button inactive. No polling
+- Do the Open Tab modals change too?
+	- Answer (Idea agent, from the title): no, only the ticket modal
