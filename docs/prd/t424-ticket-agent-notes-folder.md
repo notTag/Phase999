@@ -1,0 +1,77 @@
+# PRD: ticket agents' query log outside the repo (#424)
+
+Required: yes. It adds a prompt token and changes the live rules every ticket agent on this board runs with.
+
+## What we're building
+A `{{notes_folder}}` token the app fills with the project's notes folder, the one orchestrators already use. This board's rules then send every ticket agent's query log there.
+
+## Who it's for
+- The user, whose pulls and releases get blocked by a dirty main checkout
+- Ticket agents, which today only get a relative path and can't know when it points at the main checkout
+
+## Problem it solves
+A ticket agent whose worktree is gone moves to the main checkout and appends to the tracked `docs/dbQueryList.md`. The edit stays uncommitted, so `git pull --ff-only` and the release both refuse to run.
+
+## What was confirmed
+- The query log rule is in five places on this board, not two: twice in the global agent rules, and once in the lane prompts of Product Requirements Document (`prd`), In Development (`in-development`) and Merge Request Review (`in-pr`). All five must change, or those lanes still get the old path
+- No file under `SwimlaneAgentPrompt/` mentions the log
+- `ticketAgentPrompt` (`src/shared/agents.ts`) puts the global rules in front of the lane prompt and then fills both, so one token reaches both. Agent files are filled with the same tokens
+- `ticketTrackerOf` (`electron/ticketTracker.ts`) already knows the app's data folder. It returns `databasePath` only for the SQLite backend, so the notes folder can't be derived from `databasePath` when the API backend is on
+- `BUILT_IN_TOKENS` (`src/shared/variables.ts`) comes from `ORCHESTRATOR_PROMPT_TOKENS`, so a token listed there is reserved without more code. If a board already has a variable with that name, `fillTokens` lets the built-in win
+- The Variables tip in Lane settings lists every token, so it gains a line for agents and one for orchestrators
+
+## How it should work
+
+### The token
+- Name: `{{notes_folder}}`, for ticket agents and lane orchestrators
+- Value: `<app data folder>/orchestrator-notes<project path>`, absolute, no trailing slash and no quotes, so a rule can add a file name and quote the whole path
+- This board: `/Users/nicktag/Library/Application Support/Phase999/orchestrator-notes/Users/nicktag/Code/Projects/Phase999/electron-app`
+- The project path is the board's, never the worktree's
+- Same value with the SQLite and API backends, and for terminal and headless runs
+- Filled in the global rules, the lane prompt and the lane's agent file, like the Next Lane tokens. Ticket descriptions are not filled, as today
+- The app only fills in the path. The rule tells the agent to create the folder if it is missing
+
+### Runs on another machine
+- The token becomes a note, as `{{database_path}}` does for orchestrators: `<notes folder is on another machine: don't write this file>`
+- Nothing is lost: those agents can't reach the ticket database, so they have no queries to log
+- The same applies to an orchestrator running on another machine
+
+### Settings text
+- The Variables tip explains the token in one line: the project's notes folder outside the repo, or a note when the agent runs on another machine
+- Saving a board variable named `notes_folder` is refused with the existing "the app already uses the name" message
+
+### Rules for this board (live database)
+1. Global agent rules: replace the two query log rules with one
+	> Record every DB query (SELECT, INSERT, UPDATE, DELETE) in "{{notes_folder}}/dbQueryList.md" (create it and its folder if missing). Only append, in one write per entry, with the ticket number in the heading: other agents write to it too. Never edit docs/dbQueryList.md in the repo.
+2. Global agent rules: replace the open questions rule
+	> Record all open questions and answers (if available) in openquestions.md at the root of your worktree (create it if missing). If you have no worktree, or it is gone, use "{{notes_folder}}/openquestions.md" instead and change only your own entries. Never leave an edit to a tracked file in the main checkout.
+3. Lane prompts `prd`, `in-development` and `in-pr`: remove the query log line. The global rule covers every lane
+
+### Order
+1. In Development ships the token. It does not touch the live rules
+2. The release with the token is installed and running
+3. The Release lane's agent saves the rule changes and checks one real launch prompt. If it stops before the new version runs, it leaves this step on the ticket as not done
+
+Saved earlier, agents would get a literal `{{notes_folder}}`.
+
+## Acceptance criteria
+- [ ] A ticket agent's prompt holds the real notes folder path wherever the global rules, lane prompt or agent file use the token
+- [ ] The path is the same with the API backend, where there is no `databasePath`
+- [ ] Two projects get two different folders, even when their folder names match
+- [ ] A ticket agent or orchestrator on another machine gets the note, never this Mac's path
+- [ ] A board variable can't be named `notes_folder`, in any letter case
+- [ ] The Variables tips list the token
+- [ ] After the rules change, no saved rule or lane prompt on this board tells a ticket agent to write `docs/dbQueryList.md`
+- [ ] After the rules change, a Release lane agent whose worktree is gone logs a query, and `git status --porcelain` in the main checkout stays empty
+- [ ] The Release dialog still names the dirty files, and a dirty main checkout still stops a release
+
+## Out of scope
+- Everything the ticket already lists as out of scope
+- The Lead orchestrator's prompt and the global orchestrator rules: they already spell out the same folder
+- Renaming the `orchestrator-notes` folder. Ticket agents share it as it is
+- Published workflows and other boards that mention `docs/dbQueryList.md`
+
+## Notes for In Development
+- Get the folder from the main process beside `databasePath`, not from `$HOME` in shared code: the app's data folder can differ
+- Tests: token filled in all three places, both backends, another machine, reserved name, and the prompt snapshots in `evals/static`
+- Rule changes: back up the database first, one row each, then `PRAGMA integrity_check`

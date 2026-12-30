@@ -2232,3 +2232,40 @@ None
 	- Answer (review agent, from the diff): yes. Only the P6 query lines and the P7 line changed. The `<db>` placeholder went with the P6 query, which the ticket says to replace with `{{ticket_state}}`
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
 	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac
+
+## Ticket #424, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Why did #397's Release agent write in the main checkout when it was launched in its worktree?
+	- Answer (Idea agent, from its transcript): the worktree was removed as it started, so it moved to the main checkout by itself
+- Which ticket owns a change to which files count as dirty before a release, #401 or #424?
+	- Answer (Idea agent): #401. #424 only changes what the dialog says about them
+
+## Ticket #424, Ticket Points lane, 2026-12-30
+
+### Open
+
+- #439: what makes an agent run certain, given that the saved `cwd` can be wrong? If nothing cheap does, close #439, since the Release dialog already names the files
+
+### Answered
+
+- Can #424 be split?
+	- Answer (Ticket Points agent): yes. Naming the agent run in the Release dialog is now #439. The token and the board's rules stay together in #424, at 2 points
+
+## Ticket #424, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Are the board's global agent rules the only place that sends ticket agents to `docs/dbQueryList.md`?
+	- Answer (PRD agent, from the live database): no. The lane prompts of Product Requirements Document, In Development and Merge Request Review say it too, so the PRD changes all of them
+- What does an agent on another machine get for the token?
+	- Answer (PRD agent): a note not to write the file. It can't reach the ticket database, so it has no queries to log
