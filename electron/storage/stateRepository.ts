@@ -392,11 +392,15 @@ export class StateRepository {
   }
 
   private assertSchemaNotOlder() {
+    const matchingCheckoutAdvice = 'Run the script from a checkout that matches the installed app.'
     const storedVersion = this.storedSchemaVersion()
-    if (storedVersion >= SCHEMA_VERSION) return
-    throw new Error(
-      `The database schema is version ${storedVersion}, older than this code's ${SCHEMA_VERSION}. Run the script from a checkout that matches the installed app.`
-    )
+    if (storedVersion < SCHEMA_VERSION) {
+      throw new Error(`The database schema is version ${storedVersion}, older than this code's ${SCHEMA_VERSION}. ${matchingCheckoutAdvice}`)
+    }
+    const missingColumns = this.missingColumns().map(({ table, column }) => `${table}.${column}`)
+    if (missingColumns.length) {
+      throw new Error(`The database schema is older than this code: it has no ${missingColumns.join(', ')}. ${matchingCheckoutAdvice}`)
+    }
   }
 
   private assertSchemaNotNewer() {
@@ -455,11 +459,16 @@ export class StateRepository {
     this.db.prepare(sql).run(...params)
   }
 
-  private addMissingColumns() {
-    for (const { table, column, definition } of ADDED_COLUMNS) {
+  private missingColumns() {
+    return ADDED_COLUMNS.filter(({ table, column }) => {
       const existingColumns = this.select(`PRAGMA table_info(${table})`)
-      const columnExists = existingColumns.some((row) => row.name === column)
-      if (!columnExists) this.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+      return !existingColumns.some((row) => row.name === column)
+    })
+  }
+
+  private addMissingColumns() {
+    for (const { table, column, definition } of this.missingColumns()) {
+      this.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
     }
   }
 
@@ -2510,9 +2519,9 @@ export class StateRepository {
          branch_name, labels_json, checklist_json, agent_run_json, external_id, external_url,
          worktree_path, pull_request_url, pull_request_state, pull_request_merged_at, full_auto, external_links_json, move_to_lane_id, version,
          agent_id, model, images_json, move_rules, move_rules_passed_lane_id, ready_lane_id,
-         lane_position, lane_position_lane_id, machine, next_lane_rules_json, waits_for_json, hold_lane_id,
+         lane_position, lane_position_lane_id, machine, next_lane_rules_json, waits_for_json, hold_lane_id, story_points,
          start_request_json, start_refusal_json, id
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [...ticketValues(projectPath, ticketWithFullAuto), ticket.id]
     )
   }
@@ -2527,7 +2536,7 @@ export class StateRepository {
          pull_request_state = ?, pull_request_merged_at = ?, full_auto = ?, external_links_json = ?, move_to_lane_id = ?,
          version = ?, agent_id = ?, model = ?, images_json = ?, move_rules = ?,
          move_rules_passed_lane_id = ?, ready_lane_id = ?, lane_position = ?, lane_position_lane_id = ?, machine = ?,
-         next_lane_rules_json = ?, waits_for_json = ?, hold_lane_id = ?,
+         next_lane_rules_json = ?, waits_for_json = ?, hold_lane_id = ?, story_points = ?,
          start_request_json = ?, start_refusal_json = ?
        WHERE id = ?`,
       [...ticketValues(projectPath, ticket), ticket.id]

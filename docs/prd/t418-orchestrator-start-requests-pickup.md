@@ -159,3 +159,11 @@ After the checks in section 2, these places drop a handoff today, with a notice 
 
 ## Open questions
 None.
+
+## Decisions
+
+In Development lane, 2026-12-30:
+
+- The reason texts in section 4 are unchanged. One was added, for a queued ticket that got a newer run before its turn: `#N got another run while it waited to start in <lane>.`
+- Warp and iTerm2 can't always say whether an orchestrator's tab is still open. A requested start then opens no second orchestrator. It opens one only when the old tab is known to be gone. Other Auto Runs work as before
+- Checked in the running app, on a copy of the database with two windows open: one agent for one request, a repeat request refused, a request for another lane dropped, and a request written while the app was closed handled on opening. Reusing the orchestrator and other machines are covered by unit tests only

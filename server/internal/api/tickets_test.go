@@ -346,6 +346,32 @@ func TestEditTicket(t *testing.T) {
 	server.refuses("PATCH", "/v1/tickets/none", `{"branchName":"b"}`, 404, "does not exist")
 }
 
+func TestStoryPoints(t *testing.T) {
+	server := newBoardServer(t)
+	stored := func() string { return server.text("SELECT story_points::text FROM tickets WHERE id = 'a1'") }
+	for _, points := range []string{"1", "2", "3", "5", "8", "13"} {
+		var ticket struct{ StoryPoints json.Number }
+		server.accepts("PATCH", "/v1/tickets/a1", `{"storyPoints":`+points+`}`, &ticket)
+		server.equal("#438 the returned points", ticket.StoryPoints.String(), points)
+		server.equal("#438 the stored points", stored(), points)
+	}
+	for _, refused := range []string{`4`, `0`, `2.5`, `"3"`, `true`} {
+		server.refuses("PATCH", "/v1/tickets/a1", `{"storyPoints":`+refused+`}`, 400, "storyPoints must be one of 1, 2, 3, 5, 8, 13")
+	}
+	server.equal("#438 the points after refusals", stored(), "13")
+
+	var cleared map[string]json.RawMessage
+	server.accepts("PATCH", "/v1/tickets/a1", `{"storyPoints":null}`, &cleared)
+	server.equal("#438 the cleared points", stored(), "<null>")
+
+	server.exec("UPDATE tickets SET story_points = 4 WHERE id = 'a1'")
+	var renamed map[string]json.RawMessage
+	server.accepts("PATCH", "/v1/tickets/a1", `{"title":"Renamed"}`, &renamed)
+	if _, isShown := renamed["storyPoints"]; isShown {
+		t.Errorf("#438: points outside the scale were returned: %s", renamed["storyPoints"])
+	}
+}
+
 func TestChecklistChange(t *testing.T) {
 	server := newBoardServer(t)
 	stored := func() string { return server.text("SELECT checklist_json FROM tickets WHERE id = 'a1'") }

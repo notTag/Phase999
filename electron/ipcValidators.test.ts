@@ -12,7 +12,7 @@ import {
   isTicketWorktreeRequest,
   patchRejection
 } from './ipcValidators.js'
-import { createSeedState } from '../src/shared/projectTypes.js'
+import { createSeedState, STORY_POINTS } from '../src/shared/projectTypes.js'
 import { cloneTicketOnBoard } from '../src/shared/board.js'
 import { boardWrites } from '../src/shared/boardWrites.js'
 
@@ -149,6 +149,16 @@ describe('nextLaneRules patches', () => {
     expect(patchRejection(TICKET_PATCH_KEYS, { nextLaneRules: [{ rule: 'x' }] })).toBe(rejection)
     expect(patchRejection(LANE_PATCH_KEYS, { nextLaneRules: [{ rule: 1, laneId: 'dev' }] })).toBe(rejection)
     expect(patchRejection(LANE_PATCH_KEYS, { nextLaneRules: [null] })).toBe(rejection)
+  })
+})
+
+describe('#438 storyPoints patches', () => {
+  it.each([...STORY_POINTS, null])('accepts %s', (storyPoints) => {
+    expect(patchRejection(TICKET_PATCH_KEYS, { storyPoints })).toBeUndefined()
+  })
+
+  it.each([4, 0, 2.5, '3', true])('rejects %j', (storyPoints) => {
+    expect(patchRejection(TICKET_PATCH_KEYS, { storyPoints })).toBe('rejected key "storyPoints"')
   })
 })
 

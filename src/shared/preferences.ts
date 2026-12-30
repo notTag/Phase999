@@ -33,6 +33,7 @@ export type BoardFilterControl = (typeof BOARD_FILTER_CONTROLS)[number]['id']
 export const TICKET_MODAL_FIELDS = [
   { id: 'status', label: 'Status', section: 'details' },
   { id: 'assignee', label: 'Assignee', section: 'details' },
+  { id: 'storyPoints', label: 'Story points', section: 'details' },
   { id: 'description', label: 'Description', section: 'details' },
   { id: 'labels', label: 'Labels', section: 'details' },
   { id: 'version', label: 'Version', section: 'details' },
