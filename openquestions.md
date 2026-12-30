@@ -2260,3 +2260,20 @@ None
 	- Answer (Ticket Points agent): 3, not split. Both fixes change `runCaseAgent` and the README, and the full eval run needs both
 - Which prompt does a case get when its lane isn't on the live board, like `github-value-determination`?
 	- Answer (Ticket Points agent): the committed file, with the source recorded per lane in the results
+
+## Ticket #434, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Which checkout do the lane markdown files come from, when the live board stores absolute paths into the main checkout?
+	- Answer (PRD agent): the checkout running the evals, so a file edited on a branch can be graded there
+- Do lane routes come from the live board too?
+	- Answer (PRD agent): no. They stay in `board.json`, since the cases expect its lanes. Live Idea goes to Ticket Points, `idea/clear` expects `prd`
+- Do board-wide agent rules, standing answers and board variables go into the eval prompt?
+	- Answer (PRD agent): no. They belong to the board, and some need an orchestrator, which evals don't have
+- Does the default `--allowedTools` apply to every `EVAL_AGENT`?
+	- Answer (PRD agent): no, Claude only. It is a Claude flag
