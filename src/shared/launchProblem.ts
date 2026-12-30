@@ -5,12 +5,13 @@ import type { SwimLane, Ticket, TicketAgentRun } from './tickets.js'
 export const LAUNCH_RETRY_DELAYS_MS = [60_000, 5 * 60_000, 15 * 60_000]
 export const NO_AGENT_GRACE_MS = 2 * 60_000
 
-export type LaunchProblem = 'launch-failed' | 'no-agent-started'
+export type LaunchProblem = 'waiting-to-start' | 'launch-failed' | 'no-agent-started'
 
 export interface PendingLaunchRetry {
   retryNumber: number
   retryAt: number
   failedRunStartedAt: string
+  failedStart?: { laneKey: string; laneName: string; number: number; reason: string }
 }
 
 export const autoRunKey = (projectPath: string, laneId: string) => `${projectPath}\n${laneId}`

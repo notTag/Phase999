@@ -91,6 +91,7 @@ export const MAX_LANE_WIDTH = 900
 // is the work itself — two people can view the same board differently.
 export interface BoardPreferences {
   laneWidths: Record<string, number>
+  laneHeightWeights: Record<string, number>
   hiddenLaneIds: string[]
   cardFields: TicketCardField[]
   // Every card field that existed when these preferences were saved. A field
@@ -141,6 +142,7 @@ const CARD_FIELDS_BEFORE_TRACKING: TicketCardField[] = [
 
 export const createDefaultBoardPreferences = (): BoardPreferences => ({
   laneWidths: {},
+  laneHeightWeights: {},
   hiddenLaneIds: [],
   cardFields: [...ALL_CARD_FIELDS],
   knownCardFields: [...ALL_CARD_FIELDS],
@@ -271,4 +273,12 @@ export const setLaneWidth = (
 ): BoardPreferences => ({
   ...preferences,
   laneWidths: { ...preferences.laneWidths, [laneId]: clampLaneWidth(width) }
+})
+
+export const setLaneHeightWeights = (
+  preferences: BoardPreferences,
+  resizedWeights: Record<string, number>
+): BoardPreferences => ({
+  ...preferences,
+  laneHeightWeights: { ...preferences.laneHeightWeights, ...resizedWeights }
 })

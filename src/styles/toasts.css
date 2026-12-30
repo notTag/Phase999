@@ -29,6 +29,8 @@
 .message-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  max-height: 50vh;
+  overflow-y: auto;
 }
 
 .message-dismiss {

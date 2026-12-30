@@ -150,3 +150,29 @@ describe('TicketCard launch problems (#389)', () => {
     card.unmount()
   })
 })
+
+describe('TicketCard waiting to start (#403)', () => {
+  const waiting: TicketLaunchProblem = { problem: 'waiting-to-start' }
+
+  it("shows the waiting state instead of the last run's status", async () => {
+    const failedRun = { at: '2026-01-01T00:00:00.000Z', laneId: 'todo', output: '', status: 'blocked', mode: 'terminal' }
+    const card = mountCard()
+    await card.setProps({ ticket: { ...ticket, agentRun: failedRun } as Ticket })
+    expect(card.find('.agent-status-blocked').exists()).toBe(true)
+    await card.setProps({ launchProblem: waiting })
+    expect(card.get('.launch-problem').text()).toContain('Waiting to start')
+    expect(card.get('.launch-problem-waiting').text()).toBe('⋯')
+    expect(card.find('.agent-status-blocked').exists()).toBe(false)
+  })
+
+  it("leaves the queue with Don't start, without opening or selecting the card", async () => {
+    const card = mountCard()
+    await card.setProps({ launchProblem: waiting })
+    const button = card.get('.launch-problem button')
+    expect(button.attributes()).toMatchObject({ 'aria-label': "Don't start #1", title: 'Take this ticket out of the start queue' })
+    await button.trigger('click')
+    expect(card.emitted('leave-queue')).toHaveLength(1)
+    expect(card.emitted('start-agent')).toBeUndefined()
+    expect(sentEvents(card)).toEqual([])
+  })
+})
