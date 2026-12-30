@@ -11140,6 +11140,23 @@ PRAGMA integrity_check;
 
 The tests use their own scratch databases on SQLite and Postgres.
 
+## Ticket #452, Merge Request Review lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `de1abcfb-cf24-4ae5-bf85-353129bf7a5a`. The second run check and the move run after this entry was committed. `bun run test-app` also read the live database through its own backup.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=452;
+PRAGMA table_info(tickets);
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (446,451,452,453,454,455,456);
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT pull_request_url, pull_request_state, next_lane_rules_json, move_to_lane_id FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT lane_id, pull_request_url, pull_request_state FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET pull_request_url='<pr-url>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id, pull_request_url, pull_request_state;
+PRAGMA integrity_check;
+SELECT lane_id, agent_run_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id, move_to_lane_id;
+PRAGMA integrity_check;
+```
 
 ## Ticket #450, Idea lane, 2026-12-30
 

@@ -96,8 +96,7 @@ describe('warpTabConfigToml', () => {
     expect(toml).toContain('type = "terminal"')
   })
 
-  // `; exit 0`, not `&& exit`: a SIGTERM'd agent exits 143 and must still close its tab.
-  it('runs the command in the project directory', () => {
+  it('runs the command in the project directory and closes the tab even when the agent exits 143', () => {
     const toml = warpTabConfigToml('/tmp/my project', { command: 'claude hello' })
     expect(tomlValue(toml, 'directory')).toBe('/tmp/my project')
     expect(tomlValue(toml, 'commands')).toEqual(['claude hello; exit 0'])
