@@ -41,6 +41,7 @@ import { copyImagesToTicket, saveImageFiles } from '@/components/board/ticketIma
 import { selectedSettingsSection, uiDemoPanelOpen } from '@/uiDemo'
 import { phase999Api } from '@/services/phase999Api'
 import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
+import { autoRunKey } from '@/shared/launchProblem'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import { RELEASE_LANE_ID } from '@/shared/release'
 import { useMachinesStore } from '@/stores/machines'
@@ -682,6 +683,10 @@ const endWaitsOf = async (tickets: Ticket[]) => {
 
 const leaveStartQueueToRun = async (tickets: Ticket[]) => {
   for (const ticket of tickets) {
+    if (isWaitingToStart(store, ticket) && store.autoRunning[autoRunKey(projectPath.value, ticket.laneId)]) {
+      store.notice = `This lane is still starting other agents, so #${ticket.number} keeps its place in the start queue. Run it again in a moment.`
+      return false
+    }
     const hasLeft = await store.leaveStartQueueToRun(projectPath.value, ticket)
     if (!hasLeft) return false
   }

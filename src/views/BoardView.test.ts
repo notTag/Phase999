@@ -9,7 +9,7 @@ import TicketCard from '@/components/TicketCard.vue'
 import OpenTabModal from '@/components/board/OpenTabModal.vue'
 import { phase999Api } from '@/services/phase999Api'
 import { HEADLESS_AUTO_RUN_ID } from '@/shared/autoRun'
-import { launchKey } from '@/shared/launchProblem'
+import { autoRunKey, launchKey } from '@/shared/launchProblem'
 import { UNASSIGNED_LANE_ID } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
@@ -185,6 +185,16 @@ describe('Auto Run and the start queue (#403)', () => {
     expect(launchArguments[4][0].rebuiltFor).toBeTypeOf('function')
     expect(launchArguments.at(-1)).toEqual({})
     expect(leaveToRun).not.toHaveBeenCalled()
+  })
+
+  it('keeps a waiting ticket in the queue when ▶ Run finds its lane busy', async () => {
+    const { store, launch, leaveToRun } = await openBoard()
+    await runWaitingTicket()
+    store.autoRunning[autoRunKey(PROJECT_PATH, 'dev')] = true
+    await confirm()
+    expect(leaveToRun).not.toHaveBeenCalled()
+    expect(launch).not.toHaveBeenCalled()
+    expect(store.notice).toContain('#8 keeps its place in the start queue')
   })
 
   it('takes a single ticket out of the queue and runs it at once, only after the dialog is confirmed', async () => {

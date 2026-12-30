@@ -66,6 +66,22 @@ describe('start queue (#403)', () => {
     expect(second.join([entry(2, 'prd')]).joined).toEqual([{ ticketId: 't2', laneId: 'prd' }])
   })
 
+  it('takes a ticket again once its launch went out, and still counts the first slot', async () => {
+    const { openWindow } = setUp(2)
+    const window = openWindow()
+    window.join(entries(1))
+    window.report(1, 'launched')
+    const secondSession = { ...entry(1), sessionId: 's1-again' }
+    expect(window.join([secondSession, entry(2)])).toEqual({
+      joined: [{ ticketId: 't1', laneId: 'dev' }, { ticketId: 't2', laneId: 'dev' }],
+      startingCount: 1
+    })
+    window.report(1, 'launched')
+    expect(window.turns()).toEqual(['t1'])
+    await pass(START_TIME_LIMIT_MS)
+    expect(window.turns()).toEqual(['t1', 't2'])
+  })
+
   it('frees a slot once the session was found on two checks in a row', async () => {
     const { openWindow, upSessions } = setUp(1)
     const window = openWindow()

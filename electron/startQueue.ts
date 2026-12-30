@@ -42,15 +42,19 @@ const notifyOwner = ({ entry, owner }: QueuedStart, kind: StartQueueEvent['kind'
   owner.notify({ kind, ...ticketOf(entry) })
 
 export const createStartQueue = ({ limit, areUp }: StartQueueDependencies) => {
-  const starts = new Map<string, QueuedStart>()
+  const starts = new Set<QueuedStart>()
   const stopWatchingOwner = new Map<object, () => void>()
   let timer: ReturnType<typeof setInterval> | undefined
   let isCheckingUp = false
 
-  const startingCount = () => [...starts.values()].filter(({ isStarting }) => isStarting).length
+  const startsOf = (ticket: QueuedTicket) => [...starts].filter(({ entry }) => keyOf(entry) === keyOf(ticket))
+
+  const unlaunchedStartOf = (ticket: QueuedTicket) => startsOf(ticket).find(({ launchedAt }) => launchedAt === undefined)
+
+  const startingCount = () => [...starts].filter(({ isStarting }) => isStarting).length
 
   const giveTurns = () => {
-    for (const start of starts.values()) {
+    for (const start of starts) {
       if (startingCount() >= limit()) return
       if (start.isStarting || start.waitsUntil > Date.now()) continue
       start.isStarting = true
@@ -59,32 +63,27 @@ export const createStartQueue = ({ limit, areUp }: StartQueueDependencies) => {
   }
 
   const repeatUnansweredTurns = () => {
-    for (const start of starts.values()) {
+    for (const start of starts) {
       if (start.isStarting && start.launchedAt === undefined) notifyOwner(start, 'turn')
     }
   }
 
-  const remove = (start: QueuedStart) => {
-    const key = keyOf(start.entry)
-    if (starts.get(key) === start) starts.delete(key)
-  }
-
   const removeTimedOut = () => {
-    for (const start of starts.values()) {
+    for (const start of starts) {
       const isTimedOut = start.launchedAt !== undefined && Date.now() - start.launchedAt >= START_TIME_LIMIT_MS
-      if (isTimedOut) remove(start)
+      if (isTimedOut) starts.delete(start)
     }
   }
 
   const removeUp = async () => {
-    const launched = [...starts.values()].filter(({ launchedAt }) => launchedAt !== undefined)
+    const launched = [...starts].filter(({ launchedAt }) => launchedAt !== undefined)
     if (isCheckingUp || launched.length === 0) return
     isCheckingUp = true
     try {
       const upChecks = await areUp(launched.map(({ entry }) => entry)).catch((): boolean[] => [])
       launched.forEach((start, index) => {
         start.sightings = upChecks[index] ? start.sightings + 1 : 0
-        if (start.sightings >= SIGHTINGS_WHEN_UP) remove(start)
+        if (start.sightings >= SIGHTINGS_WHEN_UP) starts.delete(start)
       })
     } finally {
       isCheckingUp = false
@@ -115,8 +114,8 @@ export const createStartQueue = ({ limit, areUp }: StartQueueDependencies) => {
   const dropOwner = (ownerId: object) => {
     stopWatchingOwner.get(ownerId)?.()
     stopWatchingOwner.delete(ownerId)
-    for (const start of starts.values()) {
-      if (start.owner.id === ownerId && start.launchedAt === undefined) remove(start)
+    for (const start of starts) {
+      if (start.owner.id === ownerId && start.launchedAt === undefined) starts.delete(start)
     }
     giveTurns()
   }
@@ -131,10 +130,9 @@ export const createStartQueue = ({ limit, areUp }: StartQueueDependencies) => {
   const join = (owner: StartQueueOwner, entries: StartQueueEntry[]): StartQueueJoin => {
     const joined: QueuedStart[] = []
     for (const entry of entries) {
-      const key = keyOf(entry)
-      if (starts.has(key)) continue
+      if (unlaunchedStartOf(entry)) continue
       const start = { entry, owner, isStarting: false, waitsUntil: 0, sightings: 0 }
-      starts.set(key, start)
+      starts.add(start)
       joined.push(start)
     }
     watchOwner(owner)
@@ -147,22 +145,22 @@ export const createStartQueue = ({ limit, areUp }: StartQueueDependencies) => {
   }
 
   const leave = (ticket: QueuedTicket): StartQueueLeave => {
-    const start = starts.get(keyOf(ticket))
-    if (!start || start.launchedAt !== undefined) return 'absent'
+    const start = unlaunchedStartOf(ticket)
+    if (!start) return 'absent'
     if (start.isStarting) return 'starting'
-    remove(start)
+    starts.delete(start)
     notifyOwner(start, 'removed')
     return 'left'
   }
 
   const report = (ownerId: object, ticket: QueuedTicket, outcome: StartReport) => {
-    const start = starts.get(keyOf(ticket))
+    const start = unlaunchedStartOf(ticket) ?? startsOf(ticket).at(-1)
     if (!start?.isStarting || start.owner.id !== ownerId) return
     if (outcome === 'launched') {
       start.launchedAt = Date.now()
       return
     }
-    if (outcome === 'ended') remove(start)
+    if (outcome === 'ended') starts.delete(start)
     if (outcome === 'postponed') {
       start.isStarting = false
       start.waitsUntil = Date.now() + POSTPONED_TURN_MS

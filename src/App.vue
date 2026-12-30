@@ -8,7 +8,7 @@ import PageFind from '@/components/PageFind.vue'
 import TitleTooltip from '@/components/TitleTooltip.vue'
 import { phase999Api } from '@/services/phase999Api'
 import { useProjectsStore } from '@/stores/projects'
-import { departedWaitingTickets } from '@/stores/startQueue'
+import { departedWaitingTickets, rejoinStartQueue } from '@/stores/startQueue'
 import { useThemePersistence, useThemeStore } from '@/stores/theme'
 
 // Electron only. The web build leaves find out and the browser's own ⌘F works.
@@ -32,6 +32,7 @@ const reconcileAgentRuns = () => void projectsStore.reconcileAgentRuns().catch((
 const reconcileTimer = setInterval(reconcileAgentRuns, AGENT_RUN_RECONCILE_MS)
 const stopAgentRetryListener = phase999Api.onAgentRetry((retry) => projectsStore.noteAgentRetry(retry))
 const stopStartQueueListener = phase999Api.onStartQueueEvent((event) => projectsStore.handleStartQueueEvent(event))
+const stopReconnectListener = window.phase999?.onReconnect?.(() => void rejoinStartQueue(projectsStore))
 watch(
   () => departedWaitingTickets(projectsStore).length,
   (departedCount) => {
@@ -62,6 +63,7 @@ onBeforeUnmount(() => {
   stopExternalChangeListener()
   stopAgentRetryListener()
   stopStartQueueListener()
+  stopReconnectListener?.()
   clearInterval(reconcileTimer)
   window.removeEventListener('focus', refreshUnlessTyping)
   clearTimeout(noticeTimer)

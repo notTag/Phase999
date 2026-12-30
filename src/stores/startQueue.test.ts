@@ -15,7 +15,7 @@ import {
   stateWithTicketIn,
   ticketLaunches
 } from '@/stores/projectsStoreHarness'
-import { departedWaitingTickets } from '@/stores/startQueue'
+import { departedWaitingTickets, rejoinStartQueue } from '@/stores/startQueue'
 import { failedStartsText } from '@/stores/startFailures'
 
 vi.mock('@/services/phase999Api', async () => ({
@@ -259,6 +259,16 @@ describe('leaving the queue (#403)', () => {
     await store.leaveStartQueue(ticketOf(store, 5))
     expect(waitingNumbers(store)).toEqual([5])
     expect(store.notice).toBe('#5 is already starting.')
+  })
+
+  it('puts its waiting tickets back in line after a lost connection', async () => {
+    const store = openStore(5)
+    await autoRun(store)
+    api.joinStartQueue.mockClear()
+    await rejoinStartQueue(store)
+    expect(api.joinStartQueue.mock.calls[0][0].map(({ ticketId }) => ticketId)).toEqual(['ticket-4', 'ticket-5'])
+    await settle()
+    expect(launchedNumbers()).toEqual([1, 2, 3, 4, 5])
   })
 
   it('stops showing a ticket another window took out', async () => {

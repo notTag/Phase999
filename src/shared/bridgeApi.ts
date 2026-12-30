@@ -284,6 +284,7 @@ export interface Phase999Bridge {
   leaveStartQueue(ticket: QueuedTicket): Promise<StartQueueLeave>
   reportStart(ticket: QueuedTicket, outcome: StartReport): Promise<void>
   onStartQueueEvent(callback: (event: StartQueueEvent) => void): () => void
+  onReconnect?(callback: () => void): () => void
   laneScriptRefusal(path: string, laneId: string, sections: LaneSection[]): Promise<string | null>
   runLaneScript(path: string, request: HeadlessScriptRequest): Promise<ScriptFinish>
   stopLaneScript(runId: string): Promise<AgentSessionKill>

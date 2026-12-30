@@ -63,6 +63,11 @@ export async function joinStartQueue(store: ProjectsStore, starts: QueuedStart[]
   }
 }
 
+export async function rejoinStartQueue(store: ProjectsStore): Promise<void> {
+  const entries = Object.keys(store.waitingToStart).flatMap((key) => queuedStarts.get(key)?.entry ?? [])
+  if (entries.length > 0) await phase999Api.joinStartQueue(entries).catch(() => undefined)
+}
+
 const ticketOnBoard = (store: ProjectsStore, { projectPath, ticketId, laneId }: WaitingTicket): Ticket | undefined =>
   store.board(projectPath).tickets.find((ticket) => ticket.id === ticketId && ticket.laneId === laneId)
 
