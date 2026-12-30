@@ -2260,3 +2260,14 @@ None
 	- Answer (Ticket Points agent, from the code): 1 point, about 60,000 tokens. It is one formatter call, its import and one test
 - Should it be split into smaller tickets?
 	- Answer (Ticket Points agent, from the lane prompt): no. Only tickets at 3 points or higher are split
+
+## Ticket #409, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- What is the narrowest width the longer Created text must fit?
+	- Answer (PRD agent, from the code): 280px, the graph side panel's minimum (`GRAPH_PANEL_MIN_PX`)
