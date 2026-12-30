@@ -2262,3 +2262,16 @@ None
 	- Answer (Ticket Points agent, from the code): 2 points, about 130,000 tokens. Under 3 points, so no split
 - Can two lanes of one published workflow get the same prompt folder once empty folders are no longer created?
 	- Answer (Ticket Points agent, from the code): yes, if both have the same folder name and no prompt text, because the folder on disk is what marks the name as taken. Added to the ticket's notes for development
+
+## Ticket #401, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Is `lane:ensure-markdown-files` renamed now that it writes no files?
+	- Answer (PRD agent): no. It would touch the bridge, web bridge, store and tests for no change in behavior
+- Can updating a published workflow still empty a prompt file that has text?
+	- Answer (PRD agent, from the code): yes, when the new version has no prompt. It creates no file, so it stays as it is
