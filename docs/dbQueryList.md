@@ -11095,3 +11095,19 @@ SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (titl
 UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## Ticket #451, Ticket Points lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `cbaa7e98-3e26-49b8-bd74-ff05304d4063`. The lane move and the last check run after this entry was committed.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT * FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT position, id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title, substr(description, instr(description, '## Estimate'), 900) FROM tickets WHERE project_path='<repo>' AND number IN (402,442,450) AND instr(description, '## Estimate') > 0;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = replace(replace(description, 'about 400,000, for', 'about 500,000, for'), '## Out of scope' || char(10), CAST(readfile('<scratchpad>/t451-check.md') AS TEXT) || '## Out of scope' || char(10)), updated_at='<now>' WHERE id='<ticket>' AND description NOT LIKE '%*Checked again in Ticket Points%' RETURNING number, typeof(description), substr(description, instr(description, '## Estimate'), 1700);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
