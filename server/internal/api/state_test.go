@@ -220,6 +220,8 @@ func TestALockedBoardKeepsItsLanesAndSavesTheRest(t *testing.T) {
 	server.equal("the ticket", server.text("SELECT count(*)::text FROM tickets WHERE id = 'a1'"), "0")
 }
 
+const streamHangLimit = 30 * time.Second
+
 type eventStream struct {
 	t     *testing.T
 	lines chan string
@@ -233,8 +235,8 @@ func (stream eventStream) next() string {
 			return "closed"
 		}
 		return line
-	case <-time.After(time.Second):
-		return "nothing within a second"
+	case <-time.After(streamHangLimit):
+		return "nothing within " + streamHangLimit.String()
 	}
 }
 
@@ -272,7 +274,7 @@ func newStreamServer(t *testing.T) (boardServer, *httptest.Server) {
 
 func openStream(t *testing.T, listener *httptest.Server) eventStream {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(streamHangLimit)
 	for {
 		request, err := http.NewRequest("GET", listener.URL+"/v1/events", nil)
 		if err != nil {

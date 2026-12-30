@@ -278,8 +278,9 @@ func TestAnswersAndConfirmsAtTheSameMoment(t *testing.T) {
 
 func TestQuestionWritesReachOpenStreams(t *testing.T) {
 	server, listener := newStreamServer(t)
-	id := server.ask(`"ticketId":"a1"`).ID
 	stream := openStream(t, listener)
+	id := server.ask(`"ticketId":"a1"`).ID
+	stream.expects(`{"project":"/repo-a"}`)
 	server.sendAs("unchanged", "POST", "/v1/questions/"+id+"/confirm", "")
 	server.sendAs("asking", "POST", "/v1/questions", `{"project":"/repo-b","asker":"lead","question":"q"}`)
 	server.sendAs("answering", "POST", "/v1/questions/"+id+"/answer", `{"answer":"Yes"}`)

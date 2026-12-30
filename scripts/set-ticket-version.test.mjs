@@ -1,7 +1,7 @@
-import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 
 import { normalizeSemanticVersion } from '../src/shared/projectTypes'
+import { createAppDatabase } from './lib/app-schema-database.mjs'
 import { applyVersion, normalizeVersion, parseArgs } from './set-ticket-version.mjs'
 
 describe('parseArgs', () => {
@@ -37,11 +37,9 @@ describe('normalizeVersion', () => {
 })
 
 const createDatabase = () => {
-  const db = new DatabaseSync(':memory:')
-  db.exec(`CREATE TABLE tickets (
-    id TEXT PRIMARY KEY, project_path TEXT, number INTEGER, title TEXT, version TEXT, updated_at TEXT,
-    UNIQUE (project_path, number))`)
-  const insert = db.prepare('INSERT INTO tickets VALUES (?, ?, ?, ?, ?, ?)')
+  const db = createAppDatabase(':memory:', ['/repo-a', '/repo-b'])
+  const insert = db.prepare(`INSERT INTO tickets (id, project_path, number, title, version, updated_at, lane_id, description, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'idea', '', 'created')`)
   insert.run('a12', '/repo-a', 12, 'Twelve', null, 'old')
   insert.run('a14', '/repo-a', 14, 'Fourteen', '0.4.0', 'old')
   insert.run('b12', '/repo-b', 12, 'Other twelve', null, 'old')

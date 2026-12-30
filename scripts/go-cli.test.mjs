@@ -196,7 +196,7 @@ describe('#339 Go CLI additions', () => {
   it('finds the main checkout from inside a worktree', async () => {
     const repository = path.join(cli.userDataPath, 'repo')
     const worktree = path.join(cli.userDataPath, 'worktree')
-    const git = (...gitArguments) => execFileAsync('git', ['-c', 'user.name=t339', '-c', 'user.email=t339@example.com', ...gitArguments])
+    const git = (...gitArguments) => execFileAsync('git', ['-c', 'user.name=t339', '-c', 'user.email=t339@example.com', '-c', 'commit.gpgsign=false', ...gitArguments])
     await git('init', '-q', repository)
     await git('-C', repository, 'commit', '-q', '--allow-empty', '-m', 't339')
     await git('-C', repository, 'worktree', 'add', '-q', worktree)
@@ -205,6 +205,13 @@ describe('#339 Go CLI additions', () => {
       env: { ...process.env, PHASE999_API_PORT: cli.port }
     }).catch((error) => error)
     expect(failure.stderr).toMatch(/Project \S*\/repo does not exist/)
+  })
+
+  it('refuses commands and options it cannot parse', async () => {
+    await expectRefusal(['ticket', 'close', '1'], 'Unknown command "ticket close"')
+    await expectRefusal(['ticket', 'get', '1', '2'], 'Unexpected argument "2"')
+    await expectRefusal(['ticket', 'update', '1', '--title', '--from', 'prd'], "Option '--title' needs a value")
+    expect(await run('ticket', 'update', '1', '--title=--dry-run')).toMatchObject({ title: '--dry-run' })
   })
 
   it('prints its usage', async () => {
