@@ -2232,3 +2232,18 @@ None
 	- Answer (review agent, from the diff): yes. Only the P6 query lines and the P7 line changed. The `<db>` placeholder went with the P6 query, which the ticket says to replace with `{{ticket_state}}`
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
 	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac
+
+## Ticket #409, Idea lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- Which format should Created use?
+	- Answer (Idea agent, from the code): the same one as Updated beside it, `formatDateTime`, which includes seconds
+- Do stored created dates need a schema change or backfill to include seconds?
+	- Answer (Idea agent, from the live database): no. All 661 rows already hold a full ISO timestamp with milliseconds
+- Do other dates shown without a time change too?
+	- Answer (Idea agent, from the ticket title): no. The ticket names only a ticket's created date, so the stores and dashboard stay as they are
