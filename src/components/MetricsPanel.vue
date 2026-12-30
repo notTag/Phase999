@@ -8,29 +8,9 @@ import type { MetricWindowCounts, ProjectMetrics, ProjectPrMetrics } from '@/sha
 
 const props = defineProps<{
   projectPaths: string[]
-  // Which view this is, so each remembers its own open state.
   scope: 'dashboard' | 'board'
-  // Always open with no toggle button, e.g. inside the Settings panel.
-  inline?: boolean
 }>()
 
-const storageKey = `metrics-panel-open:${props.scope}`
-const readStoredOpen = () => {
-  try {
-    return localStorage.getItem(storageKey) === '1'
-  } catch {
-    return false
-  }
-}
-const storeOpen = (isOpen: boolean) => {
-  try {
-    localStorage.setItem(storageKey, isOpen ? '1' : '0')
-  } catch {
-    // Remembering the panel is a convenience; losing it changes nothing else.
-  }
-}
-
-const open = ref(false)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
 const rows = ref<ProjectMetrics[]>([])
@@ -62,45 +42,18 @@ const load = async () => {
   }
 }
 
-const setOpen = (isOpen: boolean) => {
-  open.value = isOpen
-  storeOpen(isOpen)
-  if (isOpen) void load()
-}
-
-// Same as the sibling titlebar pickers, so two popovers never stack open.
-const rootRef = ref<HTMLElement | null>(null)
-const closeOnOutsideClick = (event: PointerEvent) => {
-  if (!open.value || rootRef.value?.contains(event.target as Node)) return
-  setOpen(false)
-}
-
-onMounted(() => {
-  if (props.inline) {
-    open.value = true
-    void load()
-    return
-  }
-  window.addEventListener('pointerdown', closeOnOutsideClick)
-  if (readStoredOpen()) setOpen(true)
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('pointerdown', closeOnOutsideClick)
-  clearTimeout(reloadTimer)
-})
+onMounted(load)
+onBeforeUnmount(() => clearTimeout(reloadTimer))
 // The old rows belong to the previous project set, so they go (and any pull
 // still in flight is dropped) the moment the paths change, not when the
 // debounced load fires.
 const scheduleReload = () => {
-  if (!open.value) return
   latestRequest++
   rows.value = []
   loadError.value = null
   loading.value = true
   clearTimeout(reloadTimer)
-  reloadTimer = setTimeout(() => {
-    if (open.value) void load()
-  }, RELOAD_DEBOUNCE_MS)
+  reloadTimer = setTimeout(load, RELOAD_DEBOUNCE_MS)
 }
 watch(() => props.projectPaths.join('\n'), scheduleReload)
 
@@ -131,7 +84,7 @@ const totals = computed(() => {
 const showTotals = computed(() => props.scope === 'dashboard' && rows.value.length > 0)
 
 const canGenerateReport = computed(
-  () => Boolean(props.inline) && props.projectPaths.length === 1 && phase999Api.canGenerateMetricsReport()
+  () => props.scope === 'board' && props.projectPaths.length === 1 && phase999Api.canGenerateMetricsReport()
 )
 const reportFormOpen = ref(false)
 const reportFormat = ref<ReportFormat>('pdf')
@@ -172,86 +125,81 @@ const generateReport = async () => {
 </script>
 
 <template>
-  <div ref="rootRef" class="filter-menu metrics-menu">
-    <button v-if="!inline" class="secondary" :class="{ active: open }" :aria-expanded="open" @click="setOpen(!open)">
-      📊 Metrics
-    </button>
-    <section v-if="open" class="filter-popover metrics-popover" aria-label="Metrics">
-      <div class="metrics-popover-header">
-        <strong>Metrics</strong>
-        <button class="secondary" title="Pull fresh numbers" :disabled="loading" @click="load">↻</button>
-      </div>
-      <p v-if="loading" class="field-hint">Loading…</p>
-      <p v-else-if="loadError" class="metrics-error">{{ loadError }}</p>
-      <p v-else-if="projectPaths.length === 0" class="field-hint">No projects match the current filters.</p>
-      <template v-else>
-        <table class="metrics-table">
-          <thead>
-            <tr>
-              <th rowspan="2" scope="col">Project</th>
-              <th colspan="4" scope="colgroup">Closed</th>
-              <th rowspan="2" scope="col">PRs open</th>
-              <th colspan="4" scope="colgroup">PRs merged</th>
-              <th rowspan="2" scope="col">Agents</th>
-            </tr>
-            <tr>
-              <th v-for="column in METRIC_WINDOWS" :key="`closed-${column.key}`" scope="col">{{ column.label }}</th>
-              <th v-for="column in METRIC_WINDOWS" :key="`merged-${column.key}`" scope="col">{{ column.label }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in rows" :key="row.projectPath">
-              <th scope="row" :title="row.projectPath">{{ row.name }}</th>
-              <td v-for="column in METRIC_WINDOWS" :key="column.key">{{ row.closed[column.key] }}</td>
-              <template v-if="prCounts(row)">
-                <td>{{ prCounts(row)!.open }}</td>
-                <td v-for="column in METRIC_WINDOWS" :key="column.key">{{ prCounts(row)!.merged[column.key] }}</td>
-              </template>
-              <td v-else colspan="5" class="metrics-unavailable" :title="prUnavailableReason(row)">—</td>
-              <td :title="row.agentsRunning === null ? 'Could not list processes' : ''">
-                {{ row.agentsRunning ?? '—' }}
-              </td>
-            </tr>
-          </tbody>
-          <tfoot v-if="showTotals">
-            <tr>
-              <th scope="row">Total</th>
-              <td v-for="column in METRIC_WINDOWS" :key="column.key">{{ totals.closed[column.key] }}</td>
-              <template v-if="totals.prs">
-                <td>{{ totals.prs.open }}</td>
-                <td v-for="column in METRIC_WINDOWS" :key="column.key">{{ totals.prs.merged[column.key] }}</td>
-              </template>
-              <td v-else colspan="5" class="metrics-unavailable" title="A repository failed to load">—</td>
-              <td>{{ totals.agentsRunning ?? '—' }}</td>
-            </tr>
-          </tfoot>
-        </table>
-        <p v-for="row in projectsWithoutClosingLanes" :key="row.projectPath" class="field-hint">
-          No closing lanes set on {{ row.name }} (lane ⚙ → "Counts as closed").
-        </p>
-      </template>
-      <div v-if="canGenerateReport" class="metrics-report">
-        <button v-if="!reportFormOpen" class="secondary" @click="openReportForm">Generate report</button>
-        <form v-else class="metrics-report-form" aria-label="Report options" @submit.prevent="generateReport">
-          <fieldset class="metrics-report-format">
-            <legend>File type</legend>
-            <label><input v-model="reportFormat" type="radio" value="pdf" /> PDF</label>
-            <label><input v-model="reportFormat" type="radio" value="csv" /> CSV</label>
-          </fieldset>
-          <label>Start <input v-model="reportStart" type="date" :max="reportEnd || undefined" /></label>
-          <label>End <input v-model="reportEnd" type="date" :min="reportStart || undefined" /></label>
-          <p class="field-hint">Leave a date empty to keep that side open.</p>
-          <p v-if="reportRangeReversed" class="metrics-error">Start date is after end date.</p>
-          <div class="metrics-report-actions">
-            <button type="submit" :disabled="reportRunning || reportRangeReversed">
-              {{ reportRunning ? 'Generating…' : 'Generate' }}
-            </button>
-            <button type="button" class="secondary" :disabled="reportRunning" @click="reportFormOpen = false">Cancel</button>
-          </div>
-        </form>
-        <p v-if="reportSavedPath" class="field-hint">Saved to {{ reportSavedPath }}</p>
-        <p v-if="reportError" class="metrics-error">{{ reportError }}</p>
-      </div>
-    </section>
-  </div>
+  <section class="metrics-section" :class="{ 'metrics-dashboard': scope === 'dashboard' }" aria-label="Metrics">
+    <div class="metrics-section-header">
+      <strong>Metrics</strong>
+      <button class="secondary" title="Pull fresh numbers" :disabled="loading" @click="load">↻</button>
+    </div>
+    <p v-if="loading" class="field-hint">Loading…</p>
+    <p v-else-if="loadError" class="metrics-error">{{ loadError }}</p>
+    <p v-else-if="projectPaths.length === 0" class="field-hint">No projects match the current filters.</p>
+    <template v-else>
+      <table class="metrics-table">
+        <thead>
+          <tr>
+            <th rowspan="2" scope="col">Project</th>
+            <th colspan="4" scope="colgroup">Closed</th>
+            <th rowspan="2" scope="col">PRs open</th>
+            <th colspan="4" scope="colgroup">PRs merged</th>
+            <th rowspan="2" scope="col">Agents</th>
+          </tr>
+          <tr>
+            <th v-for="column in METRIC_WINDOWS" :key="`closed-${column.key}`" scope="col">{{ column.label }}</th>
+            <th v-for="column in METRIC_WINDOWS" :key="`merged-${column.key}`" scope="col">{{ column.label }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in rows" :key="row.projectPath">
+            <th scope="row" :title="row.projectPath">{{ row.name }}</th>
+            <td v-for="column in METRIC_WINDOWS" :key="column.key">{{ row.closed[column.key] }}</td>
+            <template v-if="prCounts(row)">
+              <td>{{ prCounts(row)!.open }}</td>
+              <td v-for="column in METRIC_WINDOWS" :key="column.key">{{ prCounts(row)!.merged[column.key] }}</td>
+            </template>
+            <td v-else colspan="5" class="metrics-unavailable" :title="prUnavailableReason(row)">—</td>
+            <td :title="row.agentsRunning === null ? 'Could not list processes' : ''">
+              {{ row.agentsRunning ?? '—' }}
+            </td>
+          </tr>
+        </tbody>
+        <tfoot v-if="showTotals">
+          <tr>
+            <th scope="row">Total</th>
+            <td v-for="column in METRIC_WINDOWS" :key="column.key">{{ totals.closed[column.key] }}</td>
+            <template v-if="totals.prs">
+              <td>{{ totals.prs.open }}</td>
+              <td v-for="column in METRIC_WINDOWS" :key="column.key">{{ totals.prs.merged[column.key] }}</td>
+            </template>
+            <td v-else colspan="5" class="metrics-unavailable" title="A repository failed to load">—</td>
+            <td>{{ totals.agentsRunning ?? '—' }}</td>
+          </tr>
+        </tfoot>
+      </table>
+      <p v-for="row in projectsWithoutClosingLanes" :key="row.projectPath" class="field-hint">
+        No closing lanes set on {{ row.name }} (lane ⚙ → "Counts as closed").
+      </p>
+    </template>
+    <div v-if="canGenerateReport" class="metrics-report">
+      <button v-if="!reportFormOpen" class="secondary" @click="openReportForm">Generate report</button>
+      <form v-else class="metrics-report-form" aria-label="Report options" @submit.prevent="generateReport">
+        <fieldset class="metrics-report-format">
+          <legend>File type</legend>
+          <label><input v-model="reportFormat" type="radio" value="pdf" /> PDF</label>
+          <label><input v-model="reportFormat" type="radio" value="csv" /> CSV</label>
+        </fieldset>
+        <label>Start <input v-model="reportStart" type="date" :max="reportEnd || undefined" /></label>
+        <label>End <input v-model="reportEnd" type="date" :min="reportStart || undefined" /></label>
+        <p class="field-hint">Leave a date empty to keep that side open.</p>
+        <p v-if="reportRangeReversed" class="metrics-error">Start date is after end date.</p>
+        <div class="metrics-report-actions">
+          <button type="submit" :disabled="reportRunning || reportRangeReversed">
+            {{ reportRunning ? 'Generating…' : 'Generate' }}
+          </button>
+          <button type="button" class="secondary" :disabled="reportRunning" @click="reportFormOpen = false">Cancel</button>
+        </div>
+      </form>
+      <p v-if="reportSavedPath" class="field-hint">Saved to {{ reportSavedPath }}</p>
+      <p v-if="reportError" class="metrics-error">{{ reportError }}</p>
+    </div>
+  </section>
 </template>

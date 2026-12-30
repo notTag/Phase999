@@ -2233,8 +2233,6 @@ None
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
 	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac
 
-## Ticket #433, Idea lane, 2026-12-30
-
 ## Ticket #434, Idea lane, 2026-12-30
 
 ### Open
@@ -2242,17 +2240,6 @@ None
 None
 
 ### Answered
-
-- Which screen is "the project dashboard"?
-	- Answer (Idea agent, from the code): the projects list (`DashboardView.vue`). It is the only place with a Metrics button; the board's metrics are already in Settings
-- Does the button stay as a shortcut?
-	- Answer (Idea agent, from the title): no, it moves
-- Where does Metrics sit in the Dashboard's Settings panel, which has no Board Settings group?
-	- Answer (Idea agent, assumed): in its own Dashboard Settings group, above UI Settings
-- Does Generate report show on the Dashboard?
-	- Answer (Idea agent, assumed): no. It covers one project and stays on the board
-
-## Ticket #433, Ticket Points lane, 2026-12-30
 
 - Which failures does the ticket mean? It was filed without details
 	- Answer (Idea agent, from running the evals): the 8 prompt sync failures and the tracker permission failures. `in-dev/basic` and `prd/clear` stay in #432
@@ -2269,11 +2256,6 @@ None
 
 ### Answered
 
-- Does the ticket need splitting?
-	- Answer (Ticket Points agent): no. It is 2 points, under the 3 that calls for a split
-
-## Ticket #433, Product Requirements Document lane, 2026-12-30
-
 - Is it a 3, and should it be split?
 	- Answer (Ticket Points agent): 3, not split. Both fixes change `runCaseAgent` and the README, and the full eval run needs both
 - Which prompt does a case get when its lane isn't on the live board, like `github-value-determination`?
@@ -2286,13 +2268,6 @@ None
 None
 
 ### Answered
-
-- Does the ticket need a PRD?
-	- Answer (PRD agent): yes, `docs/prd/t433-metrics-in-dashboard-settings.md`
-- How does the Settings panel tell the Dashboard from a board?
-	- Answer (PRD agent, from the code): Metrics passed without any board slot means the Dashboard. The board always passes the others
-
-## Ticket #433, Design lane, 2026-12-30
 
 - Which checkout do the lane markdown files come from, when the live board stores absolute paths into the main checkout?
 	- Answer (PRD agent): the checkout running the evals, so a file edited on a branch can be graded there
@@ -2310,15 +2285,6 @@ None
 None
 
 ### Answered
-
-- Does the board's table fit the smallest panel as it is?
-	- Answer (Design agent, measured in the mock): no. It needs 452px and has 271px. The Dashboard gets a stacked layout under 460px
-- Should the board get the narrow layout too?
-	- Answer (Design agent, from the ticket): no. The ticket says the board looks as before, though it has the same sideways scroll
-- Who replaces `Design/2.1-metrics-popover.png`?
-	- Answer (Design agent): the In Development lane, with a capture of the built section. That folder records the app as built
-- Why is Design 1 an HTML mock and not a Stitch screen?
-	- Answer (Design agent): Stitch timed out and returned no screen
 
 - Is the limit a board setting or an app setting?
 	- Answer (Idea agent): one per Mac, shared by every board. The load comes from all boards together
@@ -2589,3 +2555,76 @@ None.
 	- Answer (review agent): no. A failed save was hidden when it did, so the first Esc leaves the field and the second closes Settings
 - Should a save keep a copy of a settings file that isn't valid JSON?
 	- Answer (review agent): no. Its settings already read as the defaults, and saving the rendering setting replaced such a file before this ticket too
+
+## Ticket #433, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Which screen is "the project dashboard"?
+	- Answer (Idea agent, from the code): the projects list (`DashboardView.vue`). It is the only place with a Metrics button; the board's metrics are already in Settings
+- Does the button stay as a shortcut?
+	- Answer (Idea agent, from the title): no, it moves
+- Where does Metrics sit in the Dashboard's Settings panel, which has no Board Settings group?
+	- Answer (Idea agent, assumed): in its own Dashboard Settings group, above UI Settings
+- Does Generate report show on the Dashboard?
+	- Answer (Idea agent, assumed): no. It covers one project and stays on the board
+
+## Ticket #433, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does the ticket need splitting?
+	- Answer (Ticket Points agent): no. It is 2 points, under the 3 that calls for a split
+
+## Ticket #433, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does the ticket need a PRD?
+	- Answer (PRD agent): yes, `docs/prd/t433-metrics-in-dashboard-settings.md`
+- How does the Settings panel tell the Dashboard from a board?
+	- Answer (PRD agent, from the code): Metrics passed without any board slot means the Dashboard. The board always passes the others
+
+## Ticket #433, Design lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does the board's table fit the smallest panel as it is?
+	- Answer (Design agent, measured in the mock): no. It needs 452px and has 271px. The Dashboard gets a stacked layout under 460px
+- Should the board get the narrow layout too?
+	- Answer (Design agent, from the ticket): no. The ticket says the board looks as before, though it has the same sideways scroll
+- Who replaces `Design/2.1-metrics-popover.png`?
+	- Answer (Design agent): the In Development lane, with a capture of the built section. That folder records the app as built
+- Why is Design 1 an HTML mock and not a Stitch screen?
+	- Answer (Design agent): Stitch timed out and returned no screen
+
+## Ticket #433, In Development lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Does the narrow layout keep its table roles for screen readers?
+	- Answer (development agent, from Chrome's accessibility tree in the app): yes. Table, row, cell and header roles are all there, so no explicit `role`s were added. The two group headings and the repeated window names are hidden in the narrow layout
+- Do totals with five digits fit the narrow layout?
+	- Answer (development agent): not in the mock's 2.75rem columns, by 2px. The Year column is 3rem
+- What happens to `Design/2.1-metrics-popover.png`?
+	- Answer (development agent): replaced by `Design/screenshots/2.1-dashboard-metrics.png`, a capture of the built section
