@@ -14,7 +14,7 @@ One written rule that decides whether a ticket needs a PRD, and a `## PRD` secti
 ## The rule
 A PRD is **not needed** only when all of these are true:
 1. The ticket already says what changes and how to tell it is done
-2. It leaves no choice about behaviour for the developer to make
+2. It leaves no choice about behaviour for the developer to make. Edge cases the app's existing behaviour already settles are not open choices
 3. It is one small change in one area. It doesn't change saved data, when agents start, stop or move tickets, or anything that could lose the user's work
 
 Otherwise, or if unsure, it is **needed**.
@@ -45,7 +45,7 @@ Replace the first line of `SwimlaneAgentPrompt/PRD/AgentPrompt.md` with this. Le
 ```
 - Decide if the ticket needs a PRD with this PRD rule. A PRD is not needed only when all three are true:
 	- The ticket already says what changes and how to tell it is done.
-	- It leaves no choice about behaviour for the developer to make.
+	- It leaves no choice about behaviour for the developer to make. Edge cases the app's existing behaviour already settles are not open choices.
 	- It is one small change in one area. It doesn't change saved data, when agents start, stop or move tickets, or anything that could lose the user's work.
 - Otherwise, or if unsure, a PRD is needed. Never log this decision as an open question. Questions about what the ticket wants still go in the open questions.
 - Write the decision on the ticket as a "## PRD" section: "Needed" or "Not needed", plus a one-line reason. If needed, put the PRD or its file path after it.
