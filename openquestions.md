@@ -2262,3 +2262,18 @@ None
 	- Answer (points agent): no. It is under 3 points, and saved heights and the handle don't work apart
 - Which lane comes next, since the prompt names none?
 	- Answer (points agent, from the board): Product Requirements Document, the Ticket Points lane's saved next lane
+
+## Ticket #411, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- What is the minimum lane height?
+	- Answer (PRD agent, default): 120 px, or 160 px for the Release lane. Design may adjust it. It limits resizing only, so a short window can still squeeze lanes, as today
+- What happens to a lane's height when it moves to another stack?
+	- Answer (PRD agent, default): its weight moves with it
+- What does the double-click reset do to the rest of the stack?
+	- Answer (PRD agent, from the ticket): nothing. The pair splits its own combined height. Enter does the same from the keyboard
