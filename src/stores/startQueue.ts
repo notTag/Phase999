@@ -2,7 +2,21 @@ import { watch } from 'vue'
 
 import { phase999Api } from '@/services/phase999Api'
 import { launchKey } from '@/shared/launchProblem'
-import { boardLaneById, isFullAuto, isHeld, skippedRunsNotice, splitRunnable, type Ticket, type TicketAgentRun } from '@/shared/projectTypes'
+import {
+  agentRunningReason,
+  boardLaneById,
+  heldTicketsText,
+  isFullAuto,
+  isHeld,
+  LANE_NOT_IN_WORKFLOW_REASON,
+  laneStartRefusal,
+  newerRunReason,
+  skippedRunsNotice,
+  splitRunnable,
+  takenOutOfQueueReason,
+  type Ticket,
+  type TicketAgentRun
+} from '@/shared/projectTypes'
 import type { QueuedTicket, StartQueueEntry, StartQueueEvent, StartReport } from '@/shared/startQueue'
 import type { LaunchFailure } from '@/stores/agentRuns'
 import type { ProjectsStore } from '@/stores/projects'
@@ -15,6 +29,7 @@ export interface QueuedStart extends WaitingTicket {
   entry: StartQueueEntry
   lastRunStartedAt: string | undefined
   needsFullAuto: boolean
+  onDropped?: (reason: string) => void
   start: (ticket: Ticket, onLaunched: () => void, onRunEnded: () => void) => Promise<boolean>
 }
 
@@ -59,6 +74,13 @@ const forget = (store: ProjectsStore, ticket: QueuedTicket) => {
   delete store.waitingToStart[keyOf(ticket)]
 }
 
+const forgetTakenOut = (store: ProjectsStore, ticket: QueuedTicket) => {
+  const queued = queuedStarts.get(keyOf(ticket))
+  forget(store, ticket)
+  const waitingTicket = queued && ticketOnBoard(store, queued)
+  if (waitingTicket) queued.onDropped?.(takenOutOfQueueReason(waitingTicket.number))
+}
+
 const reportStart = ({ ticketId, laneId }: QueuedTicket, outcome: StartReport) =>
   phase999Api.reportStart({ ticketId, laneId }, outcome).catch(() => undefined)
 
@@ -96,7 +118,19 @@ const startableTicket = (store: ProjectsStore, queued: QueuedStart): Ticket | un
   if (!lane || !ticket || store.agentRunning[ticket.id]) return undefined
   const hasNewerRun = ticket.agentRun?.startedAt !== queued.lastRunStartedAt
   const hasLostFullAuto = queued.needsFullAuto && (lane.closesTicket || !isFullAuto(ticket, lane))
-  return hasNewerRun || hasLostFullAuto || isHeld(ticket, board) ? undefined : ticket
+  const hasLostAgentWork = queued.onDropped !== undefined && laneStartRefusal(lane, true) !== undefined
+  return hasNewerRun || hasLostFullAuto || hasLostAgentWork || isHeld(ticket, board) ? undefined : ticket
+}
+
+const dropReason = (store: ProjectsStore, queued: QueuedStart): string => {
+  const board = store.board(queued.projectPath)
+  const lane = boardLaneById(board, queued.laneId)
+  const ticket = ticketOnBoard(store, queued)
+  if (!lane || !ticket) return LANE_NOT_IN_WORKFLOW_REASON
+  const isRunning = store.agentRunning[ticket.id] || splitRunnable([ticket], lane.id).skipped.length > 0
+  if (isRunning) return agentRunningReason(ticket.number, lane.name)
+  if (isHeld(ticket, board)) return heldTicketsText([ticket])
+  return laneStartRefusal(lane, true) ?? newerRunReason(ticket.number, lane.name)
 }
 
 const reportRunEnd = (queued: QueuedStart) => {
@@ -112,7 +146,10 @@ const takeTurn = async (store: ProjectsStore, queued: QueuedStart): Promise<Star
   if (!isRefreshed) return 'postponed'
   const ticket = startableTicket(store, queued)
   forget(store, queued)
-  if (!ticket) return 'ended'
+  if (!ticket) {
+    queued.onDropped?.(dropReason(store, queued))
+    return 'ended'
+  }
   store.launching[key] = true
   try {
     const reportLaunched = () => void reportStart(queued, 'launched')
@@ -135,7 +172,8 @@ const answerTurn = async (store: ProjectsStore, ticket: QueuedTicket): Promise<v
 }
 
 export function handleStartQueueEvent(store: ProjectsStore, { kind, ...ticket }: StartQueueEvent): void {
-  if (kind === 'removed') forget(store, ticket)
+  if (kind === 'removed') forgetTakenOut(store, ticket)
+  else if (kind === 'run-by-hand') forget(store, ticket)
   else void answerTurn(store, ticket)
 }
 
@@ -148,20 +186,22 @@ export async function dropDepartedStarts(store: ProjectsStore): Promise<void> {
   await Promise.all(departed.map(({ ticketId, laneId }) => phase999Api.leaveStartQueue({ ticketId, laneId })))
 }
 
+const hasLeftQueue = async (store: ProjectsStore, ticket: Ticket, isRunByHand: boolean): Promise<boolean> => {
+  const leave = await phase999Api.leaveStartQueue({ ...queuedTicketOf(ticket), isRunByHand })
+  if (leave === 'starting') store.notice = `#${ticket.number} is already starting.`
+  return leave !== 'starting'
+}
+
 export async function leaveStartQueue(store: ProjectsStore, ticket: Ticket): Promise<boolean> {
-  const queuedTicket = queuedTicketOf(ticket)
-  const leave = await phase999Api.leaveStartQueue(queuedTicket)
-  if (leave === 'starting') {
-    store.notice = `#${ticket.number} is already starting.`
-    return false
-  }
-  forget(store, queuedTicket)
-  return true
+  const hasLeft = await hasLeftQueue(store, ticket, false)
+  if (hasLeft) forgetTakenOut(store, queuedTicketOf(ticket))
+  return hasLeft
 }
 
 export async function leaveStartQueueToRun(store: ProjectsStore, projectPath: string, ticket: Ticket): Promise<boolean> {
-  const hasLeft = await leaveStartQueue(store, ticket)
+  const hasLeft = await hasLeftQueue(store, ticket, true)
   if (!hasLeft) return false
+  forget(store, queuedTicketOf(ticket))
   await store.refresh()
   const board = store.board(projectPath)
   const currentTicket = board.tickets.find(({ id }) => id === ticket.id) ?? ticket

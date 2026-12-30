@@ -1,4 +1,4 @@
-import type { SwimLane, Ticket } from './tickets.js'
+import type { StartRequest, SwimLane, Ticket } from './tickets.js'
 import type { LaneMarkdownKind } from './agents.js'
 import { laneRunner } from './laneRunner.js'
 import { type ProjectBoard, boardLaneById, effectiveNextLaneId, unconditionalNextLaneId, UNASSIGNED_LANE_ID } from './board.js'
@@ -109,6 +109,7 @@ export interface LaneHandoff {
   toLane: SwimLane
   fromLane?: SwimLane
   retriesUsed?: number
+  startRequest?: StartRequest
 }
 
 export interface FullAutoHandoff extends LaneHandoff {

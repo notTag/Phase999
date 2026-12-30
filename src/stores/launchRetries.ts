@@ -1,12 +1,12 @@
 import { formatClockTime } from '@/components/board/boardFormat'
 import { autoRunKey, isFailedLaunch, LAUNCH_RETRY_DELAYS_MS, launchKey } from '@/shared/launchProblem'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
-import { boardLaneById, getBoard, isFullAuto, isScriptRun, type LaneHandoff, type SwimLane, type Ticket } from '@/shared/projectTypes'
+import { boardLaneById, getBoard, isFullAuto, isScriptRun, type LaneHandoff, type SwimLane, type Ticket, type TicketAgentRun } from '@/shared/projectTypes'
 import { tabLiveness, type LaunchFailure } from '@/stores/agentRuns'
 import type { ProjectsStore } from '@/stores/projects'
 import { fullAutoFailureHeadline, pendingRetriesText, retryInstruction, withFailedStart } from '@/stores/startFailures'
 
-const ALL_RETRIES_USED = LAUNCH_RETRY_DELAYS_MS.length
+export const ALL_RETRIES_USED = LAUNCH_RETRY_DELAYS_MS.length
 const POSTPONED_RETRY_DELAY_MS = 60_000
 
 const currentTicket = (store: ProjectsStore, projectPath: string, ticketId: string) =>
@@ -40,13 +40,28 @@ const scheduleRetry = (
   return retryAt
 }
 
+const noteFailedRequest = (store: ProjectsStore, projectPath: string, handoff: LaneHandoff, failure: LaunchFailure) => {
+  store.noteFailedStart(projectPath, handoff.toLane.id, handoff.ticket, failure)
+  void store.refuseRequestedStart(projectPath, handoff, failure.reason)
+}
+
 export function noteFailedHandoffs(
   store: ProjectsStore,
   projectPath: string,
   handoffs: LaneHandoff[],
-  { reason, canPass }: LaunchFailure
+  failure: LaunchFailure
 ): void {
-  const [{ toLane: launchedLane, retriesUsed = 0 }] = handoffs
+  const { reason, canPass } = failure
+  const [{ toLane: launchedLane, retriesUsed = 0, startRequest }] = handoffs
+  if (startRequest) {
+    const isRunningHere = ({ ticket }: LaneHandoff) => {
+      const run = currentTicket(store, projectPath, ticket.id)?.agentRun
+      return run?.status === 'running' && run.laneId === launchedLane.id
+    }
+    const failedHandoffs = handoffs.filter((handoff) => !isRunningHere(handoff))
+    for (const handoff of failedHandoffs) noteFailedRequest(store, projectPath, handoff, failure)
+    return
+  }
   const toLane = boardLaneById(getBoard(store.state, projectPath), launchedLane.id) ?? launchedLane
   const retryable = handoffs.flatMap(({ ticket }) => {
     const startedAt = failedRunStartedAtIn(currentTicket(store, projectPath, ticket.id), toLane)
@@ -81,9 +96,15 @@ export function noteFailedStart(
 export function noteFailedQueuedHandoff(
   store: ProjectsStore,
   projectPath: string,
-  { ticket: { id: ticketId, number }, toLane: launchedLane, retriesUsed = 0 }: LaneHandoff,
-  { reason, canPass }: LaunchFailure
+  handoff: LaneHandoff,
+  failure: LaunchFailure
 ): void {
+  if (handoff.startRequest) {
+    noteFailedRequest(store, projectPath, handoff, failure)
+    return
+  }
+  const { ticket: { id: ticketId, number }, toLane: launchedLane, retriesUsed = 0 } = handoff
+  const { reason, canPass } = failure
   const toLane = boardLaneById(getBoard(store.state, projectPath), launchedLane.id) ?? launchedLane
   const laneKey = autoRunKey(projectPath, toLane.id)
   const startedAt = failedRunStartedAtIn(currentTicket(store, projectPath, ticketId), toLane)
@@ -135,12 +156,12 @@ const retryFailedLaunch = async (
   if (handoffs.length > 0) await store.startFullAutoHandoffs([{ projectPath, handoffs }])
 }
 
-const terminalHoldingFailedTab = async ({ agentRun }: Ticket): Promise<string | undefined> => {
-  if (!isFailedLaunch(agentRun) || !agentRun.terminalId) return undefined
-  const liveness = await tabLiveness(agentRun.terminalId, agentRun.tabTitle)
+export const terminalHoldingTab = async ({ terminalId, tabTitle }: TicketAgentRun): Promise<string | undefined> => {
+  if (!terminalId) return undefined
+  const liveness = await tabLiveness(terminalId, tabTitle)
   if (liveness !== 'alive') return undefined
-  const terminal = TERMINAL_TARGETS.find(({ id }) => id === agentRun.terminalId)
-  return terminal?.label ?? agentRun.terminalId
+  const terminal = TERMINAL_TARGETS.find(({ id }) => id === terminalId)
+  return terminal?.label ?? terminalId
 }
 
 const hasSameRun = (before: Ticket, after: Ticket) =>
@@ -156,7 +177,7 @@ const requestedHandoff = async (
   if (!isRefreshed || !ticket || ticket.laneId !== shownTicket.laneId || !hasSameRun(shownTicket, ticket)) return undefined
   const toLane = boardLaneById(getBoard(store.state, projectPath), ticket.laneId)
   if (!toLane || toLane.closesTicket || !isFullAuto(ticket, toLane)) return undefined
-  const openTerminal = await terminalHoldingFailedTab(ticket)
+  const openTerminal = isFailedLaunch(ticket.agentRun) ? await terminalHoldingTab(ticket.agentRun) : undefined
   if (openTerminal) {
     store.notice = `Didn't start #${ticket.number}: its agent tab is already open in ${openTerminal}.`
     return undefined

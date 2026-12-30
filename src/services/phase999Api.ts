@@ -38,7 +38,7 @@ import type {
   WorkflowStoreVersion,
   WorkflowSummary
 } from '@/shared/projectTypes'
-import type { QueuedTicket, StartQueueEntry, StartQueueEvent, StartReport } from '@/shared/startQueue'
+import type { LeavingTicket, QueuedTicket, StartQueueEntry, StartQueueEvent, StartReport } from '@/shared/startQueue'
 
 // JSON drops undefined keys, so a cleared field has to cross IPC as null.
 const withNullClears = <T extends object>(patch: T): Clearable<T> => {
@@ -365,7 +365,7 @@ export const phase999Api = {
     return bridge().joinStartQueue(entries)
   },
 
-  leaveStartQueue(ticket: QueuedTicket) {
+  leaveStartQueue(ticket: LeavingTicket) {
     return bridge().leaveStartQueue(ticket)
   },
 

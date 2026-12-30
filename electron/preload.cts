@@ -27,7 +27,7 @@ import type {
   TicketWritePatch
 } from '../src/shared/projectTypes.js'
 import type { IpcChannel, PageFindResult, Phase999Bridge } from '../src/shared/bridgeApi.js'
-import type { QueuedTicket, StartQueueEntry, StartQueueEvent, StartReport } from '../src/shared/startQueue.js'
+import type { LeavingTicket, QueuedTicket, StartQueueEntry, StartQueueEvent, StartReport } from '../src/shared/startQueue.js'
 import type { ReportRequest } from '../src/shared/metricsReport.js'
 import type { ApiKeyProvider } from '../src/shared/apiKeys.js'
 import type { ReleaseRun } from '../src/shared/release.js'
@@ -179,7 +179,7 @@ contextBridge.exposeInMainWorld('phase999', {
     }),
   fetchOrigin: (projectPath: string) => invokePlain('lane:fetch-origin', { projectPath }),
   joinStartQueue: (entries: StartQueueEntry[]) => invokePlain('start-queue:join', { entries }),
-  leaveStartQueue: (ticket: QueuedTicket) => invokePlain('start-queue:leave', ticket),
+  leaveStartQueue: (ticket: LeavingTicket) => invokePlain('start-queue:leave', ticket),
   reportStart: (ticket: QueuedTicket, outcome: StartReport) => invokePlain('start-queue:report', { ...ticket, outcome }),
   onStartQueueEvent: (callback: (event: StartQueueEvent) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, startEvent: StartQueueEvent) => callback(startEvent)

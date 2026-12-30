@@ -11,6 +11,7 @@ import * as githubSync from '@/stores/githubSync'
 import * as launchRetries from '@/stores/launchRetries'
 import type { FailedStartGroup } from '@/stores/startFailures'
 import * as startQueue from '@/stores/startQueue'
+import * as startRequests from '@/stores/startRequests'
 import * as ticketWaits from '@/stores/ticketWaits'
 import type { PendingLaunchRetry } from '@/shared/launchProblem'
 import type { StartQueueEvent } from '@/shared/startQueue'
@@ -74,13 +75,15 @@ import {
   type WorkflowStoreEntry,
   type ScanProgress,
   type PublishMode,
+  type StartRefusal,
   type SwimLane,
   type Ticket,
   UNASSIGNED_LANE_ID,
   boardLanesWithUnassigned,
   priorityOptions,
   statusOptions,
-  runningAgentRuns
+  runningAgentRuns,
+  withoutRefusalsOfStartedRuns
 } from '@/shared/projectTypes'
 
 interface ProjectsStoreState {
@@ -116,6 +119,7 @@ interface ProjectsStoreState {
 
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))]
 let saveQueue = Promise.resolve()
+let startupChecks: Promise<unknown> = Promise.resolve()
 
 export interface ProjectHandoffs {
   projectPath: string
@@ -949,6 +953,17 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async load() {
+      const loading = this.loadState()
+      startupChecks = loading
+        .then(() => this.reconcileAgentRuns())
+        .catch(() => undefined)
+        .then(() => this.openAllOnDefaultWorkflow())
+        .catch(() => undefined)
+      await loading
+      void startupChecks.then(() => this.releaseWaitsAndPickUpRequests())
+    },
+
+    async loadState() {
       this.loading = true
       this.error = null
       try {
@@ -960,11 +975,6 @@ export const useProjectsStore = defineStore('projects', {
       } finally {
         this.loading = false
       }
-      void this.reconcileAgentRuns()
-        .catch(() => undefined)
-        .then(() => this.openAllOnDefaultWorkflow())
-        .catch(() => undefined)
-        .then(() => ticketWaits.releaseFinishedWaits(this))
     },
 
     // Picks up writes from other processes. Queued behind pending saves so the
@@ -1020,31 +1030,48 @@ export const useProjectsStore = defineStore('projects', {
 
     startFullAutoHandoffs(projectHandoffs: ProjectHandoffs[]): Promise<void> {
       const resumedHandoffs = resumeParkedHandoffs(this.state)
-      void ticketWaits.releaseFinishedWaits(this)
+      void this.releaseWaitsAndPickUpRequests()
       return agentRuns.startFullAutoHandoffs(this, [...projectHandoffs, ...resumedHandoffs])
     },
 
-    async settleTicketWait(
-      projectPath: string,
-      ticketId: string,
-      awaited: number[],
-      remaining: number[]
-    ): Promise<ticketWaits.SettledWait | null> {
-      let settledWait: ticketWaits.SettledWait | null = null
-      const settling = saveQueue
+    async adoptTicketWrite(projectPath: string, write: () => Promise<Ticket | null>): Promise<ticketWaits.AdoptedTicket | null> {
+      let adoptedTicket: ticketWaits.AdoptedTicket | null = null
+      const writing = saveQueue
         .catch(() => undefined)
         .then(async () => {
-          const settled = await phase999Api.settleTicketWait(ticketId, awaited, remaining)
+          const written = await write()
           const stored = this.state.boards?.[projectPath]
-          if (!settled || !stored) return
+          if (!written || !stored) return
           const knownLaneIds = laneIdByTicketId(this.state)
-          patchTicketInPlace(stored, settled)
+          patchTicketInPlace(stored, written)
           const moveHandoffs = outsideMoveHandoffs(toRaw(this.state), { held: knownLaneIds, wrote: knownLaneIds })
-          settledWait = { ticket: settled, moveHandoffs }
+          adoptedTicket = { ticket: written, moveHandoffs }
         })
-      saveQueue = settling
-      await settling
-      return settledWait
+      saveQueue = writing
+      await writing
+      return adoptedTicket
+    },
+
+    settleTicketWait(projectPath: string, ticketId: string, awaited: number[], remaining: number[]) {
+      return this.adoptTicketWrite(projectPath, () => phase999Api.settleTicketWait(ticketId, awaited, remaining))
+    },
+
+    claimStartRequest(projectPath: string, ticketId: string, requestId: string) {
+      return this.adoptTicketWrite(projectPath, () => phase999Api.claimStartRequest(ticketId, requestId))
+    },
+
+    saveStartRefusal(projectPath: string, ticketId: string, refusal: StartRefusal) {
+      return this.adoptTicketWrite(projectPath, () => phase999Api.saveStartRefusal(ticketId, refusal))
+    },
+
+    refuseRequestedStart(projectPath: string, handoff: Pick<LaneHandoff, 'ticket' | 'startRequest'>, reason: string): Promise<void> {
+      return startRequests.refuseRequestedStart(this, projectPath, handoff, reason)
+    },
+
+    async releaseWaitsAndPickUpRequests(): Promise<void> {
+      await ticketWaits.releaseFinishedWaits(this).catch(() => undefined)
+      await startupChecks
+      await startRequests.pickUpStartRequests(this)
     },
 
     endWaitForRun(projectPath: string, ticket: Ticket): Promise<boolean> {
@@ -1118,7 +1145,13 @@ export const useProjectsStore = defineStore('projects', {
         .then(async () => {
           const rawState = toRaw(this.state)
           const persistedState = undo ? undo(rawState) : rawState
-          const candidate = update(rawState)
+          const updatedState = update(rawState)
+          const updatedBoard = storedBoard(updatedState, projectPath)
+          const candidateBoard = withoutRefusalsOfStartedRuns(storedBoard(rawState, projectPath), updatedBoard)
+          const candidate =
+            candidateBoard === updatedBoard
+              ? updatedState
+              : { ...updatedState, boards: { ...updatedState.boards, [projectPath]: candidateBoard } }
           const ownMoves = withCompletionMoves(rawState, candidate, alsoCompletedIds, [projectPath])
           const nextState = withoutStaleLanePositions(ownMoves.state, projectPath)
           const writes = boardWrites(storedBoard(persistedState, projectPath), storedBoard(nextState, projectPath))

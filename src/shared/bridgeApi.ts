@@ -47,7 +47,7 @@ import type {
   WorkflowStoreVersion,
   WorkflowSummary
 } from './projectTypes.js'
-import type { QueuedTicket, StartQueueEntry, StartQueueEvent, StartQueueJoin, StartQueueLeave, StartReport } from './startQueue.js'
+import type { LeavingTicket, QueuedTicket, StartQueueEntry, StartQueueEvent, StartQueueJoin, StartQueueLeave, StartReport } from './startQueue.js'
 import type { ReportRequest, ReportResult } from './metricsReport.js'
 import type { ApiKeyProvider, ApiKeyStatus } from './apiKeys.js'
 import type { HardwareAccelerationStatus } from './launchSettings.js'
@@ -291,7 +291,7 @@ export interface Phase999Bridge {
   ): Promise<AutoRunLaunchResult>
   fetchOrigin(path: string): Promise<{ passingFailure?: string }>
   joinStartQueue(entries: StartQueueEntry[]): Promise<StartQueueJoin>
-  leaveStartQueue(ticket: QueuedTicket): Promise<StartQueueLeave>
+  leaveStartQueue(ticket: LeavingTicket): Promise<StartQueueLeave>
   reportStart(ticket: QueuedTicket, outcome: StartReport): Promise<void>
   onStartQueueEvent(callback: (event: StartQueueEvent) => void): () => void
   onReconnect?(callback: () => void): () => void
