@@ -2,6 +2,7 @@ import {
   isLaneRunner,
   isUuid,
   isNextLaneRule,
+  isStoryPoints,
   isStartRefusal,
   isStartRequest,
   isTicketNumberList,
@@ -133,7 +134,7 @@ const TICKET_PATCH_FIELDS: Record<keyof TicketWritePatch, true> = {
   externalUrl: true, fullAuto: true, externalLinks: true, moveToLaneId: true, version: true,
   images: true, moveRules: true, moveRulesPassedLaneId: true, readyLaneId: true,
   lanePosition: true, lanePositionLaneId: true, machine: true, nextLaneRules: true,
-  waitsFor: true, holdLaneId: true, startRequest: true, startRefusal: true
+  waitsFor: true, holdLaneId: true, storyPoints: true, startRequest: true, startRefusal: true
 }
 const LANE_PATCH_FIELDS: Record<keyof LaneWritePatch, true> = {
   name: true, agentPrompt: true, agentFilePath: true, orchestratorPrompt: true,
@@ -181,6 +182,7 @@ const isPatchFieldValid = (allowedKeys: Set<string>, key: string, fieldValue: un
   if (LANE_RUNNER_KEYS.has(key)) return fieldValue == null || isLaneRunner(fieldValue)
   if (key === 'graphPosition') return fieldValue == null || isGraphPosition(fieldValue)
   if (key === 'autoRunRemotePaths') return fieldValue == null || isTextRecord(fieldValue)
+  if (key === 'storyPoints') return fieldValue == null || isStoryPoints(fieldValue)
   if (key === 'waitsFor') return fieldValue == null || isTicketNumberList(fieldValue)
   if (key === 'startRequest') return fieldValue == null || isStartRequest(fieldValue)
   if (key === 'startRefusal') return fieldValue == null || isStartRefusal(fieldValue)

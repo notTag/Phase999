@@ -298,6 +298,38 @@ describe('StateRepository', () => {
     expect((await reopenedBoard(userDataPath, projectPath)).tickets[0]).toMatchObject({ lanePosition: 1, lanePositionLaneId: 'idea' })
   })
 
+  it('#438: keeps story points after a reopen, clears them, and reads a value outside the scale as not set', async () => {
+    const { repository, projectPath } = await seededRepository(userDataPath)
+    const reopenedTicket = async () => (await reopenedBoard(userDataPath, projectPath)).tickets[0]
+    const { storyPoints: _unset, ...untouchedFields } = await reopenedTicket()
+    const { updatedAt } = untouchedFields
+
+    await repository.updateTicket('ticket-a', { storyPoints: 8, updatedAt })
+    expect(await reopenedTicket()).toEqual({ ...untouchedFields, storyPoints: 8 })
+
+    await repository.updateTicket('ticket-a', { storyPoints: null })
+    expect((await reopenedTicket()).storyPoints).toBeUndefined()
+
+    await queryRows(userDataPath, "UPDATE tickets SET story_points = 13 WHERE id = 'ticket-a'")
+    expect((await reopenedTicket()).storyPoints).toBe(13)
+    await queryRows(userDataPath, "UPDATE tickets SET story_points = 4 WHERE id = 'ticket-a'")
+    expect((await reopenedTicket()).storyPoints).toBeUndefined()
+  })
+
+  it.skipIf(usesApi)('#438: adds the story points column to an older database and changes nothing else', async () => {
+    const { projectPath } = await seededRepository(userDataPath)
+    const boardBefore = await reopenedBoard(userDataPath, projectPath)
+    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    olderDatabase.exec('ALTER TABLE tickets DROP COLUMN story_points')
+    olderDatabase.close()
+
+    const migratedBoard = await reopenedBoard(userDataPath, projectPath)
+    expect(migratedBoard).toEqual(boardBefore)
+    expect(migratedBoard.tickets.map((ticket) => ticket.storyPoints)).toEqual([undefined, undefined])
+    await openStorage(userDataPath).updateTicket('ticket-a', { storyPoints: 3 })
+    expect((await reopenedBoard(userDataPath, projectPath)).tickets[0].storyPoints).toBe(3)
+  })
+
   it('clears a lane position when anything but a drag moves the ticket', async () => {
     const { repository, projectPath } = await seededRepository(userDataPath)
     const state = await repository.getState()

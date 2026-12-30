@@ -339,7 +339,7 @@ Either of these sets works instead (both `dist` and `release` accept them):
 | `ticket get <n> [--fields a,b]` | Summary, or any `Ticket` fields, e.g. `--fields description` |
 | `lanes list` | Lane ids, names and positions in board order |
 | `ticket move <n> --to <lane> [--from <lane>]` | Move a ticket. With `--from`, fails if it has left that lane |
-| `ticket update <n> [fields] [--to <lane> [--from <lane>]]` | Fields: `--description-file` or `--append-description-file`, `--branch`, `--worktree`, `--labels a,b`, `--images-file`, `--next-lane`, `--waits-for 1,2`, `--hold-lane <lane>`, `--request-start <lane>`. Fields and move are written together or not at all |
+| `ticket update <n> [fields] [--to <lane> [--from <lane>]]` | Fields: `--description-file` or `--append-description-file`, `--branch`, `--worktree`, `--labels a,b`, `--images-file`, `--next-lane`, `--story-points <1\|2\|3\|5\|8\|13>`, `--waits-for 1,2`, `--hold-lane <lane>`, `--request-start <lane>`. Fields and move are written together or not at all |
 | `ticket pr <n> --url <url> [--state open\|draft\|merged\|closed]` | Set the PR link. A new URL without `--state` clears the old state. `merged` stamps the merge date if none is stored |
 | `ticket agent-run <n> [--path a.b]` | The ticket's agent run, or one value in it |
 | `ticket create --title <t> [--lane <lane>] [--description-file f] [--labels a,b] [--waits-for 1,2] [--hold-lane <lane>]` | Create a ticket, in `unassigned` by default |
@@ -347,10 +347,10 @@ Either of these sets works instead (both `dist` and `release` accept them):
 - `--project <path>` defaults to the main checkout of the current repo, `--user-data <dir>` to `PHASE999_USER_DATA` when set (a test instance's agents write to that instance), else the live app's folder. Under `bun run`, relative paths start at the package root.
 - `<lane>` is an id, or a name in any case. Ids win.
 - Success prints JSON and exits 0. Failure prints one line on stderr, exits 1 and writes nothing.
-- An empty string clears `--branch`, `--worktree`, `--labels`, `--next-lane`, `--waits-for`, `--hold-lane` and `--request-start`. `--labels` and `--images-file` (a JSON array of absolute paths inside the app's `attachments` folder) replace the whole list. Clearing `--next-lane` keeps rules that have a condition.
+- An empty string clears `--branch`, `--worktree`, `--labels`, `--next-lane`, `--story-points`, `--waits-for`, `--hold-lane` and `--request-start`. `--labels` and `--images-file` (a JSON array of absolute paths inside the app's `attachments` folder) replace the whole list. Clearing `--next-lane` keeps rules that have a condition.
 - `--waits-for` holds the ticket's agent from the hold lane on until those tickets are finished. The hold lane is `in-development` unless `--hold-lane` names another; a board without that lane needs one. Itself, a loop, an unknown ticket and an unknown lane are refused.
 - `--request-start` stores a request for the app to start the ticket's agent, naming the lane you expect the ticket to be in. It replaces a waiting request and clears the last refusal. `ticket get` shows both as `startRequest` and `startRefusal`. The app doesn't act on requests yet (#418).
-- It never migrates the database. A schema older than the checkout is refused; a newer one can be read but not written.
+- It never migrates the database. A schema older than the checkout, or missing a column it needs, is refused; a newer one can be read but not written.
 
 ### Test instances
 

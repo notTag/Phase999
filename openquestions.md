@@ -113,3 +113,10 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 
 - May the three saved rules about this file (ticket agents, lane orchestrators, Lead) be changed to the wording in `docs/prd/t417-questions-only-for-the-user.md`?
 	- Recommended: yes. Nothing is saved until the user approves the wording
+
+## Ticket #438, In Development lane, 2026-12-30
+
+### Answered
+
+- Should Ticket Points agents fill in the field themselves?
+	- Answer (user, relayed by the Lead Orchestrator): yes, through `--story-points` on both ticket CLIs. The new lane prompt line is in PR #425; the saved prompt is unchanged

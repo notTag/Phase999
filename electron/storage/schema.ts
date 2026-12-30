@@ -144,6 +144,7 @@ CREATE TABLE IF NOT EXISTS tickets (
   machine TEXT NOT NULL DEFAULT '',
   waits_for_json TEXT,
   hold_lane_id TEXT,
+  story_points INTEGER,
   start_request_json TEXT,
   start_refusal_json TEXT,
   UNIQUE (project_path, number)
@@ -311,6 +312,7 @@ export const ADDED_COLUMNS = [
   { table: 'swim_lanes', column: 'orchestrator_script_path', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'tickets', column: 'waits_for_json', definition: 'TEXT' },
   { table: 'tickets', column: 'hold_lane_id', definition: 'TEXT' },
+  { table: 'tickets', column: 'story_points', definition: 'INTEGER' },
   { table: 'tickets', column: 'start_request_json', definition: 'TEXT' },
   { table: 'tickets', column: 'start_refusal_json', definition: 'TEXT' },
   // NULL until the board's first workflow swap or create materializes "Default".

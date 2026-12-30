@@ -78,6 +78,13 @@ describe('database safety', () => {
     expect(query('SELECT version FROM schema_meta')).toEqual([{ version: SCHEMA_VERSION - 1 }])
   })
 
+  it('#438: refuses a current schema version that lacks a column and leaves it as it was', () => {
+    query('ALTER TABLE tickets DROP COLUMN story_points')
+    expectRefusal(['ticket', 'get', '1'], 'older than this code: it has no tickets.story_points')
+    expectRefusal(['ticket', 'move', '1', '--to', 'dev'], 'older than this code: it has no tickets.story_points')
+    expect(query("SELECT count(*) AS count FROM pragma_table_info('tickets') WHERE name = 'story_points'")).toEqual([{ count: 0 }])
+  })
+
   it('reads a newer schema but refuses to write to it', () => {
     setSchemaVersion(SCHEMA_VERSION + 1)
     expect(pt('ticket', 'get', '1').id).toBe('a1')

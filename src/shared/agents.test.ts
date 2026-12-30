@@ -291,7 +291,7 @@ describe('ticketShellCommand', () => {
     const fieldIdsIn = (section: string) =>
       TICKET_MODAL_FIELDS.filter((field) => field.section === section).map((field) => field.id)
 
-    expect(fieldIdsIn('details')).toEqual(['status', 'assignee', 'description', 'labels', 'version'])
+    expect(fieldIdsIn('details')).toEqual(['status', 'assignee', 'storyPoints', 'description', 'labels', 'version'])
     expect(fieldIdsIn('git')).toEqual(['branch', 'worktree', 'pullRequest'])
     expect(fieldIdsIn('links')).toEqual(['externalLinks', 'images'])
     expect(fieldIdsIn('checklist')).toEqual(['checklist'])
@@ -493,6 +493,12 @@ describe('semantic version', () => {
     const withVersion = ticketAgentPrompt(ticket({ worktreePath: '/wt', version: '1.4.0' }), lane())
     expect(withVersion).toContain('Worktree: /wt\nVersion: 1.4.0')
     expect(ticketAgentPrompt(ticket(), lane())).not.toContain('Version:')
+  })
+
+  it('#438: lists the story points after the version only when set', () => {
+    const withPoints = ticketAgentPrompt(ticket({ version: '1.4.0', storyPoints: 3 }), lane())
+    expect(withPoints).toContain('Version: 1.4.0\nStory points: 3')
+    expect(ticketAgentPrompt(ticket(), lane())).not.toContain('Story points:')
   })
 
   it('sends only the ticket and its context for a lane with no prompt', () => {

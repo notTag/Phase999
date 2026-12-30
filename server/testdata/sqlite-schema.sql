@@ -123,6 +123,7 @@ CREATE TABLE tickets (
   machine TEXT NOT NULL DEFAULT '',
   waits_for_json TEXT,
   hold_lane_id TEXT,
+  story_points INTEGER,
   start_request_json TEXT,
   start_refusal_json TEXT,
   UNIQUE (project_path, number)
