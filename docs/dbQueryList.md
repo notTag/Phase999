@@ -10724,3 +10724,15 @@ INSERT INTO projects (...) VALUES (...);  -- likewise project_members, 2 swim_la
 UPDATE tickets SET start_request_json=json_object('id', lower(hex(randomblob(16))), 'laneId', '<lane>'), start_refusal_json=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE number=<N>;
 SELECT number, lane_id, start_request_json, start_refusal_json, agent_run_json FROM tickets ORDER BY number;
 ```
+
+## 2026-12-30 — ticket #432 Idea lane (session 909d7b7a)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `3b60a3f0-5383-44a6-b61c-54c254a84fab`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND (id IN ('in-dev','prd','in-development') OR name IN ('PRD','Ticket Points','In Development'));
+SELECT id, name, agent_file_path, full_auto, next_lane_id, agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND (id IN ('in-dev','prd','in-development') OR name IN ('PRD','In Development','Release'));
+SELECT number, lane_id, title, pull_request_url, pull_request_state, branch_name FROM tickets WHERE project_path='<repo>' AND number IN (342,401,416,434);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t432.md') AS TEXT), lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND updated_at='<last read>' RETURNING number, lane_id, typeof(description), length(description), updated_at;
+PRAGMA integrity_check;
+```
