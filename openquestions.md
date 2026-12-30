@@ -3137,3 +3137,5 @@ None.
 	- Answer (review agent, tested): version 14 stays, with both sets of columns. A version 14 database without `story_points` gets the column on open
 - Do the review's findings show a new pattern for `docs/bugs.md`?
 	- Answer (review agent): no
+- What should `pt` do on a version 14 database that has no `story_points` yet?
+	- Answer (review agent, from the code review): refuse it as an older schema and name the missing column. Before, every write failed with a raw SQLite error
