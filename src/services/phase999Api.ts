@@ -23,6 +23,8 @@ import type {
   ProjectRecord,
   Phase999State,
   ProjectWritePatch,
+  Question,
+  QuestionChange,
   RemoteTarget,
   SavedMachine,
   ScanProgress,
@@ -101,6 +103,18 @@ export const phase999Api = {
 
   deleteTicket(id: string): Promise<void> {
     return bridge().deleteTicket(id)
+  },
+
+  listQuestions(projectPath: string): Promise<Question[]> {
+    return bridge().listQuestions(projectPath)
+  },
+
+  answerQuestion(id: string, answer: string): Promise<QuestionChange | null> {
+    return bridge().answerQuestion(id, answer)
+  },
+
+  reopenQuestion(id: string): Promise<QuestionChange | null> {
+    return bridge().reopenQuestion(id)
   },
 
   createLane(projectPath: string, lane: SwimLane): Promise<SwimLane> {

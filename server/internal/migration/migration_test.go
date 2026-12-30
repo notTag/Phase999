@@ -101,7 +101,12 @@ func TestMigrationCopiesEverything(t *testing.T) {
 		ALTER TABLE swim_lanes ADD COLUMN auto_run_json TEXT;
 		UPDATE tickets SET description = CAST('from readfile ✓' AS BLOB) WHERE id = 'open';
 		UPDATE tickets SET start_request_json = '{"id":"r2","laneId":"todo"}', start_refusal_json = '{"id":"r1","laneId":"todo","reason":"✗"}' WHERE id = 'open';
-		UPDATE users SET name = CAST('' AS BLOB)`)
+		UPDATE users SET name = CAST('' AS BLOB);
+		INSERT INTO questions (id, project_path, ticket_id, ticket_number, lane_id, asker, session_id, question, recommendation, outlives_lane, state, answer, over_reason, asked_at, answered_at, delivered_at, ended_at) VALUES
+			('1', '/p', 'open', 1, 'todo', 'ticket-agent', 's', ' "q" $(x) ✓' || char(10), 'r', 1, 'open', NULL, NULL, 'a', NULL, NULL, NULL),
+			('2', '/p', 'open', 1, 'todo', 'lead', NULL, 'q', NULL, 0, 'answered', ' yes ', NULL, 'a', 'b', 'c', NULL),
+			('3', '/p', 'gone', 9, 'todo', 'ticket-agent', NULL, 'q', NULL, 0, 'over', NULL, 'deleted', 'a', NULL, NULL, 'd'),
+			('4', '/p', NULL, NULL, 'todo', 'lane-orchestrator', NULL, 'q', NULL, 0, 'withdrawn', NULL, NULL, 'a', NULL, NULL, 'd')`)
 	hashBefore := fileHash(t, fixture.sourcePath)
 	walHashBefore := fileHash(t, fixture.sourcePath+"-wal")
 
@@ -130,7 +135,14 @@ func TestMigrationCopiesEverything(t *testing.T) {
 		{"SELECT id FROM lane_store_versions ORDER BY sequence", []string{"z-first", "m-second", "a-third"}},
 		{"SELECT id || '|' || name || '|' || created_at FROM users", []string{"local||2026-01-01T00:00:00.000Z"}},
 		{"SELECT start_request_json || start_refusal_json FROM tickets WHERE id = 'open'", []string{`{"id":"r2","laneId":"todo"}{"id":"r1","laneId":"todo","reason":"✗"}`}},
-		{"SELECT version::text FROM schema_meta", []string{"14"}},
+		{`SELECT concat_ws('|', id, ticket_id, ticket_number, lane_id, asker, session_id, question, recommendation, outlives_lane, state, answer, over_reason, asked_at, answered_at, delivered_at, ended_at) FROM questions ORDER BY id`,
+			[]string{
+				"1|open|1|todo|ticket-agent|s| \"q\" $(x) ✓\n|r|1|open|a",
+				"2|open|1|todo|lead|q|0|answered| yes |a|b|c",
+				"3|gone|9|todo|ticket-agent|q|0|over|deleted|a|d",
+				"4|todo|lane-orchestrator|q|0|withdrawn|a|d",
+			}},
+		{"SELECT version::text FROM schema_meta", []string{"15"}},
 		{"SELECT tgname::text FROM pg_trigger WHERE tgenabled <> 'O'", nil},
 	}
 	for _, expectation := range expectations {
@@ -161,8 +173,8 @@ func TestMigrationRefusesUnsoundSources(t *testing.T) {
 		statements string
 		messages   []string
 	}{
-		{"older version", "UPDATE schema_meta SET version = 13", []string{"[13]", openInApp}},
-		{"newer version", "UPDATE schema_meta SET version = 15", []string{"[15]", "server build that matches"}},
+		{"older version", "UPDATE schema_meta SET version = 14", []string{"[14]", openInApp}},
+		{"newer version", "UPDATE schema_meta SET version = 16", []string{"[16]", "server build that matches"}},
 		{"no version", "DROP TABLE schema_meta", []string{"no schema version"}},
 		{"orphaned lane visit", orphanVisit, []string{"ticket_lane_visits", openInApp}},
 		{"ticket of a deleted project", "PRAGMA foreign_keys = OFF; UPDATE tickets SET project_path = '/gone' WHERE id = 'open'", []string{`tickets row id="open"`, openInApp, deletesTheRow}},
