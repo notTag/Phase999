@@ -3124,3 +3124,16 @@ None.
 	- Answer (In Development agent, measured in the running app): the app's outside-write refresh takes about 10 seconds. The title field behaves the same
 - Does `pt` work on a database without the column?
 	- Answer (In Development agent, from the code): its ticket writes fail until the updated app has opened the database once, as with earlier added columns. Nothing is written
+
+## Ticket #438, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- How do this ticket's column and #441's fit together, now that main is at schema version 14?
+	- Answer (review agent, tested): version 14 stays, with both sets of columns. A version 14 database without `story_points` gets the column on open
+- Do the review's findings show a new pattern for `docs/bugs.md`?
+	- Answer (review agent): no

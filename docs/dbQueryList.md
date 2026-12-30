@@ -10118,3 +10118,23 @@ UPDATE tickets SET start_request_json = json_object('id', lower(hex(randomblob(1
 UPDATE tickets SET start_request_json='{bad', start_refusal_json='[]' WHERE id='<#418 id>';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #438 Merge Request Review lane (session f9a966cf)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #438 Idea lane entry above.
+```sql
+SELECT lane_id, github_pr_url, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=438; -- failed: no such column
+SELECT * FROM tickets WHERE project_path='<repo>' AND number=438;
+-- ownership check before the merge
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE id='<ticket>';
+-- after the merge, last step of the lane
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', pull_request_merged_at='<merged at>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+On the test app's copy of the database, deleted after:
+```sql
+SELECT version FROM schema_meta;
+SELECT count(*), count(story_points) FROM tickets;
+SELECT coalesce(story_points,'NULL') FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET story_points=<4 or 13> WHERE id='<ticket>';
+```
