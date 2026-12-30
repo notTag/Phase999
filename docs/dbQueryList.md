@@ -9104,3 +9104,22 @@ UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updat
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #424 Design lane (session 2b0dab64)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` is the main checkout path, `<ticket>` is `584e38c4-d0ae-4329-85c8-cc4f6b041953`.
+```sql
+SELECT id, lane_id, title FROM tickets WHERE project_path='<repo>' AND number=424;
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name, type FROM pragma_table_info('tickets');
+SELECT number, substr(images_json,1,400) FROM tickets WHERE images_json LIKE '%Design %' ORDER BY updated_at DESC LIMIT 4;
+SELECT images_json, next_lane_rules_json, move_to_lane_id, hold_lane_id, move_rules FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%tooltip%' OR title LIKE '% tip%' OR title LIKE '%ⓘ%' OR description LIKE '%tooltip-bubble%') ORDER BY number;
+SELECT updated_at, lane_id, images_json, move_to_lane_id, length(description), full_auto FROM tickets WHERE id='<ticket>';
+SELECT id, next_lane_id FROM swim_lanes WHERE id='85cbe823-60ff-4ab2-9268-6e025800da00' AND project_path='<repo>';
+SELECT substr(description,1,1200) FROM tickets WHERE project_path='<repo>' AND number=138;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), images_json=json_array('<attachments>/Design 1.png'), updated_at='<now>' WHERE id='<ticket>' AND updated_at='<last read>' AND images_json IS NULL RETURNING number, lane_id, typeof(description), length(description), images_json;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+```

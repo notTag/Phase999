@@ -2269,3 +2269,16 @@ None
 	- Answer (PRD agent, from the live database): no. The lane prompts of Product Requirements Document, In Development and Merge Request Review say it too, so the PRD changes all of them
 - What does an agent on another machine get for the token?
 	- Answer (PRD agent): a note not to write the file. It can't reach the ticket database, so it has no queries to log
+
+## Ticket #424, Design lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Why is Design 1 an HTML mock and not a Stitch screen?
+	- Answer (Design agent): Stitch timed out and saved no screen, as on earlier tickets
+- Where does the new line go in the orchestrator tip?
+	- Answer (Design agent): right after `{{project_name}}`. The tip is over 1,000px tall and does not scroll, so a last line could be cut off

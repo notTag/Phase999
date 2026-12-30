@@ -71,6 +71,17 @@ Saved earlier, agents would get a literal `{{notes_folder}}`.
 - Renaming the `orchestrator-notes` folder. Ticket agents share it as it is
 - Published workflows and other boards that mention `docs/dbQueryList.md`
 
+## Design
+- Design 1 (attached) is an HTML mock on the app's own CSS: `Design/t424-notes-folder-tip.html`. Stitch timed out and saved no screen
+- No new components, CSS or motion: one text line in each of the two Lane settings tips. The highlight in the mock only marks the new line
+- Agent prompt tip, after `{{next_lane_id}}` and before "Ticket details are added automatically.":
+> {{notes_folder}}: the project's notes folder, outside the repo (a message instead if the agent runs on another machine). Put quotes around it
+- Orchestrator prompt tip, right after `{{project_name}}`:
+> {{notes_folder}}: the project's notes folder, outside the repo (a message instead if the orchestrator runs on another machine). Put quotes around it
+- "Put quotes around it" is there because the path contains a space and, unlike `{{database_path}}`, is not quoted for you
+- Settings → Variables: `notes_folder` in any letter case shows the existing refusal, with the name in lower case
+- Already there, not fixed here: the orchestrator tip is over 1,000px tall and does not scroll, so a shorter window cuts off its end. That is why the new line sits beside the project lines and not last
+
 ## Notes for In Development
 - Get the folder from the main process beside `databasePath`, not from `$HOME` in shared code: the app's data folder can differ
 - Tests: token filled in all three places, both backends, another machine, reserved name, and the prompt snapshots in `evals/static`
