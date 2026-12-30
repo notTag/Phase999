@@ -444,7 +444,7 @@ button.workflow-lock[aria-pressed='true'] {
 }
 
 .lane-column > .lane {
-  flex: 1 1 0;
+  flex: var(--lane-height-weight, 1) 1 0;
 }
 
 .ticket-drop-indicator {
@@ -920,6 +920,36 @@ button.workflow-lock[aria-pressed='true'] {
     var(--color-accent) 8px,
     transparent 8px
   );
+}
+
+.lane-height-resize-handle {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: -13px;
+  height: 12px;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.lane-height-resize-handle:is(:active, :focus-visible) {
+  background: linear-gradient(
+    to bottom,
+    transparent 4px,
+    var(--color-accent) 4px,
+    var(--color-accent) 8px,
+    transparent 8px
+  );
+}
+
+.lane-height-resize-handle:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.board-ticket-dragging .lane-height-resize-handle {
+  pointer-events: none;
 }
 
 .card-field-list {
