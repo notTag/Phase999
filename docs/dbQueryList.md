@@ -10318,7 +10318,7 @@ SELECT lane_id, description FROM tickets WHERE project_path='<repo>' AND number=
 SELECT description FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), pull_request_url='<pr url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' AND updated_at='<last read>' RETURNING number, lane_id, typeof(description), length(description);
-UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
 Test app (`bun run test-app`, a copy of the database in a temporary folder, deleted afterwards), through the app's own store: added one ticket, two global rules and two lane prompts to the throwaway `test-board`.
