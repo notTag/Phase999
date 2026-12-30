@@ -9078,3 +9078,21 @@ SELECT substr(description, instr(description,'## Branch')) FROM tickets WHERE id
 UPDATE tickets SET description=replace(description, '<old count line>', '<new count line>'), updated_at='<now>' WHERE id='<ticket>' RETURNING number, length(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #417 PRD lane (session 68850159)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the Idea lane entry above.
+```sql
+SELECT global_agent_rules_json, global_orchestrator_rules_json, lead_orchestrator_prompt FROM projects WHERE path='<repo>';
+SELECT id, name, instr(lower(agent_prompt),'openquestions'), instr(lower(agent_prompt),'question'), instr(lower(orchestrator_prompt),'openquestions') FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT ... json_array(agent_prompt, orchestrator_prompt, orchestrator_rules_json) ... ;  -- failed, no orchestrator_rules_json column
+SELECT lane_id, updated_at, length(description), typeof(description), full_auto, move_to_lane_id FROM tickets WHERE id='<ticket>';
+SELECT name FROM pragma_table_info('swim_lanes');
+SELECT name FROM pragma_table_info('projects');
+SELECT s.id, j.key, substr(j.value, max(1,instr(lower(j.value),'question')-250), 600) FROM swim_lanes s, json_each(json_array(s.agent_prompt, s.orchestrator_prompt, s.orchestrator_prompt_override, s.current_agent_orchestrator_prompt)) j WHERE s.project_path='<repo>' AND lower(j.value) LIKE '%question%';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (number IN (342,351,352) OR description LIKE '%in-dev/basic%' OR title LIKE '%eval%');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=replace(description, '## Open questions', '<PRD and Design sections>## Open questions'), move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND updated_at='<last read>' RETURNING number, length(description), typeof(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
