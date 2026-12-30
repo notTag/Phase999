@@ -9410,3 +9410,26 @@ UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='m
 PRAGMA integrity_check;
 ```
 `bun run test-app --ticket 435` ran twice. Each run backed up the live database and wrote only to its copy (deleted after).
+
+## 2026-12-30 — ticket #442 Idea lane (session a12617d0)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `17a01bdf-3710-48a3-9afb-44d9ec7f1cde`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (418,441,442);
+SELECT number, description FROM tickets WHERE project_path='<repo>' AND number IN (418,441);
+.schema swim_lanes
+.schema projects
+SELECT id, name, orchestrator_file_path, orchestrator_script_path, orchestrator_runner, orchestrator_host, orchestrator_prompt, length(orchestrator_prompt_override), substr(orchestrator_prompt_override,1,300), substr(current_agent_orchestrator_prompt,1,300) FROM swim_lanes WHERE project_path='<repo>' AND (orchestrator_prompt<>'' OR orchestrator_prompt_override<>'' OR orchestrator_file_path<>'') ORDER BY position;
+SELECT lead_orchestrator_file_path, lead_orchestrator_prompt, global_orchestrator_rules_json FROM projects WHERE path='<repo>';
+SELECT id, name, orchestrator_file_path, current_agent_orchestrator_prompt AS saved FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, waits_for_json, updated_at FROM tickets WHERE id IN ('<ticket>') OR (project_path='<repo>' AND number IN (418,441));
+SELECT lane_id, full_auto, waits_for_json IS NOT NULL AS waits, count(*) FROM tickets WHERE project_path='<repo>' AND lane_id NOT IN ('in-production') AND json_extract(agent_run_json,'$.laneId') IS NOT lane_id GROUP BY 1,2,3;
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/description.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+-- last step of the lane
+UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

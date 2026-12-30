@@ -2555,3 +2555,20 @@ None.
 	- Answer (review agent): no. A failed save was hidden when it did, so the first Esc leaves the field and the second closes Settings
 - Should a save keep a copy of a settings file that isn't valid JSON?
 	- Answer (review agent): no. Its settings already read as the defaults, and saving the rendering setting replaced such a file before this ticket too
+
+## Ticket #442, Idea lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Where does the start command go, when five live lane prompts don't use `{{ticket_state}}`?
+	- Answer (idea agent, from the code): in a section the app adds after every lane prompt, like "Waiting to start" (#403). It overrides the no-write rule for this one write
+- How does an orchestrator find a ticket whose agent never started in its lane?
+	- Answer (idea agent, from the code): today it can't, the ticket query leaves it out. The new section gets its own query for those tickets
+- Does an orchestrator ask for a start on a ticket with Full auto off?
+	- Answer (idea agent): only if it already follows the ticket, or the user or the Lead asks. A ticket that never ran in the lane may be parked on purpose
+- Should this ticket rewrite the board's live saved prompts?
+	- Answer (idea agent): no. They are the user's own text, and the app's section covers them
