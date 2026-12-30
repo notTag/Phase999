@@ -120,3 +120,10 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 
 - Does the user approve the new wording of the saved PRD lane prompt? The Lead Orchestrator is asking. Until then nobody writes it
 - Is it fine that the rule often picks "Needed" for a small ticket? The Cmd+N eval ticket got "Not needed" in 4 of 9 runs, never with Full auto on. Agents counted unmentioned edge cases as open choices. PR #427 waits for this answer
+
+## Ticket #438, In Development lane, 2026-12-30
+
+### Answered
+
+- Should Ticket Points agents fill in the field themselves?
+	- Answer (user, relayed by the Lead Orchestrator): yes, through `--story-points` on both ticket CLIs. The new lane prompt line is in PR #425; the saved prompt is unchanged

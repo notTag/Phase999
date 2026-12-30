@@ -229,6 +229,28 @@ export const describeTicketCli = (cliName, openCli) => {
       })
     })
 
+    describe('#438 story points', () => {
+      const pointsOf = async (number) => (await pt('ticket', 'get', number, '--fields', 'storyPoints')).storyPoints
+
+      it('sets each value of the scale, alone and with other fields, and clears it with an empty string', async () => {
+        for (const points of [1, 2, 3, 5, 8, 13]) {
+          await pt('ticket', 'update', '1', '--story-points', String(points))
+          expect(await pointsOf('1')).toBe(points)
+        }
+        await pt('ticket', 'update', '1', '--story-points', '5', '--branch', 'sized', '--to', 'dev')
+        expect(await pointsOf('1')).toBe(5)
+        expect(await ticketRow('a1')).toMatchObject({ branch_name: 'sized', lane_id: 'dev' })
+        await pt('ticket', 'update', '1', '--story-points', '')
+        expect(await pointsOf('1')).toBeNull()
+      })
+
+      it('refuses values outside the scale', async () => {
+        for (const refused of ['4', '0', '2.5', 'three']) {
+          await expectRefusal(['ticket', 'update', '1', '--story-points', refused], 'storyPoints must be one of 1, 2, 3, 5, 8, 13')
+        }
+      })
+    })
+
     describe('#441 start requests', () => {
       const refusal = { id: 'earlier', laneId: 'dev', reason: 'The branch is in use' }
       const storeRefusal = () => query(`UPDATE tickets SET start_refusal_json = '${JSON.stringify(refusal)}' WHERE id = 'a2'`)
