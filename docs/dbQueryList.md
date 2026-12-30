@@ -9058,3 +9058,19 @@ SELECT description FROM tickets WHERE project_path='<repo>' AND number=356;
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #416 Ticket Points lane (session 15a1e23c)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `abb0416a-04f6-40a0-ad0f-691fbb76ef06`.
+```sql
+PRAGMA table_info(tickets);
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id, agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id IN ('prd','ticket-points');
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT lane_id, labels_json, checklist_json, move_rules, next_lane_rules_json, move_to_lane_id, full_auto, branch_name, worktree_path, updated_at, length(description) FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, substr(description, instr(description,'## Ticket Points')-2, 900) FROM tickets WHERE project_path='<repo>' AND description LIKE '%## %Points%' ORDER BY number DESC LIMIT 4;
+SELECT number, substr(description, max(1,instr(lower(description),'token')-350), 700) FROM tickets WHERE project_path='<repo>' AND number IN (354,432,434,435,436);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = rtrim(description, char(10)) || CAST(readfile('<scratchpad>/estimate.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND instr(description,'## Estimate')=0 RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+SELECT substr(description, instr(description,'## Open questions')) FROM tickets WHERE id='<ticket>';
+```

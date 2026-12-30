@@ -2245,3 +2245,14 @@ None
 	- Answer (Idea agent, assumed from #354's "If unsure, pick Design"): a PRD is needed. It asks the user only when it can't tell what the ticket wants
 - Is fixing the `prd/clear` eval case part of this ticket?
 	- Answer (Idea agent): no, #432 covers it
+
+## Ticket #416, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Can the `prd/clear` eval show that the new PRD rule works?
+	- Answer (Ticket Points agent, from `evals/fixtures.ts`): not with the rule only in the live lane prompt, because evals load the committed prompt file. The ticket's "For the PRD" section gives the PRD agent both ways to handle it
