@@ -2232,3 +2232,18 @@ None
 	- Answer (review agent, from the diff): yes. Only the P6 query lines and the P7 line changed. The `<db>` placeholder went with the P6 query, which the ticket says to replace with `{{ticket_state}}`
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
 	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac
+
+## Ticket #411, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does resizing one stacked lane change the others?
+	- Answer (idea agent, default): only its neighbor across the dragged gap. The stack keeps filling the column
+- Are heights shared with everyone on the board?
+	- Answer (idea agent, from the code): no. Lane widths are a personal preference in `BoardPreferences`, so heights are too
+- Are heights saved in pixels?
+	- Answer (idea agent, default): no, as proportions, so they fit any window height

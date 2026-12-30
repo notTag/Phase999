@@ -9040,3 +9040,18 @@ PRAGMA integrity_check;
 ```sql
 SELECT lane_id FROM tickets WHERE id='be4b255c-c264-4484-8749-2b426d022dcb';
 ```
+
+## 2026-12-30 — ticket #411 Idea lane (session f03b3ce2)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` is the main checkout path, `<ticket>` is `02ed8f3d-472c-4b17-a0cc-95cc696d66c9`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%resiz%' OR title LIKE '%stack%' OR title LIKE '%vertical%' OR title LIKE '%lane height%' OR title LIKE '%lane width%');
+SELECT number, description FROM tickets WHERE project_path='<repo>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' AND length(description)>200 ORDER BY updated_at DESC LIMIT 1;
+SELECT number, lane_id, description FROM tickets WHERE project_path='<repo>' AND length(description) BETWEEN 600 AND 3500 ORDER BY number DESC LIMIT 2;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND coalesce(description,'')='' RETURNING number, typeof(description), length(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
