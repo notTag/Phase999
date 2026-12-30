@@ -2732,6 +2732,92 @@ None.
 - What makes a run a new run?
 	- Answer (review agent, from the code): its `startedAt` and `sessionId`. `at` also changes when the same run ends
 
+## Ticket #411, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does resizing one stacked lane change the others?
+	- Answer (idea agent, default): only its neighbor across the dragged gap. The stack keeps filling the column
+- Are heights shared with everyone on the board?
+	- Answer (idea agent, from the code): no. Lane widths are a personal preference in `BoardPreferences`, so heights are too
+- Are heights saved in pixels?
+	- Answer (idea agent, default): no, as proportions, so they fit any window height
+
+## Ticket #411, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- How many points and tokens is #411?
+	- Answer (points agent, from the code): 2 points, about 120,000 tokens
+- Should it be split?
+	- Answer (points agent): no. It is under 3 points, and saved heights and the handle don't work apart
+- Which lane comes next, since the prompt names none?
+	- Answer (points agent, from the board): Product Requirements Document, the Ticket Points lane's saved next lane
+
+## Ticket #411, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- What is the minimum lane height?
+	- Answer (PRD agent, default): 120 px, or 160 px for the Release lane. Design may adjust it. It limits resizing only, so a short window can still squeeze lanes, as today
+- What happens to a lane's height when it moves to another stack?
+	- Answer (PRD agent, default): its weight moves with it
+- What does the double-click reset do to the rest of the stack?
+	- Answer (PRD agent, from the ticket): nothing. The pair splits its own combined height. Enter does the same from the keyboard
+
+## Ticket #411, Design lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does the handle show anything on hover?
+	- Answer (Design agent, from #297): only the row-resize cursor, with no tooltip, same as the width handle
+- Do the 120 px and 160 px minimums hold up?
+	- Answer (Design agent, measured in the mock): yes. Both fit the heading, any Release button and a one-line card
+- What if a short window has already squeezed a lane below its minimum?
+	- Answer (Design agent, default): it can grow but not shrink further, and nothing jumps when the drag starts
+- Why is Design 1 an HTML mock and not a Stitch screen?
+	- Answer (Design agent): Stitch timed out, as on earlier tickets
+
+## Ticket #411, In Development lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- What happens to a resize still being saved when the next one starts?
+	- Answer (dev agent, default): the new resize starts from the heights on screen, so neither is lost
+- Do arrow keys with Cmd, Ctrl or Option held move the handle?
+	- Answer (dev agent, default): no. macOS sends no key release while Cmd is held, so the resize would not save until focus moved
+
+## Ticket #411, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Can two overlapping resizes still lose one?
+	- Answer (review agent): no. Review found that they could, and it is fixed here. Other board preferences saved at the same moment can still collide, which backlog ticket #377 covers
+
 ## Ticket #436, Idea lane, 2026-12-30
 
 ### Open
