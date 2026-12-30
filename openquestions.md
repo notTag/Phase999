@@ -2247,3 +2247,18 @@ None
 	- Answer (idea agent, from the code): no. Lane widths are a personal preference in `BoardPreferences`, so heights are too
 - Are heights saved in pixels?
 	- Answer (idea agent, default): no, as proportions, so they fit any window height
+
+## Ticket #411, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- How many points and tokens is #411?
+	- Answer (points agent, from the code): 2 points, about 120,000 tokens
+- Should it be split?
+	- Answer (points agent): no. It is under 3 points, and saved heights and the handle don't work apart
+- Which lane comes next, since the prompt names none?
+	- Answer (points agent, from the board): Product Requirements Document, the Ticket Points lane's saved next lane
