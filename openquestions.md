@@ -2361,6 +2361,19 @@ None
 - When do tickets on another machine start in a mixed batch?
 	- Answer (In Development agent): with the orchestrator, before the local tickets join the queue. They put no load on this Mac
 
+## Ticket #403, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does a ticket's turn wipe text being typed in an open ticket?
+	- Answer (review agent, checked in the app): no. The focused field keeps its draft through every turn, its own start included, and saves
+- What happens to waiting tickets when the browser build loses its server?
+	- Answer (review agent, checked in the app): the page puts them back in line when it reconnects. After a restart with 5 waiting, all 8 ended up running
+
 ## Ticket #409, Idea lane, 2026-12-30
 
 ### Open

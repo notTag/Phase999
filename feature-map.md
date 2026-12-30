@@ -777,6 +777,9 @@ One section, two captioned groups laid out in wrapping rows that span the modal 
   - On its turn (`start-queue:event`) the window that queued the ticket refreshes the board and checks it: same lane, not finished, not held, no newer run, and Full auto still on for handoffs and retries. A ticket that fails the check leaves without an error. If the board can't be read it stays first in line and is tried again after 10 seconds. Then the worktree and tab are made. Session id, tab title and branch are fixed when it joins; the prompt uses the ticket's text at its turn.
   - A slot is freed when the session is found in the process list on two checks 5 seconds apart, when the launch fails, or 60 seconds after its tab opened.
   - Closing or reloading a window drops its waiting tickets. Moving or deleting a ticket takes it out.
+  - Browser build: when the page reconnects to the server after a lost connection or a server restart, it puts its waiting tickets back in line.
+  - A ticket whose launch went out can join again at once. Its earlier start keeps its own slot until it is freed.
+  - ▶ Run on a waiting ticket while its lane is still launching starts nothing: the ticket keeps its place and a notice says so.
   - Failed starts share one banner with a line per ticket. A failure after the queue affects only its own ticket.
   - Every terminal orchestrator prompt, edited or not, says that a listed ticket may still be waiting to start.
 - **Separate windows** (`src/shared/sessionWindows.ts`): two boxes in the dialog's Sessions section. **Open ticket agents in a separate window from the orchestrator** (hidden when the orchestrator starts alone) and, indented under a ticked, usable **Start a Lead orchestrator**, **Open the Lead in a separate window from the orchestrator**. Both hidden for Headless. A run's ticket agents are always tabs of one window.

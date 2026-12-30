@@ -9303,3 +9303,30 @@ UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WH
 PRAGMA integrity_check;
 ```
 `bun run eval` also ran its own queries: `SELECT id, name, agent_prompt, agent_file_path FROM swim_lanes WHERE project_path=?` and the stray row count on the live database, the rest on throwaway databases. `bun run test-app` backed up the live database and wrote only to its copy.
+
+## 2026-12-30 — ticket #403 Merge Request Review lane (session 0b9867ce)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = the main checkout, `<ticket>` = `d72ae293-1b80-4177-a076-24ed1a19f8f6`.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=403;
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.schema swim_lanes
+.schema tickets
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%reconnect%' OR title LIKE '%queue%' OR title LIKE '%browser%' OR title LIKE '%in memory%' OR number IN (381,435,436));
+SELECT pull_request_url FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%Auto Run%' OR title LIKE '%launching%' OR title LIKE '%busy%');
+.backup '<scratchpad>/db-backup.sqlite'
+-- bug pattern ticket, through `bun run pt ticket create`
+INSERT INTO tickets (...) lane 'backlog';
+PRAGMA integrity_check;
+-- isolated test-app copy (its own .backup and scan-path rewrite, deleted after)
+SELECT path FROM projects WHERE path='<scratch>/projects/test-board';
+INSERT OR IGNORE INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position) VALUES ('t403-lane', ...);
+UPDATE swim_lanes SET agent_runner='script', orchestrator_runner='none', agent_script_path='<scratch>/hold.sh', auto_run_worktrees=0, auto_run_terminal_id='ghostty' WHERE id='t403-lane';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) VALUES (...); -- 8 test tickets
+SELECT number, agent_run_json, description FROM tickets WHERE project_path='<scratch>/projects/test-board';
+-- live, before and after the merge
+SELECT lane_id, agent_run_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
