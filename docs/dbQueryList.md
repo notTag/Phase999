@@ -9070,3 +9070,17 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #436 PRD lane (session accb0f3b)
+Live database, `<repo>` and `<ticket>` as in the Idea entry above. `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`.
+```sql
+SELECT number, lane_id, title, move_to_lane_id, length(description), updated_at FROM tickets WHERE project_path='<repo>' AND number IN (403,435,436,389,392);
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=403;
+SELECT number, lane_id, updated_at, instr(description, 'no tab') FROM tickets WHERE project_path='<repo>' AND number IN (403,435,436);
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=rtrim(CAST(readfile('<scratchpad>/desc.md') AS TEXT), char(10)), move_to_lane_id='<design>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, typeof(description), length(description), move_to_lane_id, branch_name, worktree_path;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='<design>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

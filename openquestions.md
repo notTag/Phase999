@@ -2260,3 +2260,20 @@ None.
 
 - Does the 2-point estimate hold against the code?
 	- Answer (points agent, from the code): yes, with about 150,000 tokens. `autoRunLaneHeadless` and `runTicketAgent` both change. It relies on #403's queue being usable for a launch with no tab, so point it again if that isn't so once #403 merges
+
+## Ticket #436, PRD lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Can #403's queue start an agent that has no tab?
+	- Answer (#403's PRD, section 9): yes, with no extra work. The window that queued the ticket launches it, and reports the launch when `ticket:run-agent` is sent. The 2 points stand
+- Does a headless agent need a longer hold than #403's two checks 5 seconds apart?
+	- Answer (PRD agent): not to begin with. One rule for every launch, and the check with 8 headless tickets shows whether 5 seconds is enough
+- How is a headless ticket script known to be up?
+	- Answer (PRD agent, from the code): the app reports its run id as running on two checks, or it has already finished
+- How does a headless orchestrator tell a waiting ticket from a dead agent?
+	- Answer (PRD agent, from the code): by the run's start time. Headless session names carry no session id, so an older run in the same lane has the same name
