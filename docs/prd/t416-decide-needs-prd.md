@@ -56,7 +56,7 @@ Replace the first line of `SwimlaneAgentPrompt/PRD/AgentPrompt.md` with this. Le
 Update `evals/static/__snapshots__/snapshots.test.ts.snap`. Only the four `assembled prompt: prd` entries should change.
 
 ### 3. Live lane prompt, a database write after the merge
-**On hold: Don't write the saved PRD lane prompt until the user approves the wording.** This applies to every lane, Merge Request Review and Release included.
+The user approved this wording on 2026-12-30, relayed by the orchestrators. It covers this one line only.
 
 In `swim_lanes.agent_prompt`, lane `prd`, replace the line "Determine if a Product Requirements Document is required for the feature." with:
 
@@ -120,7 +120,8 @@ Not needed. Only agent prompt text changes; nothing the user sees in the app doe
 - The live lane prompt changes only after the merge and a pull of `main`, so it never points to a missing rule (PRD agent)
 - Evals read the lane prompt from the live board and the file from the branch being tested (In Development agent, from `evals/lanePrompts.ts`)
 - No screenshot in the pull request: nothing shown in the app changes (Merge Request Review agent)
+- Merge with the rule as it is, although small tickets still mostly get "Needed" with Full auto on (user, relayed by the orchestrators)
+- The new line for the saved PRD lane prompt is approved (user, relayed by the orchestrators)
 
 ## Open questions
-- Does the user approve the new wording of the saved PRD lane prompt?
-- With Full auto on, small tickets still mostly get "Needed" (5 of 6 runs). Merge anyway, or change the rule again?
+None

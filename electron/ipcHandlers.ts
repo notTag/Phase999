@@ -28,6 +28,7 @@ import {
   stopHeadlessScript,
   ticketScriptEnvironment
 } from './laneScripts.js'
+import { readPromptProposals } from './promptProposals.js'
 import { loadFolderLanes, promptFolderStatus, trashPromptFolder, type FolderLanes, type TrashItem } from './lanePromptFolder.js'
 import { createGithubRequest } from './githubRequest.js'
 import { findTicketPullRequest } from './ticketPullRequest.js'
@@ -992,6 +993,12 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const lane = await repository.lane(normalized, laneId)
       if (!lane) return null
       return toPlainJson(promptFolderStatus(await loadFolderLanes(repository, normalized), normalized, lane.name, lane.id))
+    },
+
+    'lane:prompt-proposals': async (payload, { repository }) => {
+      const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
+      if (typeof projectPath !== 'string') throw new Error('Invalid prompt proposals payload.')
+      return readPromptProposals(await assertScannedProjectPath(repository, projectPath))
     },
 
     'lane:trash-prompt-folder': async (payload, { repository }) => {

@@ -6,9 +6,11 @@ import {
 } from './projects'
 import {
   createDefaultBoardPreferences,
+  dismissPromptProposal,
   getBoardPreferences,
   MAX_LANE_WIDTH,
   MIN_LANE_WIDTH,
+  restorePromptProposals,
   setLaneHeightWeights,
   setLaneWidth,
   TICKET_CARD_FIELDS,
@@ -210,6 +212,13 @@ describe('board preferences', () => {
 
     const shownAgainInIdea = toggleLaneModalFieldInLane(alsoHiddenInDone, 'idea', 'agentPrompt')
     expect(shownAgainInIdea.hiddenLaneModalFieldsByLane).toEqual({ idea: [], done: ['nextLane'] })
+  })
+
+  it('dismisses a prompt proposal, drops entries of files that are gone, and restores it', () => {
+    const original = { ...createDefaultBoardPreferences(), dismissedPromptProposals: ['a@1', 'gone@1'] }
+    const dismissed = dismissPromptProposal(original, 'b@2', ['a@1', 'b@2', 'c@3'])
+    expect(dismissed.dismissedPromptProposals).toEqual(['a@1', 'b@2'])
+    expect(restorePromptProposals(dismissed, ['a@1']).dismissedPromptProposals).toEqual(['b@2'])
   })
 
   it('clamps a lane width dragged past either limit', () => {

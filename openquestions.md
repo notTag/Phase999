@@ -116,15 +116,14 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 
 ## Ticket #416, In Development lane, 2026-12-30
 
-### Open
-
-- Does the user approve the new wording of the saved PRD lane prompt? The Lead Orchestrator is asking. Until then nobody writes it
-- With Full auto on, small tickets still mostly get "Needed": 5 of 6 eval runs, against 0 of 6 with it off. Merge PR #427 anyway, or change the rule again?
-
 ### Answered
 
 - Is it fine that the rule often picks "Needed" for a small ticket? "Not needed" came up in 4 of 9 eval runs
 	- Answer (user, relayed by the orchestrators): add "Edge cases the app's existing behaviour already settles are not open choices." and run the evals again before merging
+- Does the user approve the new wording of the saved PRD lane prompt?
+	- Answer (user, relayed by the orchestrators): yes, that one line. It is written after the merge, once `main` is pulled
+- With Full auto on, small tickets still mostly get "Needed": 5 of 6 eval runs, against 0 of 6 with it off. Merge PR #427 anyway, or change the rule again?
+	- Answer (user, relayed by the orchestrators): merge it as it is
 
 ## Ticket #438, In Development lane, 2026-12-30
 
