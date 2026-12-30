@@ -119,3 +119,7 @@ As on the ticket.
 - Component tests stay when a shared function's own test covers the same rule, because only they show that the UI uses it
 - No speed target: machine load explains much of the spread in the baseline
 - When a test's value is unclear, it stays: a useless test costs seconds, a lost one can let a bug through
+- `SUPPORT_PAYMENT_LINK` stays exported though no test imports it now: removing the export is an app change with no gain
+- The Auto Run dialog test sets a lane model instead of expecting the app's default one, so a new default model doesn't break it
+- README cleaning by DOMPurify has no test of its own: the escaping before it already turns every tag into text, so removing it changes nothing a test can see
+- 19 files keep every test unchanged: each was read next to its code and no test in it met a delete or tighten rule. Their code was not broken to prove it
