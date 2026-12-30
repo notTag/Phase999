@@ -1,0 +1,24 @@
+export interface QueuedTicket {
+  ticketId: string
+  laneId: string
+}
+
+export interface StartQueueEntry extends QueuedTicket {
+  sessionId?: string
+  scriptTabTitle?: string
+}
+
+export interface StartQueueEvent extends QueuedTicket {
+  kind: 'turn' | 'removed'
+}
+
+export interface StartQueueJoin {
+  joined: QueuedTicket[]
+  startingCount: number
+}
+
+export type StartQueueLeave = 'left' | 'starting' | 'absent'
+
+export const START_REPORTS = ['launched', 'ended', 'postponed'] as const
+
+export type StartReport = (typeof START_REPORTS)[number]

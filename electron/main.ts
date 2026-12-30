@@ -503,6 +503,7 @@ const registerIpc = (storage: StateStorage) => {
         repository: repositoryOf(sender),
         onAgentRetry: (notice) => sendIfOpen('ticket:agent-retry', notice),
         onScanProgress: (progress) => sendIfOpen('projects:scan-progress', progress),
+        onStartQueueEvent: (startEvent) => sendIfOpen('start-queue:event', startEvent),
         onPageGone: (listener) => watchPageGone(sender, listener)
       }
       return handler(payload, context)

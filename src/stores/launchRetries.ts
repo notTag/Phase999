@@ -1,9 +1,10 @@
 import { formatClockTime } from '@/components/board/boardFormat'
-import { isFailedLaunch, LAUNCH_RETRY_DELAYS_MS, launchKey } from '@/shared/launchProblem'
+import { autoRunKey, isFailedLaunch, LAUNCH_RETRY_DELAYS_MS, launchKey } from '@/shared/launchProblem'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
-import { boardLaneById, getBoard, isFullAuto, type LaneHandoff, type SwimLane, type Ticket } from '@/shared/projectTypes'
+import { boardLaneById, getBoard, isFullAuto, isScriptRun, type LaneHandoff, type SwimLane, type Ticket } from '@/shared/projectTypes'
 import { tabLiveness, type LaunchFailure } from '@/stores/agentRuns'
 import type { ProjectsStore } from '@/stores/projects'
+import { fullAutoFailureHeadline, pendingRetriesText, retryInstruction, withFailedStart } from '@/stores/startFailures'
 
 const ALL_RETRIES_USED = LAUNCH_RETRY_DELAYS_MS.length
 const POSTPONED_RETRY_DELAY_MS = 60_000
@@ -20,11 +21,6 @@ const failedRunStartedAtIn = (ticket: Ticket | undefined, lane: SwimLane): strin
 interface FailedRun {
   ticketId: string
   startedAt: string
-}
-
-const retryInstruction = (retryableCount: number) => {
-  if (retryableCount === 0) return ''
-  return ` Press Retry on ${retryableCount === 1 ? 'the ticket' : 'each ticket'} to try again.`
 }
 
 const scheduleRetry = (
@@ -56,9 +52,8 @@ export function noteFailedHandoffs(
     const startedAt = failedRunStartedAtIn(currentTicket(store, projectPath, ticket.id), toLane)
     return startedAt ? [{ ticketId: ticket.id, number: ticket.number, startedAt }] : []
   })
-  const failedNumbers = retryable.length > 0 ? retryable.map(({ number }) => number) : handoffs.map(({ ticket }) => ticket.number)
-  const ticketNumbers = failedNumbers.map((number) => `#${number}`).join(', ')
-  const headline = `Full auto couldn't start ${ticketNumbers} in ${toLane.name}.`
+  const failedTickets = retryable.length > 0 ? retryable : handoffs.map(({ ticket }) => ticket)
+  const headline = fullAutoFailureHeadline(failedTickets, toLane.name)
   const retryDelayMs = LAUNCH_RETRY_DELAYS_MS[retriesUsed]
   const willRetry = canPass && retryDelayMs !== undefined && retryable.length > 0
   if (!willRetry) {
@@ -68,6 +63,40 @@ export function noteFailedHandoffs(
   }
   const retryAt = scheduleRetry(store, projectPath, toLane.id, retryable, retriesUsed + 1, retryDelayMs)
   store.notice = `${headline} Next try at ${formatClockTime(retryAt)}.\n${reason}`
+}
+
+export function noteFailedStart(
+  store: ProjectsStore,
+  projectPath: string,
+  laneId: string,
+  { id: ticketId, number }: Ticket,
+  { reason }: LaunchFailure
+): void {
+  const laneName = boardLaneById(getBoard(store.state, projectPath), laneId)?.name ?? laneId
+  const starter = isScriptRun(currentTicket(store, projectPath, ticketId)?.agentRun) ? 'script' : 'agent'
+  const lane = { laneKey: autoRunKey(projectPath, laneId), laneName, starter } as const
+  store.startFailures = withFailedStart(store.startFailures, lane, { ticketId, number, reason, hasRetryButton: false })
+}
+
+export function noteFailedQueuedHandoff(
+  store: ProjectsStore,
+  projectPath: string,
+  { ticket: { id: ticketId, number }, toLane: launchedLane, retriesUsed = 0 }: LaneHandoff,
+  { reason, canPass }: LaunchFailure
+): void {
+  const toLane = boardLaneById(getBoard(store.state, projectPath), launchedLane.id) ?? launchedLane
+  const laneKey = autoRunKey(projectPath, toLane.id)
+  const startedAt = failedRunStartedAtIn(currentTicket(store, projectPath, ticketId), toLane)
+  const retryDelayMs = LAUNCH_RETRY_DELAYS_MS[retriesUsed]
+  if (!canPass || retryDelayMs === undefined || !startedAt) {
+    const lane = { laneKey, laneName: toLane.name, starter: 'full-auto' } as const
+    const failedStart = { ticketId, number, reason, hasRetryButton: startedAt !== undefined }
+    store.startFailures = withFailedStart(store.startFailures, lane, failedStart)
+    return
+  }
+  scheduleRetry(store, projectPath, toLane.id, [{ ticketId, startedAt }], retriesUsed + 1, retryDelayMs)
+  store.launchRetries[ticketId].failedStart = { laneKey, laneName: toLane.name, number, reason }
+  store.notice = pendingRetriesText(store.launchRetries)
 }
 
 const isWaitingInHiddenLane = (store: ProjectsStore, projectPath: string, laneId: string, { ticketId, startedAt }: FailedRun) => {
@@ -99,7 +128,8 @@ const retryFailedLaunch = async (
   const handoffs = dueRuns.flatMap(({ ticketId, startedAt }) => {
     const ticket = currentTicket(store, projectPath, ticketId)
     const isSameFailedRun = failedRunStartedAtIn(ticket, toLane) === startedAt
-    const canRetry = ticket && isSameFailedRun && !store.launching[launchKey(ticketId, laneId)]
+    const startKey = launchKey(ticketId, laneId)
+    const canRetry = ticket && isSameFailedRun && !store.launching[startKey] && !store.waitingToStart[startKey]
     return canRetry ? [{ ticket, toLane, retriesUsed: retryNumber }] : []
   })
   if (handoffs.length > 0) await store.startFullAutoHandoffs([{ projectPath, handoffs }])
@@ -139,7 +169,7 @@ export async function startLaneAgent(store: ProjectsStore, projectPath: string, 
   if (!ticket) return
   const shownTicket = { ...ticket }
   const requestKey = launchKey(ticketId, shownTicket.laneId)
-  if (store.launching[requestKey]) return
+  if (store.launching[requestKey] || store.waitingToStart[requestKey]) return
   store.launching[requestKey] = true
   store.error = null
   delete store.launchRetries[ticketId]

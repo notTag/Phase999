@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<!-- #403 Design: "Waiting to start" on cards and tickets, the launch notices, and the windows hint, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. The "New CSS" block is the only styling to add. Ticket data is made up. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#403 Waiting to start</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* New CSS: board.css, next to .launch-problem-missed */
+  .launch-problem-waiting { color: var(--color-text); font-weight: 700; }
+  /* New CSS: toasts.css, so a long list of failures scrolls and × stays in view */
+  .message-text { max-height: 50vh; overflow-y: auto; }
+</style>
+<style>
+  /* Mock layout only */
+  .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-text: #657B83; --color-text-muted: #93A1A1;
+    --color-text-on-accent: #FFFFFF; --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1;
+    --color-link: #268BD2; --color-destructive: #DC322F; --color-hover: #D3CBB880;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-text: #839496; --color-text-muted: #657B83;
+    --color-text-on-accent: #FFFFFF; --color-accent: #2AA198; --color-accent-cyan: #2AA198; --color-border: #2b3c41;
+    --color-link: #268BD2; --color-destructive: #DC322F; --color-hover: #073642cc; color-scheme: dark;
+  }
+  .contrast {
+    --color-surface: #000000; --color-surface-raised: #0a0a0a; --color-text: #FFFFFF; --color-text-muted: #CCCCCC;
+    --color-text-on-accent: #FFFFFF; --color-accent: #FFA500; --color-accent-cyan: #00FFFF; --color-border: #6FC3DF;
+    --color-link: #21A6FF; --color-destructive: #F48771; --color-hover: #ffffff22; color-scheme: dark;
+  }
+  html, body { height: auto; }
+  body { width: 1264px; margin: 0; padding: 24px; box-sizing: border-box; background: #fff; }
+  main { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 28px 24px; align-items: start; }
+  .third { grid-column: span 4; } .half { grid-column: span 6; } .full { grid-column: 1 / -1; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; line-height: 20px; color: #333; }
+  .stage { padding: 16px; color: var(--color-text); background: var(--color-surface); outline: 1px solid var(--color-border); }
+  .lanes { display: flex; align-items: flex-start; justify-content: center; gap: 12px; }
+  .stage .lane { box-sizing: border-box; }
+  .stage .modal { width: 100%; max-height: none; box-sizing: border-box; box-shadow: none; }
+  .stage .message { width: 360px; box-sizing: border-box; margin: 0 0 14px; }
+  .state-name { margin: 0 0 4px; font-size: 12px; color: var(--color-text); }
+  .toasts { columns: 3; column-gap: 24px; }
+  .toasts > div { break-inside: avoid; }
+  .forced-focus { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+</style>
+</head>
+<body>
+<main></main>
+<script>
+const RUNNING = '<span class="agent-status agent-status-running" role="img" aria-label="Agent running"></span>'
+
+const waitingBlock = ({ number, detailed = false, focused = false }) => `<div class="launch-problem">
+  <div class="launch-problem-heading">
+    <span class="launch-problem-label"><span class="agent-status launch-problem-waiting" aria-hidden="true">⋯</span>Waiting to start</span>
+    <button type="button" class="secondary ${focused ? 'forced-focus' : ''}" aria-label="Don't start #${number}" title="Take this ticket out of the start queue">Don't start</button>
+  </div>
+  ${detailed ? '<p class="launch-problem-reason">The app starts a few agents at a time. This one starts by itself when its turn comes.</p>' : ''}
+</div>`
+
+const card = ({ number, title, auto = false, running = false, waiting = false, focused = false }) => `
+  <article class="ticket" tabindex="0"><input type="checkbox" class="ticket-select" aria-label="Select #${number}">
+    <h3>${running ? RUNNING : ''} <span class="ticket-number">#${number}</span> ${title} ${auto ? '<span class="full-auto-badge">auto</span>' : ''}</h3>
+    ${waiting ? waitingBlock({ number, focused }) : ''}
+    <p class="ticket-meta"><span class="ticket-lane-time">◷ 14m</span></p>
+  </article>`
+const lane = ({ name, cards, width = 260 }) => `
+  <section class="lane" style="width:${width}px"><header class="lane-heading"><h2>${name}</h2><span class="lane-count">${cards.length}</span></header>
+  ${cards.map(card).join('')}</section>`
+const lanes = (...laneList) => `<div class="lanes">${laneList.map(lane).join('')}</div>`
+
+const ticketModal = ({ number, title, focused }) => `<section class="modal ticket-modal">
+  <div class="ticket-modal-header ticket-modal-actions-header"><div class="ticket-modal-header-group"><p class="eyebrow">#${number}</p></div>
+    <div class="ticket-modal-header-group is-actions"><button type="button" class="full-auto-toggle" aria-pressed="false">Full auto: Off</button><button title="Starts now, without waiting its turn">▶ Run</button></div></div>
+  <input class="ticket-title-input" value="${title}">
+  ${waitingBlock({ number, detailed: true, focused })}
+  <details class="modal-section"><summary class="eyebrow">Details</summary></details>
+  <details class="modal-section"><summary class="eyebrow">Git</summary></details>
+  <details class="modal-section"><summary class="eyebrow">Agent completion</summary></details></section>`
+
+const toast = (state, kind, text) => `<div><p class="state-name">${state}</p>
+  <div class="message ${kind}" role="${kind === 'error' ? 'alert' : 'status'}"><span class="message-text">${text}</span><button class="icon-button message-dismiss" title="Dismiss">×</button></div></div>`
+
+const sessions = ({ terminal, checked, hint }) => `<section class="modal auto-run-modal"><section class="auto-run-sessions" style="border-top:0;padding-top:0">
+  <p class="eyebrow">Sessions</p>
+  <label>Each opens in its own <span class="auto-run-shell"><select><option>${terminal}</option></select> tab.</span></label>
+  <p class="field-hint">Each runs in .worktrees/tN on its own branch, cut from freshly fetched main.</p>
+  <label class="checkbox-label"><input type="checkbox" ${checked ? 'checked' : ''} disabled aria-describedby="hint-${terminal}"> Open ticket agents in a separate window from the orchestrator</label>
+  <p class="field-hint" id="hint-${terminal}">${hint}</p></section></section>`
+
+const frame = (name, content, width = 'third', theme = 'light') =>
+  `<div class="${theme} ${width}"><p class="frame-name">${name}</p><div class="stage">${content}</div></div>`
+
+const running = (number, title) => ({ number, title, running: true })
+const waiting = (number, title, more = {}) => ({ number, title, waiting: true, ...more })
+const pair = [running(390, 'Release with mixed versions'), waiting(393, 'Export the board as CSV')]
+
+document.querySelector('main').innerHTML = [
+  frame('1 · Auto Run on 5 tickets, then a handoff: 3 start, the rest wait', lanes(
+    { name: 'In Development', cards: [running(390, 'Release with mixed versions'), running(391, 'Check before the version bump'), running(392, 'Ticket dependencies'), waiting(393, 'Export the board as CSV'), waiting(394, 'Show time in lane on graph nodes')] },
+    { name: 'Design', cards: [waiting(397, 'Variables in Settings', { auto: true })] }), 'half'),
+  frame('2 · Ticket: the same block, boxed, above Details', ticketModal({ number: 393, title: 'Export the board as CSV' }), 'half'),
+
+  frame('3 · Minimum lane width, 200px', lanes({ name: 'In Development', width: 200, cards: pair })),
+  frame('4 · Solarized Dark. Button has keyboard focus', lanes({ name: 'In Development', cards: [pair[0], { ...pair[1], focused: true }] }), 'third', 'dark'),
+  frame('5 · Dark High Contrast', lanes({ name: 'In Development', cards: pair }), 'third', 'contrast'),
+
+  frame('6 · Notices (go away by themselves) and errors (stay until dismissed)', `<div class="toasts">${[
+    toast('Auto Run, some wait', 'notice', 'Auto Run is starting 3 of 8 agents plus an orchestrator tab in Ghostty, one worktree each. 5 are waiting to start.'),
+    toast('Auto Run, none wait', 'notice', 'Auto Run is starting 3 agents plus an orchestrator tab in Ghostty, one worktree each.'),
+    toast('Full auto, some wait', 'notice', 'Full auto: #380, #383, #397 → Design. 1 is waiting to start.'),
+    toast('Auto Run again while tickets wait', 'notice', 'Skipped #393, #394: already waiting to start in In Development'),
+    toast('Don\'t start, pressed as its turn came', 'notice', '#393 is already starting.'),
+    toast('Two of a batch fail one after the other: one banner, one line each', 'error', 'Couldn\'t start 2 agents in In Development.\n#391: Could not create the worktree: branch t391-check is already checked out\n#394: Ghostty didn\'t answer within 30 seconds'),
+    toast('The same, Full auto', 'error', 'Full auto couldn\'t start #380, #383 in Design. Press Retry on each ticket to try again.\n#380: Could not create the worktree: branch t380-export is already checked out\n#383: Ghostty didn\'t answer within 30 seconds')
+  ].join('')}</div>`, 'full'),
+
+  frame('7 · Auto Run dialog, iTerm2 and Terminal: the choice is fixed, and the hint says why', sessions({ terminal: 'iTerm2', checked: true, hint: 'iTerm2 can\'t add tabs to a window that\'s already open, so each ticket agent opens in its own window.' }), 'half'),
+  frame('8 · Auto Run dialog, Warp', sessions({ terminal: 'Warp', checked: false, hint: 'Warp adds each ticket agent\'s tab to whichever of its windows is focused.' }), 'half')
+].join('')
+</script>
+</body>
+</html>

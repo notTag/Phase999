@@ -2,6 +2,7 @@ import { computed, watch } from 'vue'
 import { launchKey, launchProblemIn, type LaunchProblem, type PendingLaunchRetry } from '@/shared/launchProblem'
 import { boardLaneById, boardLanesWithUnassigned, isHeld, type Ticket } from '@/shared/projectTypes'
 import { useBoardContext } from './boardContext'
+import { isWaitingToStart } from '@/stores/startQueue'
 import { useLaneClock } from './laneClock'
 
 export interface TicketLaunchProblem {
@@ -33,6 +34,7 @@ export const useLaunchProblems = () => {
   const isLaunching = ({ id, laneId }: Ticket) => Boolean(store.launching[launchKey(id, laneId)])
 
   const launchProblemOf = (ticket: Ticket): TicketLaunchProblem | undefined => {
+    if (isWaitingToStart(store, ticket)) return { problem: 'waiting-to-start' }
     if (isLaunching(ticket) || store.agentRunning[ticket.id] || isHeld(ticket, board.value)) return undefined
     const lane = boardLaneById(board.value, ticket.laneId)
     const problem = launchProblemIn(ticket, lane, agentFileLaneIds.value.has(ticket.laneId), laneClock.value)
@@ -44,5 +46,7 @@ export const useLaunchProblems = () => {
 
   const startLaneAgent = (ticketId: string) => void store.startLaneAgent(projectPath.value, ticketId)
 
-  return { isLaunching, launchProblemOf, startLaneAgent }
+  const leaveStartQueue = (ticket: Ticket) => void store.leaveStartQueue(ticket)
+
+  return { isLaunching, launchProblemOf, startLaneAgent, leaveStartQueue }
 }
