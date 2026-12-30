@@ -73,7 +73,7 @@ Opens the ticket and closes the Questions view. Unsent text is kept.
 
 ### Reopen
 - Only questions marked over have it. It puts the question back under Open, with its original text and age
-- Reopening doesn't move the ticket or start an agent. The view says the answer goes to the ticket's next agent if the one that asked has ended
+- Reopening doesn't move the ticket or start an agent. For a question a ticket agent asked, the view says the answer goes to the ticket's next agent if that one has ended
 - If someone else reopened it first, the view just shows it as open
 
 ## Technical direction
@@ -129,6 +129,13 @@ By the PRD agent, 2026-12-30:
 - **Unsent text isn't saved to disk.** It would need storage of its own for text that is usually sent within minutes
 - **Reopen starts nothing.** Moving tickets and starting agents stay with the lanes and start requests
 
+By the In Development agent, 2026-12-30:
+- **Only a focused answer field holds back a reload of the questions**, not every field in the app, so the count stays right while the user types in a ticket. The skipped reload follows on the next click, key press outside the field, or Send
+- **A stored answer equal to the user's own text counts as sent**, because a send that timed out may have been saved (#450)
+- **An orchestrator's tab is offered whenever a tab with its title is open on this Mac**, also when the session in it runs on another machine: the tab is still the right place to look
+- **Unsent text shows wherever its question ends up after closing the view**: under Ended, or under Not delivered yet when someone else answered
+- **A deleted ticket's question ends as "Over: #N was deleted"**, since #450 stores that reason
+
 ## Design
 Mock: `Design/t402-questions-view.html`, 10 frames on the app's real CSS. Attached to the ticket as "Design 1". Stitch timed out with no screen. The mock's two "NEW CSS" blocks go in `src/styles/modal.css` (after the `.open-tab` rules) and `src/styles/base.css`. Where this section differs from the rest of the PRD, this section wins.
 
@@ -178,7 +185,7 @@ Mock: `Design/t402-questions-view.html`, 10 frames on the app's real CSS. Attach
 | Go to tab | Stays on the button. The view stays open, unlike Open Tab, so the user can come back and answer |
 | Closing | The Questions button |
 
-- Status texts: "Answer saved for #379. Waiting for the agent to confirm it." and "Reopened. The answer goes to the agent that asked, or to the ticket's next agent if that one has ended." For a board question: "Answer saved. …" and "Reopened. The answer goes to the agent that asked."
+- Status texts: "Answer saved for #379. Waiting for the agent to confirm it." and "Reopened. The answer goes to the agent that asked, or to the ticket's next agent if that one has ended." For a board question: "Answer saved. …". For a question an orchestrator or the Lead asked: "Reopened. The answer goes to the agent that asked."
 - Ignore ⌘Enter while text is being composed (`event.isComposing`), and when the key is held down
 - Escape closes only the view. It must not also leave the board
 - No animation
@@ -186,9 +193,10 @@ Mock: `Design/t402-questions-view.html`, 10 frames on the app's real CSS. Attach
 ### Checked
 - Text contrast is at least 5.6:1 in Solarized Light, Solarized Dark and high contrast. `--color-text` is mixed 25% toward black, or white on dark themes, as in the prompt diff
 - No sideways scrolling, with a 100-character word and with shell characters
-- Not checked: the running app, other themes, a 680px high window, a screen reader
+- In the running app (In Development, 2026-12-30), on a copy of the live database: outside questions, an answer with quotes and shell characters, a move made in the app and by `sqlite3`, a late answer, Reopen, Escape, and the title strip at 960px. Also a 680px high window and the Dark+ theme
+- Not checked: a screen reader, and Go to tab with a real terminal
 
 ## Branch / worktree
 - Branch: `t402-answer-open-questions`
 - Worktree: `/Users/nicktag/Code/Projects/Phase999/electron-app/.worktrees/t402`
-- Holds this PRD, the design mock and query log entries. No code yet
+- Holds the code, this PRD, the design mock and query log entries

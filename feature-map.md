@@ -290,6 +290,7 @@ From left to right:
 | **⌁ Open** | Right of Open In. Opens the project folder in the Open In app |
 | **Workflow** picker | Shows the active workflow (a named set of swim lanes with all their settings and prompts; every board starts with **Development Workflow**; boards whose built-in workflow was stored as "Default" are renamed once, when the database schema is upgraded, unless the name is taken; a later user rename to "Default" sticks). Lists the board's workflows, the active one checked; picking one swaps the board's lanes straight away (lane edits are already saved, see 3.3; text still being typed in Lane settings is saved to the workflow it was typed in, see 3.9). A solid star before the name marks the workflow the board opens on, a hollow star the rest (set in Settings → Workflows or Settings → Display, not here). Tickets keep their lane id: one whose lane only another workflow has is hidden until you swap back or move it; one whose lane is in no workflow shows under No status. **Clone workflow** asks for a name (required, unique on the board), copies the current lanes under the same ids, without switching to it (the board stays on the active workflow). Disabled, with a tooltip, while a lane is launching or a ticket agent is running on the board. Stored in `workflows` and `projects.active_workflow_id`, shared by all members |
 | **+ Ticket** | Opens the New ticket modal (3.6) in the first lane, or No status if there are no lanes |
+| **Questions** | Opens the Questions view (3.1b). A pill shows how many questions are open on the whole board, whatever the filters, hidden lanes or workflow; none open, no pill. Never moves into ⋯. While the strip is collapsed the workflow name is cut at 6rem to make room |
 | **>_ Open Tab** | Desktop app only. Opens the Open Tab modal (3.1a): every running agent session of this project, one click from its terminal tab |
 | **⇣ Pull issues** / **Pulling…** | Imports the repo's open GitHub issues (3.10). Disabled when the project has no GitHub URL; the tooltip explains why |
 | **+ Swim lane** | Opens the New swim lane modal (3.7) |
@@ -328,6 +329,21 @@ Answers "which agents are running on this project, and where?" and takes you to 
   - Focus returns to that lane's button, or to the title strip's when the lane is no longer shown
 
 (`OpenTabModal.vue`, `OpenTabDialog.vue`, `OpenTabRows.vue`, `openTabFocus.ts`, `leadLaunch.ts`, `src/shared/openSessions.ts`, `src/stores/openSessions.ts`; closing: `openTabClose.ts`, `openTabCloseText.ts`, `OpenTabCloseConfirm.vue`, `src/stores/closeSession.ts`, `electron/terminalTabClose.ts`)
+
+### 3.1b Questions view
+
+Lists what this board's agents asked, takes the user's answer and shows whether it arrived. 720px modal, works in the browser build too. Esc, × and a backdrop click close it, with focus back on **Questions**.
+
+- **Open**, oldest first; **Not delivered yet** (answered, not confirmed by the agent), oldest answer first; **Ended** (delivered, over, withdrawn), newest first and closed by default
+- Each question shows its ticket (a link that opens it, "#N (deleted)", or "Whole board"), who asked, the lane it was asked in, its age, the recommendation and the answer. All text is plain text
+- ⌘Enter, Ctrl+Enter or **Send** saves the answer exactly as typed. It can't be changed afterwards. Focus then moves to the next open question's card, unless the user is already in another field
+- If someone else answered first, or the question ended meanwhile, the card says so and keeps the user's text with **Copy your text**. It stays under Open until the view closes, without counting. A failed save keeps the text too. A stored answer equal to the user's text counts as sent
+- Unsent text is kept per question until the app window closes
+- **Go to tab** (desktop only): a ticket agent's tab only while the ticket's latest run is the session that asked; a lane orchestrator's or the Lead's tab by its title, looked up when the view opens. A missing tab is reported on that question
+- **Reopen** puts a question that is over back under Open. It moves and starts nothing
+- The questions are read when a board opens, on outside changes, when the window gets focus, and after a ticket moved or was deleted in the app. While an answer is being typed the read waits, so the field never moves
+
+(`QuestionsModal.vue`, `QuestionCard.vue`, `useBoardQuestions.ts`, `src/stores/questions.ts`, `src/shared/questions.ts`, `src/shared/relativeAge.ts`, `askerTab` in `src/shared/openSessions.ts`)
 
 ### 3.2 Notices and errors
 

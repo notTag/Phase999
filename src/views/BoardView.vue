@@ -23,6 +23,7 @@ import DisplaySettings from '@/components/board/DisplaySettings.vue'
 import LaneSettingsModal from '@/components/board/LaneSettingsModal.vue'
 import NewTicketModal, { type TicketDraft, type TicketDraftSave } from '@/components/board/NewTicketModal.vue'
 import OpenTabModal from '@/components/board/OpenTabModal.vue'
+import QuestionsModal from '@/components/board/QuestionsModal.vue'
 import ReleaseDialog from '@/components/board/ReleaseDialog.vue'
 import TicketModal from '@/components/board/TicketModal.vue'
 import LaneContextMenu from '@/components/board/LaneContextMenu.vue'
@@ -31,6 +32,7 @@ import WorkflowMoveDialog from '@/components/board/WorkflowMoveDialog.vue'
 import { useBoardContext } from '@/components/board/boardContext'
 import { useBoardFilters } from '@/components/board/useBoardFilters'
 import { useBoardContextMenus } from '@/components/board/useBoardContextMenus'
+import { useBoardQuestions } from '@/components/board/useBoardQuestions'
 import { usePullRequestRecheck } from '@/components/board/usePullRequestRecheck'
 import { useAgentFileLanes } from '@/components/board/useLaunchProblems'
 import { useTicketSelection } from '@/components/board/useTicketSelection'
@@ -161,6 +163,17 @@ watch(
   },
   { flush: 'post' }
 )
+const questionsOpen = ref(false)
+const { openCount: openQuestionTotal } = useBoardQuestions(projectPath, board)
+const closeQuestions = async () => {
+  questionsOpen.value = false
+  await nextTick()
+  titlebarComponent.value?.focusQuestions()
+}
+const openTicketOfQuestion = (ticketId: string) => {
+  questionsOpen.value = false
+  openTicketId.value = ticketId
+}
 const releaseLane = computed(() => laneColumns.value.find((lane) => lane.id === RELEASE_LANE_ID))
 const releaseLaneTicketCount = computed(
   () => board.value.tickets.filter((ticket) => ticket.laneId === RELEASE_LANE_ID).length
@@ -170,6 +183,7 @@ watch(
   ([path, loaded]) => {
     releaseDialogOpen.value = false
     openTabModalOpen.value = false
+    questionsOpen.value = false
     if (loaded) void releases.load(path).catch(() => undefined)
   },
   { immediate: true }
@@ -254,6 +268,7 @@ const anyModalOpen = computed(
         autoRunConfirmRequest.value ||
         releaseDialogOpen.value ||
         openTabModalOpen.value ||
+        questionsOpen.value ||
         ticketPendingDeletion.value ||
         ticketPendingKill.value ||
         lanePendingDeletion.value ||
@@ -468,6 +483,7 @@ const closeModals = () => {
   autoRunConfirmRequest.value = null
   releaseDialogOpen.value = false
   openTabModalOpen.value = false
+  questionsOpen.value = false
   ticketPendingDeletion.value = null
   ticketPendingKill.value = null
   lanePendingDeletionId.value = null
@@ -527,6 +543,10 @@ const handleBoardKeydown = (event: KeyboardEvent) => {
   }
   if (lanePendingDeletion.value) {
     lanePendingDeletionId.value = null
+    return claimEscape()
+  }
+  if (questionsOpen.value) {
+    void closeQuestions()
     return claimEscape()
   }
   if (anyModalOpen.value) {
@@ -967,11 +987,13 @@ const launchTerminalAutoRun = async (
     :project-title="projectName"
     :github-url="githubUrl"
     :pulling-issues="pullingIssues"
+    :open-question-count="openQuestionTotal"
     @new-ticket="startTicketDraft()"
     @new-lane="laneDraftName = ''"
     @toggle-settings="uiDemoPanelOpen = !uiDemoPanelOpen"
     @pull-issues="pullIssues"
     @open-tab="showOpenTabs()"
+    @questions="questionsOpen = true"
   />
 
   <UiSettingsPanel v-if="uiDemoPanelOpen">
@@ -1167,6 +1189,8 @@ const launchTerminalAutoRun = async (
   />
 
   <OpenTabModal v-if="openTabModalOpen" ref="openTabModalComponent" :lane-id="openTabLaneId" @close="openTabModalOpen = false" />
+
+  <QuestionsModal v-if="questionsOpen" @close="closeQuestions" @open-ticket="openTicketOfQuestion" />
 
   <LaneSettingsModal
     v-if="openLane"

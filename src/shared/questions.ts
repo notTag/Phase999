@@ -43,3 +43,36 @@ export const boardQuestionRefusal = ({ asker, laneId }: Pick<NewQuestion, 'asker
   if (asker === 'lead' && laneId) return "The Lead's question about the board can't have a lane."
   return undefined
 }
+
+export interface QuestionGroups {
+  open: Question[]
+  undelivered: Question[]
+  ended: Question[]
+}
+
+export const isUndelivered = ({ state, deliveredAt }: Question): boolean => state === 'answered' && !deliveredAt
+
+export const endedAtOf = ({ endedAt, deliveredAt, askedAt }: Question): string => endedAt ?? deliveredAt ?? askedAt
+
+const byTime = (timeOf: (question: Question) => string | undefined) => (first: Question, second: Question) =>
+  (timeOf(first) ?? '').localeCompare(timeOf(second) ?? '')
+
+export const groupQuestions = (questions: Question[], keptInOpen: (question: Question) => boolean): QuestionGroups => {
+  const showsUnderOpen = (question: Question) => question.state === 'open' || keptInOpen(question)
+  const others = questions.filter((question) => !showsUnderOpen(question))
+  return {
+    open: questions.filter(showsUnderOpen).sort(byTime(({ askedAt }) => askedAt)),
+    undelivered: others.filter(isUndelivered).sort(byTime(({ answeredAt }) => answeredAt)),
+    ended: others
+      .filter((question) => !isUndelivered(question))
+      .sort(byTime(endedAtOf))
+      .reverse()
+  }
+}
+
+export const openQuestionCount = (questions: Question[]): number => questions.filter(({ state }) => state === 'open').length
+
+export const questionOutcome = ({ state, overReason, ticketNumber }: Question): string => {
+  if (state === 'over') return overReason === 'deleted' ? `Over: #${ticketNumber} was deleted` : `Over: #${ticketNumber} moved on`
+  return state === 'withdrawn' ? 'Withdrawn by the agent' : 'Delivered'
+}

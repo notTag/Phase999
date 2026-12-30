@@ -11255,3 +11255,27 @@ SELECT substr(description, instr(description, '## Design')-40, 1300) FROM ticket
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id, waits_for_json, hold_lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — #402, In Development lane (session 18f7f23e)
+Live database, read only. `<repo>` = the main checkout path, `<ticket>` = `1f3d6a67-4ac1-4567-a3af-24a28ef3410f`.
+```sql
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (402,450,451,393);
+SELECT version FROM schema_meta;
+```
+On a test app's copy of the live database only, deleted after. `<board>` = its throwaway board:
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT id, name, full_auto FROM swim_lanes WHERE project_path='<board>';
+INSERT INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position) SELECT … ;
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) VALUES … ;
+INSERT INTO questions (id, project_path, ticket_id, ticket_number, lane_id, asker, session_id, question, recommendation, outlives_lane, asked_at) VALUES … ;
+SELECT id, state, project_path FROM questions;
+SELECT number, lane_id FROM tickets WHERE project_path='<board>';
+DELETE FROM questions;
+DELETE FROM tickets WHERE project_path='<board>';
+SELECT json_quote(answer) FROM questions WHERE id='q1';
+SELECT state FROM questions WHERE id='q3';
+UPDATE tickets SET lane_id='in-pr' WHERE id='t391';
+UPDATE questions SET delivered_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='q1';
+```
+The Questions view itself runs the app's list, answer and reopen from #450.
