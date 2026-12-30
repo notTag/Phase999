@@ -5,7 +5,7 @@ import { launchKey } from '@/shared/launchProblem'
 import { getBoard, type Phase999State, type Ticket } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
-import { hideLane, mockEntityWrites, openedInProject, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
+import { hideLane, mockEntityWrites, openedInProject, PROJECT_PATH, orchestratorLaunches, stateWithTicketIn, ticketLaunches } from '@/stores/projectsStoreHarness'
 
 vi.mock('@/services/phase999Api', async () => ({
   phase999Api: (await import('@/stores/projectsApiMock')).api
@@ -13,7 +13,8 @@ vi.mock('@/services/phase999Api', async () => ({
 
 const MINUTE = 60_000
 const REASON = 'Could not fetch origin — Connection refused'
-const failsForNow = async () => ({ runDirectories: [], passingFailure: REASON })
+const failsForNow = async () => ({ passingFailure: REASON })
+const fetchFails = () => api.fetchOrigin.mockImplementationOnce(failsForNow)
 
 const stateWithTicketsIn = (laneId: string, count = 1): Phase999State => {
   const state = stateWithTicketIn(laneId)
@@ -25,7 +26,7 @@ const stateWithTicketsIn = (laneId: string, count = 1): Phase999State => {
 
 const settle = () => vi.advanceTimersByTimeAsync(0)
 const ticketsOf = (store: ReturnType<typeof useProjectsStore>) => getBoard(store.state, PROJECT_PATH).tickets
-const launchedNumbers = (call: number) => api.autoRunLane.mock.calls[call][2].map(({ title }: { title: string }) => Number.parseInt(title))
+const launchedNumbers = () => ticketLaunches().flatMap(([, , launches]) => launches.map(({ title }: { title: string }) => Number.parseInt(title)))
 
 const moveOutside = async (count = 1) => {
   const store = useProjectsStore()
@@ -74,8 +75,8 @@ describe('moves that arrive with a save (#389)', () => {
     await store.refresh()
     await settle()
 
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
-    expect(api.autoRunLane.mock.calls[0][2][0].command).toContain('Build it.')
+    expect(ticketLaunches()).toHaveLength(1)
+    expect(ticketLaunches()[0][2][0].command).toContain('Build it.')
   })
 
   it('starts nothing for a ticket the user dragged', async () => {
@@ -95,7 +96,7 @@ describe('moves that arrive with a save (#389)', () => {
     await store.updateTicket(PROJECT_PATH, 'ticket-1', { description: 'Edited' })
     await settle()
 
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(ticketLaunches()).toHaveLength(1)
     expect(store.error).toBe('disk full')
   })
 
@@ -129,7 +130,8 @@ describe('handoffs while the ticket tracker is unknown (#342)', () => {
     const toLane = getBoard(store.state, PROJECT_PATH).lanes.find(({ id }) => id === 'dev')!
     await store.startFullAutoHandoffs([{ projectPath: PROJECT_PATH, handoffs: [{ ticket, toLane }] }])
     await settle()
-    const [, , [ticketTab], , orchestratorTab] = api.autoRunLane.mock.calls[0]
+    const [, , [ticketTab]] = ticketLaunches()[0]
+    const [, , , , orchestratorTab] = orchestratorLaunches()[0]
     for (const { command } of [ticketTab, orchestratorTab]) expect(command).toContain('/opt/cli')
   })
 })
@@ -140,13 +142,13 @@ describe('a backend switched while the board is open (#342)', () => {
     await store.ticketTrackerProblem('Agent')
     api.getTicketTracker.mockResolvedValue({ cliPath: '/opt/cli' })
     await moveOutside()
-    expect(api.autoRunLane.mock.calls[0][2][0].command).toContain('/opt/cli')
+    expect(ticketLaunches()[0][2][0].command).toContain('/opt/cli')
   })
 })
 
 describe('automatic retry (#389)', () => {
   it('starts the agent after a passing failure and leaves no error', async () => {
-    api.autoRunLane.mockImplementationOnce(failsForNow)
+    fetchFails()
     const store = await moveOutside()
 
     expect(store.error).toBeNull()
@@ -155,10 +157,10 @@ describe('automatic retry (#389)', () => {
     expect(store.launching).toEqual({})
 
     await vi.advanceTimersByTimeAsync(MINUTE - 1)
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(1)
 
-    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(2)
     expect(ticketsOf(store)[0].agentRun?.status).toBe('running')
     expect(store.launchRetries).toEqual({})
     expect(store.launching).toEqual({})
@@ -166,18 +168,18 @@ describe('automatic retry (#389)', () => {
   })
 
   it('retries 1, 5 and 15 minutes after each failure, then stops with an error', async () => {
-    api.autoRunLane.mockImplementation(failsForNow)
+    api.fetchOrigin.mockImplementation(failsForNow)
     const store = await moveOutside()
     for (const [index, minutes] of [1, 5, 15].entries()) {
       await vi.advanceTimersByTimeAsync(minutes * MINUTE - 1)
-      expect(api.autoRunLane).toHaveBeenCalledTimes(index + 1)
+      expect(api.fetchOrigin).toHaveBeenCalledTimes(index + 1)
       await vi.advanceTimersByTimeAsync(1)
-      expect(api.autoRunLane).toHaveBeenCalledTimes(index + 2)
+      expect(api.fetchOrigin).toHaveBeenCalledTimes(index + 2)
     }
     expect(store.error).toBe(`Full auto couldn't start #7 in In Development. Press Retry on the ticket to try again.\n${REASON}`)
     expect(store.launchRetries).toEqual({})
     await vi.advanceTimersByTimeAsync(60 * MINUTE)
-    expect(api.autoRunLane).toHaveBeenCalledTimes(4)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(4)
   })
 
   it('does not retry a failure the main process throws, and strips the IPC prefix', async () => {
@@ -190,16 +192,16 @@ describe('automatic retry (#389)', () => {
   })
 
   it('retries tickets that failed together in one launch, without the one that moved', async () => {
-    api.autoRunLane.mockImplementationOnce(failsForNow)
+    fetchFails()
     const store = await moveOutside(3)
-    expect(launchedNumbers(0)).toEqual([7, 8, 9])
+    expect(ticketsOf(store).map(({ agentRun }) => agentRun?.status)).toEqual(['failed', 'failed', 'failed'])
     changeOutside(store, 'ticket-2', { laneId: 'idea' })
 
     await vi.advanceTimersByTimeAsync(MINUTE)
 
-    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
-    expect(launchedNumbers(1)).toEqual([7, 9])
-    expect(api.autoRunLane.mock.calls[1][4]).toBeDefined()
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(2)
+    expect(launchedNumbers()).toEqual([7, 9])
+    expect(orchestratorLaunches()).toHaveLength(1)
   })
 
   it.each<[string, Partial<Ticket>]>([
@@ -210,49 +212,49 @@ describe('automatic retry (#389)', () => {
       { agentRun: { at: '2030-01-01T00:00:00.000Z', startedAt: '2030-01-01T00:00:00.000Z', laneId: 'dev', output: '', status: 'running', mode: 'terminal', sessionId: 's' } }
     ]
   ])('does not retry a ticket that %s', async (_name, patch) => {
-    api.autoRunLane.mockImplementationOnce(failsForNow)
+    fetchFails()
     const store = await moveOutside()
     changeOutside(store, 'ticket-1', patch)
     await vi.advanceTimersByTimeAsync(MINUTE)
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(1)
     expect(store.launchRetries).toEqual({})
   })
 
   it('does not retry in a lane that now closes tickets', async () => {
-    api.autoRunLane.mockImplementationOnce(failsForNow)
+    fetchFails()
     const store = await moveOutside()
     await store.updateLane(PROJECT_PATH, 'dev', { closesTicket: true })
     await vi.advanceTimersByTimeAsync(MINUTE)
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(1)
   })
 
   it('does not retry in a lane whose Full auto was turned off', async () => {
-    api.autoRunLane.mockImplementationOnce(failsForNow)
+    fetchFails()
     const store = await moveOutside()
     await store.updateLane(PROJECT_PATH, 'dev', { fullAuto: false })
     await vi.advanceTimersByTimeAsync(MINUTE)
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(1)
     expect(store.launchRetries).toEqual({})
     await store.startLaneAgent(PROJECT_PATH, 'ticket-1')
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(1)
   })
 
   it('waits while the active workflow hides the lane, then retries once', async () => {
-    api.autoRunLane.mockImplementationOnce(failsForNow)
+    fetchFails()
     const store = await moveOutside()
     const visibleState = store.state
     store.state = hideLane(visibleState, 'dev')
     await vi.advanceTimersByTimeAsync(5 * MINUTE)
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(1)
     store.state = visibleState
     await vi.advanceTimersByTimeAsync(MINUTE)
-    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(2)
     await vi.advanceTimersByTimeAsync(60 * MINUTE)
-    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(2)
   })
 
   it('parks a queued retry when its lane is hidden and starts it once the lane is back', async () => {
-    api.autoRunLane.mockImplementationOnce(failsForNow)
+    fetchFails()
     const store = await moveOutside()
     const runKey = `${PROJECT_PATH}\ndev`
     store.autoRunning[runKey] = true
@@ -262,29 +264,29 @@ describe('automatic retry (#389)', () => {
     store.autoRunning[runKey] = false
     store.startDeferredHandoffs(runKey)
     await settle()
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(1)
     expect(store.launching).toEqual({})
     store.state = visibleState
     await store.refresh()
     await settle()
-    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(2)
   })
 
   it('waits for a readable board before it retries', async () => {
-    api.autoRunLane.mockImplementationOnce(failsForNow)
+    fetchFails()
     const store = await moveOutside()
     api.refreshProjectState.mockRejectedValueOnce(new Error('database is locked'))
     await vi.advanceTimersByTimeAsync(MINUTE)
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(1)
     expect(store.launchRetries['ticket-1']).toMatchObject({ retryNumber: 1 })
     await vi.advanceTimersByTimeAsync(MINUTE)
-    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(2)
   })
 
   it('names only the tickets that can still be retried', async () => {
     let failLaunch = () => {}
-    api.autoRunLane.mockImplementationOnce(() => new Promise((resolve) => {
-      failLaunch = () => resolve({ runDirectories: [], passingFailure: REASON })
+    api.fetchOrigin.mockImplementationOnce(() => new Promise((resolve) => {
+      failLaunch = () => resolve({ passingFailure: REASON })
     }))
     const store = await moveOutside(2)
     await store.updateTicket(PROJECT_PATH, 'ticket-1', { laneId: 'idea' })
@@ -296,8 +298,8 @@ describe('automatic retry (#389)', () => {
 
   it('does not ask for Retry when the ticket left during the launch', async () => {
     let failLaunch = () => {}
-    api.autoRunLane.mockImplementationOnce(() => new Promise((resolve) => {
-      failLaunch = () => resolve({ runDirectories: [], passingFailure: REASON })
+    api.fetchOrigin.mockImplementationOnce(() => new Promise((resolve) => {
+      failLaunch = () => resolve({ passingFailure: REASON })
     }))
     const store = await moveOutside()
     await store.updateTicket(PROJECT_PATH, 'ticket-1', { laneId: 'idea' })
@@ -319,27 +321,27 @@ describe('automatic retry (#389)', () => {
   })
 
   it('hands over to the lane orchestrator that is already open', async () => {
-    api.autoRunLane.mockImplementationOnce(failsForNow)
+    fetchFails()
     await moveOutside()
     api.terminalTabsAlive.mockResolvedValue(['alive'])
     await vi.advanceTimersByTimeAsync(MINUTE)
-    expect(api.autoRunLane.mock.calls[0][4]).toBeDefined()
-    expect(api.autoRunLane.mock.calls[1][4]).toBeUndefined()
+    expect(ticketLaunches()).toHaveLength(1)
+    expect(orchestratorLaunches()).toHaveLength(0)
   })
 
   it('queues a due retry while the lane is launching', async () => {
-    api.autoRunLane.mockImplementationOnce(failsForNow)
+    fetchFails()
     const store = await moveOutside()
     const runKey = `${PROJECT_PATH}\ndev`
     store.autoRunning[runKey] = true
     await vi.advanceTimersByTimeAsync(MINUTE)
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(1)
     expect(store.launching[launchKey('ticket-1', 'dev')]).toBe(true)
 
     store.autoRunning[runKey] = false
     store.startDeferredHandoffs(runKey)
     await settle()
-    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(2)
     expect(store.launching).toEqual({})
   })
 })
@@ -354,8 +356,8 @@ describe('Retry and Start (#389)', () => {
     await Promise.all([first, second])
     await settle()
 
-    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
-    const [, terminalId, launches, useWorktrees] = api.autoRunLane.mock.calls[0]
+    expect(ticketLaunches()).toHaveLength(1)
+    const [, terminalId, launches, useWorktrees] = ticketLaunches()[0]
     expect(terminalId).toBe('iterm2')
     expect(useWorktrees).toBe(true)
     expect(launches).toHaveLength(1)
@@ -376,15 +378,15 @@ describe('Retry and Start (#389)', () => {
   })
 
   it('cancels the pending retry and schedules no other', async () => {
-    api.autoRunLane.mockImplementation(failsForNow)
+    api.fetchOrigin.mockImplementation(failsForNow)
     const store = await moveOutside()
     await store.startLaneAgent(PROJECT_PATH, 'ticket-1')
     await settle()
-    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(2)
     expect(store.launchRetries).toEqual({})
     expect(store.error).toContain('Press Retry on the ticket to try again.')
     await vi.advanceTimersByTimeAsync(60 * MINUTE)
-    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+    expect(api.fetchOrigin).toHaveBeenCalledTimes(2)
   })
 
   it('launches nothing when the failed run did open its tab', async () => {
@@ -435,6 +437,6 @@ describe('Retry and Start (#389)', () => {
     api.terminalTabsAlive.mockRejectedValue(new Error('cannot list tabs'))
     await store.startLaneAgent(PROJECT_PATH, 'ticket-1')
     await settle()
-    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+    expect(ticketLaunches()).toHaveLength(1)
   })
 })
