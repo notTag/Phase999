@@ -455,6 +455,12 @@ export async function startFullAutoHandoffs(store: ProjectsStore, requestedHando
   }
 }
 
+const reportedTabLiveness = async (terminalId: string, title: string | undefined): Promise<TabLiveness> => {
+  if (!title) return 'gone'
+  const liveness = await phase999Api.terminalTabsAlive(terminalId, [title]).catch((): TabLiveness[] => [])
+  return liveness?.[0] ?? 'unknown'
+}
+
 export const tabLiveness = async (terminalId: string, title: string | undefined): Promise<TabLiveness> => {
   if (!title) return 'gone'
   try {
@@ -742,7 +748,8 @@ export async function autoRunLane(
     const lane = store.board(path).lanes.find((boardLane) => boardLane.id === laneId)
     const runsAllLocal = ![orchestratorMachine, ...launches.map(machineRefOf)].some(isRemoteMachine)
     const canReuseOrchestrator = (runsAllLocal || isRequested) && lane !== undefined
-    const orchestratorLiveness = canReuseOrchestrator ? await tabLiveness(targetId, builtOrchestrator?.title) : 'gone'
+    const checkLiveness = isRequested ? reportedTabLiveness : tabLiveness
+    const orchestratorLiveness = canReuseOrchestrator ? await checkLiveness(targetId, builtOrchestrator?.title) : 'gone'
     const mayBeOpen = orchestratorLiveness === 'alive' || (isRequested && orchestratorLiveness === 'unknown')
     const orchestratorLaunch = mayBeOpen ? undefined : builtOrchestrator
     const launchesLead = claimsLead && !(await isLeadOrchestratorRunning(store, path).catch(() => false))

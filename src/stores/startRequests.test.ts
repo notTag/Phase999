@@ -237,6 +237,16 @@ describe('#418 a refused request', () => {
     expect(orchestratorLaunches()).toEqual([])
   })
 
+  it.each([
+    ['cannot say whether its orchestrator is open', 'unknown', 0],
+    ['says its orchestrator is gone', 'gone', 1]
+  ] as const)('opens an orchestrator only when needed: the terminal %s', async (_name, liveness, openedOrchestrators) => {
+    api.terminalTabsAlive.mockImplementation(async (_terminal: string, titles: string[]) => titles.map(() => liveness))
+    await request([requested(1)])
+    expect(launchedNumbers()).toEqual([1])
+    expect(orchestratorLaunches()).toHaveLength(openedOrchestrators)
+  })
+
   it('is cleared when any agent run starts, and not by other edits', async () => {
     const store = useProjectsStore()
     store.state = stateWith([ticket(1, { startRefusal: { ...REQUEST, reason: 'x' } })])
