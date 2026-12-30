@@ -12,6 +12,26 @@ export const isNextLaneRule = (value: unknown): value is NextLaneRule => {
   return typeof rule === 'string' && typeof laneId === 'string'
 }
 
+export interface StartRequest {
+  id: string
+  laneId: string
+}
+
+export interface StartRefusal extends StartRequest {
+  reason: string
+}
+
+const isFilledText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
+
+export const isStartRequest = (value: unknown): value is StartRequest => {
+  if (typeof value !== 'object' || value === null) return false
+  const { id, laneId } = value as Record<string, unknown>
+  return isFilledText(id) && isFilledText(laneId)
+}
+
+export const isStartRefusal = (value: unknown): value is StartRefusal =>
+  isStartRequest(value) && isFilledText((value as Partial<StartRefusal>).reason)
+
 export const LANE_RUNNERS = ['agent', 'script', 'none'] as const
 
 export type LaneRunner = (typeof LANE_RUNNERS)[number]
@@ -211,6 +231,8 @@ export interface Ticket {
   machine?: string
   waitsFor?: number[]
   holdLaneId?: string
+  startRequest?: StartRequest
+  startRefusal?: StartRefusal
   laneVisits?: LaneVisit[]
 }
 
