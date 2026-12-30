@@ -11111,3 +11111,26 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## Ticket #451, Product Requirements Document lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `cbaa7e98-3e26-49b8-bd74-ff05304d4063`. The statements from the backup on run after this entry was committed.
+```sql
+SELECT number, lane_id, title, id FROM tickets WHERE project_path='<repo>' AND number IN (402,417,418,442,450,451);
+SELECT description FROM tickets WHERE id='e337d0f7-8336-4f28-816b-b5a1cf0e4d85';
+SELECT description FROM tickets WHERE id='1f3d6a67-4ac1-4567-a3af-24a28ef3410f';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = replace(description, '## Design' || char(10), CAST(readfile('<scratchpad>/t451-prd.md') AS TEXT) || '## Design' || char(10)), move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND description NOT LIKE '%## PRD%' RETURNING number, typeof(description), move_to_lane_id, instr(description, '## PRD');
+PRAGMA integrity_check;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-development';
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, move_to_lane_id;
+PRAGMA integrity_check;
+```
+Scratch database (deleted), to test the wait loop:
+```sql
+CREATE TABLE q(id TEXT, state TEXT, answer TEXT);
+INSERT INTO q VALUES('a','open',NULL);
+SELECT state FROM q WHERE id='a';
+UPDATE q SET state='answered';
+UPDATE q SET state='open';
+```
