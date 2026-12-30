@@ -9088,3 +9088,23 @@ UPDATE tickets SET move_to_lane_id='<design>', updated_at='<now>' WHERE id='<tic
 UPDATE tickets SET lane_id='<design>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #411 Design lane (session 45fd98d9)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the Idea entry for #411 above, `<design>` is `85cbe823-60ff-4ab2-9268-6e025800da00`. No app queries changed. Ticket writes go through `bun run pt`.
+```sql
+SELECT position,id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,updated_at,length(description) FROM tickets WHERE id='<ticket>';
+SELECT number, substr(images_json,1,250), length(images_json) FROM tickets WHERE project_path='<repo>' AND images_json LIKE '%Design%' ORDER BY number DESC LIMIT 5;
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='<design>';
+SELECT images_json, next_lane_rules_json, move_rules FROM tickets WHERE id='<ticket>';
+SELECT id,number FROM tickets WHERE project_path='<repo>' AND number IN (396,397);
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+SELECT images_json, length(description), typeof(description), lane_id FROM tickets WHERE id='<ticket>';
+SELECT next_lane_id FROM swim_lanes WHERE project_path='<repo>' AND id='<design>';
+```
+```
+pt ticket update 411 --images-file <scratchpad>/images.json --append-description-file <scratchpad>/design-section.md
+pt ticket move 411 --to in-development --from <design>
+pt ticket get 411 --fields laneId
+```

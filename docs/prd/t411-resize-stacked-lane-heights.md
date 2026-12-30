@@ -83,3 +83,26 @@ Stacked lanes always split their column evenly. A lane with 20 tickets gets the 
 
 ## Open questions
 None
+
+## Design
+Mock: `Design/t411-resize-stacked-lanes.html`, 12 frames on the app's real CSS, plus a rules table. Attached to the ticket as "Design 1". Its handles work, so open it in a browser to try them. Stitch (project `11619235795664756494`) timed out with no screen, so the mock is the reference. Its "New CSS" block is the only styling to add.
+
+| When | What |
+|---|---|
+| At rest and on hover | Nothing drawn. The row-resize cursor is the only cue and there is no tooltip, same as the width handle (#297) |
+| Dragging | 4px `accent` line across the gap, same as the width handle. The lanes follow the pointer with no animation |
+| Keyboard focus | The line plus a 2px `accent` ring inside the gap. A mouse press doesn't focus the handle |
+| At a minimum | The edge stops, the line stays |
+| Pair too short for both minimums | The handle stays, with the same cursor, and doesn't move |
+| Ticket or lane being dragged | The handle ignores the pointer. Drop lines are unchanged |
+
+- **Handle:** `.lane-height-resize-handle`, last child of the upper lane, exactly the 12px gap and the lane's full width. It doesn't overlap the width handle
+- **Tab order:** after the upper lane's cards, before the lower lane's heading
+- **`aria-valuenow`:** the upper lane's share of the pair's height, 0 to 100, rounded
+- **Minimums stay 120px and 160px.** At the default font size both fit the heading, any Release button and a one-line card
+
+**Added rule:** a short window can already hold one lane below its minimum. That lane may grow but not shrink further, and nothing jumps when the drag starts. So the limit is the smaller of the minimum and the lane's height when the drag starts.
+
+**Checked in the mock:** a 60px drag moved the edge exactly 60px with padding counted, both minimums held, the third lane kept its height, and double-click and arrow keys worked.
+
+**Not tested:** the real app, screen reader output.

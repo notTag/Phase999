@@ -2277,3 +2277,20 @@ None
 	- Answer (PRD agent, default): its weight moves with it
 - What does the double-click reset do to the rest of the stack?
 	- Answer (PRD agent, from the ticket): nothing. The pair splits its own combined height. Enter does the same from the keyboard
+
+## Ticket #411, Design lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does the handle show anything on hover?
+	- Answer (Design agent, from #297): only the row-resize cursor, with no tooltip, same as the width handle
+- Do the 120 px and 160 px minimums hold up?
+	- Answer (Design agent, measured in the mock): yes. Both fit the heading, any Release button and a one-line card
+- What if a short window has already squeezed a lane below its minimum?
+	- Answer (Design agent, default): it can grow but not shrink further, and nothing jumps when the drag starts
+- Why is Design 1 an HTML mock and not a Stitch screen?
+	- Answer (Design agent): Stitch timed out, as on earlier tickets
