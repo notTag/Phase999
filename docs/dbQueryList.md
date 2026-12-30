@@ -9454,3 +9454,21 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='<design>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #436 Design lane (session aa625bd4)
+Live database, `<repo>` and `<ticket>` as in the Idea entry above. `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. Ticket writes go through `bun run pt`.
+```sql
+SELECT id, number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (403,435,436);
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT number, pull_request_url, pull_request_state, branch_name, substr(images_json,1,600) FROM tickets WHERE project_path='<repo>' AND number IN (403,435,436);
+SELECT lane_id, move_to_lane_id, full_auto, images_json, next_lane_rules_json, length(description), updated_at FROM tickets WHERE id='<ticket>';
+SELECT next_lane_id, next_lane_rules_json, full_auto FROM swim_lanes WHERE project_path='<repo>' AND id='<design>';
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+SELECT lane_id, move_to_lane_id, images_json, length(description) FROM tickets WHERE id='<ticket>';
+```
+```
+pt ticket update 436 --append-description-file <scratchpad>/design.md --images-file <scratchpad>/images.json
+pt ticket move 436 --to in-development --from <design>
+```

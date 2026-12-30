@@ -2600,3 +2600,18 @@ None.
 	- Answer (PRD agent, from the code): the app reports its run id as running on two checks, or it has already finished
 - How does a headless orchestrator tell a waiting ticket from a dead agent?
 	- Answer (PRD agent, from the code): by the run's start time. Headless session names carry no session id, so an older run in the same lane has the same name
+
+## Ticket #436, Design lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Does a waiting headless ticket need its own look?
+	- Answer (Design agent): no. #403's block says all it needs to, and the limit is shared, so both kinds look the same
+- Does a headless ticket that never started get "Launch failed" and Retry?
+	- Answer (Design agent, from the code): no. Retry starts the lane's saved Auto Run settings, which may open a tab. It keeps today's ✕, and #403's banner names the reason
+- Do headless notices say "agents" or "runs"?
+	- Answer (Design agent): "headless runs", as they do today

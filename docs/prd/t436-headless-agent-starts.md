@@ -111,3 +111,36 @@ In the browser build, every running headless agent keeps one request open until 
 
 ## Open questions
 None.
+
+## Design 1
+Mock: `Design/t436-headless-waiting-to-start.html`, on the app's real CSS. Attached to the ticket as "Design 1". Written against #403's merged code. Stitch timed out with no screen.
+
+No new components, CSS, colors or motion. Only the notice text is new.
+
+- **Card and ticket:** #403's "Waiting to start" block and "Don't start" button, unchanged. A headless ticket and a terminal ticket look the same while they wait
+	- When its turn comes, the block goes and the green running dot shows. No notice
+- **Notices**, shown once, when the batch joins the queue. They keep the word "runs", as headless notices do today:
+	- Some wait: "Auto Run is starting 3 of 8 headless runs plus a headless orchestrator, one worktree each. 5 are waiting to start."
+	- No free slot: "Auto Run is starting 0 of 4 headless runs…"
+	- None wait: "Auto Run is starting 3 headless runs plus a headless orchestrator, one worktree each."
+	- Every ticket on another machine: today's text, "Auto Run started 3 headless runs…"
+	- Some on another machine: those count as starting, since they don't wait
+	- Lane scripts: "headless scripts" instead of "headless runs"
+	- The notes about the orchestrator, machines, worktrees and Lead stay as today. So does the notice for starting only an orchestrator
+	- Reuse `startingWords`, `waitingSentence` and `alreadyWaitingNotice`
+- **Skipped tickets:** "Skipped #393, #394: already waiting to start in In Development", as in #403. When a second "Skipped" sentence follows, put a full stop between them. Today they run together
+- **A ticket that never started** (its worktree or launch failed): #403's banner through `noteFailedStart`. "Couldn't start 2 agents in In Development." then one "#391: <reason>" line per ticket
+	- One message per failure: leave out today's "Agent run on #391 failed" for these
+	- The card shows the red ✕ and the ticket's last run has the reason, as headless failures do today. No "Launch failed" block or Retry: Retry uses the lane's saved Auto Run settings, which may open a tab
+- **A run that started and then failed:** today's text, "Agent run on #392 failed — see the ticket's last run."
+- **`git fetch` fails:** today's error. No ticket shows as waiting
+- **Auto Run dialog:** no change. Headless has no window choices to fix
+- **▶ Run on a waiting ticket:** as in #403, it starts now and leaves the queue
+- **Headless orchestrator prompt**, in place of #403's terminal section:
+	- "Waiting to start (from the app; overrides what the prompt above says about a run that is missing):"
+	- "The app starts agents a few at a time, so a ticket listed above may start later."
+	- "Until it starts, the run status query shows no run for it, or a run that started before <launch time>, and its session can't be messaged. Report it as "waiting to start". It is not a dead agent and doesn't need the user."
+	- "If a listed ticket is still waiting 15 minutes after the last listed ticket started, tell the user: it may have been taken out of the queue."
+	- The app fills in `<launch time>`, so the orchestrator doesn't have to work out when it started
+
+Checked as a static mock in headless Chrome: Solarized Light, Solarized Dark and Dark High Contrast. Not checked: the running app.
