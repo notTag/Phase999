@@ -2277,3 +2277,90 @@ None
 	- Answer (PRD agent): no. They belong to the board, and some need an orchestrator, which evals don't have
 - Does the default `--allowedTools` apply to every `EVAL_AGENT`?
 	- Answer (PRD agent): no, Claude only. It is a Claude flag
+
+## Ticket #409, Idea lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- Which format should Created use?
+	- Answer (Idea agent, from the code): the same one as Updated beside it, `formatDateTime`, which includes seconds
+- Do stored created dates need a schema change or backfill to include seconds?
+	- Answer (Idea agent, from the live database): no. All 661 rows already hold a full ISO timestamp with milliseconds
+- Do other dates shown without a time change too?
+	- Answer (Idea agent, from the ticket title): no. The ticket names only a ticket's created date, so the stores and dashboard stay as they are
+
+## Ticket #409, Ticket Points lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- How many points and tokens is this ticket?
+	- Answer (Ticket Points agent, from the code): 1 point, about 60,000 tokens. It is one formatter call, its import and one test
+- Should it be split into smaller tickets?
+	- Answer (Ticket Points agent, from the lane prompt): no. Only tickets at 3 points or higher are split
+
+## Ticket #409, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- What is the narrowest width the longer Created text must fit?
+	- Answer (PRD agent, from the code): 280px, the graph side panel's minimum (`GRAPH_PANEL_MIN_PX`)
+
+## Ticket #409, Design lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- Does the longer Created text need new CSS?
+	- Answer (Design agent, measured in a static mock): no. At 760, 440 and 280px, with and without a running agent, nothing overlaps or leaves the footer
+- Is it OK that each date wraps before "AM" at the 280px minimum?
+	- Answer (Design agent default): yes. Updated already wraps like this today, and the buttons stay clear
+
+## Ticket #409, In Development lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- Does the footer fit in the running app, not only in the static mock?
+	- Answer (In Development agent, measured in the test app with an agent running): yes. Nothing overlaps or leaves the footer at the default 760px, at the app's 960px minimum window, or with the panel styles at 440 and 280px
+
+## Ticket #409, Merge Request Review lane, 2026-12-30
+
+### Open
+
+- None
+
+### Answered
+
+- Did the review change the code?
+	- Answer (review agent): no. The code and security reviews had no findings. Only the feature map's Timestamps line was out of date, and it now describes the time and the wrap at 280px
+
+## Ticket #434, In Development lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Why does `in-development/basic` still fail with both fixes in?
+	- Answer (In Development agent, from the full eval run): the case requires `worktree_path` on the ticket, and neither the saved prompt nor the lane file asks for it. Added to #432, as the PRD says to
+- What do evals do with a live lane whose saved prompt is blank?
+	- Answer (PRD): use the committed file as the prompt
