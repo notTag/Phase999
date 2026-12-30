@@ -46,7 +46,9 @@ afterEach(() => {
 
 const reviewLane: SwimLane = { id: 'review', name: 'In Review', agentPrompt: 'Review it.', agentFilePath: '', autoRunModel: 'opus' }
 
-const setUp = async (sourceLanes: SwimLane[] = [reviewLane]) => {
+type HandlerDependencies = Parameters<typeof createIpcHandlers>[0]
+
+const setUp = async (sourceLanes: SwimLane[] = [reviewLane], startLimit: Pick<HandlerDependencies, 'agentStartLimit' | 'onAgentStartLimitChange'> = {}) => {
   const root = mkdtempSync(path.join(tmpdir(), 'ipc-handlers-test-'))
   createdRoots.push(root)
   const scanDirectory = path.join(root, 'Projects')
@@ -85,7 +87,8 @@ const setUp = async (sourceLanes: SwimLane[] = [reviewLane]) => {
     openPath: async () => '',
     trashItem: async () => undefined,
     listSshConfigHosts: () => ['box'],
-    commandRunners: { iterm2: openedTerminalTabs }
+    commandRunners: { iterm2: openedTerminalTabs },
+    ...startLimit
   })
   const callFrom = (storage: StateStorage, channel: keyof typeof handlers, payload?: unknown): Promise<any> =>
     Promise.resolve(handlers[channel](payload, { repository: storage } as unknown as CallContext))
@@ -1791,6 +1794,27 @@ describe('start queue handlers (#403)', () => {
     await handlers['start-queue:report']({ ...entry('t1'), outcome: 'ended' }, caller)
     expect([...new Set(turns)]).toEqual(['t1', 't2', 't3', 't5'])
     for (const ticketId of ['t2', 't3', 't5']) await handlers['start-queue:report']({ ...entry(ticketId), outcome: 'ended' }, caller)
+  })
+
+  it('starts waiting tickets when the saved limit is raised (#435)', async () => {
+    let savedLimit = 1
+    let announceChange: () => void = () => undefined
+    const { repository, handlers } = await setUp([reviewLane], {
+      agentStartLimit: () => savedLimit,
+      onAgentStartLimitChange: (listener) => void (announceChange = listener)
+    })
+    const turns: string[] = []
+    const caller = {
+      repository,
+      onStartQueueEvent: ({ ticketId }: StartQueueEvent) => void turns.push(ticketId),
+      onPageGone: () => () => undefined
+    } as unknown as CallContext
+    const entries = ['t1', 't2', 't3', 't4'].map(entry)
+    expect(await handlers['start-queue:join']({ entries }, caller)).toMatchObject({ startingCount: 1 })
+    savedLimit = 3
+    announceChange()
+    expect(turns).toEqual(['t1', 't2', 't3'])
+    for (const ticketId of ['t1', 't2', 't3', 't4']) await handlers['start-queue:report']({ ...entry(ticketId), outcome: 'ended' }, caller)
   })
 
   it.each([

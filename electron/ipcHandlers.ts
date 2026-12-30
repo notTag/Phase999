@@ -65,6 +65,7 @@ import {
 import { firstCommitDay, metricWindows, prCounts, pullRequestTimestamps, runningAgentsByProject } from './metrics.js'
 import { createProject } from './newProject.js'
 import { openProjectIn, type CommandRunner } from './openIn.js'
+import { DEFAULT_AGENT_START_LIMIT } from '../src/shared/launchSettings.js'
 import { TERMINAL_TARGETS } from '../src/shared/openInTargets.js'
 import {
   defaultConfigHostLister,
@@ -118,7 +119,7 @@ import {
   warpTabConfigToml
 } from './terminalLaunch.js'
 import { canFailurePass } from './passingFailure.js'
-import { AGENT_START_LIMIT, createStartQueue } from './startQueue.js'
+import { createStartQueue } from './startQueue.js'
 import { fetchForWorktrees, isWorktreeOf, localRunner, prepareTicketWorktrees, readOriginUrl } from './ticketWorktree.js'
 import {
   copyTicketImages,
@@ -226,6 +227,7 @@ export interface HandlerDependencies {
   pickSavePath?: (defaultName: string, format: ReportFormat, caller: CallContext) => Promise<string | null>
   renderPdf?: (html: string) => Promise<Uint8Array>
   agentStartLimit?: () => number
+  onAgentStartLimitChange?: (listener: () => void) => void
 }
 
 type TerminalCommandRunner = (
@@ -800,12 +802,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
   }
 
   const startQueue = createStartQueue({
-    limit: dependencies.agentStartLimit ?? (() => AGENT_START_LIMIT),
+    limit: dependencies.agentStartLimit ?? (() => DEFAULT_AGENT_START_LIMIT),
     areUp: async (entries) => {
       const processList = await localProcessHost.listProcesses()
       return entries.map((entry) => isEntryUp(entry, processList))
     }
   })
+  dependencies.onAgentStartLimitChange?.(startQueue.giveTurns)
 
   const { attachmentsRoot } = dependencies
   const activeScans = new Map<StateStorage, AbortController>()

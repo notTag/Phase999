@@ -8,7 +8,6 @@ import type {
   StartReport
 } from '../src/shared/startQueue.js'
 
-export const AGENT_START_LIMIT = 3
 export const UP_CHECK_INTERVAL_MS = 5_000
 export const START_TIME_LIMIT_MS = 60_000
 export const POSTPONED_TURN_MS = 10_000
@@ -54,8 +53,9 @@ export const createStartQueue = ({ limit, areUp }: StartQueueDependencies) => {
   const startingCount = () => [...starts].filter(({ isStarting }) => isStarting).length
 
   const giveTurns = () => {
+    const startLimit = limit()
     for (const start of starts) {
-      if (startingCount() >= limit()) return
+      if (startingCount() >= startLimit) return
       if (start.isStarting || start.waitsUntil > Date.now()) continue
       start.isStarting = true
       notifyOwner(start, 'turn')
@@ -168,5 +168,5 @@ export const createStartQueue = ({ limit, areUp }: StartQueueDependencies) => {
     giveTurns()
   }
 
-  return { join, leave, report }
+  return { join, leave, report, giveTurns }
 }

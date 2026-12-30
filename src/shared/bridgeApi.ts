@@ -188,6 +188,8 @@ export interface Phase999Bridge {
   clearApiKey?(provider: ApiKeyProvider): Promise<ApiKeyStatus[]>
   hardwareAccelerationStatus?(): Promise<HardwareAccelerationStatus>
   setHardwareAcceleration?(enabled: boolean): Promise<HardwareAccelerationStatus>
+  agentStartLimit?(): Promise<number>
+  setAgentStartLimit?(limit: number): Promise<number>
   relaunchApp?(): Promise<void>
   releaseStatus?(projectPath: string): Promise<ReleaseStatus>
   checkRelease?(projectPath: string): Promise<ReleaseCheck>
