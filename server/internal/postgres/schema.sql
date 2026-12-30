@@ -125,6 +125,7 @@ CREATE TABLE tickets (
   machine text COLLATE "C" NOT NULL DEFAULT '',
   waits_for_json text COLLATE "C",
   hold_lane_id text COLLATE "C",
+  story_points bigint,
   start_request_json text COLLATE "C",
   start_refusal_json text COLLATE "C",
   UNIQUE (project_path, number)

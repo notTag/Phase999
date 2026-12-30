@@ -1,6 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite'
 
-import { isLaneRunner, isNextLaneRule, isStartRefusal, isStartRequest, isTicketNumberList, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type LaneRunner, type NextLaneRule, type ProjectRecord, type StartRefusal, type StartRequest, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
+import { isLaneRunner, isNextLaneRule, isStartRefusal, isStartRequest, isStoryPoints, isTicketNumberList, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type LaneRunner, type NextLaneRule, type ProjectRecord, type StartRefusal, type StartRequest, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
 
 export type Row = Record<string, unknown>
 
@@ -142,6 +142,7 @@ export const ticketFromRow = (row: Row): Ticket => ({
   machine: asNonEmptyText(row.machine),
   waitsFor: ticketNumbersFromJson(row.waits_for_json),
   holdLaneId: asText(row.hold_lane_id),
+  storyPoints: isStoryPoints(row.story_points) ? row.story_points : undefined,
   startRequest: startRequestFromJson(row.start_request_json),
   startRefusal: startRefusalFromJson(row.start_refusal_json),
   nextLaneRules: nextLaneRulesFromJson(row.next_lane_rules_json)
@@ -240,6 +241,7 @@ export const ticketValues = (projectPath: string, ticket: Ticket): SQLInputValue
   nextLaneRulesJson(ticket.nextLaneRules),
   ticketNumbersJson(ticket.waitsFor),
   ticket.holdLaneId ?? null,
+  ticket.storyPoints ?? null,
   jsonOrNull(ticket.startRequest),
   jsonOrNull(ticket.startRefusal)
 ]

@@ -49,19 +49,19 @@ INSERT INTO tickets (
   id, project_path, lane_id, assignee_id, number, title, description, created_at, updated_at, branch_name, worktree_path,
   pull_request_url, pull_request_state, pull_request_merged_at, labels_json, checklist_json, agent_run_json, external_id, external_url,
   full_auto, external_links_json, images_json, move_to_lane_id, move_rules, move_rules_passed_lane_id, next_lane_rules_json,
-  ready_lane_id, version, agent_id, model, lane_position, lane_position_lane_id, machine, waits_for_json, hold_lane_id,
+  ready_lane_id, version, agent_id, model, lane_position, lane_position_lane_id, machine, waits_for_json, hold_lane_id, story_points,
   start_request_json, start_refusal_json
 ) VALUES
   ('t2', '/full', 'dev', 'ana', 2, 'Everything <&>', 'line one' || char(10) || 'line two 🚀', '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', 'branch', '/tree',
    'https://github.com/a/b/pull/1', 'merged', '2026-01-02T00:00:00.000Z', '["a","b"]', '[{"text":"one","done":true}]', '{"at":"2026-01-01","succeeded":true,"attempts":2}', 'EXT-1', 'https://example.com',
-   1, '["https://example.com"]', '["/image.png"]', 'done', 'when green', 'dev', '[{"rule":"r","laneId":"done"}]', 'done', '1.2.3', 'claude', 'opus', 3, 'dev', 'mini', '[1]', 'dev',
+   1, '["https://example.com"]', '["/image.png"]', 'done', 'when green', 'dev', '[{"rule":"r","laneId":"done"}]', 'done', '1.2.3', 'claude', 'opus', 3, 'dev', 'mini', '[1]', 'dev', 5,
    '{"id":"request","laneId":"dev","extra":1}', '{"id":"earlier","laneId":"todo","reason":"No <branch>"}'),
   ('t1', '/full', 'gone', NULL, 1, 'Bare', '', '2026-01-01T00:00:00.000Z', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-   0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '', NULL, NULL, '', NULL, NULL, NULL, NULL),
+   0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '', NULL, NULL, '', NULL, NULL, NULL, NULL, NULL),
   ('t3', '/tickets-only', 'todo', NULL, 1, 'Only ticket', '', '2026-01-01T00:00:00.000Z', NULL, NULL, NULL, NULL, NULL, NULL, '{broken', NULL, NULL, NULL, NULL,
-   0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '', NULL, NULL, '', NULL, NULL, NULL, NULL),
+   0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '', NULL, NULL, '', NULL, NULL, NULL, NULL, NULL),
   ('t4', '/hidden-from-local', 'todo', NULL, 1, 'Not visible', '', '2026-01-01T00:00:00.000Z', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-   0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '', NULL, NULL, '', NULL, NULL, NULL, NULL);
+   0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '', NULL, NULL, '', NULL, NULL, NULL, NULL, NULL);
 
 DELETE FROM ticket_lane_visits;
 INSERT INTO ticket_lane_visits (ticket_id, lane_id, entered_at, left_at, backfilled) VALUES
