@@ -63,4 +63,11 @@ describe('AutoRunDefaultsSettings', () => {
     await selectLabelled(wrapper, 'Agent').setValue('')
     expect(preferences.value.autoRunDefaults).toEqual({})
   })
+
+  it("clears only the orchestrator's model when the orchestrator agent changes", async () => {
+    preferences.value = { ...preferences.value, autoRunDefaults: { agentId: 'claude-code', model: 'opus', orchestratorModel: 'sonnet' } }
+    const wrapper = mount(AutoRunDefaultsSettings)
+    await selectLabelled(wrapper, 'Agent', 1).setValue('codex')
+    expect(preferences.value.autoRunDefaults).toEqual({ agentId: 'claude-code', model: 'opus', orchestratorAgentId: 'codex' })
+  })
 })

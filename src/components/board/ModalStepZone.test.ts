@@ -42,6 +42,7 @@ describe('ModalStepZone', () => {
 
   it('reveals on hover', async () => {
     const wrapper = mount(ModalStepZone, { props: { side: 'previous', label: 'Previous lane', targetId: 'a' } })
+    expect(wrapper.classes()).not.toContain('shown')
     await wrapper.trigger('mouseenter')
     expect(wrapper.classes()).toContain('shown')
   })

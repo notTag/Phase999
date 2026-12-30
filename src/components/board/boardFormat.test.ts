@@ -1,5 +1,6 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { attachmentFilesOf } from './boardFormat'
+import { attachmentFilesOf, formatDate, formatDateTime, isTextFieldPaste } from './boardFormat'
 
 const fileListOf = (files: File[]) => ({ files }) as unknown as DataTransfer
 
@@ -20,5 +21,25 @@ describe('attachmentFilesOf', () => {
     const { supported, unsupportedError } = attachmentFilesOf(fileListOf([screenshot, program, archive, photo]))
     expect(supported).toEqual([screenshot])
     expect(unsupportedError).toBe('Not a supported file: setup.exe, src.zip, IMG_1.HEIC')
+  })
+})
+
+describe('isTextFieldPaste', () => {
+  const pasteInto = (tagName: string, types: string[]) =>
+    ({ target: document.createElement(tagName), clipboardData: { types } }) as unknown as ClipboardEvent
+
+  it.each([
+    ['input', ['text/plain', 'Files'], true],
+    ['textarea', ['text/plain'], true],
+    ['input', ['Files'], false],
+    ['div', ['text/plain'], false]
+  ])('pasting into a %s with %j is a text paste: %s', (tagName, types, isTextPaste) => {
+    expect(isTextFieldPaste(pasteInto(tagName, types))).toBe(isTextPaste)
+  })
+})
+
+describe('date formatting', () => {
+  it.each([formatDate, formatDateTime])('shows text that is not a date as it is', (format) => {
+    expect(format('yesterday-ish')).toBe('yesterday-ish')
   })
 })

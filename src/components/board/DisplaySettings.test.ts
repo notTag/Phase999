@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { computed } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import DisplaySettings from './DisplaySettings.vue'
@@ -92,5 +92,34 @@ describe('Swim lane chips', () => {
 
     expect(chipList(wrapper).exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Swim lane chips')
+  })
+})
+
+describe('DisplaySettings checkboxes', () => {
+  const checkboxLabelled = (wrapper: ReturnType<typeof mount>, sectionIndex: number, label: string) =>
+    wrapper.findAll('details')[sectionIndex].findAll('label').find((candidate) => candidate.text() === label)!.get('input')
+
+  beforeEach(() => {
+    context.savePreferences.mockReset()
+  })
+
+  it.each([
+    [true, [['query']]],
+    [false, undefined]
+  ])('reports a hidden filter control only once it is saved: %s', async (isSaved, reported) => {
+    context.savePreferences.mockResolvedValue(isSaved)
+    const wrapper = mount(DisplaySettings)
+    await checkboxLabelled(wrapper, 0, 'Ticket filter box').trigger('change')
+    await flushPromises()
+    expect(context.savePreferences).toHaveBeenCalledWith(expect.objectContaining({ hiddenFilterControls: ['query'] }))
+    expect(wrapper.emitted('filterControlHidden')).toEqual(reported)
+  })
+
+  it.each([
+    ['ticket card', 2, 'Branch', { cardFields: ['branch'], hiddenLaneModalFields: [] }],
+    ['lane settings', 3, 'Agent prompt', { cardFields: [], hiddenLaneModalFields: ['agentPrompt'] }]
+  ])('saves a toggled %s field', async (_section, sectionIndex, label, saved) => {
+    await checkboxLabelled(mount(DisplaySettings), sectionIndex, label).trigger('change')
+    expect(context.savePreferences.mock.calls).toEqual([[expect.objectContaining(saved)]])
   })
 })

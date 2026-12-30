@@ -178,7 +178,7 @@ describe('#380 the Auto Run dialog', () => {
   const tickets = [1, 2, 3].map((number) => ({ id: `t${number}`, number, laneId: 'dev', title: 'T' }) as Ticket)
   const openDialog = (agentRunner: LaneRunner, orchestratorRunner: LaneRunner, fields: Partial<SwimLane> = {}) => {
     const scriptPaths = { agentScriptPath: '~/ticket.sh', orchestratorScriptPath: '~/lane.sh' }
-    const lane: SwimLane = { ...shownLane.value, ...scriptPaths, agentRunner, orchestratorRunner, ...fields }
+    const lane: SwimLane = { ...shownLane.value, ...scriptPaths, autoRunModel: 'opus', agentRunner, orchestratorRunner, ...fields }
     const props = { lane, tickets, startsOrchestratorOnly: agentRunner === 'none' }
     const dialog = mount(AutoRunConfirmModal, { props })
     const run = dialog.findAll<HTMLButtonElement>('button').find((button) => button.text() === 'Run')!
@@ -201,7 +201,19 @@ describe('#380 the Auto Run dialog', () => {
     expect(dialog.text().includes('~/ticket.sh')).toBe(agentRunner === 'script')
     expect(dialog.text().includes('~/lane.sh')).toBe(orchestratorRunner === 'script')
     await run.trigger('click')
-    expect((dialog.emitted('confirm') as [AutoRunChoice][])[0]).toBeDefined()
+    const localRunOnTheOnlyAgent: AutoRunChoice = {
+      agentId: 'claude-code',
+      model: 'opus',
+      orchestratorAgentId: '',
+      orchestratorModel: '',
+      terminalId: 'ghostty',
+      machine: '',
+      orchestratorMachine: '',
+      autoApprove: false,
+      startsLeadOrchestrator: false,
+      changedSessionWindows: {}
+    }
+    expect(dialog.emitted('confirm')).toEqual([[localRunOnTheOnlyAgent]])
   })
 
   it('refuses a blank path above the buttons', () => {
