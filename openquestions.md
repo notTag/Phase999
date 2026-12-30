@@ -2555,3 +2555,18 @@ None.
 	- Answer (review agent): no. A failed save was hidden when it did, so the first Esc leaves the field and the second closes Settings
 - Should a save keep a copy of a settings file that isn't valid JSON?
 	- Answer (review agent): no. Its settings already read as the defaults, and saving the rendering setting replaced such a file before this ticket too
+
+## Ticket #438, Idea lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Which values can the field hold?
+	- Answer (Idea agent, from the Ticket Points lane prompt): 1, 2, 3, 5, 8, 13, or not set
+- Do points also show on the card, in the New Ticket modal or as lane totals?
+	- Answer (Idea agent, from the title): no. The ticket asks for the ticket modal only
+- Are points already written in descriptions copied into the field?
+	- Answer (Idea agent): no. Existing tickets start as not set

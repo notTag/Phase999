@@ -9410,3 +9410,20 @@ UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='m
 PRAGMA integrity_check;
 ```
 `bun run test-app --ticket 435` ran twice. Each run backed up the live database and wrote only to its copy (deleted after).
+
+## 2026-12-30 — ticket #438 Idea lane (session 0cb50b62)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `00eb6318-8f3f-4103-ab45-2d3f59f40dd5`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%point%' OR title LIKE '%estimat%' OR description LIKE '%story point%');
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=435;
+SELECT number, substr(description, instr(description,'Points:'), 60) FROM tickets WHERE project_path='<repo>' AND description LIKE '%Points:%' ORDER BY number DESC LIMIT 25;
+SELECT sql FROM sqlite_master WHERE name='swim_lanes';
+SELECT * FROM swim_lanes WHERE id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t438-description.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND description='' RETURNING number, lane_id, typeof(description), length(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
