@@ -26,8 +26,7 @@ Where decisions go:
 |---|---|
 | Ticket agent, ticket has a PRD | `## Decisions` in the PRD |
 | Ticket agent, no PRD | `## Decisions` in the ticket description |
-| Orchestrator or Lead, about a ticket | `## Decisions` in that ticket's description |
-| Orchestrator or Lead, not about a ticket | Their next status message |
+| Orchestrator or Lead | Their next status message |
 
 The ticket's `## Open questions` section stays as it is. Orchestrators and the Release dialog read it (`hasOpenQuestions` in `electron/release.ts`), so decisions never go there.
 
@@ -54,7 +53,7 @@ Replace only the opening words `Keep open questions and answers in "$HOME/…/op
 New opening:
 
 ```
-Keep questions the user has to answer, and their answers, in "$HOME/Library/Application Support/Phase999/orchestrator-notes{{project_path}}/openquestions.md", and any DB query log in dbQueryList.md beside it (create them and the folder if missing). Anything only the user can answer is a question. What you can settle yourself is a decision: add one line with the reason under "## Decisions" in that ticket's description, or put it in your next status message if it is not about a ticket. Start each answer with "Answer (user):" or "Answer (<lane> orchestrator):".
+Keep questions the user has to answer, and their answers, in "$HOME/Library/Application Support/Phase999/orchestrator-notes{{project_path}}/openquestions.md", and any DB query log in dbQueryList.md beside it (create them and the folder if missing). Anything only the user can answer is a question. What you can settle yourself is a decision: put it, with a one-line reason, in your next status message. Start each answer with "Answer (user):" or "Answer (<lane> orchestrator):".
 ```
 
 ### 3. Lead: `lead_orchestrator_prompt`
@@ -63,7 +62,7 @@ Replace only the first sentence of the last bullet, `Record all open questions a
 New first sentences:
 
 ```
-- Record questions the user has to answer, and their answers, in "$HOME/Library/Application Support/Phase999/orchestrator-notes/Users/nicktag/Code/Projects/Phase999/electron-app/openquestions.md" (create it and its folder if missing). Anything only the user can answer is a question. What you can settle yourself is a decision: add one line with the reason under "## Decisions" in that ticket's description, or put it in your next status message if it is not about a ticket. Start each answer with "Answer (user):" or "Answer (Lead):".
+- Record questions the user has to answer, and their answers, in "$HOME/Library/Application Support/Phase999/orchestrator-notes/Users/nicktag/Code/Projects/Phase999/electron-app/openquestions.md" (create it and its folder if missing). Anything only the user can answer is a question. What you can settle yourself is a decision: put it, with a one-line reason, in your next status message. Start each answer with "Answer (user):" or "Answer (Lead):".
 ```
 
 ### 4. The header of the repo's `openquestions.md`
@@ -90,7 +89,8 @@ Merge `origin/main` into the branch first, because the branch copy is over 700 l
 List the unlabelled answers and what happened to each in the PR body.
 
 ## Applying it
-- Rules 1 to 3 are live database writes, not part of the PR. Apply them when the PR is ready, right before or after the trim
+- Don't write the saved prompts until the user approves the wording
+- Rules 1 to 3 are live database writes, not part of the PR. Apply them after that approval
 - Back up with `.backup` first. Write all three in one transaction, each with a `WHERE` that checks the old text is still there, then run `PRAGMA integrity_check`
 - The JSON columns stay valid JSON (`json_valid` = 1) with the same number of rules in the same order
 - Put the old and new text of all three rules in the PR body, so they can be put back
@@ -123,7 +123,10 @@ List the unlabelled answers and what happened to each in the PR body.
 ## Decisions
 - A PRD is needed: the exact rule text and the trim rules have to be settled before anyone edits live board data (PRD agent)
 - Decisions go in one place, the PRD if there is one, so they aren't written twice (PRD agent)
-- Orchestrators put decisions about no ticket in their status message, because they have no ticket or PRD to write in (PRD agent)
+- Orchestrators and the Lead put every decision in their next status message. The app tells the Lead, and lane orchestrators on the default prompt, never to write to the ticket database (In Development agent, from `orchestrator.ts` and `orchestratorDefaultPrompts.ts`)
+- #351 and #352's merge questions count as the user's answers, from the session transcripts (In Development agent)
+- #354's answer is kept as the question the user said yes to: may the review agent read the two files (In Development agent, from the transcript)
+- #379's header question, #390's Release prompt and #391's fine-grained token test stay open: no answer from the user was found for them (In Development agent)
 - Agents with no question write nothing. "None" sections are part of what fills the file today (PRD agent)
 - `(agent default)` answers count as the agent's, not the user's (PRD agent, from the label)
 
@@ -131,4 +134,4 @@ List the unlabelled answers and what happened to each in the PR body.
 Not needed. Only saved agent rules and a Markdown file change; nothing in the app's screens does.
 
 ## Open questions
-None
+- May the three saved rules be changed to the wording above? Recommended: yes

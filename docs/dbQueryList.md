@@ -9979,3 +9979,20 @@ UPDATE swim_lanes SET agent_runner='script', orchestrator_runner='none', agent_s
 UPDATE swim_lanes SET agent_prompt='<test prompt>', orchestrator_runner='none', auto_run_worktrees=1 WHERE project_path='<board>' AND id='in-development';
 SELECT number, lane_id, json_extract(agent_run_json,'$.status'), json_extract(agent_run_json,'$.startedAt'), json_extract(agent_run_json,'$.at'), substr(json_extract(agent_run_json,'$.output'),1,60) FROM tickets WHERE project_path='<board>' ORDER BY number;
 ```
+
+## 2026-12-30 — ticket #417 In Development lane (session d87a66a6)
+Live database, `<repo>` = this project's path. The three saved rules were only read, not changed.
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT json_valid(global_agent_rules_json), json_array_length(global_agent_rules_json), global_agent_rules_json, json_array_length(global_orchestrator_rules_json), global_orchestrator_rules_json FROM projects WHERE path='<repo>';
+SELECT substr(lead_orchestrator_prompt, instr(lead_orchestrator_prompt,'- Record all open')-100) FROM projects WHERE path='<repo>';
+SELECT lead_orchestrator_prompt FROM projects WHERE path='<repo>';
+SELECT id, name, orchestrator_prompt, orchestrator_runner FROM swim_lanes WHERE project_path='<repo>';
+SELECT id, lane_id FROM tickets WHERE id='c041e9b2-6851-4bf2-ad5e-51b9c40fc877';
+SELECT number, lane_id, title, pull_request_url, description FROM tickets WHERE project_path='<repo>' AND number IN (351,352,354,390,391,432);
+SELECT description, updated_at FROM tickets WHERE id='c041e9b2-6851-4bf2-ad5e-51b9c40fc877';
+UPDATE tickets SET description=<old text with the hold note, new decisions and open question>, updated_at='<now>' WHERE id='c041e9b2-6851-4bf2-ad5e-51b9c40fc877' AND description=<old text>;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='c041e9b2-6851-4bf2-ad5e-51b9c40fc877' AND lane_id='in-development';
+PRAGMA integrity_check;
+```
