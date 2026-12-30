@@ -9907,4 +9907,22 @@ pt ticket move 436 --to in-pr --from in-development
 Live database, `<repo>` and `<ticket>` as in the Idea entry for #436 above. No app queries changed. Ticket writes go through `bun run pt`.
 ```sql
 SELECT id, lane_id, title, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=436;
+SELECT pull_request_url, pull_request_state FROM tickets WHERE project_path='<repo>' AND number=436;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%ticket:run-agent%' OR title LIKE '%browser build%' OR title LIKE '%open request%');
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+```
+pt ticket create --title 'Browser build: headless runs should not keep a request open until they end' --lane unassigned --description-file <scratchpad>/desc.md
+pt ticket pr 436 --url <pull request url> --state merged
+pt ticket move 436 --to in-dev --from in-pr
+```
+Isolated test app, on a backup copy of the live database. `<board>` = the throwaway `test-board` path. Tickets were made with `pt ticket create`.
+```sql
+SELECT path, name FROM projects WHERE path LIKE '%test-board%';
+SELECT id, name, agent_runner FROM swim_lanes WHERE project_path='<board>';
+SELECT number, lane_id FROM tickets WHERE project_path='<board>';
+UPDATE swim_lanes SET agent_runner='script', orchestrator_runner='none', agent_script_path='<scratch>/lane.sh', auto_run_worktrees=1 WHERE project_path='<board>' AND id='in-pr';
+UPDATE swim_lanes SET agent_prompt='<test prompt>', orchestrator_runner='none', auto_run_worktrees=1 WHERE project_path='<board>' AND id='in-development';
+SELECT number, lane_id, json_extract(agent_run_json,'$.status'), json_extract(agent_run_json,'$.startedAt'), json_extract(agent_run_json,'$.at'), substr(json_extract(agent_run_json,'$.output'),1,60) FROM tickets WHERE project_path='<board>' ORDER BY number;
 ```
