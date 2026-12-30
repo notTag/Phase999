@@ -142,30 +142,38 @@ export interface FetchState {
   isFetched?: boolean
 }
 
-export const freshMainRef = async (
-  repositoryRoot: string,
-  runner = localRunner,
-  { isFetched = false }: FetchState = {}
-): Promise<string> => {
-  const git = gitOn(runner)
+const hasOriginRemote = async (repositoryRoot: string, runner: MachineRunner) => {
+  const remotes = await gitOn(runner)(repositoryRoot, ['remote'])
+  return remotes.split('\n').includes('origin')
+}
+
+export const knownDefaultRef = async (repositoryRoot: string, runner = localRunner): Promise<string> => {
   const gitSucceeds = gitSucceedsOn(runner)
-  const remotes = (await git(repositoryRoot, ['remote'])).split('\n')
-  if (!remotes.includes('origin')) {
+  if (!(await hasOriginRemote(repositoryRoot, runner))) {
     const hasLocalMain = await gitSucceeds(repositoryRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${LOCAL_DEFAULT_BRANCH}`])
     if (!hasLocalMain) throw new Error(`Auto Run needs an origin remote or a local "${LOCAL_DEFAULT_BRANCH}" branch.`)
     return LOCAL_DEFAULT_BRANCH
   }
 
-  const fetchQueueKey = `fetch:${repositoryKey(repositoryRoot, runner)}`
-  if (!isFetched) await runInQueue(fetchQueueKey, () => fetchOrigin(repositoryRoot, runner))
   // origin/HEAD names the remote's default branch, but only once a clone or
   // `git remote set-head` has recorded it; origin/main covers repos where it hasn't.
-  const remoteDefault = await git(repositoryRoot, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')
+  const remoteDefault = await gitOn(runner)(repositoryRoot, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')
   if (remoteDefault) return remoteDefault
   const fallbackRef = `origin/${LOCAL_DEFAULT_BRANCH}`
   const hasFallback = await gitSucceeds(repositoryRoot, ['rev-parse', '--verify', '--quiet', `refs/remotes/${fallbackRef}`])
   if (!hasFallback) throw new Error('Could not tell which branch is origin\'s default. Run `git remote set-head origin --auto`.')
   return fallbackRef
+}
+
+export const freshMainRef = async (
+  repositoryRoot: string,
+  runner = localRunner,
+  { isFetched = false }: FetchState = {}
+): Promise<string> => {
+  const needsFetch = !isFetched && (await hasOriginRemote(repositoryRoot, runner))
+  const fetchQueueKey = `fetch:${repositoryKey(repositoryRoot, runner)}`
+  if (needsFetch) await runInQueue(fetchQueueKey, () => fetchOrigin(repositoryRoot, runner))
+  return knownDefaultRef(repositoryRoot, runner)
 }
 
 // git refuses to check one branch out in two worktrees, so a branch already

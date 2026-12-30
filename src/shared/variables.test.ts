@@ -75,6 +75,7 @@ describe('variable problems (#397)', () => {
     [{ key: 'é', value: 'x' }, 'key', 'Not saved: use only letters (A-Z), digits and underscores in the key.'],
     [{ key: 'Reviewer', value: 'x' }, 'key', 'Not saved: this board already has the key reviewer. Case is ignored.'],
     [{ key: 'Next_Lane', value: 'x' }, 'key', 'Not saved: the app already uses the name next_lane. Pick another key.'],
+    [{ key: 'Notes_Folder', value: 'x' }, 'key', 'Not saved: the app already uses the name notes_folder. Pick another key.'],
     [{ key: 'A', value: ' \n ' }, 'value', 'Not saved: enter a value.'],
     [{ key: '', value: '' }, 'key', 'Not saved: enter a key.']
   ])('refuses %j', (variable, field, message) => {
