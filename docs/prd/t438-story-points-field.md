@@ -85,3 +85,26 @@ None.
 ## Branch / worktree
 - Branch: `t438-add-a-story`
 - Worktree: `/Users/nicktag/Code/Projects/Phase999/electron-app/.worktrees/t438`
+
+## Design spec
+Mock: `Design/t438-story-points-field.html` on branch `t438-add-a-story`, attached as Design 1. It uses the app's real CSS and shows not set, set, dark, the Ticket fields menu, the choices and the narrowest graph panel (280px).
+
+### Layout
+- A full-width select in Details, right after Assignee and before Description, with the same look as Assignee
+- No hint under it, no icon and no color per value
+
+### Text
+- Label: Story points
+- Choices, in this order: Not set, 1, 2, 3, 5, 8, 13. Numbers only, no "points" after them
+- Ticket fields menu: Story points, between Assignee and Description
+
+### Behavior
+- Saves on change. Not set clears the value. No "Saved" message, like Assignee
+- A stored value outside the scale shows as Not set, with no error
+- Unticking it in the Ticket fields menu removes the field, and Description moves up. The value stays
+
+### Accessibility
+- The label wraps the select, so its name is "Story points". Keyboard use is the native select's
+
+### CSS
+- None. The existing label and select styles cover it, down to 280px

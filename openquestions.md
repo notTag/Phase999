@@ -2596,3 +2596,20 @@ None.
 	- Answer (PRD agent, from the ticket's decision): it reads as not set, and the app's next save of that ticket may clear it
 - Does the field start visible for people with saved Ticket fields choices?
 	- Answer (PRD agent, from the code): yes. Only fields listed as hidden by default start hidden
+
+## Ticket #438, Design lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Where does the field go, and how wide is it?
+	- Answer (Design agent): right after Assignee, full width. Every field in Details is full width, and a narrow one would look out of place
+- Does it need a hint or the word "points" after each number?
+	- Answer (Design agent): no. The label already says Story points
+- Does it need new CSS?
+	- Answer (Design agent, rendered in a static mock): no. The existing select styles work in light, dark and at the 280px minimum
+- Why is Design 1 an HTML mock and not a Stitch screen?
+	- Answer (Design agent): Stitch timed out, as on earlier tickets
