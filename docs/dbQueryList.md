@@ -11089,6 +11089,7 @@ SELECT description FROM tickets WHERE id='<ticket>';  -- on the backup
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/d.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND updated_at='<value read>' RETURNING number, typeof(description), length(description);
 PRAGMA integrity_check;
 SELECT lane_id, updated_at FROM tickets WHERE id='<ticket>';
+```
 
 ## Ticket #452, Idea lane, 2026-12-30
 
@@ -11534,3 +11535,19 @@ PRAGMA integrity_check;
 ```
 
 Test app: `scripts/test-app.mjs --ticket 456` copies the live database, points its scan directory at a scratch folder and reads the ticket's run for its space. The copy is deleted.
+
+## Ticket #454, Merge Request Review lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `8acae74d-9e4a-4ca4-a7eb-82782b3871c3`. The lane update and the checks after it ran after this entry was committed.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=454;  -- again just before the merge
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name, type FROM pragma_table_info('tickets');
+SELECT number, pull_request_url, pull_request_state, version FROM tickets WHERE project_path='<repo>' AND number=454;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/Phase999/pull/439', updated_at='<now>' WHERE id='<ticket>' RETURNING number, pull_request_url;
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;  -- after each update
+```
+
+`bun run test-app` copied the live database for the test app. The copy is deleted.

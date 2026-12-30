@@ -1131,13 +1131,13 @@ const savedPromptIn = (prompt: string) => withoutStartSections(prompt).replace(/
   })
 
   describe('ticketMachinesHost', () => {
-  it('names each machine once, this Mac included, and nothing when all are local', () => {
-    expect(ticketMachinesHost([undefined, ''])).toBeUndefined()
-    expect(ticketMachinesHost(['box', undefined, 'box'])).toBe('box, this Mac')
+    it('names each machine once, this Mac included, and nothing when all are local', () => {
+      expect(ticketMachinesHost([undefined, ''])).toBeUndefined()
+      expect(ticketMachinesHost(['box', undefined, 'box'])).toBe('box, this Mac')
+    })
   })
-})
 
-describe('steppedOrchestratorPoll', () => {
+  describe('steppedOrchestratorPoll', () => {
     const off = { ...inDev, orchestratorPollActive: false, orchestratorPollMinutes: 7 }
 
     it('turns an off lane on at 1 minute, and cannot step below off', () => {
