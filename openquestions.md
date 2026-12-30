@@ -2232,3 +2232,22 @@ None
 	- Answer (review agent, from the diff): yes. Only the P6 query lines and the P7 line changed. The `<db>` placeholder went with the P6 query, which the ticket says to replace with `{{ticket_state}}`
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
 	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac
+
+## Ticket #403, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Is the limit a board setting or an app setting?
+	- Answer (Idea agent): one per Mac, shared by every board. The load comes from all boards together
+- What is the default?
+	- Answer (Idea agent): 3, from 1 to 10. Five at once failed on 8 cores. 3 is a guess, not measured
+- When does a queued ticket get its turn?
+	- Answer (Idea agent): when an earlier agent's process is found, its launch fails, or 60 seconds pass since its tab opened
+- Does the limit also cap how many agents run?
+	- Answer (Idea agent): no. The ticket asks for a limit on starting. A cap on running agents would be its own ticket
+- Do ▶ Run and Resume on one ticket wait in the queue?
+	- Answer (Idea agent): no, they start straight away

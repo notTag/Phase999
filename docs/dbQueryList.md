@@ -9040,3 +9040,19 @@ PRAGMA integrity_check;
 ```sql
 SELECT lane_id FROM tickets WHERE id='be4b255c-c264-4484-8749-2b426d022dcb';
 ```
+
+## 2026-12-30 — ticket #403 Idea lane (session 5bd65807)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = the main checkout, `<ticket>` = `d72ae293-1b80-4177-a076-24ed1a19f8f6`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (number IN (380,383,389,390,391,392,397) OR title LIKE '%queue%' OR title LIKE '%launch%' OR title LIKE '%at once%' OR title LIKE '%limit%');
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=389;
+SELECT '=====', number, substr(description,1,1200) FROM tickets WHERE project_path='<repo>' AND number IN (381,408);
+SELECT number, lane_id, json_extract(agent_run_json,'$.output') AS output, json_extract(agent_run_json,'$.status') s FROM tickets WHERE json_extract(agent_run_json,'$.status')='failed' ORDER BY updated_at DESC LIMIT 8;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
