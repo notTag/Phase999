@@ -2273,3 +2273,20 @@ None
 	- Answer (PRD agent): yes, `docs/prd/t433-metrics-in-dashboard-settings.md`
 - How does the Settings panel tell the Dashboard from a board?
 	- Answer (PRD agent, from the code): Metrics passed without any board slot means the Dashboard. The board always passes the others
+
+## Ticket #433, Design lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does the board's table fit the smallest panel as it is?
+	- Answer (Design agent, measured in the mock): no. It needs 452px and has 271px. The Dashboard gets a stacked layout under 460px
+- Should the board get the narrow layout too?
+	- Answer (Design agent, from the ticket): no. The ticket says the board looks as before, though it has the same sideways scroll
+- Who replaces `Design/2.1-metrics-popover.png`?
+	- Answer (Design agent): the In Development lane, with a capture of the built section. That folder records the app as built
+- Why is Design 1 an HTML mock and not a Stitch screen?
+	- Answer (Design agent): Stitch timed out and returned no screen

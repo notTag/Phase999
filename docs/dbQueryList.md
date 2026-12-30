@@ -9087,3 +9087,21 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #433 Design lane (session 7af4f4ba)
+Same database, `<repo>` and `<ticket>` as the section above. `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. No app queries changed.
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id, next_lane_rules_json, move_on_complete FROM tickets WHERE id='<ticket>';
+SELECT name FROM pragma_table_info('tickets');
+SELECT name FROM sqlite_master WHERE type='table';
+SELECT number, images_json, substr(description, instr(description,'## Design'), 1800) FROM tickets WHERE project_path='<repo>' AND number IN (397,392);
+SELECT images_json, full_auto, labels_json FROM tickets WHERE number=433 AND id='<ticket>';
+SELECT id, next_lane_id, next_lane_rules_json FROM swim_lanes WHERE id='<design>' AND project_path='<repo>';
+SELECT lane_id, move_to_lane_id, images_json, move_rules, next_lane_rules_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/append.md') AS TEXT), images_json=json_array('<attachments>/<ticket>/<uuid>/Design 1.png'), updated_at='<now>' WHERE id='<ticket>' AND description NOT LIKE '%# Design lane notes%' AND (images_json IS NULL OR images_json IN ('','[]')) RETURNING number, typeof(description), length(description), images_json;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

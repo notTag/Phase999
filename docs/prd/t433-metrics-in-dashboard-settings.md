@@ -47,7 +47,7 @@ Accepted trade-offs: Metrics takes one more click than today, and the table no l
 - The Dashboard's Settings panel with Metrics selected: several projects plus Total, default size (688×520) and minimum size (480×280), light and dark
 - The no-match message, and a long project list scrolling in the panel
 - The Dashboard title strip without the button, wide and narrow
-- Reuse the board's Metrics section as it is. No new visual style
+- Reuse the board's Metrics section, plus a narrow layout for the smallest panel size (see Design)
 
 ## Acceptance criteria
 The ticket's list stands. In addition:
@@ -60,6 +60,32 @@ As listed in the ticket. `MetricsPanel.test.ts` is new: it loads on mount, reloa
 
 ## Out of scope
 The metrics data, columns and windows, the board's Metrics section, the project cards' Metrics tab, and a report covering several projects.
+
+## Design
+Mock: `Design/t433-metrics-in-dashboard-settings.html`, on the app's real CSS, 10 frames. Attached to the ticket as "Design 1". Stitch timed out with no screen.
+
+**Changed from "Reuse the board's Metrics section as it is":** at the smallest panel size the table needs 452px and the pane has 271px, so it would scroll sideways and fail the ticket's criterion. The Dashboard gets a narrow layout for that.
+
+- **Title strip:** the 📊 Metrics button is gone, nothing takes its place and the order of the rest is the same. It isn't in the ⋯ menu either
+- **Sidebar:** Dashboard Settings (📊 Metrics), UI Settings, App Settings, with the existing group styles. The "Dashboard Settings" heading wraps to two lines at the 168px sidebar width, which is fine
+- **Pane:** same heading, ↻, table and messages as the board. No Generate report
+- **Wide pane:** same table, cell padding 3px in place of 3px 4px, so 16 projects with four-digit totals fit next to a scrollbar. Long names shorten, full path on hover
+- **Narrow pane (under 460px):** the same table restyled in CSS only, no second template. Each project is a block:
+	- Line 1: the name, full width
+	- Line 2: Closed, then Today, 7d, Month, Year
+	- Line 3: PRs merged, then the same four
+	- Line 4: PRs open on the left, Agents on the right
+	- With no PR numbers, line 3 reads "PRs —" and line 4 shows only Agents
+	- One line of window names at the top. Total is the last block
+- **Scrolling:** a long list scrolls in the pane, heading and ↻ included, as on the board
+- **CSS:** the mock's "NEW CSS" block is the only new styling. It hangs on a `metrics-dashboard` class on the `.metrics-popover` section, set when `scope === 'dashboard'`, so the board stays as it is. If the `.ui-demo-panel` overrides are folded into the base rules, drop that prefix here too
+- **Accessibility:** the narrow layout changes `display` on table elements. Check that the screen reader tree still has table, row and cell roles, and add explicit `role`s if not
+- **Motion:** none added
+- **Screenshots:** `Design/2.1-metrics-popover.png` and its README row record the app as built, so replace them in development with a capture of the finished section
+
+Known, not in this ticket: the board's Metrics section has the same sideways scroll at the smallest size.
+
+Checked as a static mock in headless Chrome: Solarized Light and Dark, 688×520 and 480×280, no sideways overflow in any frame. Not checked: the running app, other themes, keyboard use, screen readers.
 
 ## Open questions
 None
