@@ -2572,3 +2572,16 @@ None.
 	- Answer (idea agent): only if it already follows the ticket, or the user or the Lead asks. A ticket that never ran in the lane may be parked on purpose
 - Should this ticket rewrite the board's live saved prompts?
 	- Answer (idea agent): no. They are the user's own text, and the app's section covers them
+
+## Ticket #442, Ticket Points lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Do the Idea lane's findings change the points?
+	- Answer (Ticket Points agent, from the code): no, still 2. The extra query needs no server or CLI change. Tokens go from 150,000 to 200,000
+- Does "Full auto on" mean the ticket's setting or the lane's?
+	- Answer (Ticket Points agent, from `isFullAuto`): both have to be on. Release has it off on this board
