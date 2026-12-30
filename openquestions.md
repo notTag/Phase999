@@ -2281,3 +2281,22 @@ None
 	- Answer (PRD agent): never by the app. An applied file shows nothing, and another board may still need it. Any later pull request may delete it
 - Are the "Self Improvement:" prefixes in the saved Release prompt part of #390's change?
 	- Answer (PRD agent, from git history): no. No version of the #390 file has them, so they stay
+
+## Ticket #425, Design lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Where does a proposal sit in the lane settings?
+	- Answer (Design agent): between the lane name and the Agent section, so it shows even when the prompt field is hidden or the lane runs a script or nothing
+- Where does focus go after Accept?
+	- Answer (Design agent): to the accepted change's own label. Moving it to the next Accept would let a second Enter accept an unread change
+- Does Dismiss ask for confirmation?
+	- Answer (Design agent): no. "Show N dismissed" brings the proposal back
+- Can a dismissed unusable file be brought back?
+	- Answer (Design agent): only by changing the file, which reports it again. Its lane may be unknown, so no lane's "Show N dismissed" could own it
+- Why is Design 1 an HTML mock and not a Stitch screen?
+	- Answer (Design agent): Stitch timed out and returned no screen

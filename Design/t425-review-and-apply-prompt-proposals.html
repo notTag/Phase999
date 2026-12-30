@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<!-- #425: "Prompt change proposed by #N" in the lane settings, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#425 Prompt change proposals</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS: ticket-modal.css, after the .runner-section rules */
+  .prompt-proposals { display: flex; flex-direction: column; gap: 12px; color: var(--color-text); font-size: 0.875rem; }
+  .modal .prompt-proposals p { margin: 0; color: var(--color-text); overflow-wrap: anywhere; }
+  .prompt-proposals button.secondary { min-height: 28px; border: 1px solid var(--color-border); border-radius: 6px; padding: 0 10px; font-size: 0.875rem; }
+  .prompt-proposals button:not(:disabled):hover { border-color: var(--color-accent); box-shadow: none; }
+  .prompt-proposals :is(button, summary, [tabindex='-1']):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 4px; }
+  .prompt-proposal { border: 1px solid var(--color-text-muted); border-radius: 8px; padding: 12px; background: var(--color-surface); }
+  .prompt-proposal > summary, .prompt-proposals-unusable > summary { display: flex; align-items: baseline; gap: 6px; cursor: pointer; list-style: none; }
+  .prompt-proposal > summary::-webkit-details-marker, .prompt-proposals-unusable > summary::-webkit-details-marker { display: none; }
+  .prompt-proposal > summary::before, .prompt-proposals-unusable > summary::before { content: '›'; font-weight: 700; }
+  .prompt-proposal[open] > summary::before, .prompt-proposals-unusable[open] > summary::before { transform: rotate(90deg); }
+  .prompt-proposal-title { font-weight: 700; }
+  .prompt-proposal-target { margin-left: auto; font-size: 0.75rem; white-space: nowrap; }
+  .prompt-proposal-body { display: flex; flex-direction: column; gap: 12px; padding-top: 8px; }
+  .prompt-proposal-reason { white-space: pre-wrap; }
+  .modal .prompt-proposals p.prompt-proposal-note { border-left: 3px solid var(--color-text-muted); padding-left: 8px; font-size: 0.8rem; }
+  .prompt-change { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--color-border); padding-top: 10px; }
+  .prompt-change-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+  .prompt-change-state { font-weight: 700; }
+  .prompt-change-heading button { flex: none; }
+  .prompt-diff { --prompt-diff-pole: black; color: color-mix(in srgb, var(--color-text) 75%, var(--prompt-diff-pole)); overflow: hidden; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.75rem; line-height: 1.5; }
+  [data-theme-type='dark'] .prompt-diff { --prompt-diff-pole: white; }
+  .prompt-diff-line { display: grid; grid-template-columns: 22px minmax(0, 1fr); border-left: 3px solid transparent; }
+  .prompt-diff-line::before { content: attr(data-sign); font-weight: 700; text-align: center; }
+  .prompt-diff-line > span { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; padding-right: 8px; }
+  .prompt-diff-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); user-select: none; }
+  .prompt-diff-line.is-removed { border-left-color: var(--color-destructive); background: color-mix(in srgb, var(--color-destructive) 10%, transparent); }
+  .prompt-diff-line.is-added { border-left-color: var(--agent-status-green); background: color-mix(in srgb, var(--agent-status-green) 12%, transparent); }
+  .prompt-proposal-actions { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--color-border); padding-top: 10px; }
+  .prompt-proposals-unusable ul { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+  .prompt-proposals-unusable li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .prompt-proposals-unusable code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.75rem; overflow-wrap: anywhere; }
+  .prompt-proposals-unusable button { flex: none; }
+  .prompt-proposals-restore { align-self: flex-start; }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1260px; padding: 24px; }
+  .frames { display: grid; grid-template-columns: repeat(2, 560px); gap: 32px 60px; align-items: start; }
+  .frame-name { margin: 0 0 8px; min-height: 40px; font-size: 14px; font-weight: 700; }
+  .stage .modal { box-sizing: border-box; width: 560px; max-height: none; overflow: visible; box-shadow: none; }
+  .stage .lane-modal > .ticket-modal-header, .stage .modal-actions.lane-modal-footer { position: relative; top: auto; bottom: auto; }
+  .stage .modal textarea { min-height: 84px; }
+  .forced-focus { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 4px; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+  .contrast {
+    --color-surface: #000; --color-surface-raised: #0a0a0a; --color-surface-overlay: #111; --color-text: #fff; --color-text-muted: #ccc;
+    --color-accent: #ffd700; --color-border: #6fc3df; --color-destructive: #ff6b6b; --color-hover: #333; color-scheme: dark; color: var(--color-text);
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const escapeHtml = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  const SPOKEN = { '-': 'Removed: ', '+': 'Added: ', ' ': '' }
+  const KIND = { '-': ' is-removed', '+': ' is-added', ' ': '' }
+
+  const line = (raw) => {
+    const sign = raw[0]
+    const shownSign = sign === '-' ? '−' : sign
+    return `<div class="prompt-diff-line${KIND[sign]}" data-sign="${shownSign}"><span><span class="prompt-diff-spoken">${SPOKEN[sign]}</span>${escapeHtml(raw.slice(1))}</span></div>`
+  }
+  const button = (label, { disabled, focused } = {}) =>
+    `<button type="button" class="secondary${focused ? ' forced-focus' : ''}"${disabled ? ` disabled title="${disabled}"` : ''}>${label}</button>`
+
+  const OUTDATED = '⚠ Written for an older version of this prompt'
+  const STATES = {
+    ready: { label: 'Can be accepted', action: 'Accept' },
+    applied: { label: '✓ Applied' },
+    missing: { label: OUTDATED, action: 'Copy new text', reason: "Its old lines aren't in the prompt." },
+    repeated: { label: OUTDATED, action: 'Copy new text', reason: "Its old lines appear 2 times in the prompt, so it isn't clear which to change." }
+  }
+
+  const change = ({ state, lines, focused, copied }, index, all, locked) => {
+    const { label, action, reason } = STATES[state]
+    const position = all.length > 1 ? `Change ${index + 1} of ${all.length} · ` : ''
+    const actionLabel = copied ? 'Copied' : action
+    return `<div class="prompt-change">
+      <div class="prompt-change-heading"><span class="${focused ? 'forced-focus' : ''}" tabindex="-1">${position}<span class="prompt-change-state">${label}</span></span>
+        ${action ? button(actionLabel, { disabled: action === 'Accept' && locked }) : ''}</div>
+      ${reason ? `<p>${reason}</p>` : ''}
+      ${state === 'applied' ? '' : `<div class="prompt-diff">${lines.map(line).join('')}</div>`}</div>`
+  }
+
+  const proposal = ({ ticket, prompt = 'Agent prompt', reason, note, changes, locked, closed }) => {
+    const readyCount = changes.filter(({ state }) => state === 'ready').length
+    return `<details class="prompt-proposal"${closed ? '' : ' open'}>
+      <summary><span class="prompt-proposal-title">Prompt change proposed by #${ticket}</span><span class="prompt-proposal-target">${prompt}</span></summary>
+      <div class="prompt-proposal-body">
+        ${reason ? `<p class="prompt-proposal-reason">${escapeHtml(reason)}</p>` : ''}
+        ${note ? `<p class="prompt-proposal-note">${note}</p>` : ''}
+        ${changes.map((item, index) => change(item, index, changes, locked)).join('')}
+        <div class="prompt-proposal-actions">${button('Dismiss')}${readyCount > 1 ? button(`Accept all ${readyCount}`, { disabled: locked }) : ''}</div>
+      </div></details>`
+  }
+
+  const unusable = (files, open) => `<details class="prompt-proposals-unusable"${open ? ' open' : ''}>
+    <summary>${files.length} proposal ${files.length === 1 ? 'file' : 'files'} can't be used</summary>
+    <ul>${files.map(({ name, reason }) => `<li><div><code>${name}</code><p>${reason}</p></div>${button('Dismiss')}</li>`).join('')}</ul></details>`
+  const result = (text, focused = true) => `<p role="status" tabindex="-1" class="${focused ? 'forced-focus' : ''}">${text}</p>`
+  const restore = (count) => `<button type="button" class="secondary prompt-proposals-restore">Show ${count} dismissed</button>`
+
+  const LOCK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2" fill="currentColor"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'
+  const TRASH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/></svg>'
+  const LOCKED_REASON = 'This workflow is locked. Unlock it to make changes.'
+  const section = (name) => `<details class="modal-section"><summary class="eyebrow">${name}</summary></details>`
+
+  const modal = ({ lane, content, locked, promptBox }) => `<section class="modal lane-modal">
+    <div class="ticket-modal-header"><p class="eyebrow">Swim lane</p><button type="button" class="full-auto-toggle" aria-pressed="true">Full auto: On</button>
+      ${locked ? `<div class="lane-modal-status"><span class="lane-modal-locked">${LOCK}${LOCKED_REASON}</span></div>` : ''}</div>
+    <input class="ticket-title-input" value="${lane}"${locked ? ' readonly' : ''}>
+    <div class="prompt-proposals">${content}</div>
+    ${promptBox ? `<details class="modal-section" open><summary class="eyebrow">Agent</summary><div class="modal-section-body"><label>Agent prompt<textarea class="agent-prompt">${escapeHtml(promptBox)}</textarea></label></div></details>` : section('Agent')}
+    ${section('Orchestrator')}${section('Auto Run')}
+    <div class="modal-actions lane-modal-footer"><button class="icon-button secondary ticket-delete">${TRASH}</button>
+      <div class="ticket-modal-header-group is-actions"><button class="secondary">Cancel</button><button class="secondary">Done</button></div></div></section>`
+
+  const REVIEW = 'Merge Request Review'
+  const RUN_CHANGE = [
+    " 1. At start, record the ticket's run and the branch head:",
+    "-   - `SELECT agent_run_json FROM tickets WHERE project_path = '<main-checkout-path>' AND number = <N>;` → note `sessionId` + `startedAt`",
+    "+   - Read the ticket's agent run from the ticket tracker → note its `sessionId` + `startedAt`"
+  ]
+  const ADDED_LINE = [' 1. Make sure all tests are passing in CI', '+2. Run the evals for each prompt the branch changes.']
+  const OLD_LANE = ['-1. Move the ticket to "Done".', '+1. Move the ticket to "Release" (in-dev).']
+  const REASON = 'The lane now works on the API backend, which has no SQL.'
+  const single = { ticket: 342, reason: REASON, changes: [{ state: 'ready', lines: RUN_CHANGE }] }
+  const RELEASE_LINES = ['-Skip every ticket that has no Release run.', '+Skip a ticket with no Release run, unless its Shipped check passes.']
+  const RELEASE_TOKENS = [' Tickets to watch: {{ticketNumbers}}', '+Read them again before each check: more can arrive.']
+
+  const FRAMES = [
+    { name: '1 · One change, the usual case. No "Accept all"', content: modal({ lane: REVIEW, content: proposal(single) }) },
+    { name: '2 · Several changes, at the narrowest width: two can be accepted, one is outdated (old lines missing)', content: modal({ lane: REVIEW, content: proposal({ ticket: 342, reason: REASON, changes: [{ state: 'ready', lines: RUN_CHANGE }, { state: 'ready', lines: ADDED_LINE }, { state: 'missing', lines: OLD_LANE }] }) }) },
+    { name: '3 · After Accept on change 1: its row stays, says Applied and takes focus', content: modal({ lane: REVIEW, content: proposal({ ticket: 342, reason: REASON, changes: [{ state: 'applied', focused: true }, { state: 'ready', lines: ADDED_LINE }, { state: 'repeated', lines: OLD_LANE, copied: true }] }) }) },
+    { name: '4 · Last change accepted: the proposal gives way to one result line, which takes focus', content: modal({ lane: REVIEW, content: result('Accepted the change from #342 in the Agent prompt. Cancel undoes it.'), promptBox: "1. At start, record the ticket's run and the branch head:\n   - Read the ticket's agent run from the ticket tracker → note its `sessionId` + `startedAt`" }) },
+    { name: '5 · Orchestrator on the app default, and nothing uses the prompt now. Tokens show as written', content: modal({ lane: 'Release', content: proposal({ ticket: 390, prompt: 'Orchestrator prompt', reason: 'Merged tickets with no Release run were skipped.', note: 'This lane uses the app default. Accepting gives it its own copy, which stops following the app default.<br>This lane\'s Orchestrator is set to None, so nothing uses this prompt now.', changes: [{ state: 'ready', lines: RELEASE_LINES }, { state: 'ready', lines: RELEASE_TOKENS }] }) }) },
+    { name: '6 · Locked workflow: read, copy and dismiss work, accept doesn\'t', content: modal({ lane: REVIEW, locked: true, content: proposal({ ...single, locked: LOCKED_REASON, changes: [{ state: 'ready', lines: RUN_CHANGE }, { state: 'missing', lines: OLD_LANE }] }) }) },
+    { name: '7 · Dismissed: result line, and a way back that stays while the lane has dismissed proposals', content: modal({ lane: REVIEW, content: result('Dismissed the change from #342. The prompt wasn\'t changed.') + restore(1) }) },
+    { name: '8 · Two proposals (one closed by the user), and files that can\'t be used, opened', content: modal({ lane: REVIEW, content: proposal({ ...single, closed: true }) + proposal({ ticket: 401, changes: [{ state: 'ready', lines: ADDED_LINE }] }) + unusable([
+      { name: 't355-stale-lanes.md', reason: 'Names the lane "review", which this workflow doesn\'t have.' },
+      { name: 't398-variables.md', reason: 'Line 14 has hidden characters that could conceal an instruction.' }], true) }) },
+    { name: '9 · Solarized Dark', theme: 'dark', content: modal({ lane: REVIEW, content: proposal({ ticket: 342, reason: REASON, changes: [{ state: 'ready', lines: RUN_CHANGE }, { state: 'missing', lines: OLD_LANE }] }) + unusable([{ name: '', reason: '' }]) }) },
+    { name: '10 · High contrast', theme: 'contrast', content: modal({ lane: REVIEW, content: proposal({ ticket: 342, reason: REASON, changes: [{ state: 'ready', lines: RUN_CHANGE }, { state: 'missing', lines: OLD_LANE }] }) + restore(2) }) }
+  ]
+  document.querySelector('.frames').innerHTML = FRAMES.map(({ name, theme = '', content }) =>
+    `<div><p class="frame-name">${name}</p><div class="stage ${theme}"${theme ? ' data-theme-type="dark"' : ''}>${content}</div></div>`).join('')
+</script>
+</body>
+</html>

@@ -134,8 +134,58 @@ All by the PRD agent, from the code:
 - **Hidden characters are refused:** the user approves what they can see, and the text goes to agents.
 
 ## Design
-Needed: the diff, its accept and dismiss controls and the unusable files line are new UI. For the Design lane:
-- Where the proposal sits in the lane settings, given that its prompt field may be hidden
-- Removed and added lines marked by more than color
-- Each state: can be accepted, applied next to unapplied ones, outdated (missing or repeated), locked, app default note, dismissed, unusable files
-- Long prompt lines at the narrowest modal width, and where focus goes after accept and dismiss
+Mock: `Design/t425-review-and-apply-prompt-proposals.html`, 10 frames on the app's real CSS. Attached to the ticket as "Design 1". Stitch timed out with no screen. The mock's "NEW CSS" block goes in `src/styles/ticket-modal.css`, after the `.runner-section` rules. Where this section differs from the rest of the PRD, this section wins.
+
+### Placement
+- Between the lane name and the Agent section, outside both runner sections, so it shows even when the prompt field is hidden or the lane runs a script or nothing
+- Top to bottom: result line, proposals by ticket number, unusable files, "Show N dismissed". With none of these, nothing renders and there is no gap
+- Each proposal is a `<details>`, open by default. Closing it isn't remembered
+- No loading state. The area appears when the read finishes
+
+### A proposal
+- **Heading:** "Prompt change proposed by #342", with "Agent prompt" or "Orchestrator prompt" at the right
+- **Reason**, then **notes** when they apply:
+  - "This lane uses the app default. Accepting gives it its own copy, which stops following the app default."
+  - "This lane's Orchestrator is set to None, so nothing uses this prompt now." Same for Script, and for Agent
+- **Each change:** "Change 1 of 3 · " and its state in bold, with its button at the right. A single change drops "Change 1 of 1 · "
+- **Footer:** Dismiss, then "Accept all 2". Accept all shows only when two or more changes can be accepted, and counts only those. Both are outlined, since these settings have no filled button
+
+| State | Label | Button | Below it |
+|---|---|---|---|
+| Can be accepted | Can be accepted | Accept | Diff |
+| Applied | ✓ Applied | None | Nothing: the row is one line |
+| Outdated, missing | ⚠ Written for an older version of this prompt | Copy new text | "Its old lines aren't in the prompt." and the diff |
+| Outdated, repeated | Same | Copy new text | "Its old lines appear 2 times in the prompt, so it isn't clear which to change." and the diff |
+
+### The diff
+- Monospace, 12px. Removed lines have a `−`, a red left bar and a red tint; added lines a `+`, a green bar and a green tint. No strikethrough: it makes long prompt lines hard to read
+- The text is `text` mixed 25% toward black, or toward white on dark themes. Plain `text` on the tints measures 3.6:1 to 3.8:1 in Solarized; the mix gives at least 5.3:1 in Solarized Light and Dark
+- The sign has its own column, so long lines wrap under their own text. Nothing scrolls sideways, and the diff has no height limit
+- Signs can't be selected. Screen readers hear "Removed:" or "Added:" before the line, from visually hidden text (the `hidden` attribute would silence it)
+
+### After each action
+
+| Action | Shown | Focus goes to |
+|---|---|---|
+| Accept, other changes left unapplied | The row says "✓ Applied" | That row's label, not the next Accept, so a second Enter can't accept an unread change |
+| Accept, but it no longer fits | The row turns outdated | That row's label |
+| Accept, nothing left | The proposal goes away. "Accepted the change from #342 in the Agent prompt. Cancel undoes it." | Result line |
+| Accept all | "Accepted 2 changes from #342 in the Agent prompt. Cancel undoes them." If some stay: "1 was written for an older version and wasn't changed." | Result line |
+| Dismiss | "Dismissed the change from #342. The prompt wasn't changed." If some were accepted: "Changes you accepted stay." | Result line |
+| Show N dismissed | The proposals come back | First one's heading |
+| Copy new text | The button says "Copied" for 2 seconds. On failure: "Couldn't copy. Select the text instead." | Stays |
+
+- The result line is one `role="status"` element, replaced by the next result and cleared when the settings close or step to another lane
+- Row labels and the result line take focus with `tabindex="-1"`. Reuse `ignoreHeldKey` on Accept, Accept all and Dismiss
+- No confirm step: Cancel undoes an accept, and "Show N dismissed" undoes a dismiss
+- No motion
+
+### Locked workflow
+Accept and Accept all use `lockedControl`. The reason is already visible in the modal header. Copy, Dismiss and Show dismissed still work.
+
+### Files that can't be used
+- Closed by default: "1 proposal file can't be used" / "2 proposal files can't be used". Open, each row has the file name, the reason in one sentence and Dismiss
+- "Show N dismissed" doesn't count these. A dismissed file is reported again only when it changes
+- Name the cause and place, for example: "Line 14 has hidden characters that could conceal an instruction." or "Names the lane "review", which this workflow doesn't have."
+
+Checked as a static mock in headless Chrome: Solarized Light, Solarized Dark and a high-contrast palette, at the 560px minimum width. Not checked: the running app, real focus, screen readers, other themes.

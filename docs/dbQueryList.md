@@ -9114,3 +9114,24 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #425 Design lane (session 5d1f1e17)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `ca5115b6-1c66-4e44-8531-56cd5603805e`, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`.
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id, lane_id, number, title FROM tickets WHERE project_path='<repo>' AND number IN (425,440);
+PRAGMA table_info(tickets);
+SELECT number, lane_id, length(images_json), substr(images_json,1,260), branch_name FROM tickets WHERE project_path='<repo>' AND images_json LIKE '%Design%' ORDER BY number DESC LIMIT 6;
+SELECT agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='<design>';  -- and id='in-pr'
+SELECT move_to_lane_id, move_on_complete, next_lane_rules_json, move_rules FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+```
+Through the ticket tool, which runs its own SELECT and UPDATE:
+```sh
+bun run pt ticket get 425 --fields laneId,updatedAt,images,moveToLaneId,nextLaneRules
+bun run pt ticket get 425 --fields description
+bun run pt ticket update 425 --description-file <scratchpad>/desc-new.md --images-file <scratchpad>/images.json
+bun run pt ticket get 425 --fields laneId,images,description
+bun run pt ticket move 425 --to in-development --from <design>
+```
