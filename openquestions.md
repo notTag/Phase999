@@ -2556,6 +2556,182 @@ None.
 - Should a save keep a copy of a settings file that isn't valid JSON?
 	- Answer (review agent): no. Its settings already read as the defaults, and saving the rendering setting replaced such a file before this ticket too
 
+## Ticket #433, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Which screen is "the project dashboard"?
+	- Answer (Idea agent, from the code): the projects list (`DashboardView.vue`). It is the only place with a Metrics button; the board's metrics are already in Settings
+- Does the button stay as a shortcut?
+	- Answer (Idea agent, from the title): no, it moves
+- Where does Metrics sit in the Dashboard's Settings panel, which has no Board Settings group?
+	- Answer (Idea agent, assumed): in its own Dashboard Settings group, above UI Settings
+- Does Generate report show on the Dashboard?
+	- Answer (Idea agent, assumed): no. It covers one project and stays on the board
+
+## Ticket #433, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does the ticket need splitting?
+	- Answer (Ticket Points agent): no. It is 2 points, under the 3 that calls for a split
+
+## Ticket #433, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does the ticket need a PRD?
+	- Answer (PRD agent): yes, `docs/prd/t433-metrics-in-dashboard-settings.md`
+- How does the Settings panel tell the Dashboard from a board?
+	- Answer (PRD agent, from the code): Metrics passed without any board slot means the Dashboard. The board always passes the others
+
+## Ticket #433, Design lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does the board's table fit the smallest panel as it is?
+	- Answer (Design agent, measured in the mock): no. It needs 452px and has 271px. The Dashboard gets a stacked layout under 460px
+- Should the board get the narrow layout too?
+	- Answer (Design agent, from the ticket): no. The ticket says the board looks as before, though it has the same sideways scroll
+- Who replaces `Design/2.1-metrics-popover.png`?
+	- Answer (Design agent): the In Development lane, with a capture of the built section. That folder records the app as built
+- Why is Design 1 an HTML mock and not a Stitch screen?
+	- Answer (Design agent): Stitch timed out and returned no screen
+
+## Ticket #433, In Development lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Does the narrow layout keep its table roles for screen readers?
+	- Answer (development agent, from Chrome's accessibility tree in the app): yes. Table, row, cell and header roles are all there, so no explicit `role`s were added. The two group headings and the repeated window names are hidden in the narrow layout
+- Do totals with five digits fit the narrow layout?
+	- Answer (development agent): not in the mock's 2.75rem columns, by 2px. The Year column is 3rem
+- What happens to `Design/2.1-metrics-popover.png`?
+	- Answer (development agent): replaced by `Design/screenshots/2.1-dashboard-metrics.png`, a capture of the built section
+
+## Ticket #433, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Do the review or the app checks need a change to the feature?
+	- Answer (review agent): no. Code review and security review had no findings. Only comments were removed from `MetricsPanel.vue`, with clearer names in their place
+
+## Ticket #410, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Which check tells the modal that a tab is still open?
+	- Answer (Idea agent, from the code): `terminal:find-tab`. It matches titles the way Go to tab does and only reads. `terminal:tabs-alive` calls a tab gone once its agent exits, even if the tab is still open
+- What does the button do in Warp, or when the terminal doesn't answer?
+	- Answer (Idea agent, assumed): it stays active. Only a clear "not found" makes it inactive
+- Does removing the label also remove other Go to tab errors, such as macOS refusing control of the terminal?
+	- Answer (Idea agent, assumed): no. Only the "tab not found" label goes
+- What does the hover text say in iTerm2, where a missing title can mean the agent renamed the tab?
+	- Answer (Idea agent, assumed): it keeps today's iTerm2 wording, "Couldn't find that tab. It may be closed, or the agent renamed it."
+- Is the tab checked only when the ticket opens?
+	- Answer (Idea agent, assumed): also when the ticket or its run changes and when the app window regains focus, so a tab that was still opening doesn't leave the button inactive. No polling
+- Do the Open Tab modals change too?
+	- Answer (Idea agent, from the title): no, only the ticket modal
+
+## Ticket #410, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does the ticket need splitting?
+	- Answer (Ticket Points agent): no. It is 1 point, and only 3 or higher gets a split check
+- Can the tab check launch a terminal that isn't running?
+	- Answer (Ticket Points agent, from the code): no. The script returns no tabs when the app isn't running, which counts as "not found"
+
+## Ticket #410, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Does an inactive button turn active while a window-focus check runs?
+	- Answer (PRD agent, assumed): no. It keeps its last state until the check answers. Only a new ticket or run starts active
+- What if a click and a check overlap?
+	- Answer (PRD agent, assumed): the newest wins, and any result for a previous ticket or run is ignored
+- What does a click do when Warp isn't running?
+	- Answer (PRD agent, from the code): Go to tab reports "not found", so the button becomes inactive. The next window-focus check can't answer for Warp, so it becomes active again
+
+## Ticket #410, Design lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- What does the inactive button look like?
+	- Answer (Design agent): the existing `aria-disabled` header style, 55% opacity and the `not-allowed` cursor, in every theme. It also loses its hover highlight, which needs one new CSS rule
+- How is a click that finds no tab announced to screen readers?
+	- Answer (Design agent): a visually hidden status line gets the hover text once, on that click only. Background checks announce nothing
+- Does the button stay `disabled` while a click is pending, as today?
+	- Answer (Design agent): no. It uses `aria-disabled` there too, because a real `disabled` can drop keyboard focus
+- Why is Design 1 an HTML mock and not the Stitch screen?
+	- Answer (Design agent): Stitch made a screen this time, but its colors, icon buttons and tooltip are not the app's. The mock uses the app's own CSS
+
+## Ticket #410, In Development lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Is a run whose status changes, such as running to interrupted, a new run?
+	- Answer (development agent): no. It starts a check, but the button keeps its state. A click that finds no tab marks the run as interrupted (#378), so a reset would flash the button active and clear the announcement
+- Does returning to the app start a check while a click is still pending?
+	- Answer (development agent): no. The click's own answer is newer and says the same thing
+
+## Ticket #410, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Should the check run while the agent's tab is still opening?
+	- Answer (review agent): no. The run is saved before its tab opens, so an early check would wrongly say the tab is closed. It runs once the launch is saved
+- What makes a run a new run?
+	- Answer (review agent, from the code): its `startedAt` and `sessionId`. `at` also changes when the same run ends
+
 ## Ticket #438, Idea lane, 2026-12-30
 
 ### Open

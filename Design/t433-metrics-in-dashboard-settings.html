@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<!-- #433 Design 1: Dashboard → Settings → Metrics, on the app's real CSS. Open from the repo so ../src/styles resolves. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#433 Metrics in Dashboard settings</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --color-destructive: #DC322F; --color-hover: #D3CBB880;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+  /* Mock layout only */
+  body { width: 1488px; margin: 0; padding: 24px; box-sizing: border-box; background: var(--color-surface); }
+  .frames { display: flex; flex-wrap: wrap; gap: 32px 48px; align-items: flex-start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #657B83; }
+  .stage { border: 1px solid var(--color-border); background: var(--color-surface); }
+  .stage .titlebar { position: relative; }
+  .ui-demo-panel { position: relative; }
+
+  /* NEW CSS */
+  .metrics-dashboard { container-type: inline-size; }
+  .ui-demo-panel .metrics-dashboard .metrics-table th,
+  .ui-demo-panel .metrics-dashboard .metrics-table td { padding: 3px; }
+
+  @container (max-width: 459px) {
+    .metrics-dashboard .metrics-table,
+    .metrics-dashboard .metrics-table :is(thead, tbody, tfoot) { display: block; }
+    .metrics-dashboard .metrics-table tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) repeat(4, 2.75rem);
+      padding: 4px 0;
+      border-bottom: 1px solid var(--color-border);
+    }
+    .metrics-dashboard .metrics-table tfoot tr { border-bottom: 0; }
+    .ui-demo-panel .metrics-dashboard .metrics-table :is(th, td) { border: 0; padding: 1px 3px; }
+
+    /* One line of window names; the group headings become row labels */
+    .metrics-dashboard .metrics-table thead tr:first-child,
+    .metrics-dashboard .metrics-table thead tr:last-child th:nth-child(n + 5) { display: none; }
+    .metrics-dashboard .metrics-table thead tr:last-child th { text-align: right; }
+    .metrics-dashboard .metrics-table thead tr:last-child th:first-child { grid-column: 2; }
+
+    .ui-demo-panel .metrics-dashboard .metrics-table :is(tbody, tfoot) th { grid-area: 1 / 1 / 2 / -1; width: auto; max-width: 100%; }
+    .metrics-dashboard .metrics-table :is(tbody, tfoot) tr::before { content: 'Closed'; grid-area: 2 / 1; padding: 1px 3px; }
+    .metrics-dashboard .metrics-table :is(tbody, tfoot) tr::after { content: 'PRs merged'; grid-area: 3 / 1; padding: 1px 3px; }
+    .metrics-dashboard .metrics-table tr:has(.metrics-unavailable)::after { content: 'PRs'; }
+    .metrics-dashboard .metrics-table td:nth-child(-n + 5) { grid-row: 2; }
+    .metrics-dashboard .metrics-table td:nth-child(n + 7) { grid-row: 3; }
+    .metrics-dashboard .metrics-table td:nth-child(6) { grid-area: 4 / 1 / 5 / 3; text-align: left; }
+    .metrics-dashboard .metrics-table td:nth-child(6)::before { content: 'PRs open '; }
+    .metrics-dashboard .metrics-table td.metrics-unavailable { grid-area: 3 / 2 / 4 / -1; text-align: center; }
+    .metrics-dashboard .metrics-table td.metrics-unavailable::before { content: none; }
+    .metrics-dashboard .metrics-table td:last-child { grid-area: 4 / 3 / 5 / -1; }
+    .metrics-dashboard .metrics-table td:last-child::before { content: 'Agents '; }
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const project = (name, closed, open, merged, agents) => ({ name, closed, open, merged, agents })
+  const PROJECTS = [
+    project('acme-web', [3, 14, 41, 412], 4, [2, 11, 36, 388], 2),
+    project('data-pipeline', [0, 5, 18, 96], 1, [0, 4, 15, 90], 0),
+    project('mobile-app', [1, 6, 22, 140], null, null, 1)
+  ]
+  const LONG_NAMES = ['acme-web', 'customer-notifications-service', 'data-pipeline', 'design-system', 'docs-site', 'infra', 'internal-admin-dashboard', 'mobile-app', 'payments', 'search-index', 'status-page', 'support-bot', 'team-handbook', 'usage-reports', 'webhooks', 'website']
+  const MANY = LONG_NAMES.map((name, i) => project(name, [i % 4, 5 + i, 20 + i * 3, 90 + i * 21], i % 5, [i % 3, 4 + i, 18 + i * 3, 80 + i * 20], i % 3))
+
+  const sum = (values) => values.reduce((total, value) => total + value, 0)
+  const sumWindows = (rows) => [0, 1, 2, 3].map((i) => sum(rows.map((row) => row[i])))
+  const cells = (values) => values.map((value) => `<td>${value}</td>`).join('')
+  const WINDOWS = ['Today', '7d', 'Month', 'Year'].map((label) => `<th scope="col">${label}</th>`).join('')
+  const tableRow = ({ name, closed, open, merged, agents }) => `<tr><th scope="row" title="${name}">${name}</th>${cells(closed)}${
+    merged ? cells([open, ...merged]) : '<td colspan="5" class="metrics-unavailable">—</td>'}<td>${agents}</td></tr>`
+  const table = (rows) => {
+    const withPrs = rows.filter((row) => row.merged)
+    const total = project('Total', sumWindows(rows.map((row) => row.closed)), sum(withPrs.map((row) => row.open)), sumWindows(withPrs.map((row) => row.merged)), sum(rows.map((row) => row.agents)))
+    return `<table class="metrics-table"><thead><tr><th rowspan="2">Project</th><th colspan="4">Closed</th><th rowspan="2">PRs open</th><th colspan="4">PRs merged</th><th rowspan="2">Agents</th></tr><tr>${WINDOWS}${WINDOWS}</tr></thead>
+      <tbody>${rows.map(tableRow).join('')}</tbody><tfoot>${tableRow(total)}</tfoot></table>`
+  }
+  const metrics = (content) => `<div class="filter-menu metrics-menu"><section class="filter-popover metrics-popover metrics-dashboard">
+    <div class="metrics-popover-header"><strong>Metrics</strong><button class="secondary" title="Pull fresh numbers">↻</button></div>${content}</section></div>`
+
+  const item = (icon, label, selected) => `<button class="settings-sidebar-item ${selected ? 'selected' : ''}"><span class="settings-sidebar-icon">${icon}</span>${label}</button>`
+  const group = (heading, items) => `<div class="settings-sidebar-group"><span class="eyebrow settings-sidebar-group-heading">${heading}</span>${items}</div>`
+  const panel = ({ width = 688, height = 520, content }) => `<section class="ui-demo-panel" style="width:${width}px;height:${height}px">
+    <header class="ui-demo-titlebar"><span class="label-with-tip"><strong>⚙ Settings</strong><span class="info-tip"><button class="info-tip-button">ⓘ</button></span></span><button class="secondary">✕</button></header>
+    <div class="settings-layout"><nav class="settings-sidebar">
+      ${group('Dashboard Settings', item('📊', 'Metrics', true))}${group('UI Settings', item('🎨', 'UI Settings'))}${group('App Settings', item('🖥', 'Machine') + item('🔑', 'API Keys'))}
+    </nav><div class="ui-demo-body">${metrics(content)}</div></div></section>`
+
+  const button = (label, className = 'secondary') => `<button class="${className}">${label}</button>`
+  const picker = (label, value) => `<div class="filter-menu"><button class="filter-trigger"><span>${label}</span><strong>${value}</strong></button></div>`
+  const folding = picker('Open In', 'Ghostty') + picker('Theme', 'Solarized Light') + button('+ New project') + button('&gt;_ Open Tab') + button('Add') + button('Dirs') + button('☕ Support')
+  const overflow = `<div class="titlebar-overflow filter-menu">${button('⋯', 'secondary active')}<div class="filter-popover titlebar-overflow-menu">${folding}</div></div>`
+  const strip = (width, height, collapsed) => `<div class="stage" style="width:${width}px;height:${height}px"><header class="titlebar"><span class="titlebar-title">Phase999</span><div class="titlebar-actions">
+    ${collapsed ? '' : folding}${button('Scan', '')}${button('⚙ Settings')}${collapsed ? overflow : ''}</div></header></div>`
+
+  const FRAMES = [
+    { name: '1 · Title strip, wide: no Metrics button', content: strip(1440, 49, false) },
+    { name: '2 · Default size (688×520)', content: panel({ content: table(PROJECTS) }) },
+    { name: '3 · Default size, dark', dark: true, content: panel({ content: table(PROJECTS) }) },
+    { name: '4 · Long list: the pane scrolls, long names shorten (full path on hover)', content: panel({ content: table(MANY) }) },
+    { name: '5 · No match', content: panel({ content: '<p class="field-hint">No projects match the current filters.</p>' }) },
+    { name: '6 · Smallest size (480×280)', content: panel({ width: 480, height: 280, content: table(PROJECTS) }) },
+    { name: '7 · Smallest size, dark', dark: true, content: panel({ width: 480, height: 280, content: table(PROJECTS) }) },
+    { name: '8 · Smallest size, long list', content: panel({ width: 480, height: 280, content: table(MANY) }) },
+    { name: '9 · Narrow layout in full (480px wide, made taller)', content: panel({ width: 480, height: 520, content: table(PROJECTS) }) },
+    { name: '10 · Title strip, narrow, ⋯ open: no Metrics there either', content: strip(800, 310, true) }
+  ]
+  document.querySelector('.frames').innerHTML = FRAMES.map(({ name, dark, content }) =>
+    `<div class="${dark ? 'dark' : ''}"><p class="frame-name">${name}</p>${content}</div>`).join('')
+  if (location.hash === '#measure') document.title = JSON.stringify([...document.querySelectorAll('.ui-demo-panel')].map((el) => {
+    const pop = el.querySelector('.metrics-popover'), body = el.querySelector('.ui-demo-body')
+    return [pop.clientWidth, pop.scrollWidth, body.clientHeight, body.scrollHeight, ...[...el.querySelectorAll('tbody th')].slice(0, 2).map((th) => th.offsetWidth)]
+  }))
+</script>
+</body>
+</html>
