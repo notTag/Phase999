@@ -10775,3 +10775,21 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='<points>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — #402, Product Requirements Document lane (session a69adc3e)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = the main checkout path, `<ticket>` = `1f3d6a67-4ac1-4567-a3af-24a28ef3410f`, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`.
+```sql
+SELECT number, lane_id, title, description FROM tickets WHERE project_path='<repo>' AND number IN (450,451);
+SELECT number, lane_id, title, substr(description,1,2500) FROM tickets WHERE project_path='<repo>' AND number IN (393,356,425);
+SELECT lane_id, move_to_lane_id, length(description), instr(description,'## Design'), instr(description,'## PRD'), branch_name, updated_at FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE id='<design>' AND project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+UPDATE tickets SET description=replace(description, '<open questions section>', '<PRD section>' || '<open questions section>'), move_to_lane_id='<design>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND instr(description, char(10)||'## PRD')=0;
+SELECT changes();
+COMMIT;
+SELECT typeof(description), lane_id, move_to_lane_id, substr(description, instr(description, char(10)||'## PRD')-60) FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='<design>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
