@@ -109,3 +109,7 @@ As on the ticket.
 - Direct tests stay when a store or component test covers the same code, because the other audits may trim those
 - Prompt checks are judged by whether an agent acts on the text, as the ticket asks
 - No speed target: the files take about 10s, most of it loading
+- Weak tests and missing cases were found by breaking each condition in the source one at a time, in a scratch copy, and running the 40 files. Breaks that change nothing a user or agent could see got no test
+- `orchestrator.test.ts` now freezes the hash of all four default prompt versions. V3 and V4 shipped without one, so a change to them went unnoticed
+- `ticketTracker.test.ts` looked for the CLI path unquoted, which a prompt never contains. It now looks for the quoted path, so a leak to an SSH machine fails the test
+- `isGithubUnreachableError` in `githubErrorMessage` has no test of its own: the wrapper is stripped to the same "Offline Mode" text without it

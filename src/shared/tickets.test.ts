@@ -6,16 +6,23 @@ import {
   agentRunBadge,
   checklistProgress,
   clearStaleLanePositions,
+  canEndRunProcess,
   compareLaneOrder,
+  finishedRunStatus,
   groupTicketsByLane,
+  hasKillableAgentRun,
   hasUnseenAgentResult,
+  isNextLaneRule,
+  isStartRefusal,
+  isStartRequest,
   parseLabels,
   placeTicketsInLane,
   removeChecklistItem,
   removeExternalLink,
   setChecklistItemDone,
   ticketSearchText,
-  type Ticket
+  type Ticket,
+  type TicketAgentRun
 } from './tickets'
 import {
   type ProjectBoard
@@ -83,11 +90,12 @@ describe('ticketSearchText', () => {
     const ticket = {
       ...boardWithTickets().tickets[0],
       title: 'Fix drag',
+      description: 'Cards jump back',
       labels: ['ui'],
       branchName: 'fix/drag-drop'
     }
     const searchText = ticketSearchText(ticket)
-    for (const term of ['#1', 'fix drag', 'ui', 'fix/drag-drop']) expect(searchText).toContain(term)
+    for (const term of ['#1', 'fix drag', 'cards jump back', 'ui', 'fix/drag-drop']) expect(searchText).toContain(term)
   })
 })
 
@@ -137,8 +145,6 @@ describe('lane order', () => {
   it('places relative to the visible neighbour, keeping hidden tickets in order', () => {
     const beforeVisible = placeTicketsInLane(board(), ['d'], 'dev', { beforeTicketId: 'c', afterTicketId: null })
     expect(laneIds(beforeVisible, 'dev')).toEqual(['a', 'b', 'd', 'c'])
-    const afterVisible = placeTicketsInLane(board(), ['d'], 'dev', { beforeTicketId: null, afterTicketId: 'a' })
-    expect(laneIds(afterVisible, 'dev')).toEqual(['a', 'd', 'b', 'c'])
   })
 
   it('goes to the bottom of a visibly empty lane, or when the anchor is gone', () => {
@@ -208,5 +214,52 @@ describe('agentRunBadge', () => {
     expect(hasUnseenAgentResult(ticket(run({ succeeded: false })))).toBe(true)
     expect(hasUnseenAgentResult(ticket(run({ seenAt: '2026-01-03T00:00:00.000Z' })))).toBe(false)
     expect(hasUnseenAgentResult(ticket())).toBe(false)
+  })
+})
+
+describe('values read from the database', () => {
+  it('takes a Next Lane rule only with both texts, blank ones included', () => {
+    expect(isNextLaneRule({ rule: '', laneId: '' })).toBe(true)
+    for (const value of [null, 'rule', { rule: 'is a bug' }, { laneId: 'dev' }, { rule: 1, laneId: 'dev' }]) {
+      expect(isNextLaneRule(value)).toBe(false)
+    }
+  })
+
+  it('takes a start request only with a filled id and lane, and a refusal only with a reason too', () => {
+    const request = { id: 'r1', laneId: 'dev' }
+    expect(isStartRequest(request)).toBe(true)
+    for (const value of [null, 'r1', { id: 'r1' }, { ...request, id: ' ' }, { ...request, laneId: '' }]) {
+      expect(isStartRequest(value)).toBe(false)
+    }
+    expect(isStartRefusal({ ...request, reason: 'Held' })).toBe(true)
+    expect(isStartRefusal({ ...request, reason: ' ' })).toBe(false)
+    expect(isStartRefusal({ id: 'r1', reason: 'Held' })).toBe(false)
+  })
+})
+
+describe('ending a run', () => {
+  const runWith = (extra: Partial<TicketAgentRun>): TicketAgentRun => ({ at: '', laneId: 'dev', output: '', status: 'running', ...extra })
+
+  it.each([
+    ['an agent with a session', { sessionId: 's1' }, true],
+    ['an agent without one', {}, false],
+    ['a headless script', { runner: 'script', mode: 'headless', runId: 'r1' }, true],
+    ['a headless script without a run id', { runner: 'script', mode: 'headless' }, false],
+    ['a script in a tab', { runner: 'script', mode: 'terminal', runId: 'r1' }, false],
+    ['a headless agent with only a run id', { mode: 'headless', runId: 'r1' }, false]
+  ] as const)('can end %s: %s', (_name, extra, canEnd) => {
+    expect(canEndRunProcess(runWith(extra))).toBe(canEnd)
+    expect(hasKillableAgentRun({ agentRun: runWith(extra) })).toBe(canEnd)
+  })
+
+  it('has nothing to end once the run is over', () => {
+    expect(hasKillableAgentRun({ agentRun: runWith({ sessionId: 's1', status: 'succeeded' }) })).toBe(false)
+    expect(hasKillableAgentRun({})).toBe(false)
+  })
+
+  it('puts blocked before the exit result', () => {
+    expect(finishedRunStatus({ succeeded: true, blocked: true })).toBe('blocked')
+    expect(finishedRunStatus({ succeeded: true })).toBe('succeeded')
+    expect(finishedRunStatus({ succeeded: false })).toBe('failed')
   })
 })

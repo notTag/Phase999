@@ -15,16 +15,15 @@ const promptFilePaths = laneFolders.flatMap((laneFolder) => {
   return markdownFiles.map((fileName) => join(laneFolder, fileName))
 })
 
+const readPrompt = (promptFilePath: string) => readFileSync(join(PROMPTS_DIRECTORY, promptFilePath), 'utf8')
+const writtenPromptPaths = promptFilePaths.filter((promptFilePath) => readPrompt(promptFilePath).trim() !== '')
+
 describe('SwimlaneAgentPrompt files', () => {
   it('finds the prompt files', () => {
-    expect(promptFilePaths.length).toBeGreaterThan(0)
+    expect(writtenPromptPaths.length).toBeGreaterThan(0)
   })
 
-  for (const promptFilePath of promptFilePaths) {
-    it(`${promptFilePath} round-trips through the Rules view`, () => {
-      const prompt = readFileSync(join(PROMPTS_DIRECTORY, promptFilePath), 'utf8')
-      if (!prompt.trim()) return
-      expect(rulesEditRewritesPrompt(prompt)).toBe(false)
-    })
-  }
+  it.each(writtenPromptPaths)('%s round-trips through the Rules view', (promptFilePath) => {
+    expect(rulesEditRewritesPrompt(readPrompt(promptFilePath))).toBe(false)
+  })
 })
