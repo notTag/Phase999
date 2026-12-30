@@ -2585,3 +2585,20 @@ None.
 	- Answer (Ticket Points agent, from the code): no, still 2. The extra query needs no server or CLI change. Tokens go from 150,000 to 200,000
 - Does "Full auto on" mean the ticket's setting or the lane's?
 	- Answer (Ticket Points agent, from `isFullAuto`): both have to be on. Release has it off on this board
+
+## Ticket #442, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Does a headless orchestrator get the start command?
+	- Answer (PRD agent, from the code): no. A requested start always opens a tab, and a headless orchestrator is told there are none
+- How does an orchestrator whose saved prompt has its own ticket query see a refusal?
+	- Answer (PRD agent): the new section's query also lists tickets in the lane with a request or a refusal
+- How does an orchestrator that doesn't poll learn the result of its request?
+	- Answer (PRD agent): it runs the section's query once, about a minute after asking
+- Does an orchestrator ask for a start when a listed ticket never left the queue?
+	- Answer (PRD agent, from `startQueueSection`): no, it tells the user, who may have taken the ticket out

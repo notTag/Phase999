@@ -9454,3 +9454,23 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #442 Product Requirements Document lane (session 12355417)
+Live database, `<repo>` and `<ticket>` as in the #442 Idea lane entry above.
+```sql
+SELECT number, lane_id, title, updated_at FROM tickets WHERE project_path='<repo>' AND number IN (418,441,442);
+SELECT name FROM pragma_table_info('tickets');
+SELECT '=== #'||number||char(10)||description FROM tickets WHERE project_path='<repo>' AND number IN (418,441);
+SELECT id, name, orchestrator_file_path, length(current_agent_orchestrator_prompt), instr(current_agent_orchestrator_prompt,'{{ticket_state}}')>0, instr(lower(current_agent_orchestrator_prompt),'never write')>0 FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT '=== '||name||char(10)||current_agent_orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND id IN ('idea','in-dev','in-development');
+SELECT id, full_auto, auto_run_terminal_id, orchestrator_runner, agent_runner FROM swim_lanes WHERE project_path='<repo>';
+SELECT lane_id, full_auto, closed_at IS NOT NULL AS closed, waits_for_json IS NOT NULL AS waits, COUNT(*), group_concat(number) FROM tickets WHERE project_path='<repo>' AND lane_id IN ('idea','8e949f73-f138-4fe9-a3a2-586eec8bc9e0','prd','85cbe823-60ff-4ab2-9268-6e025800da00','in-development','in-pr','in-dev') AND json_extract(agent_run_json,'$.laneId') IS NOT lane_id GROUP BY 1,2,3,4;
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/description.md') AS TEXT), branch_name='t442-tell-orchestrators-how', worktree_path='<repo>/.worktrees/t442', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND updated_at='2026-12-30T14:25:29.000Z' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+-- last steps of the lane
+UPDATE tickets SET move_to_lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd';
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
