@@ -92,23 +92,23 @@ Run the section's query once, about a minute later. This one check is allowed ev
 - The board's live saved prompts are the user's own. Don't rewrite them
 
 ## Acceptance criteria
-- [ ] The prompt has the right command for SQLite and for the API, naming the ticket and the orchestrator's own lane
-- [ ] The command, copied from a built prompt and run on a test database, sets the request and clears an old refusal. It changes nothing for a ticket in another lane
-- [ ] It says to ask only for a ticket in its own lane with no agent, that isn't held or waiting to start
-- [ ] It says to read the refusal and report it, not to ask the user to start the agent, and not to repeat a refused request until the reason is gone
-- [ ] It says a request never starts a release
-- [ ] A ticket in the lane whose agent never started there is listed, on SQLite and on the API, including one that never ran anywhere
-- [ ] Listed tickets don't join the followed list before their agent starts
-- [ ] A ticket with Full auto off that never ran in the lane is not requested unless the user or the Lead asks
-- [ ] In a lane with Full auto off, a ticket's own Full auto is not given as a reason to ask
-- [ ] The main ticket state query returns the request and the refusal on both stores
-- [ ] A lane with its own saved prompt, without `{{ticket_state}}`, still gets the query, the command and the exception
-- [ ] No section for: a lane that runs scripts, closes tickets or has no agent work, a remote orchestrator, a headless orchestrator. The Release lane gets only the release rule
-- [ ] A lane whose only agent work is a prompt file gets the section
-- [ ] The Lead orchestrator's prompt stays read-only
-- [ ] The two prompt files name the exception
-- [ ] Run on a real board: an orchestrator starts a missing agent without asking the user, and passes on a refusal
-- [ ] Typecheck and tests pass
+- [x] The prompt has the right command for SQLite and for the API, naming the ticket and the orchestrator's own lane
+- [x] The command, copied from a built prompt and run on a test database, sets the request and clears an old refusal. It changes nothing for a ticket in another lane
+- [x] It says to ask only for a ticket in its own lane with no agent, that isn't held or waiting to start
+- [x] It says to read the refusal and report it, not to ask the user to start the agent, and not to repeat a refused request until the reason is gone
+- [x] It says a request never starts a release
+- [x] A ticket in the lane whose agent never started there is listed, on SQLite and on the API, including one that never ran anywhere
+- [x] Listed tickets don't join the followed list before their agent starts
+- [x] A ticket with Full auto off that never ran in the lane is not requested unless the user or the Lead asks
+- [x] In a lane with Full auto off, a ticket's own Full auto is not given as a reason to ask
+- [x] The main ticket state query returns the request and the refusal on both stores
+- [x] A lane with its own saved prompt, without `{{ticket_state}}`, still gets the query, the command and the exception
+- [x] No section for: a lane that runs scripts, closes tickets or has no agent work, a remote orchestrator, a headless orchestrator. The Release lane gets only the release rule
+- [x] A lane whose only agent work is a prompt file gets the section
+- [x] The Lead orchestrator's prompt stays read-only
+- [x] The two prompt files name the exception
+- [x] Run on a real board: an orchestrator starts a missing agent without asking the user, and passes on a refusal
+- [x] Typecheck and tests pass
 
 ## Tests
 In `src/shared/orchestrator.test.ts`:
@@ -140,6 +140,7 @@ In Development lane, 2026-12-30:
 - After asking, a ticket listed with no request and no refusal is "accepted, waiting to start": the app has claimed the request and the ticket is in the start queue. The first version of the table missed it
 - A followed ticket leaves the list as soon as its request is accepted, because its old run is from this lane. So "not listed" means accepted, and the agent counts as started once its new run shows
 - An agent that died within 3 minutes of its launch is refused as "already running" until then (#418). The prompt says so
+- Checked in the running app on a copied database, in Ghostty, with a saved lane prompt that forbids writes, tells it to ignore unlisted tickets and to ask the user to start agents. The orchestrator requested a ticket that never ran (its agent started) and one on an unknown machine (it reported the refusal and didn't ask again). It left a parked ticket and a held one alone. The API, Warp and iTerm2 were checked in unit tests only
 - The query also returns the lane of the last run, to tell a ticket that never ran here from one listed for its refusal
 
 From the earlier lanes:

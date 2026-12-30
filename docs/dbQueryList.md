@@ -10788,3 +10788,43 @@ UPDATE tickets SET move_to_lane_id='in-development', updated_at=strftime('%Y-%m-
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #442 In Development lane (session abf757e4)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #442 Idea lane entry above.
+```sql
+SELECT id, auto_run_agent_id, auto_run_terminal_id, auto_run_model, auto_run_worktrees, full_auto FROM swim_lanes WHERE project_path='<repo>';
+SELECT sql FROM sqlite_master WHERE name IN ('projects','project_members','swim_lanes');
+SELECT name FROM pragma_table_info('tickets');
+SELECT count(*) FROM tickets;
+.backup '<scratch>/userdata/phase999.sqlite'  -- three times, for the test copies
+```
+On the copies only, deleted after:
+```sql
+PRAGMA integrity_check;
+SELECT count(*) FROM tickets;
+DELETE FROM tickets; DELETE FROM swim_lanes; DELETE FROM project_members; DELETE FROM projects;
+DELETE FROM user_settings WHERE key='board_preferences';
+DELETE FROM user_paths WHERE kind='scan';
+INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<test folder>' FROM users;
+INSERT INTO projects (...) VALUES (...);  -- likewise project_members, 2 swim_lanes, 6 tickets
+SELECT count(*) FROM pragma_table_info('tickets') WHERE name='start_request_json';
+UPDATE tickets SET start_request_json=json_object('id','t442-seed','laneId',lane_id), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='t442-test-1' RETURNING number;
+UPDATE tickets SET lane_id='t442-work', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='t442-test-6';
+SELECT number, json_extract(agent_run_json,'$.status'), start_request_json, start_refusal_json FROM tickets ORDER BY number;
+SELECT agent_run_json, branch_name, worktree_path FROM tickets WHERE number=1;
+SELECT key, value FROM user_settings;
+SELECT id, orchestrator_runner, agent_runner FROM swim_lanes;
+-- run by the test orchestrator, from its prompt
+SELECT number, id, title, full_auto, json_extract(agent_run_json, '$.laneId') AS run_lane_id, waits_for_json, hold_lane_id, start_request_json, start_refusal_json FROM tickets WHERE project_path='<test board>' AND lane_id='t442-work' AND ((json_extract(agent_run_json, '$.laneId') IS NOT 't442-work' AND closed_at IS NULL) OR start_request_json IS NOT NULL OR start_refusal_json IS NOT NULL);
+SELECT number, lane_id, full_auto, closed_at, agent_run_json FROM tickets WHERE project_path='<test board>' AND number IN (5, 6);
+SELECT number, agent_run_json FROM tickets WHERE project_path='<test board>' AND number=2;
+UPDATE tickets SET start_request_json=json_object('id', lower(hex(randomblob(16))), 'laneId', lane_id), start_refusal_json=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<t442-test-2, then -5>' AND lane_id='t442-work' RETURNING number, start_request_json;
+```
+Handoff, on the live database:
+```sql
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id, pull_request_url FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, branch_name='t442-tell-orchestrators-how', worktree_path='<repo>/.worktrees/t442', pull_request_url='<pr url>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
