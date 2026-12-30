@@ -293,6 +293,7 @@ func (adapter *Adapter) changeTicket(ctx context.Context, id string, change tick
 		if err != nil {
 			return err
 		}
+		clearRefusalOnNewRequest(changes)
 		if err := requireAllowedWait(ctx, tx, current["project_path"].(string), current, changes); err != nil {
 			return err
 		}
@@ -322,6 +323,10 @@ func (adapter *Adapter) EditTicket(ctx context.Context, id string, body Object) 
 	if err != nil {
 		return nil, err
 	}
+	expectedRequestID, guardsRequest, err := takeStartRequestGuard(editBody)
+	if err != nil {
+		return nil, err
+	}
 	edit, err := ticketEditFrom(editBody)
 	if err != nil {
 		return nil, err
@@ -332,6 +337,11 @@ func (adapter *Adapter) EditTicket(ctx context.Context, id string, body Object) 
 		}
 		if guardsWait {
 			if err := requireAwaited(current, expectedNumbers); err != nil {
+				return nil, err
+			}
+		}
+		if guardsRequest {
+			if err := requireWaitingRequest(current, expectedRequestID); err != nil {
 				return nil, err
 			}
 		}

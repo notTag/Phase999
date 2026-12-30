@@ -2606,3 +2606,16 @@ None.
 	- Answer (PRD agent, from `cloneTicketOnBoard`): no. It copies every field it doesn't name, so the clone would carry a live request
 - Can a version 12 Postgres database still upgrade?
 	- Answer (PRD agent, from `requireCurrentVersion`): it must. The 12 to 13 step returns early today, so both steps have to run
+
+## Ticket #441, In Development lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Did any name in the PRD change while building?
+	- Answer (In Development agent): no. The fields, columns, CLI option and `sqlite3` statement are as written
+- Where did the Postgres tests run?
+	- Answer (In Development agent): in CI. Docker on this Mac answers every call with a 500 error

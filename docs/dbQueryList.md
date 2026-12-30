@@ -9455,3 +9455,37 @@ UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<
 PRAGMA integrity_check;
 ```
 The request statement in the PRD was tried on a throwaway database (`CREATE TABLE`, `INSERT`, `UPDATE`, `SELECT`), deleted after.
+
+## 2026-12-30 — ticket #441 In Development lane (session 396fcee4)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #441 Idea lane entry above.
+```sql
+SELECT id, lane_id, move_to_lane_id, updated_at, pull_request_url, branch_name, full_auto FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+-- last step of the lane
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Queries added to the app and server:
+```sql
+-- SQLite, schema 14
+ALTER TABLE tickets ADD COLUMN start_request_json TEXT;
+ALTER TABLE tickets ADD COLUMN start_refusal_json TEXT;
+-- claimStartRequest, saveStartRefusal: read, compare, then the full-row ticket UPDATE, in one IMMEDIATE transaction
+SELECT project_path FROM tickets WHERE id = ?;
+UPDATE tickets SET …, start_request_json = ?, start_refusal_json = ? WHERE id = ?;
+-- Postgres, version 13 to 14
+ALTER TABLE tickets ADD COLUMN start_request_json text COLLATE "C", ADD COLUMN start_refusal_json text COLLATE "C";
+UPDATE schema_meta SET version = 14;
+-- Postgres claim and refusal: PATCH /v1/tickets/{id} with fromStartRequest
+SELECT * FROM tickets WHERE id = $1 FOR UPDATE;
+UPDATE tickets SET start_request_json = $1, start_refusal_json = $2, updated_at = $3 WHERE id = $4;
+-- an orchestrator's request on SQLite
+UPDATE tickets
+SET start_request_json = json_object('id', lower(hex(randomblob(16))), 'laneId', lane_id),
+    start_refusal_json = NULL,
+    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+WHERE id = '<ticket id>' AND lane_id = '<lane id>'
+RETURNING number, start_request_json;
+```
+The tests ran these on throwaway databases only.

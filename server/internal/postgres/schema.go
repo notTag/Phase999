@@ -10,10 +10,8 @@ import (
 )
 
 const (
-	CurrentSchemaVersion = 13
+	CurrentSchemaVersion = 14
 	LocalUserID          = "local"
-
-	ticketWaitsSchemaVersion = 13
 
 	localUserName        = "Local"
 	schemaAdvisoryLockID = 999338
@@ -34,6 +32,15 @@ var columnAdditions = []struct{ table, column, statement string }{
 const addTicketWaits = `
 	ALTER TABLE tickets ADD COLUMN waits_for_json text COLLATE "C", ADD COLUMN hold_lane_id text COLLATE "C";
 	UPDATE schema_meta SET version = 13`
+
+const addStartRequests = `
+	ALTER TABLE tickets ADD COLUMN start_request_json text COLLATE "C", ADD COLUMN start_refusal_json text COLLATE "C";
+	UPDATE schema_meta SET version = 14`
+
+var upgradeFromVersion = map[int64]string{
+	12: addTicketWaits,
+	13: addStartRequests,
+}
 
 //go:embed schema.sql
 var schemaSQL string
@@ -139,11 +146,16 @@ func requireCurrentVersion(ctx context.Context, tx pgx.Tx, tableNames map[string
 	if len(versions) == 0 {
 		return errNoVersion
 	}
-	if len(versions) == 1 && versions[0] == ticketWaitsSchemaVersion-1 {
-		_, err := tx.Exec(ctx, addTicketWaits)
-		return err
+	version := versions[0]
+	if len(versions) == 1 {
+		for upgradeFromVersion[version] != "" {
+			if _, err := tx.Exec(ctx, upgradeFromVersion[version]); err != nil {
+				return fmt.Errorf("upgrade the schema from version %d: %w", version, err)
+			}
+			version++
+		}
 	}
-	if len(versions) > 1 || versions[0] != CurrentSchemaVersion {
+	if len(versions) > 1 || version != CurrentSchemaVersion {
 		return fmt.Errorf("the Postgres schema version is %v, but this server needs %d: run the server build that matches the database, or point DATABASE_URL at an empty one", versions, CurrentSchemaVersion)
 	}
 	return nil

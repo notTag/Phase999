@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,7 +20,7 @@ type edit map[string]any
 
 var updateOptions = []string{
 	"title", "description-file", "append-description-file", "branch", "worktree",
-	"labels", "images-file", "next-lane", "waits-for", "hold-lane", "to", "from",
+	"labels", "images-file", "next-lane", "waits-for", "hold-lane", "request-start", "to", "from",
 }
 
 var checklistOptions = []string{"add", "done", "undone", "file"}
@@ -299,6 +300,16 @@ func (board board) editFrom(ctx context.Context, options options) (edit, error) 
 			if edit["nextLane"], err = board.laneIDOf(options["next-lane"]); err != nil {
 				return nil, err
 			}
+		}
+	}
+	if options.has("request-start") {
+		edit["startRequest"] = nil
+		if options["request-start"] != "" {
+			laneID, err := board.laneIDOf(options["request-start"])
+			if err != nil {
+				return nil, err
+			}
+			edit["startRequest"] = map[string]string{"id": rand.Text(), "laneId": laneID}
 		}
 	}
 	return edit, board.addWait(ctx, edit, options)
