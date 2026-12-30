@@ -97,6 +97,46 @@ describe('the app on the API (#341)', () => {
     expect([cleared.waitsFor, cleared.holdLaneId]).toEqual([undefined, undefined])
   })
 
+  describe('#441 start requests', () => {
+    const firstRequest = { id: 'request-1', laneId: 'unassigned' }
+    const secondRequest = { id: 'request-2', laneId: 'unassigned' }
+    const refusal = { ...firstRequest, reason: 'The branch is in use' }
+
+    it('gives a request to one of two windows', async () => {
+      const { window, projectPath } = await seededWindow()
+      await window.updateTicket('ticket-a', { startRequest: firstRequest })
+      const windows = [window, openApiStorage()]
+      const claims = await Promise.all(windows.map((client) => client.claimStartRequest('ticket-a', firstRequest.id)))
+      expect(claims.filter((claim) => claim !== null)).toHaveLength(1)
+      expect((await ticketIn(window, projectPath, 'ticket-a')).startRequest).toBeUndefined()
+    })
+
+    it('keeps a newer request through an old claim and a late refusal', async () => {
+      const { window, projectPath } = await seededWindow()
+      expect(await window.saveStartRefusal('ticket-a', refusal)).toMatchObject({ startRefusal: refusal })
+      await openApiStorage().updateTicket('ticket-a', { startRequest: secondRequest })
+      expect(await window.claimStartRequest('ticket-a', firstRequest.id)).toBeNull()
+      expect(await window.saveStartRefusal('ticket-a', refusal)).toBeNull()
+      const stored = await ticketIn(window, projectPath, 'ticket-a')
+      expect([stored.startRequest, stored.startRefusal]).toEqual([secondRequest, undefined])
+    })
+
+    it('returns null for a deleted ticket', async () => {
+      const { window } = await seededWindow()
+      await window.deleteTicket('ticket-a')
+      expect(await window.claimStartRequest('ticket-a', firstRequest.id)).toBeNull()
+      expect(await window.saveStartRefusal('ticket-a', refusal)).toBeNull()
+    })
+
+    it('shows an outside request on the next refresh and keeps it through a stale save', async () => {
+      const { window, state, projectPath } = await seededWindow()
+      await openApiStorage().updateTicket('ticket-a', { startRequest: firstRequest })
+      await vi.waitFor(() => expect(window.hasExternalChanges()).toBe(true))
+      await window.saveState(withTitle(state, projectPath, 'ticket-a', 'Renamed'))
+      expect(await ticketIn(window, projectPath, 'ticket-a')).toMatchObject({ title: 'Renamed', startRequest: firstRequest })
+    })
+  })
+
   it('keeps the change marked until it is read, so the poll can retry while the user types', async () => {
     const { window, projectPath } = await seededWindow()
     await openApiStorage().updateTicket('ticket-a', { title: 'Theirs' })

@@ -251,6 +251,40 @@ export const describeTicketCli = (cliName, openCli) => {
       })
     })
 
+    describe('#441 start requests', () => {
+      const refusal = { id: 'earlier', laneId: 'dev', reason: 'The branch is in use' }
+      const storeRefusal = () => query(`UPDATE tickets SET start_refusal_json = '${JSON.stringify(refusal)}' WHERE id = 'a2'`)
+
+      it('shows no request and no refusal by default', async () => {
+        expect(await pt('ticket', 'get', '2')).toMatchObject({ startRequest: null, startRefusal: null })
+      })
+
+      it('writes a request under a new id each time, clears the refusal, and clears with an empty string', async () => {
+        await storeRefusal()
+        expect((await pt('ticket', 'get', '2')).startRefusal).toEqual(refusal)
+        const first = await pt('ticket', 'update', '2', '--request-start', 'Development')
+        expect(first).toMatchObject({ startRequest: { id: expect.stringMatching(/\S/), laneId: 'dev' }, startRefusal: null })
+        const second = await pt('ticket', 'update', '2', '--request-start', 'dev', '--branch', 'b')
+        expect(second.branchName).toBe('b')
+        expect(second.startRequest.id).not.toBe(first.startRequest.id)
+        const { startRequest } = second
+        expect(await pt('ticket', 'get', '2')).toMatchObject({ startRequest, startRefusal: null })
+        expect(await pt('ticket', 'get', '2', '--fields', 'startRequest,startRefusal')).toEqual({ startRequest, startRefusal: null })
+        expect((await pt('ticket', 'update', '2', '--request-start', '')).startRequest).toBeNull()
+      })
+
+      it('writes a request together with a move', async () => {
+        await storeRefusal()
+        const moved = await pt('ticket', 'update', '2', '--request-start', 'prd', '--to', 'prd')
+        expect(moved).toMatchObject({ laneId: 'prd', startRequest: { laneId: 'prd' }, startRefusal: null })
+      })
+
+      it('refuses an unknown lane, and the option on create', async () => {
+        await expectRefusal(['ticket', 'update', '2', '--request-start', 'nowhere'], 'Unknown lane "nowhere"')
+        await expectRefusal(['ticket', 'create', '--title', 'x', '--request-start', 'dev'], "Unknown option '--request-start'")
+      })
+    })
+
     describe('#392 ticket waits', () => {
       const waitOf = (number) => pt('ticket', 'get', number, '--fields', 'waitsFor,holdLaneId')
 

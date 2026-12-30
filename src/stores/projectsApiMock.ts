@@ -14,6 +14,8 @@ export const api = {
   createTicket: vi.fn(),
   updateTicket: vi.fn(),
   settleTicketWait: vi.fn(),
+  claimStartRequest: vi.fn(),
+  saveStartRefusal: vi.fn(),
   deleteTicket: vi.fn(),
   createLane: vi.fn(),
   updateLane: vi.fn(),

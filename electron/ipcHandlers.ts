@@ -160,6 +160,7 @@ import {
   isRemoteMachine,
   isSessionWindowChoice,
   LOCAL_MACHINE,
+  isStartRefusal,
   isTicketNumberList,
   isUuid,
   needsOwnWindows,
@@ -862,6 +863,18 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const onlyShortens = areNumberLists && remaining.every((number) => awaited.includes(number))
       if (typeof id !== 'string' || !onlyShortens) throw new Error('Invalid ticket wait payload.')
       return toPlainJson(await repository.settleTicketWait(id, awaited, remaining))
+    },
+
+    'ticket:claim-start-request': async (payload, { repository }) => {
+      const { id, requestId } = (payload ?? {}) as { id?: unknown; requestId?: unknown }
+      if (typeof id !== 'string' || typeof requestId !== 'string') throw new Error('Invalid start request claim payload.')
+      return toPlainJson(await repository.claimStartRequest(id, requestId))
+    },
+
+    'ticket:save-start-refusal': async (payload, { repository }) => {
+      const { id, refusal } = (payload ?? {}) as { id?: unknown; refusal?: unknown }
+      if (typeof id !== 'string' || !isStartRefusal(refusal)) throw new Error('Invalid start refusal payload.')
+      return toPlainJson(await repository.saveStartRefusal(id, refusal))
     },
 
     'ticket:delete': async (payload, { repository }) => {

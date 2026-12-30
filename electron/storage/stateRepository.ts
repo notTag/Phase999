@@ -29,6 +29,7 @@ import {
   type ProjectRecord,
   type Phase999State,
   type ScanFailure,
+  type StartRefusal,
   type SwimLane,
   type LaneVisit,
   type Ticket,
@@ -141,8 +142,10 @@ export interface TicketMove {
   patch?: TicketPatchSource
 }
 
-const patchFor = (source: TicketPatchSource, current: Ticket): TicketWritePatch =>
-  typeof source === 'function' ? source(current) : source
+const patchFor = (source: TicketPatchSource, current: Ticket): TicketWritePatch => {
+  const patch = typeof source === 'function' ? source(current) : source
+  return patch.startRequest ? { ...patch, startRefusal: null } : patch
+}
 
 export interface LanePrompts {
   agent: string
@@ -751,19 +754,33 @@ export class StateRepository {
   }
 
   settleTicketWait(id: string, awaited: number[], remaining: number[]): Ticket | null {
-    const settled = this.transaction(() => {
+    const isStillAwaited = (current: Ticket) => sameRow(current.waitsFor ?? [], awaited)
+    const settledWait = remaining.length > 0 ? { waitsFor: remaining } : { waitsFor: remaining, holdLaneId: undefined }
+    return this.updateTicketIf(id, isStillAwaited, settledWait)
+  }
+
+  claimStartRequest(id: string, requestId: string): Ticket | null {
+    const isStillWaiting = (current: Ticket) => current.startRequest?.id === requestId
+    return this.updateTicketIf(id, isStillWaiting, { startRequest: undefined, startRefusal: undefined })
+  }
+
+  saveStartRefusal(id: string, startRefusal: StartRefusal): Ticket | null {
+    const hasNoNewerRequest = (current: Ticket) => current.startRequest === undefined
+    return this.updateTicketIf(id, hasNoNewerRequest, { startRefusal })
+  }
+
+  private updateTicketIf(id: string, isExpected: (current: Ticket) => boolean, changes: Partial<Ticket>): Ticket | null {
+    const updated = this.transaction(() => {
       const [row] = this.select('SELECT project_path FROM tickets WHERE id = ?', [id])
       if (!row) return null
       const { ticket: current, projectPath } = this.readTicketWithProject(id)
-      if (!sameRow(current.waitsFor ?? [], awaited)) return null
-      const holdLaneId = remaining.length > 0 ? current.holdLaneId : undefined
-      const updatedAt = new Date().toISOString()
-      this.updateTicketRow(projectPath, { ...current, waitsFor: remaining, holdLaneId, updatedAt })
+      if (!isExpected(current)) return null
+      this.updateTicketRow(projectPath, { ...current, ...changes, updatedAt: new Date().toISOString() })
       return { ticket: this.readTicket(id), projectPath }
     })
-    if (!settled) return null
-    this.patchBaseline((baseline) => withStoredTicket(baseline, settled.projectPath, settled.ticket))
-    return settled.ticket
+    if (!updated) return null
+    this.patchBaseline((baseline) => withStoredTicket(baseline, updated.projectPath, updated.ticket))
+    return updated.ticket
   }
 
   private assertWaitAllowed(projectPath: string, next: Ticket, previous?: Ticket) {
@@ -2493,8 +2510,9 @@ export class StateRepository {
          branch_name, labels_json, checklist_json, agent_run_json, external_id, external_url,
          worktree_path, pull_request_url, pull_request_state, pull_request_merged_at, full_auto, external_links_json, move_to_lane_id, version,
          agent_id, model, images_json, move_rules, move_rules_passed_lane_id, ready_lane_id,
-         lane_position, lane_position_lane_id, machine, next_lane_rules_json, waits_for_json, hold_lane_id, story_points, id
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         lane_position, lane_position_lane_id, machine, next_lane_rules_json, waits_for_json, hold_lane_id, story_points,
+         start_request_json, start_refusal_json, id
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [...ticketValues(projectPath, ticketWithFullAuto), ticket.id]
     )
   }
@@ -2509,7 +2527,8 @@ export class StateRepository {
          pull_request_state = ?, pull_request_merged_at = ?, full_auto = ?, external_links_json = ?, move_to_lane_id = ?,
          version = ?, agent_id = ?, model = ?, images_json = ?, move_rules = ?,
          move_rules_passed_lane_id = ?, ready_lane_id = ?, lane_position = ?, lane_position_lane_id = ?, machine = ?,
-         next_lane_rules_json = ?, waits_for_json = ?, hold_lane_id = ?, story_points = ?
+         next_lane_rules_json = ?, waits_for_json = ?, hold_lane_id = ?, story_points = ?,
+         start_request_json = ?, start_refusal_json = ?
        WHERE id = ?`,
       [...ticketValues(projectPath, ticket), ticket.id]
     )

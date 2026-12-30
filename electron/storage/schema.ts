@@ -2,7 +2,7 @@
 // edit by any member is immediately what every other member sees. Users attach
 // to that shared data two ways — membership (who can see a project) and
 // assignment (who is working a ticket) — never by owning a private copy.
-export const SCHEMA_VERSION = 13
+export const SCHEMA_VERSION = 14
 // First version with closing lanes; opening an older file seeds and backfills them once.
 export const CLOSING_LANES_SCHEMA_VERSION = 5
 export const CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 7
@@ -145,6 +145,8 @@ CREATE TABLE IF NOT EXISTS tickets (
   waits_for_json TEXT,
   hold_lane_id TEXT,
   story_points INTEGER,
+  start_request_json TEXT,
+  start_refusal_json TEXT,
   UNIQUE (project_path, number)
 );
 
@@ -311,6 +313,8 @@ export const ADDED_COLUMNS = [
   { table: 'tickets', column: 'waits_for_json', definition: 'TEXT' },
   { table: 'tickets', column: 'hold_lane_id', definition: 'TEXT' },
   { table: 'tickets', column: 'story_points', definition: 'INTEGER' },
+  { table: 'tickets', column: 'start_request_json', definition: 'TEXT' },
+  { table: 'tickets', column: 'start_refusal_json', definition: 'TEXT' },
   // NULL until the board's first workflow swap or create materializes "Default".
   { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' },
   { table: 'projects', column: 'default_workflow_id', definition: 'TEXT' },

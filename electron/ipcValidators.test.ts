@@ -162,6 +162,26 @@ describe('#438 storyPoints patches', () => {
   })
 })
 
+describe('#441 start request patches', () => {
+  const startRequest = { id: 'request', laneId: 'dev' }
+
+  it('accept a request, a refusal and a clear', () => {
+    expect(patchRejection(TICKET_PATCH_KEYS, { startRequest, startRefusal: { ...startRequest, reason: 'x' } })).toBeUndefined()
+    expect(patchRejection(TICKET_PATCH_KEYS, { startRequest: null, startRefusal: null })).toBeUndefined()
+  })
+
+  it.each([
+    ['startRequest', { id: 'request' }],
+    ['startRequest', { laneId: 'dev' }],
+    ['startRequest', { id: ' ', laneId: 'dev' }],
+    ['startRequest', 'dev'],
+    ['startRefusal', startRequest],
+    ['startRefusal', { ...startRequest, reason: ' ' }]
+  ])('refuse %s %j', (field, value) => {
+    expect(patchRejection(TICKET_PATCH_KEYS, { [field]: value })).toBe(`rejected key "${field}"`)
+  })
+})
+
 describe('ticket:create from a clone', () => {
   const visitedTicket = {
     id: 'source',

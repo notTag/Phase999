@@ -279,7 +279,7 @@ func TestEnsureSchemaRunsOnceAcrossServers(t *testing.T) {
 	board := testsupport.ConnectPostgres(t, databaseURL)
 	versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
 	users := postgresLines(t, board, "SELECT id || '|' || name || '|' || (created_at ~ '^[0-9-]{10}T[0-9:]{8}\\.[0-9]{3}Z$') FROM users")
-	if !slices.Equal(versions, []string{"13"}) || !slices.Equal(users, []string{"local|Local|true"}) {
+	if !slices.Equal(versions, []string{"14"}) || !slices.Equal(users, []string{"local|Local|true"}) {
 		t.Fatalf("#338: got versions %q and users %q", versions, users)
 	}
 }
@@ -325,10 +325,14 @@ func TestEnsureSchemaAddsStoryPointsToAnOlderDatabase(t *testing.T) {
 	}
 }
 
-func TestEnsureSchemaUpgradesVersion12(t *testing.T) {
-	const dropTicketWaits = "ALTER TABLE tickets DROP COLUMN waits_for_json, DROP COLUMN hold_lane_id; UPDATE schema_meta SET version = 12;"
-	wantColumns := []string{"agent_runner", "agent_script_path", "hold_lane_id", "orchestrator_runner", "orchestrator_script_path", "variables_json", "waits_for_json"}
+func TestEnsureSchemaUpgradesOlderVersions(t *testing.T) {
+	const (
+		dropStartRequests = "ALTER TABLE tickets DROP COLUMN start_request_json, DROP COLUMN start_refusal_json; UPDATE schema_meta SET version = 13;"
+		dropTicketWaits   = dropStartRequests + "ALTER TABLE tickets DROP COLUMN waits_for_json, DROP COLUMN hold_lane_id; UPDATE schema_meta SET version = 12;"
+	)
+	wantColumns := []string{"agent_runner", "agent_script_path", "hold_lane_id", "orchestrator_runner", "orchestrator_script_path", "start_refusal_json", "start_request_json", "variables_json", "waits_for_json"}
 	cases := []struct{ name, statements string }{
+		{"version 13", dropStartRequests},
 		{"with variables", dropTicketWaits},
 		{"without variables", dropTicketWaits + "ALTER TABLE projects DROP COLUMN variables_json"},
 		{"without lane runners", dropTicketWaits + dropLaneRunners},
@@ -340,15 +344,16 @@ func TestEnsureSchemaUpgradesVersion12(t *testing.T) {
 			if err := gateway.EnsureSchema(ctx); err != nil {
 				t.Fatal(err)
 			}
-			testsupport.ExecPostgres(t, databaseURL, testCase.statements)
+			testsupport.ExecPostgres(t, databaseURL, boardRows+";"+insertTicket("kept", 1, "todo", "NULL")+";"+testCase.statements)
 			if err := gateway.EnsureSchema(ctx); err != nil {
-				t.Fatalf("#392: %v", err)
+				t.Fatalf("#441: %v", err)
 			}
 			board := testsupport.ConnectPostgres(t, databaseURL)
 			versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
-			columns := postgresLines(t, board, "SELECT DISTINCT column_name::text FROM information_schema.columns WHERE table_name IN ('projects', 'swim_lanes', 'tickets') AND column_name IN ('agent_runner', 'agent_script_path', 'hold_lane_id', 'orchestrator_runner', 'orchestrator_script_path', 'variables_json', 'waits_for_json') ORDER BY 1")
-			if !slices.Equal(versions, []string{"13"}) || !slices.Equal(columns, wantColumns) {
-				t.Fatalf("#392: got versions %q and columns %q", versions, columns)
+			columns := postgresLines(t, board, "SELECT DISTINCT column_name::text FROM information_schema.columns WHERE table_name IN ('projects', 'swim_lanes', 'tickets') AND column_name IN ('agent_runner', 'agent_script_path', 'hold_lane_id', 'orchestrator_runner', 'orchestrator_script_path', 'start_refusal_json', 'start_request_json', 'variables_json', 'waits_for_json') ORDER BY 1")
+			tickets := postgresLines(t, board, "SELECT id FROM tickets")
+			if !slices.Equal(versions, []string{"14"}) || !slices.Equal(columns, wantColumns) || !slices.Equal(tickets, []string{"kept"}) {
+				t.Fatalf("#441: got versions %q, columns %q and tickets %q", versions, columns, tickets)
 			}
 		})
 	}
@@ -357,7 +362,7 @@ func TestEnsureSchemaUpgradesVersion12(t *testing.T) {
 func TestEnsureSchemaRefusesOtherDatabases(t *testing.T) {
 	cases := []struct{ name, statements, message string }{
 		{"older version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (11)", "[11]"},
-		{"newer version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (14)", "[14]"},
+		{"newer version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (15)", "[15]"},
 		{"tables without a version", "CREATE TABLE other (id int)", "no schema version"},
 		{"empty version table", "CREATE TABLE schema_meta (version bigint)", "no schema version"},
 	}
