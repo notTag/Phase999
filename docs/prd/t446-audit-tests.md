@@ -120,3 +120,9 @@ As on the ticket.
 - The 2ms waits become a wait for the clock, not fake timers, because the API server has its own clock
 - 75s stays a target, not a gate, as the ticket says. The files here are about 130 of the 193 seconds of test time, so it may be out of reach without #452 to #456 or the Vitest settings
 - When a test's value is unclear, it stays: a useless test costs seconds, a lost one can let a bug through
+- Vitest runs in `threads`: the CI step went from 108.3s to 93.9s with the file changes, then to 75.8s with threads. The 75s target is missed by under a second; what is left is mostly real git in `release` and the files of #452 to #456
+- `release` keeps real git in every service test: the decisions already have their own table of tests, and each remaining test checks tags, pushes, resuming or a moved `origin/main`
+- The test databases turn `synchronous_commit` off and are emptied with deletes: every foreign key cascades and there are no triggers, so the order does not matter
+- Migration tests copy one seeded database file. Opening a database took 10 to 15ms, and turning disk syncs off did not change that, so the app's open path stays as it is
+- One git config for all tests turns off signing, automatic maintenance and disk syncs, so a developer's own git settings can't change a result
+- The five full runs ran one at a time with two workers on a Mac already under load, not beside a second suite, because other tickets shared the machine
