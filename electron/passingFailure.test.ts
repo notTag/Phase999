@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { canFailurePass, PassingFailure } from './passingFailure.js'
 import { ensureRemoteRepository, freshMainRef, repositoryRootOf, type MachineRunner } from './ticketWorktree.js'
+
+vi.mock('node:timers/promises', () => ({ setTimeout: async () => undefined }))
 
 const commandFailure = (stderr: string, details = {}) =>
   Object.assign(new Error('Command failed: git fetch'), { code: 128, killed: false, signal: null, stderr, ...details })

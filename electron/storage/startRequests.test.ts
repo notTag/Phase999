@@ -128,27 +128,6 @@ describe('#441 start requests in SQLite', () => {
     expect(repository.getState().boards![projectPath].tickets[0]).toMatchObject({ description: 'Edited', startRequest: firstRequest })
   })
 
-  it('accept the sqlite3 statement an orchestrator runs', () => {
-    const { repository, storedTicket, runOutsideApp } = boardWithTicket()
-    const requestStart = (laneId: string) => runOutsideApp(`UPDATE tickets
-      SET start_request_json = json_object('id', lower(hex(randomblob(16))), 'laneId', lane_id),
-          start_refusal_json = NULL,
-          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      WHERE id = 'ticket' AND lane_id = '${laneId}'
-      RETURNING number, start_request_json`)
-    repository.saveStartRefusal('ticket', refusal)
-    expect(requestStart('qa')).toEqual([])
-    expect(storedTicket().startRefusal).toEqual(refusal)
-
-    expect(requestStart('dev')).toHaveLength(1)
-    const { startRequest: earlierRequest, startRefusal } = storedTicket()
-    expect(earlierRequest).toEqual({ id: expect.stringMatching(/^[0-9a-f]{32}$/), laneId: 'dev' })
-    expect(startRefusal).toBeUndefined()
-    requestStart('dev')
-    expect(repository.claimStartRequest('ticket', earlierRequest!.id)).toBeNull()
-    expect(repository.claimStartRequest('ticket', storedTicket().startRequest!.id)).not.toBeNull()
-  })
-
   it('are added to a version 13 board without losing its tickets', () => {
     const userDataPath = freshUserDataPath()
     const repository = new StateRepository(userDataPath)
@@ -179,13 +158,23 @@ describe("#442 SQL in a lane orchestrator's prompt", () => {
   it('requests a start and clears an old refusal, only in its own lane', () => {
     const { repository, projectPath, storedTicket, runOutsideApp } = boardWithTicket()
     const { requestSql } = promptSql(projectPath)
-    repository.updateTicket('ticket', { startRefusal: refusal })
+    repository.updateTicket('ticket', { laneId: 'qa', startRefusal: refusal })
+    expect(runOutsideApp(requestSql('ticket'))).toEqual([])
+    expect(storedTicket()).toMatchObject({ startRequest: undefined, startRefusal: refusal })
+
+    repository.updateTicket('ticket', { laneId: 'dev' })
     expect(runOutsideApp(requestSql('ticket'))).toHaveLength(1)
     expect(storedTicket()).toMatchObject({ startRequest: { id: expect.stringMatching(/\S/), laneId: 'dev' }, startRefusal: undefined })
+  })
 
-    repository.updateTicket('ticket', { laneId: 'qa', startRequest: null })
-    expect(runOutsideApp(requestSql('ticket'))).toEqual([])
-    expect(storedTicket().startRequest).toBeUndefined()
+  it('replaces an unclaimed request with a new one each time (#441)', () => {
+    const { repository, projectPath, storedTicket, runOutsideApp } = boardWithTicket()
+    const { requestSql } = promptSql(projectPath)
+    runOutsideApp(requestSql('ticket'))
+    const { startRequest: earlierRequest } = storedTicket()
+    runOutsideApp(requestSql('ticket'))
+    expect(repository.claimStartRequest('ticket', earlierRequest!.id)).toBeNull()
+    expect(repository.claimStartRequest('ticket', storedTicket().startRequest!.id)).not.toBeNull()
   })
 
   it('lists open tickets without a run here, and any with a request or a refusal', () => {
