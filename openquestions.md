@@ -2232,3 +2232,20 @@ None
 	- Answer (review agent, from the diff): yes. Only the P6 query lines and the P7 line changed. The `<db>` placeholder went with the P6 query, which the ticket says to replace with `{{ticket_state}}`
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
 	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac
+
+## Ticket #401, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Which of the ticket's three options fixes the dirty checkout?
+	- Answer (Idea agent, from the code): don't write the file until it has text. The app never writes prompt text to these files, and a missing file already reads as an empty one. Folder removal on delete comes too late, and a release check exception only hides the files
+- Does the lane still get a saved path when no file is created?
+	- Answer (Idea agent, assumed): yes. The field shows where to put the file, and a renamed lane keeps finding a file written under its old name
+- Who owns a change to the release check, #401 or #424?
+	- Answer (Idea agent): #424. #401 doesn't touch the release check
+- Are the empty prompt files already committed in this repo removed?
+	- Answer (Idea agent, assumed): no. They don't make main dirty
