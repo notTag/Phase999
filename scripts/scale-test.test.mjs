@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import { parseCsv, summarizeCheckpoints } from './scale-report.mjs'
-import { CSV_HEADER, TICKET_CAP, WALL_CAP_MS, checkpoints, median, stopReason } from './scale-test.mjs'
+import { CSV_HEADER, checkpoints, median, stopReason } from './scale-test.mjs'
+
+const ONE_HOUR_MS = 3_600_000
 
 describe('checkpoints', () => {
   it('steps by 10 to 100, then by 100 up to the ticket cap', () => {
     const all = [...checkpoints()]
     expect(all.slice(0, 11)).toEqual([10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 200])
-    expect(all.at(-1)).toBe(TICKET_CAP)
+    expect(all.at(-1)).toBe(20_000)
   })
 })
 
@@ -27,14 +29,16 @@ describe('stopReason', () => {
   })
 
   it('stops on the 5s threshold before either cap', () => {
-    expect(stopReason({ ...healthy, medianCreationSeconds: 5.01, ticketCount: TICKET_CAP })).toBe('threshold')
+    expect(stopReason({ ...healthy, medianCreationSeconds: 5.01, ticketCount: 20_000 })).toBe('threshold')
     expect(stopReason({ ...healthy, medianCreationSeconds: 5 })).toBeNull()
     expect(stopReason({ ...healthy, medianCreationSeconds: Infinity })).toBe('threshold')
   })
 
   it('stops on the ticket and wall-time caps', () => {
-    expect(stopReason({ ...healthy, ticketCount: TICKET_CAP })).toBe('ticket-cap')
-    expect(stopReason({ ...healthy, elapsedMs: WALL_CAP_MS })).toBe('time-cap')
+    expect(stopReason({ ...healthy, ticketCount: 20_000 })).toBe('ticket-cap')
+    expect(stopReason({ ...healthy, ticketCount: 19_999 })).toBeNull()
+    expect(stopReason({ ...healthy, elapsedMs: ONE_HOUR_MS })).toBe('time-cap')
+    expect(stopReason({ ...healthy, elapsedMs: ONE_HOUR_MS - 1 })).toBeNull()
   })
 })
 

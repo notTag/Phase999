@@ -41,7 +41,10 @@ describe('notarization progress', () => {
 
     await helper.notarizeIfProvided('/dist/Phase999.app')
     expect(notarizeIfProvided).toHaveBeenCalledWith('/dist/Phase999.app')
-    expect(logSpy).toHaveBeenCalled()
+    const messages = logSpy.mock.calls.flat()
+    expect(messages).toHaveLength(2)
+    expect(messages[0]).toContain('waiting on Apple notarization: app')
+    expect(messages[1]).toContain('finished: app')
   })
 
   it('leaves builds without notarization alone', () => {

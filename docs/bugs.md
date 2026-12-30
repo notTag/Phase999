@@ -31,6 +31,10 @@
 - An argument added to one bridge is dropped by the other, and nothing complains: TypeScript accepts a function that takes fewer parameters, and store tests mock the API above both bridges (#436 review: the desktop app fetched origin for every queued ticket). Mitigation: `electron/preload.test.ts` compares the argument counts of both bridges. No ticket needed.
 - A held key acts on the control that focus lands on next (#425: a held Enter on Accept and Dismiss, #440 review: closing a lane's settings with a held Enter would have opened them again). Mitigation: `ignoreHeldKey` on any button that receives focus from code. #459 covers the Open Tab dialog's openers, which lack it.
 
+## #456 — Question stream test failed at random (2026-12-30, tests only)
+
+- `TestQuestionWritesReachOpenStreams` (#450) asked its first question before opening the stream. The server passes notifications on asynchronously, so a slow one reached the new stream as an extra event. No event was lost. Fix: the test opens the stream first and expects that event too.
+
 ## #446 — Test audit review findings (2026-12-30, never released)
 
 - The new main process type check skipped itself and passed when run through a symlinked path, because it compared the unresolved entry path with its own. Fix: it resolves the real path first, like the other scripts.

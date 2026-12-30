@@ -75,18 +75,26 @@ func TestResponses(t *testing.T) {
 }
 
 func TestErrorCodes(t *testing.T) {
-	cases := map[error]int{
-		adapter.ErrInvalid:             400,
-		adapter.ErrNotFound:            404,
-		adapter.ErrGuardFailed:         409,
-		adapter.ErrWorkflowLocked:      409,
-		adapter.ErrDatabaseUnavailable: 503,
+	cases := []struct {
+		cause  error
+		status int
+		code   string
+	}{
+		{adapter.ErrInvalid, 400, "invalid_request"},
+		{adapter.ErrNotFound, 404, "not_found"},
+		{adapter.ErrGuardFailed, 409, "guard_failed"},
+		{adapter.ErrWorkflowLocked, 409, "workflow_locked"},
+		{adapter.ErrDatabaseUnavailable, 503, "database_unavailable"},
 	}
-	for cause, status := range cases {
+	for _, testCase := range cases {
 		response := httptest.NewRecorder()
-		writeFailure(response, fmt.Errorf("wrapped: %w", cause))
-		if response.Code != status {
-			t.Errorf("#338: %v gave %d, want %d", cause, response.Code, status)
+		writeFailure(response, fmt.Errorf("wrapped: %w", testCase.cause))
+		var body errorBody
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+			t.Fatalf("#338: body is not JSON: %v", err)
+		}
+		if response.Code != testCase.status || body.Error.Code != testCase.code {
+			t.Errorf("#338: %v gave %d %s, want %d %s", testCase.cause, response.Code, body.Error.Code, testCase.status, testCase.code)
 		}
 	}
 }
