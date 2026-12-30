@@ -63,15 +63,20 @@ describe('prompts on the API (#342)', () => {
   })
 
   it.each([
-    ['ghostty', ['number,id,title,laneId,branchName,pullRequestUrl,agentRun.tabTitle,version,waitsFor,holdLaneId,description']],
-    ['warp', ['number,id,title,laneId,branchName,pullRequestUrl,agentRun.tabTitle,version,waitsFor,holdLaneId,description', 'number,id,agentRun.laneId,agentRun.sessionId']],
-    [HEADLESS_AUTO_RUN_ID, ['number,id,title,laneId,branchName,pullRequestUrl,agentRun.tabTitle,version,waitsFor,holdLaneId,description', 'number,id,laneId,agentRun.laneId,agentRun.status,agentRun.startedAt']]
+    ['ghostty', ['number,id,title,laneId,branchName,pullRequestUrl,agentRun.tabTitle,version,waitsFor,holdLaneId,startRequest,startRefusal,description']],
+    ['warp', ['number,id,title,laneId,branchName,pullRequestUrl,agentRun.tabTitle,version,waitsFor,holdLaneId,startRequest,startRefusal,description', 'number,id,agentRun.laneId,agentRun.sessionId']],
+    [HEADLESS_AUTO_RUN_ID, ['number,id,title,laneId,branchName,pullRequestUrl,agentRun.tabTitle,version,waitsFor,holdLaneId,startRequest,startRefusal,description', 'number,id,laneId,agentRun.laneId,agentRun.status,agentRun.startedAt']]
   ])('has a %s orchestrator read tickets with the CLI', (terminalId, fieldLists) => {
     const prompt = orchestratorPrompt(lane(), [], context({ terminalId }))
     expect(prompt.startsWith(`Project: app\nProject id: ${PROJECT}\n${NOTICE}\n\n`)).toBe(true)
     const watch = `${shellQuote(CLI)} ticket list --project '/code/app' --watch-lane 'dev' --numbers '<FOLLOWED>' --fields`
     const commands = prompt.split('\n').map((line) => line.trim()).filter((line) => line.startsWith(shellQuote(CLI)))
-    expect(commands.sort()).toEqual(fieldLists.map((fields) => `${watch} '${fields}'`).sort())
+    const startRequestCommands = [
+      `${shellQuote(CLI)} ticket list --project '/code/app' --lane 'dev' --fields 'number,id,title,fullAuto,agentRun.laneId,waitsFor,holdLaneId,startRequest,startRefusal'`,
+      `${shellQuote(CLI)} ticket update <N> --project '/code/app' --request-start 'dev'`
+    ]
+    const expectedStartCommands = terminalId === HEADLESS_AUTO_RUN_ID ? [] : startRequestCommands
+    expect(commands.sort()).toEqual([...fieldLists.map((fields) => `${watch} '${fields}'`), ...expectedStartCommands].sort())
     expect(withoutNotice(prompt)).not.toContain('sqlite')
     expect(prompt).toContain("Held tickets: a ticket whose waitsFor is set doesn't start in its holdLaneId lane")
   })
