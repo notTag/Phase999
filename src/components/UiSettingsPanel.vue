@@ -16,6 +16,7 @@ import {
 
 import { phase999Api } from '@/services/phase999Api'
 
+import AgentStartLimitSetting from './AgentStartLimitSetting.vue'
 import ApiKeysSettings from './ApiKeysSettings.vue'
 import HardwareAccelerationSetting from './HardwareAccelerationSetting.vue'
 import InfoTip from './InfoTip.vue'
@@ -318,6 +319,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
         <ApiKeysSettings v-else-if="activeSection === 'apiKeys'" />
         <template v-else>
           <HardwareAccelerationSetting v-if="phase999Api.canSetHardwareAcceleration()" />
+          <AgentStartLimitSetting v-if="phase999Api.canSetAgentStartLimit()" />
           <p class="eyebrow">Appearance</p>
           <label v-for="control in visibleControls" :key="control.key" class="ui-demo-row">
             <span>{{ control.label }}</span>

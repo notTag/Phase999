@@ -519,6 +519,18 @@ export const phase999Api = {
     return bridge().setHardwareAcceleration!(enabled)
   },
 
+  canSetAgentStartLimit() {
+    return Boolean(window.phase999?.agentStartLimit)
+  },
+
+  agentStartLimit() {
+    return bridge().agentStartLimit!()
+  },
+
+  setAgentStartLimit(limit: number) {
+    return bridge().setAgentStartLimit!(limit)
+  },
+
   relaunchApp() {
     return bridge().relaunchApp!()
   },

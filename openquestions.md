@@ -2473,3 +2473,85 @@ None
 	- Answer (review agent): no. `rtk proxy` runs any command, so it would get past the PRD's own rule that the real `/usr/bin/osascript` stays blocked. Only the forms the hook writes for common commands are allowed
 - What happens when a live prompt names the real ticket database?
 	- Answer (review agent): the app's own quoted path is swapped for the sandbox one, as in a real launch. Any other spelling fails the case before its agent starts
+
+## Ticket #435, Idea lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Does the control show when rendering is forced off?
+	- Answer (idea agent, from the code): yes. The Rendering control hides itself then, so the limit gets its own component
+- What does a saved number outside 1 to 10 mean?
+	- Answer (idea agent): 3, the same as a missing or broken file. The rendering setting in the same file is kept
+
+## Ticket #435, Ticket Points lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Is 2 points still right, and does the ticket need splitting?
+	- Answer (ticket points agent, from the code): yes, 2 points and about 130,000 tokens. It touches one settings file, two IPC handlers, one new control and their tests. No split, it is under 3 points
+
+## Ticket #435, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Where does #403 read its limit, and how does the queue hear about a raised one?
+	- Answer (PRD agent, from #403's branch): not decided yet, #403 has no code. The PRD says what this ticket needs from it, and development checks both once #403 has merged
+- What happens to the limit when Settings are reset?
+	- Answer (PRD agent, from `feature-map.md`): it stays. Reset never changes the Rendering group either
+- Can saving the limit change the rendering setting while rendering is forced off?
+	- Answer (PRD agent, from `electron/launchSettings.ts`): only if the wrong value is merged. The PRD says to merge the saved value, not the one in use
+
+## Ticket #435, Design lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Stepper, slider or plain number field?
+	- Answer (design agent): the stepper Auto Run's poll setting already uses, 120px wide. The range is only 1 to 10, and the label still fits on one line at the narrowest panel
+- Where does it go in the section?
+	- Answer (design agent): in its own Agents group between Rendering and Appearance. It isn't a rendering setting, it has to stay when Rendering is hidden, and Reset appearance doesn't touch it
+- Does a refused number show an error?
+	- Answer (design agent): no. The field goes back to the saved number, as the poll setting does, and the hint gives the range
+
+## Ticket #435, In Development lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Where does #403 read its limit, and how does the queue hear about a raised one?
+	- Answer (development agent, from the merged code): `createStartQueue` takes a `limit()` function and read a fixed 3. It now reads the saved number, and a successful save calls the queue's `giveTurns`
+- Which limit does the browser build use?
+	- Answer (development agent): always 3. It runs its own queue and has no control for it, as the PRD says
+- Does saving one setting write the other's default into the file?
+	- Answer (development agent): no. Only the changed setting is written, so a later change of the default still reaches Macs that never set the limit
+
+## Ticket #435, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Should Esc in the number field also close Settings?
+	- Answer (review agent): no. A failed save was hidden when it did, so the first Esc leaves the field and the second closes Settings
+- Should a save keep a copy of a settings file that isn't valid JSON?
+	- Answer (review agent): no. Its settings already read as the defaults, and saving the rendering setting replaced such a file before this ticket too

@@ -249,6 +249,8 @@ contextBridge.exposeInMainWorld('phase999', {
   clearApiKey: (provider: ApiKeyProvider) => ipcRenderer.invoke('api-keys:clear', provider),
   hardwareAccelerationStatus: () => ipcRenderer.invoke('launch-settings:status'),
   setHardwareAcceleration: (enabled: boolean) => ipcRenderer.invoke('launch-settings:set', enabled),
+  agentStartLimit: () => ipcRenderer.invoke('launch-settings:agent-start-limit'),
+  setAgentStartLimit: (limit: number) => ipcRenderer.invoke('launch-settings:set-agent-start-limit', limit),
   relaunchApp: () => ipcRenderer.invoke('launch-settings:relaunch'),
   releaseStatus: (projectPath: string) => ipcRenderer.invoke('release:status', projectPath),
   checkRelease: (projectPath: string) => ipcRenderer.invoke('release:check', projectPath),
