@@ -13,8 +13,8 @@
 - A name copied as text goes stale when the thing it names is renamed (#355: "In Dev Env" in saved lane prompts and prompt files; #327: nobody could tell which lane that was). Mitigation: name lanes with the prompt tokens plus the id. #368 covers the two agent prompts that still name the next lane as text.
 - A settings editor with its own copy of a value treats its own earlier save as an outside change (#356 review, also in the Lead Orchestrator and global rule editors). Overlapping saves bring back older text, and a failed save looks stored. Mitigation: #369, ignore updates while saves are pending, then sync to what is stored.
 - A window holding old state writes it back over newer data (#308: a window that has not refreshed writes to the wrong workflow; #348 and #361: a save put an agent's lane move back; #435 review: a stepper counted on from a number another window had changed). Mitigation: #361 stops internal reads from marking outside edits as seen, #313 refuses lane writes from a stale window.
-- Several writers share the main checkout (#352: the dev watcher restarted the app during a build; #353 review: a pull can change files during a build, and packages are not installed after a merge; #370: orchestrators' uncommitted notes blocked pulls and releases). Mitigation: #375, build in a temporary worktree at the tagged commit. #370 moved orchestrator notes outside the repo.
-- A save sends a whole object copied before an earlier save finished, so the later one undoes the earlier (#363 review: the window choice could erase a headless orchestrator record; same family as #356; #392 review: a check decided from the board as it was before the save queue ran, in three cases). Mitigation: for a check, copy the values it read into the conditional write and run checks one at a time, as `releaseFinishedWaits` does. For preferences, #377, build board preference saves from the current state inside the save queue.
+- Several writers share the main checkout (#352: the dev watcher restarted the app during a build; #353 review: a pull can change files during a build, and packages are not installed after a merge; #370: orchestrators' uncommitted notes blocked pulls and releases; #401: opening a lane's settings wrote empty prompt files that blocked a release). Mitigation: #375, build in a temporary worktree at the tagged commit. #370 moved orchestrator notes outside the repo. #401 writes a prompt file only when it has text, #424 covers the query log and naming the dirty files.
+- A save sends a whole object copied before an earlier save finished, so the later one undoes the earlier (#363 review: the window choice could erase a headless orchestrator record; same family as #356; #392 review: a check decided from the board as it was before the save queue ran, in three cases; #411 review: a second lane resize undid the first). Mitigation: for a check, copy the values it read into the conditional write and run checks one at a time, as `releaseFinishedWaits` does. For preferences, #377, build board preference saves from the current state inside the save queue.
 - An in-progress flag lives in one window's memory while the run it guards is saved for every window (#378 review: a second window could end runs still launching; #241: a headless run stays running when its window misses the result). Mitigation: save the state on the run, as #378 does with `launchedAt`. #381 covers the remaining launch and kill flags, #384 the resume flag (#372 review). The reverse also happens: the browser page kept showing "Waiting to start" after the server had dropped its queue (#403 review). The page now sends its waiting tickets again when it reconnects.
 - Code that relied on SQLite answering at once breaks when storage takes time (#341 review: saves before the first load, during a reload, after a lost answer and at quit). Mitigation: a new storage call needs a test with a slow, failed or lost answer, using the proxy in `electron/storage/apiStorage.api.test.ts`. No ticket needed: the pattern only exists on the API, and #341 fixed the known cases.
 - A rule written again in Go drifts from the TypeScript one (#339 review: a blank append and a lane no longer on the board were refused; #338 review: rows SQLite accepts were refused; #340 review: `[] [...]` in stored lanes was read as an empty list). Mitigation: put each shared case in `scripts/ticket-cli-suite.mjs`, which runs against both CLIs. No ticket needed: CI runs it.
@@ -28,12 +28,29 @@
 - An eval check keeps a rule the lane prompts have dropped or never had (#434: the sync check still expected #175's old autosave, and `in-development/basic` wants a `worktree_path` no prompt asks for; #432: two cases contradict their lane prompts). Evals are opt-in, so nobody sees it until the next run. Mitigation: #432 fixes the remaining cases. After a prompt change, run that lane with `EVAL_LANE`.
 - Auto Run refuses a busy lane without a word: `autoRunLane` returns `false` while the lane is launching, so every caller has to check first (#392 review: Run ended a wait without starting an agent; #403 review: ▶ Run took a ticket out of the start queue without starting it). Mitigation: #437, one refusal inside the launch that says why.
 - A run is told apart by a field that changes while it is still the same run, or read before its launch is saved (#410 review: `at` is rewritten when a run ends, and the run is saved before its tab opens). Mitigation: compare `startedAt` and `sessionId`, as `isSameRun` does, and wait for `launchedAt` before judging the tab. No ticket needed: #410 was the only new caller.
+- An argument added to one bridge is dropped by the other, and nothing complains: TypeScript accepts a function that takes fewer parameters, and store tests mock the API above both bridges (#436 review: the desktop app fetched origin for every queued ticket). Mitigation: `electron/preload.test.ts` compares the argument counts of both bridges. No ticket needed.
+
+## #436 — Headless start queue review findings (2026-12-30, never released)
+
+- In the desktop app every queued headless ticket ran its own `git fetch`, because the preload dropped the new `isFetched` argument. Fix: it is passed on, and a test compares both bridges.
+- A ticket killed while its worktree was being made could still get its agent, because the kill is saved a moment after it is asked for. Fix: a kill under way is waited for before the run is sent.
+- A run killed before its agent was sent offered Resume for a session that never existed. Fix: the session id is removed and the text says Run.
+- In the browser build, a running agent that lost its connection was listed as "Couldn't start". Fix: a lost connection counts as a failed run and keeps its session.
+- With worktrees off, the prompt of a waiting ticket named a branch nobody had made. This also affected terminal launches since #403. Fix: the queued branch goes into the prompt only with worktrees on.
+- The failed starts banner showed the ticket number twice for a worktree failure ("#7: #7: could not create worktree"), found in the running app, in terminal launches too. Fix: the banner drops the number the reason already starts with.
+- Tests: `src/stores/headlessStartQueue.test.ts`, `electron/preload.test.ts`
 
 ## #410 — Go to tab check review findings (2026-12-30, never released)
 
 - Go to tab could turn inactive for an agent that was just launched, and stay so with its tab open: the run is saved before the tab opens, and nothing checked again. Fix: no check until the run has `launchedAt`, then one check.
 - After a click found no tab, the button could flash active and lose its screen reader message, because ending the run changes `at`. Fix: a run is identified by `startedAt` and `sessionId`.
 - Tests: `src/components/board/TicketModalGoToTab.test.ts`
+
+## #411 — Stacked lane resize review findings (2026-12-30, never released)
+
+- Resizing a second gap while the first resize was still being saved stored the first pair at its old heights. Cause: the second save was built from preferences that did not have the first one yet. Fix: heights not yet saved are kept and included in every save.
+- Clicking the handle or holding Enter during a save made the lanes jump back to their old heights until it finished. Same fix: unsaved heights stay on screen until the last save returns.
+- Tests: `src/components/board/useLaneHeightResize.test.ts`
 
 ## #435 — Agents starting limit review findings (2026-12-30, never released)
 
@@ -305,3 +322,10 @@
 - Found in review, never released: the default allowed every `rtk` command, and `rtk proxy` can run the real `/usr/bin/osascript`; a live prompt or lane file naming the real ticket database would have reached an agent allowed to use `sqlite3`; the judge saw the prompt before its tokens and database path were filled in; a lane file path that is a folder stopped the whole run. All fixed.
 - Known limit: a lane file saved outside the repo is not found from a worktree, and one outside `SwimlaneAgentPrompt/` is sent as text but is not in the sandbox repo. No lane on this board has either.
 - Tests: `evals/static/lanePrompts.test.ts`, `evals/static/extraArgs.test.ts`
+
+## #401 — A new lane's empty prompt folder leaves main dirty and blocks releases (2026-12-30)
+
+- Symptom: creating a lane or opening its settings left two untracked empty files in the project's main checkout, so a release stopped until someone committed or deleted them.
+- Cause: filling in a lane's default prompt paths also created the folder and both files. Adding a published workflow wrote both files into a separate folder even when a prompt was empty.
+- Fix: only the paths are saved. A separate folder gets only the prompts with text, and names chosen in the same write are reserved so two lanes never share one.
+- Tests: `electron/ipcHandlers.test.ts`

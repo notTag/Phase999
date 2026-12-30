@@ -158,12 +158,13 @@ describe('Auto Run and the start queue (#403)', () => {
     }
     vi.spyOn(phase999Api, 'getTicketTracker').mockResolvedValue({} as never)
     const launch = vi.spyOn(store, 'autoRunLane').mockResolvedValue(true)
+    const headlessLaunch = vi.spyOn(store, 'autoRunLaneHeadless').mockResolvedValue(true)
     const leaveToRun = vi.spyOn(store, 'leaveStartQueueToRun').mockResolvedValue(true)
     mounted = await mountBoard()
-    return { store, launch, leaveToRun }
+    return { store, launch, headlessLaunch, leaveToRun }
   }
-  const confirm = async () => {
-    mounted.getComponent(AutoRunConfirmModal).vm.$emit('confirm', picks as never)
+  const confirm = async (terminalId = picks.terminalId) => {
+    mounted.getComponent(AutoRunConfirmModal).vm.$emit('confirm', { ...picks, terminalId } as never)
     await flushPromises()
   }
 
@@ -185,6 +186,19 @@ describe('Auto Run and the start queue (#403)', () => {
     expect(launchArguments[4][0].rebuiltFor).toBeTypeOf('function')
     expect(launchArguments.at(-1)).toEqual({})
     expect(leaveToRun).not.toHaveBeenCalled()
+  })
+
+  it('queues a headless lane run, but not ▶ Run on one ticket (#436)', async () => {
+    const { headlessLaunch } = await openBoard()
+    await mounted.get('[data-lane-id="dev"] .auto-run-button').trigger('click')
+    await confirm(HEADLESS_AUTO_RUN_ID)
+    const [laneLaunch] = headlessLaunch.mock.calls
+    expect(laneLaunch[4].map(({ ticket }) => ticket.number)).toEqual([7])
+    expect(laneLaunch[4][0].rebuiltFor).toBeTypeOf('function')
+    expect(laneLaunch.at(-1)).toBe(true)
+    await runWaitingTicket()
+    await confirm(HEADLESS_AUTO_RUN_ID)
+    expect(headlessLaunch.mock.calls[1].at(-1)).toBe(false)
   })
 
   it('keeps a waiting ticket in the queue when ▶ Run finds its lane busy', async () => {
