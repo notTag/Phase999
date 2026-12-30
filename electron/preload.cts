@@ -20,6 +20,7 @@ import type {
   ScanProgress,
   ScriptRunRef,
   SessionWindowChoice,
+  StartRefusal,
   SwimLane,
   TerminalTab,
   Ticket,
@@ -60,6 +61,8 @@ contextBridge.exposeInMainWorld('phase999', {
   updateTicket: (id: string, patch: TicketWritePatch) => invokePlain('ticket:update', { id, patch }),
   settleTicketWait: (id: string, awaited: number[], remaining: number[]) =>
     invokePlain('ticket:settle-wait', { id, awaited, remaining }),
+  claimStartRequest: (id: string, requestId: string) => invokePlain('ticket:claim-start-request', { id, requestId }),
+  saveStartRefusal: (id: string, refusal: StartRefusal) => invokePlain('ticket:save-start-refusal', { id, refusal }),
   deleteTicket: (id: string) => invokePlain('ticket:delete', { id }),
   // Electron-only channel: the web bridge picks files in the browser and sends their bytes.
   pickTicketImages: (ticketId: string) => ipcRenderer.invoke('ticket-images:pick', { ticketId }),

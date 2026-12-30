@@ -133,6 +133,12 @@ All by the PRD agent, from the code:
 - **No fetch on open:** it would slow every opening of the settings, and launches and merges already update the branch.
 - **Hidden characters are refused:** the user approves what they can see, and the text goes to agents.
 
+By the In Development agent:
+- **The #390 file leaves every "Self Improvement:" line alone:** the saved Release prompt gained a third one on 2026-12-30, while the file was being written. It is the user's own, like the other two.
+- **A change that adds and removes nothing makes its file unusable:** it could never be accepted or finished.
+- **The prompt box ignores an older save that lands while a newer one is on its way:** otherwise accepting two changes quickly could drop the second.
+- **Not run on the API backend:** Docker's engine returned errors on this Mac, so its Postgres couldn't start. Accept and Dismiss use the existing lane and preferences writes.
+
 ## Design
 Mock: `Design/t425-review-and-apply-prompt-proposals.html`, 10 frames on the app's real CSS. Attached to the ticket as "Design 1". Stitch timed out with no screen. The mock's "NEW CSS" block goes in `src/styles/ticket-modal.css`, after the `.runner-section` rules. Where this section differs from the rest of the PRD, this section wins.
 

@@ -33,15 +33,17 @@ var Usage = `Usage: server <command> [--project <path>] [--user-data <dir>]
   ticket list [--lane <lane>] [--watch-lane <lane>] [--numbers 1,2] [--search <text>] [--fields a,b] [--limit <count>]
   ticket create --title <t> [--lane <lane>] [--description-file f] [--labels a,b] [--waits-for 1,2] [--hold-lane <lane>]
   ticket update <n> [--title t] [--description-file f | --append-description-file f] [--branch b] [--worktree p]
-                    [--labels a,b] [--images-file f] [--next-lane <lane>] [--waits-for 1,2] [--hold-lane <lane>] [--to <lane>] [--from <lane>]
+                    [--labels a,b] [--images-file f] [--next-lane <lane>] [--waits-for 1,2] [--hold-lane <lane>]
+                    [--request-start <lane>] [--to <lane>] [--from <lane>]
   ticket move <n> --to <lane> [--from <lane>]
   ticket pr <n> --url <url> [--state ` + strings.Join(adapter.PullRequestStates, "|") + `] [--to <lane>] [--from <lane>]
   ticket agent-run <n> [--path a.b]
   ticket checklist <n> [--add <text> | --done 1,3 | --undone 2 | --file <json>]
   ticket version <version> <n>...
   lanes list [--lane <lane>] [--fields a,b]
-A lane is an id or a name. An empty string clears --branch, --worktree, --labels, --next-lane, --waits-for and --hold-lane.
+A lane is an id or a name. An empty string clears --branch, --worktree, --labels, --next-lane, --waits-for, --hold-lane and --request-start.
 --waits-for holds the ticket's agent from the hold lane on (in-development unless set) until those tickets are finished.
+--request-start asks the app to start the ticket's agent, naming the lane you expect the ticket to be in.
 --from changes nothing unless the ticket is in that lane. --watch-lane finds tickets in the lane whose run started there;
 with --numbers it returns both sets. --fields also takes one value in the run, such as agentRun.status.`
 

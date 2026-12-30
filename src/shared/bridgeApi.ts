@@ -28,6 +28,7 @@ import type {
   RemoteTarget,
   SavedMachine,
   ScanProgress,
+  StartRefusal,
   ScanResult,
   ScriptFinish,
   ScriptOutcome,
@@ -65,6 +66,8 @@ export const IPC_CHANNELS = [
   'ticket:create',
   'ticket:update',
   'ticket:settle-wait',
+  'ticket:claim-start-request',
+  'ticket:save-start-refusal',
   'ticket:delete',
   'ticket-images:save-bytes',
   'ticket-images:remove',
@@ -205,6 +208,8 @@ export interface Phase999Bridge {
   createTicket(projectPath: string, ticket: Omit<Ticket, 'number'>): Promise<Ticket>
   updateTicket(id: string, patch: TicketWritePatch): Promise<Ticket>
   settleTicketWait(id: string, awaited: number[], remaining: number[]): Promise<Ticket | null>
+  claimStartRequest(id: string, requestId: string): Promise<Ticket | null>
+  saveStartRefusal(id: string, refusal: StartRefusal): Promise<Ticket | null>
   deleteTicket(id: string): Promise<void>
   // Each returns/accepts absolute paths of the copies under <userData>/attachments.
   pickTicketImages(ticketId: string): Promise<string[]>
