@@ -309,7 +309,7 @@ func TestEnsureSchemaAddsStoryPointsToAnOlderDatabase(t *testing.T) {
 	if err := openGateway(t, databaseURL).EnsureSchema(ctx); err != nil {
 		t.Fatal(err)
 	}
-	testsupport.ExecPostgres(t, databaseURL, "ALTER TABLE tickets DROP COLUMN story_points;"+boardRows)
+	testsupport.ExecPostgres(t, databaseURL, "ALTER TABLE tickets DROP COLUMN story_points;"+boardRows+";"+insertTicket("a", 1, "todo", "NULL"))
 	board := testsupport.ConnectPostgres(t, databaseURL)
 	const ticketsWithoutPoints = "SELECT (to_jsonb(tickets) - 'story_points')::text FROM tickets ORDER BY id"
 	before := postgresLines(t, board, ticketsWithoutPoints)

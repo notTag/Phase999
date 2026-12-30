@@ -24,7 +24,7 @@ const boardRows = `
 	VALUES ('/p', 'p', 's', 'p', '', 's', 1, 0, 0, 'now');
 	INSERT INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position, closes_ticket)
 	VALUES ('todo', '/p', 'Todo', '', '', 0, 0), ('done', '/p', 'Done', '', '', 1, 1);
-	INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, images_json)
+	INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, images_json, story_points)
 	VALUES ('open', '/p', 'todo', 1, 'Ünïcode ✓', '', 'created', '["/x/Phase999/attachments/t302-rename-to-project999.md"]', 5),
 	       ('closed', '/p', 'done', 2, 't', '{broken json', 'created', NULL, NULL);
 	UPDATE tickets SET closed_at = '2020-01-01T00:00:00.000Z' WHERE id = 'closed';
