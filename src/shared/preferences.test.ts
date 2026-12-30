@@ -9,6 +9,7 @@ import {
   getBoardPreferences,
   MAX_LANE_WIDTH,
   MIN_LANE_WIDTH,
+  setLaneHeightWeights,
   setLaneWidth,
   TICKET_CARD_FIELDS,
   TICKET_MODAL_FIELDS,
@@ -32,6 +33,7 @@ describe('board preferences', () => {
     const preferences = getBoardPreferences(stateWith({ hiddenLaneIds: ['github-issues'] }), '/repo')
     expect(preferences.hiddenLaneIds).toEqual(['github-issues'])
     expect(preferences.laneWidths).toEqual({})
+    expect(preferences.laneHeightWeights).toEqual({})
     expect(preferences.cardFields).toContain('description')
   })
 
@@ -123,6 +125,13 @@ describe('board preferences', () => {
   it('reads preferences saved before modal fields could be hidden with only the default-hidden ones hidden', () => {
     const savedBeforeModalFields = getBoardPreferences(stateWith({ hiddenLaneIds: [] }), '/repo')
     expect(savedBeforeModalFields.hiddenModalFields).toEqual(['laneTimes'])
+  })
+
+  it('sets the height weights of a resized pair and leaves other lanes alone', () => {
+    const original = { ...createDefaultBoardPreferences(), laneHeightWeights: { idea: 0.7, todo: 1 } }
+    const resized = setLaneHeightWeights(original, { todo: 1.4, done: 0.6 })
+    expect(resized.laneHeightWeights).toEqual({ idea: 0.7, todo: 1.4, done: 0.6 })
+    expect(original.laneHeightWeights).toEqual({ idea: 0.7, todo: 1 })
   })
 
   it('hides a modal field and shows it again', () => {
