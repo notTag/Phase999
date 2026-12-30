@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue'
+import { ref, shallowRef, type Ref } from 'vue'
 import { setLaneHeightWeights, type BoardPreferences } from '@/shared/projectTypes'
 import { RELEASE_LANE_ID } from '@/shared/release'
 
@@ -19,7 +19,6 @@ type LaneHeightResize = {
   startWeights: Record<string, number>
   startPointerY: number | null
   upperHeight: number
-  saving: boolean
 }
 
 type LaneHeightResizeSources = {
@@ -64,11 +63,13 @@ const resizeUpperLaneTo = (resize: LaneHeightResize, wantedHeight: number) => {
 
 export const useLaneHeightResize = ({ preferences, savePreferences, measureLane }: LaneHeightResizeSources) => {
   const laneHeightResize = ref<LaneHeightResize | null>(null)
+  const unsavedWeights = shallowRef<Record<string, number>>({})
 
   const heightWeight = (laneId: string) => {
     const resize = laneHeightResize.value
     const liveWeight = resize ? resizedWeights(resize)[laneId] : undefined
-    return liveWeight ?? preferences.value.laneHeightWeights[laneId] ?? DEFAULT_HEIGHT_WEIGHT
+    const savedWeight = preferences.value.laneHeightWeights[laneId]
+    return liveWeight ?? unsavedWeights.value[laneId] ?? savedWeight ?? DEFAULT_HEIGHT_WEIGHT
   }
 
   const laneFlexGrow = (laneId: string, visibleLaneIds: string[]) => {
@@ -79,12 +80,13 @@ export const useLaneHeightResize = ({ preferences, savePreferences, measureLane 
 
   const endLaneHeightResize = async () => {
     const resize = laneHeightResize.value
-    if (!resize || resize.saving) return
-    if (hasMoved(resize)) {
-      resize.saving = true
-      await savePreferences(setLaneHeightWeights(preferences.value, resizedWeights(resize)))
-    }
-    if (laneHeightResize.value === resize) laneHeightResize.value = null
+    laneHeightResize.value = null
+    if (!resize || !hasMoved(resize)) return
+    const weightsToSave = { ...unsavedWeights.value, ...resizedWeights(resize) }
+    unsavedWeights.value = weightsToSave
+    await savePreferences(setLaneHeightWeights(preferences.value, weightsToSave))
+    const isLatestSave = unsavedWeights.value === weightsToSave
+    if (isLatestSave) unsavedWeights.value = {}
   }
 
   const beginResize = (upperId: string, lowerId: string, startPointerY: number | null) => {
@@ -97,8 +99,7 @@ export const useLaneHeightResize = ({ preferences, savePreferences, measureLane 
       startLower: measureLane(lowerId),
       startWeights: { [upperId]: heightWeight(upperId), [lowerId]: heightWeight(lowerId) },
       startPointerY,
-      upperHeight: startUpper.height,
-      saving: false
+      upperHeight: startUpper.height
     }
     return laneHeightResize.value
   }
@@ -111,7 +112,7 @@ export const useLaneHeightResize = ({ preferences, savePreferences, measureLane 
 
   const trackLaneHeightDrag = (event: PointerEvent) => {
     const resize = laneHeightResize.value
-    if (!resize || resize.saving || resize.startPointerY === null) return
+    if (!resize || resize.startPointerY === null) return
     const pointerTravel = event.clientY - resize.startPointerY
     resizeUpperLaneTo(resize, resize.startUpper.height + pointerTravel)
   }
@@ -128,8 +129,7 @@ export const useLaneHeightResize = ({ preferences, savePreferences, measureLane 
     if (heightChange === undefined && event.key !== 'Enter') return
     event.preventDefault()
     if (heightChange === undefined) return void evenOutLaneHeights(upperId, lowerId)
-    const heldKeyResize = laneHeightResize.value
-    const resize = heldKeyResize && !heldKeyResize.saving ? heldKeyResize : beginResize(upperId, lowerId, null)
+    const resize = laneHeightResize.value ?? beginResize(upperId, lowerId, null)
     resizeUpperLaneTo(resize, resize.upperHeight + heightChange)
   }
 

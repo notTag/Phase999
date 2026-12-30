@@ -9500,3 +9500,31 @@ DELETE FROM tickets WHERE id LIKE 't411-%';
 SELECT * FROM user_settings;
 SELECT group_concat(number||':'||lane_id) FROM tickets WHERE id LIKE 't411-%';
 ```
+
+## 2026-12-30 — ticket #411 Merge Request Review lane (session bd4eac6e)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the Idea entry for #411 above. No app queries changed. Ticket writes go through `bun run pt`.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=411;
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title, substr(description,1,1200) FROM tickets WHERE project_path='<repo>' AND number=377;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT agent_run_json FROM tickets WHERE project_path='<repo>' AND number=411;
+PRAGMA integrity_check;
+```
+```
+pt ticket pr 411 --url <pr-url> --state merged
+pt ticket move 411 --to in-dev --from in-pr
+pt ticket get 411 --fields laneId,pullRequestUrl,pullRequestState
+```
+`bun run test-app --ticket 411` backed up the live database and wrote only to its copy (deleted after):
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT id, position, stacks_below_previous FROM swim_lanes WHERE project_path='<test-board>' ORDER BY position;
+UPDATE swim_lanes SET stacks_below_previous=1 WHERE project_path='<test-board>' AND id IN ('in-pr','in-dev','in-production');
+PRAGMA table_info(swim_lanes);
+INSERT INTO swim_lanes (<required columns>) VALUES (<lane>);
+INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at) VALUES ('t411-<n>','<test-board>','<lane>',<n>,'t411 card <n>','','<now>');
+DELETE FROM tickets WHERE id LIKE 't411-%';
+SELECT count(*) FROM tickets WHERE id LIKE 't411-%';
+SELECT group_concat(number||':'||lane_id) FROM tickets WHERE id LIKE 't411-%';
+```

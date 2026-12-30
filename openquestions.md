@@ -2630,3 +2630,14 @@ None
 	- Answer (dev agent, default): the new resize starts from the heights on screen, so neither is lost
 - Do arrow keys with Cmd, Ctrl or Option held move the handle?
 	- Answer (dev agent, default): no. macOS sends no key release while Cmd is held, so the resize would not save until focus moved
+
+## Ticket #411, Merge Request Review lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Can two overlapping resizes still lose one?
+	- Answer (review agent): no. Review found that they could, and it is fixed here. Other board preferences saved at the same moment can still collide, which backlog ticket #377 covers

@@ -114,6 +114,36 @@ describe('useLaneHeightResize', () => {
     expect(heightOf('a')).toBeCloseTo(332)
   })
 
+  it('keeps a resize whose save is still running when the next one starts', async () => {
+    const { startLaneHeightDrag, drag, endLaneHeightResize, heightOf, preferences, savePreferences } = stack()
+    const finishSaves: (() => void)[] = []
+    savePreferences.mockImplementation(async (next) => {
+      await new Promise<void>((resolve) => finishSaves.push(resolve))
+      preferences.value = next
+    })
+    const firstResize = drag('a', 'b', 60)
+    startLaneHeightDrag('a', 'b', pointer(500))
+    await endLaneHeightResize()
+    expect(heightOf('a')).toBeCloseTo(360)
+
+    const secondResize = drag('b', 'c', 40)
+    finishSaves[0]()
+    await firstResize
+    expect(heightOf('b')).toBeCloseTo(280)
+    finishSaves[1]()
+    await secondResize
+    expect(heightOf('a')).toBeCloseTo(360)
+    expect(heightOf('b')).toBeCloseTo(280)
+    expect(Object.keys(preferences.value.laneHeightWeights)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('returns to the saved heights when a save fails', async () => {
+    const { drag, heightOf, savePreferences } = stack()
+    savePreferences.mockResolvedValue(undefined)
+    await drag('a', 'b', 60)
+    expect(heightOf('a')).toBeCloseTo(300)
+  })
+
   it('leaves arrow keys pressed with a modifier alone', () => {
     const { resizeLaneHeightByKey, heightOf } = stack()
     resizeLaneHeightByKey('a', 'b', key('ArrowDown', { metaKey: true }))
