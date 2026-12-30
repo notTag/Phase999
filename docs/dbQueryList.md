@@ -10737,3 +10737,21 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), l
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
 ```
+
+## 2026-12-30 — ticket #447 Ticket Points lane (session b0d8562d)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `29df15bf-a94f-4a81-9ca5-721258d9ef57`, `<points>` = `8e949f73-f138-4fe9-a3a2-586eec8bc9e0`.
+```sql
+.schema tickets
+.schema swim_lanes
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, labels_json, checklist_json, move_to_lane_id, move_on_complete, move_rules, next_lane_rules_json, waits_for_json, hold_lane_id, full_auto, branch_name, worktree_path, length(description) FROM tickets WHERE id='<ticket>';
+SELECT next_lane_id, next_lane_rules_json, full_auto, agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='<points>';
+SELECT number, lane_id, labels_json, substr(description, max(1, instr(lower(description),'fibo')-300), 900) FROM tickets WHERE project_path='<repo>' AND number>400 AND (lower(description) LIKE '%fibo%' OR lower(description) LIKE '%tokens%') ORDER BY number DESC LIMIT 5;
+SELECT number, substr(description, instr(description,'Points:')-60, 700) FROM tickets WHERE project_path='<repo>' AND number>395 AND description LIKE '%Points:%' ORDER BY number DESC LIMIT 6;
+SELECT t.number, substr(t.title,1,50), v.lane_id, round((julianday(v.left_at)-julianday(v.entered_at))*1440) AS minutes, substr(t.description, instr(t.description,'Points:'), 9) FROM ticket_lane_visits v JOIN tickets t ON t.id=v.ticket_id WHERE t.project_path='<repo>' AND v.lane_id IN ('in-development','in-pr') AND v.left_at IS NOT NULL AND t.labels_json LIKE '%ui%' ORDER BY t.number DESC LIMIT 24;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='<points>' AND length(description)=3754 RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='<points>' RETURNING number, lane_id;
+```
