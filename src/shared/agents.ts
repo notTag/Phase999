@@ -258,6 +258,7 @@ const ticketMetadataLines = (ticket: Ticket, lane: SwimLane, context: TicketProm
     ticket.branchName ? `Branch: ${ticket.branchName}` : '',
     ticket.worktreePath ? `Worktree: ${ticket.worktreePath}` : '',
     ticket.version ? `Version: ${ticket.version}` : '',
+    ticket.storyPoints ? `Story points: ${ticket.storyPoints}` : '',
     waitLine(ticket, context.lanes ?? []),
     ticket.pullRequestUrl ? `Pull request: ${ticket.pullRequestUrl}` : '',
     ticket.externalUrl ? `Source: ${ticket.externalUrl}` : '',

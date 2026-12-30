@@ -9479,6 +9479,23 @@ UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<
 PRAGMA integrity_check;
 ```
 
+## 2026-12-30 — ticket #438 Idea lane (session 0cb50b62)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `00eb6318-8f3f-4103-ab45-2d3f59f40dd5`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%point%' OR title LIKE '%estimat%' OR description LIKE '%story point%');
+SELECT description FROM tickets WHERE project_path='<repo>' AND number=435;
+SELECT number, substr(description, instr(description,'Points:'), 60) FROM tickets WHERE project_path='<repo>' AND description LIKE '%Points:%' ORDER BY number DESC LIMIT 25;
+SELECT sql FROM sqlite_master WHERE name='swim_lanes';
+SELECT * FROM swim_lanes WHERE id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t438-description.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' AND description='' RETURNING number, lane_id, typeof(description), length(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
 ## 2026-12-30 — ticket #433 Ticket Points lane (session f0ee1976)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `3c95918e-b00d-4ecf-acfb-2a5d31bd2412`.
 ```sql
@@ -9981,6 +9998,79 @@ UPDATE swim_lanes SET agent_prompt='<test prompt>', orchestrator_runner='none', 
 SELECT number, lane_id, json_extract(agent_run_json,'$.status'), json_extract(agent_run_json,'$.startedAt'), json_extract(agent_run_json,'$.at'), substr(json_extract(agent_run_json,'$.output'),1,60) FROM tickets WHERE project_path='<board>' ORDER BY number;
 ```
 
+## 2026-12-30 — ticket #438 Ticket Points lane (session d1dd7375)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #438 Idea lane entry above, `<points>` = `8e949f73-f138-4fe9-a3a2-586eec8bc9e0`.
+```sql
+SELECT id, lane_id, title, length(description), updated_at FROM tickets WHERE project_path='<repo>' AND number=438;
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title, substr(description, max(instr(description,'Points:')-60,1), 400) FROM tickets WHERE project_path='<repo>' AND description LIKE '%Points:%' ORDER BY number DESC LIMIT 5;
+SELECT * FROM swim_lanes WHERE id='<points>';
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%story point%' OR description LIKE '%story point%' OR description LIKE '%#438%');
+SELECT number, lane_id, substr(description, instr(description,'## Estimate'), 700) FROM tickets WHERE project_path='<repo>' AND number IN (435,425,441);
+SELECT name FROM pragma_table_info('swim_lanes');
+SELECT next_lane_id, next_lane_rules_json, agent_sets_version, full_auto, closes_ticket FROM swim_lanes WHERE id='<points>' AND project_path='<repo>';
+SELECT lane_id, move_on_complete, move_to_lane_id, full_auto, hold_lane_id, waits_for_json, next_lane_rules_json FROM tickets WHERE id='<ticket>';
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='<points>' AND length(description)=2947 RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='<points>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-30 — ticket #438 Product Requirements Document lane (session 47bef5e4)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #438 Idea lane entry above, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`.
+```sql
+SELECT id, lane_id, move_to_lane_id, number, title, length(description) AS description_length, updated_at FROM tickets WHERE id='<ticket>';
+SELECT description FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT description FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t438-description.md') AS TEXT), branch_name='t438-add-a-story', worktree_path='<repo>/.worktrees/t438', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND length(description)=3692 RETURNING number, lane_id, typeof(description), length(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+UPDATE tickets SET move_to_lane_id='<design>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, move_to_lane_id;
+UPDATE tickets SET lane_id='<design>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-30 — ticket #438 Design lane (session c6aaacd5)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #438 Idea lane entry above, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`.
+```sql
+SELECT lane_id, updated_at, move_to_lane_id, move_on_complete, images_json, length(description) FROM tickets WHERE id='<ticket>';
+SELECT id, name, position, next_lane_id, next_lane_rules_json FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, substr(images_json,1,300) FROM tickets WHERE project_path='<repo>' AND images_json LIKE '%Design%' ORDER BY number DESC LIMIT 3;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), description=description || CAST(readfile('<scratchpad>/design.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' AND updated_at='<last read>' RETURNING number, images_json, typeof(description), length(description);
+PRAGMA integrity_check;
+-- last step of the lane
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-30 — ticket #438 In Development lane (session b070f033)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #438 Idea lane entry above.
+```sql
+SELECT id,name,position,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id, updated_at, branch_name, pull_request_url, labels_json FROM tickets WHERE id='<ticket>';
+SELECT agent_prompt, agent_file_path, substr(next_lane_rules_json,1,500) FROM swim_lanes WHERE project_path='<repo>' AND id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT count(*) FROM pragma_table_info('tickets') WHERE name='story_points';
+-- last step of the lane
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Isolated copy (`bun run test-app --ticket 438`, deleted afterwards):
+```sql
+SELECT count(*), count(story_points) FROM tickets;
+SELECT version FROM schema_meta;
+SELECT path FROM projects WHERE path LIKE '%test-board' OR path LIKE '%Phase999/electron-app';
+SELECT lane_id FROM tickets WHERE id='<ticket>';
+SELECT coalesce(story_points,'NULL') FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET story_points=<4, 8 or 13> WHERE id='<ticket>';
+UPDATE tickets SET title='T438 outside' WHERE id='<ticket>';
+PRAGMA integrity_check;
+```
+
 ## 2026-12-30 — ticket #417 In Development lane (session d87a66a6)
 Live database, `<repo>` = this project's path. The three saved rules were only read, not changed.
 ```sql
@@ -10101,6 +10191,26 @@ SELECT id, lane_id FROM tickets WHERE project_path='<repo>' AND number=418;
 UPDATE tickets SET start_request_json = json_object('id', lower(hex(randomblob(16))), 'laneId', lane_id), start_refusal_json = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = '<#418 id>' AND lane_id = '<lane id>' RETURNING number, start_request_json;
 UPDATE tickets SET start_request_json='{bad', start_refusal_json='[]' WHERE id='<#418 id>';
 PRAGMA integrity_check;
+```
+
+## 2026-12-30 — ticket #438 Merge Request Review lane (session f9a966cf)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #438 Idea lane entry above.
+```sql
+SELECT lane_id, github_pr_url, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=438; -- failed: no such column
+SELECT * FROM tickets WHERE project_path='<repo>' AND number=438;
+-- ownership check before the merge
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE id='<ticket>';
+-- after the merge, last step of the lane
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', pull_request_merged_at='<merged at>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+On the test app's copy of the database, deleted after:
+```sql
+SELECT version FROM schema_meta;
+SELECT count(*), count(story_points) FROM tickets;
+SELECT coalesce(story_points,'NULL') FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET story_points=<4 or 13> WHERE id='<ticket>';
 ```
 
 ## 2026-12-30 — ticket #417 Merge Request Review lane (session 679d56d6)

@@ -304,6 +304,27 @@ func TestEnsureSchemaAddsTheLaneRunnerColumns(t *testing.T) {
 	}
 }
 
+func TestEnsureSchemaAddsStoryPointsToAnOlderDatabase(t *testing.T) {
+	databaseURL := testsupport.NewPostgresURL(t)
+	if err := openGateway(t, databaseURL).EnsureSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+	testsupport.ExecPostgres(t, databaseURL, "ALTER TABLE tickets DROP COLUMN story_points;"+boardRows+";"+insertTicket("a", 1, "todo", "NULL"))
+	board := testsupport.ConnectPostgres(t, databaseURL)
+	const ticketsWithoutPoints = "SELECT (to_jsonb(tickets) - 'story_points')::text FROM tickets ORDER BY id"
+	before := postgresLines(t, board, ticketsWithoutPoints)
+	for range 2 {
+		if err := openGateway(t, databaseURL).EnsureSchema(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	after := postgresLines(t, board, ticketsWithoutPoints)
+	sized := postgresLines(t, board, "SELECT count(story_points)::text FROM tickets")
+	if len(before) == 0 || !slices.Equal(before, after) || !slices.Equal(sized, []string{"0"}) {
+		t.Fatalf("#438: tickets went from %q to %q with %q sized", before, after, sized)
+	}
+}
+
 func TestEnsureSchemaUpgradesOlderVersions(t *testing.T) {
 	const (
 		dropStartRequests = "ALTER TABLE tickets DROP COLUMN start_request_json, DROP COLUMN start_refusal_json; UPDATE schema_meta SET version = 13;"

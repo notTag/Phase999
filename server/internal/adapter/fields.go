@@ -56,6 +56,7 @@ var ticketFields = []field{
 	{"startRequest", startRequestColumn, startRequest},
 	{"startRefusal", startRefusalColumn, startRefusal},
 	{"nextLaneRules", "next_lane_rules_json", rules},
+	{"storyPoints", "story_points", storyPoints},
 	{"laneVisits", LaneVisitsColumn, laneVisits},
 }
 
