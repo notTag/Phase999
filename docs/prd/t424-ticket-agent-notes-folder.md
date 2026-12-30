@@ -91,6 +91,8 @@ Saved earlier, agents would get a literal `{{notes_folder}}`.
 - Rule changes: back up the database first, one row each, then `PRAGMA integrity_check`
 
 ## Decisions
+- Rule 2 keeps #417's wording and changes only where the file is (Lead orchestrator)
+- The entries in `openquestions.md` that agents had settled themselves are left out, as #417 asks. The one open question about #439 is on that ticket (In Development agent)
 - When the app could not say where its data is, the token becomes `<notes folder is not known: don't write this file>`, not a guess built from `$HOME` (In Development agent, from the note above)
 - The Lead orchestrator's prompt does not fill the token: it fills only the board's variables today, and its prompt is out of scope (In Development agent, from `leadOrchestratorPrompt`)
 
