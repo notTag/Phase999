@@ -25,6 +25,7 @@
 - A release rule trusts the tags in the local checkout, which can miss tags made on another machine (#391 review: the dialog said there was no tag; #390 review: a ticket got a later version than the one it shipped in). Mitigation: fetch the tags a check depends on first. Both are fixed; no ticket needed.
 - A check for "is it already running" looks at one way of starting only (#380 review: an orchestrator script could run in a tab and headless at once; the same gap exists for orchestrator agents). Full auto always opens a terminal, so a headless lane meets both. Mitigation: check the tab and the saved headless run together, as `isOrchestratorScriptRunning` does. #423 covers orchestrator agents.
 - A saved prompt holds a pasted copy of something the app generates, so an app fix does not reach it (#390: the ticket query; #355: lane names). Mitigation: use the prompt tokens (`{{ticket_state}}`, `{{database_path}}`, `{{project_path}}`). No ticket needed.
+- An eval check keeps a rule the lane prompts have dropped or never had (#434: the sync check still expected #175's old autosave, and `in-development/basic` wants a `worktree_path` no prompt asks for; #432: two cases contradict their lane prompts). Evals are opt-in, so nobody sees it until the next run. Mitigation: #432 fixes the remaining cases. After a prompt change, run that lane with `EVAL_LANE`.
 
 ## #392 — Ticket dependency review findings (2026-12-29, never released)
 
@@ -273,6 +274,15 @@
 - A web tab left open while the server restarted on the other backend kept building prompts for the old one. Fix: every launch and resume asks for the ticket tracker again.
 - Agents started when the configured CLI file was missing, and every ticket command they ran would have failed. Fix: the launch stops, and the notice names the file.
 - Tests: `src/stores/projects.test.ts`, `src/stores/launchRetries.test.ts`, `electron/ticketTracker.test.ts`
+
+## #434 — A plain `bun run eval` always failed (2026-12-30)
+
+- Symptom: 8 of 9 prompt sync checks failed, and cases that must move a ticket failed because their commands were blocked. Agents were also graded on committed text that live agents don't get on its own.
+- Cause: #175 made the lane markdown files extra context the app never writes, but the sync check still expected them to match the saved prompts and the evals still sent them as the prompt. The default permissions copied the Run button's, which block `sqlite3`, `git` and `gh`.
+- Fix: evals send the live board's saved prompt plus the lane file, built like a real launch, and fall back to the committed file per lane. The sync check is gone. With `EVAL_EXTRA_ARGS` unset, Claude may use the tracker and the stubbed commands.
+- Found in review, never released: the default allowed every `rtk` command, and `rtk proxy` can run the real `/usr/bin/osascript`; a live prompt or lane file naming the real ticket database would have reached an agent allowed to use `sqlite3`; the judge saw the prompt before its tokens and database path were filled in; a lane file path that is a folder stopped the whole run. All fixed.
+- Known limit: a lane file saved outside the repo is not found from a worktree, and one outside `SwimlaneAgentPrompt/` is sent as text but is not in the sandbox repo. No lane on this board has either.
+- Tests: `evals/static/lanePrompts.test.ts`, `evals/static/extraArgs.test.ts`
 
 ## #401 — A new lane's empty prompt folder leaves main dirty and blocks releases (2026-12-30)
 
