@@ -608,6 +608,22 @@ button.workflow-lock[aria-pressed='true'] {
   font-size: 0.8125rem;
 }
 
+.lane-heading .lane-settings-button {
+  position: relative;
+}
+
+.lane-heading .icon-button .lane-prompt-marker {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 16px;
+  height: 16px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
 .lane-count {
   color: var(--color-text-muted);
   font-size: 0.8rem;

@@ -78,7 +78,7 @@ const {
   editLane: saveLaneEdit,
   autoRunTerminal,
   autoRunAgent,
-  orchestratorContextFor,
+  appDefaultOrchestratorPromptFor,
   nextLaneOptionsFor
 } = useBoardContext()
 const { notePressTarget, closeIfPressStartedOnBackdrop } = useBackdropPress()
@@ -201,7 +201,7 @@ const globalRulesNote = (kind: LaneMarkdownKind) => {
   return `🌐 ${ruleCount} also ${verb} · switch to Rules to edit`
 }
 
-const appDefaultOrchestratorPrompt = computed(() => orchestratorContextFor(autoRunTerminal(props.lane)).appDefaultPrompt)
+const appDefaultOrchestratorPrompt = computed(() => appDefaultOrchestratorPromptFor(props.lane))
 
 const openLaneUsesAppDefault = computed(() => laneUsesAppDefaultPrompt(props.lane))
 
