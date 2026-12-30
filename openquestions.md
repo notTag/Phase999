@@ -2285,3 +2285,20 @@ None
 	- Answer (PRD agent): no, after two checks 5 seconds apart. The process shows up before the agent has loaded. The 5 seconds are a guess, not measured
 - Can the queue start an agent that has no tab? (asked by the PRD orchestrator, for #436)
 	- Answer (PRD agent, from the code): yes, and it adds no work to #403. The queue gives a ticket its turn, and the window that queued it does the launch. The slot is freed by the process check, which finds headless agents by the same session id
+
+## Ticket #403, Design lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- What does the button that takes a ticket out of the queue say?
+	- Answer (Design agent): "Don't start". "Cancel" already means "discard my edits" in the ticket, and "Skip" is used in the Auto Run notices
+- Does a waiting ticket show the limit or its place in line?
+	- Answer (Design agent): no. Both can change while it waits
+- What happens to the "separate window" checkbox where tickets open later?
+	- Answer (Design agent): in iTerm2, Terminal and Warp it is fixed, with the reason under it. Ghostty keeps it
+- How do several failures from one batch stay readable?
+	- Answer (Design agent): one error banner with a line per ticket, until it is dismissed

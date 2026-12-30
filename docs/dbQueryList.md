@@ -9107,3 +9107,19 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='<design>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number,lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #403 Design lane (session 773c18f0)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = the main checkout, `<ticket>` = `d72ae293-1b80-4177-a076-24ed1a19f8f6`, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`. Stitch generation (project 11619235795664756494) timed out with no screen. Ticket writes go through `bun run pt`.
+```sql
+SELECT id,name,next_lane_id,next_lane_rules_json,full_auto FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,full_auto,images_json,next_lane_rules_json,length(description),updated_at FROM tickets WHERE id='<ticket>';
+SELECT images_json, substr(description, instr(description,'# Design')) FROM tickets WHERE project_path='<repo>' AND number=389;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA integrity_check;
+SELECT lane_id, images_json, length(description) FROM tickets WHERE id='<ticket>';
+```
+```
+pt ticket update 403 --append-description-file <scratchpad>/design.md --images-file <scratchpad>/images.json
+pt ticket get 403 --fields laneId,images,description
+pt ticket move 403 --to in-development --from <design>
+```

@@ -150,3 +150,42 @@ Yes, the queue can start an agent that has no tab. It knows nothing about tabs. 
 
 ## Open questions
 None.
+
+## Design 1
+Mock: `Design/t403-waiting-to-start.html`, on the app's real CSS. Its "New CSS" block is all the styling to add: `.launch-problem-waiting` in `src/styles/board.css`, and a height limit with scrolling for `.message-text` in `src/styles/toasts.css`. Attached to the ticket as "Design 1". Stitch timed out with no screen.
+
+- **Card:** a third state of #389's block (`LaunchProblemBlock.vue`), in the same place under the title
+	- "⋯ Waiting to start" and a "Don't start" button. The symbol is in the text colour: waiting is not a problem, so no red or amber
+	- At 260px and 200px the button sits under the label
+	- While a ticket waits, hide the status symbol an earlier run left in front of its title. #392's and Full auto's labels stay
+- **Ticket:** the same block, boxed, between the title and Details. It adds "The app starts a few agents at a time. This one starts by itself when its turn comes."
+	- No limit and no place in line: both can change while it waits
+	- If the ticket's last run is a failed launch, "Last agent run" stays hidden while it waits
+	- ▶ Run stays on. Tooltip: "Starts now, without waiting its turn". The ticket leaves the queue when the Run dialog is confirmed, not when it opens
+	- The graph view's ticket panel gets the block too. Graph nodes don't change
+- **"Don't start":** no confirmation, since Start, Run or Auto Run puts the ticket back
+	- Accessible name "Don't start #393". Tooltip "Take this ticket out of the start queue"
+	- Clicking it must not open, select or drag the ticket. When the button goes away with focus on it, focus moves to the card, or to Done in the ticket, as in #389
+	- If the ticket's turn came first, it starts, and a notice says "#393 is already starting."
+- **Notices**, shown once, when the batch joins the queue:
+	- "Auto Run is starting 3 of 8 agents plus an orchestrator tab in Ghostty, one worktree each. 5 are waiting to start." With no free slot it says "0 of 8"
+	- None wait: "Auto Run is starting 3 agents plus an orchestrator tab in Ghostty, one worktree each." It says "is starting" because the tabs aren't open yet
+	- "Full auto: #380, #383, #397 → Design. 1 is waiting to start." None wait: today's text
+	- "Skipped #393, #394: already waiting to start in In Development". The number on the lane's Auto Run button leaves these tickets out
+	- Lane scripts: "scripts" instead of "agents". The other endings (orchestrator, machines, Lead) stay as today
+- **Failures after joining the queue:** one error banner, one line per ticket, kept until dismissed
+	- "Couldn't start 2 agents in In Development." then "#391: <reason>" and "#394: <reason>". A new failure adds its line and updates the count. Another lane's failures go below, under their own first line
+	- Full auto keeps #389's first line, with the same lines per ticket. When a retry is coming it is a notice, as today, with "#380: next try at 3:42 PM. <reason>" per ticket
+	- After a dismissal, the next failure starts a new banner
+	- Past half the window's height the text scrolls and × stays in view
+- **Auto Run dialog:** "Open ticket agents in a separate window from the orchestrator" can't be kept where tickets open later, so it is fixed there, with the reason under it. Don't save the fixed value
+	- iTerm2 and Terminal: checked and off. "iTerm2 can't add tabs to a window that's already open, so each ticket agent opens in its own window."
+	- Warp: unchecked and off. "Warp adds each ticket agent's tab to whichever of its windows is focused."
+	- Ghostty: no change
+	- In a lane without an orchestrator the checkbox isn't there. Show the hint alone
+	- ▶ Run on one ticket doesn't queue, so its dialog stays as today. So does the Lead's checkbox
+	- Lane scripts: "ticket script" instead of "ticket agent"
+- **Blocked board actions:** list waiting tickets as "#393 (waiting to start)"
+- **Motion:** none added
+
+Checked as a static mock in headless Chrome: Solarized Light, Solarized Dark, Dark High Contrast, lanes at 260px and 200px. Not checked: the running app, hover, a scrolling banner and the graph panel.
