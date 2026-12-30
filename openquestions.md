@@ -2789,3 +2789,18 @@ None.
 	- Answer (Design agent, rendered in a static mock): no. The existing select styles work in light, dark and at the 280px minimum
 - Why is Design 1 an HTML mock and not a Stitch screen?
 	- Answer (Design agent): Stitch timed out, as on earlier tickets
+
+## Ticket #438, In Development lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Should Ticket Points agents fill in the field themselves?
+	- Answer (user, relayed by the Lead Orchestrator): yes. Both ticket CLIs got `--story-points`, and the new lane prompt line is in the PR. The saved prompt is unchanged
+- Why did a value written from outside not show within 5 seconds?
+	- Answer (In Development agent, measured in the running app): the app's outside-write refresh takes about 10 seconds. The title field behaves the same
+- Does `pt` work on a database without the column?
+	- Answer (In Development agent, from the code): its ticket writes fail until the updated app has opened the database once, as with earlier added columns. Nothing is written

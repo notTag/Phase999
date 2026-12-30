@@ -68,8 +68,6 @@ The Ticket Points lane writes "Points: 2" as text in the description. It is hard
 - Points on the card, in the New Ticket modal, in filters or as lane totals
 - Copying "Points:" text from descriptions into the field
 - A scale per board
-- A `pt` option to set points
-- Changing the Ticket Points lane's prompt
 
 ## Risks
 - Positional column lists: a value in the wrong place would save into another field. The save and reopen test covers it
@@ -108,3 +106,9 @@ Mock: `Design/t438-story-points-field.html` on branch `t438-add-a-story`, attach
 
 ### CSS
 - None. The existing label and select styles cover it, down to 280px
+
+## Scope change, 2026-12-30
+Ticket Points agents fill in the field themselves (user decision, relayed by the Lead Orchestrator).
+- Both ticket CLIs take `ticket update <n> --story-points <points>`. An empty string clears it, and values outside the scale are refused
+- With `sqlite3`, agents write `tickets.story_points`
+- The new lane prompt line is in the PR. The saved prompt changes only after the user has seen the wording and their app has the column

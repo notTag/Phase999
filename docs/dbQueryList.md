@@ -9685,3 +9685,27 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — ticket #438 In Development lane (session b070f033)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the #438 Idea lane entry above.
+```sql
+SELECT id,name,position,next_lane_id FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id, updated_at, branch_name, pull_request_url, labels_json FROM tickets WHERE id='<ticket>';
+SELECT agent_prompt, agent_file_path, substr(next_lane_rules_json,1,500) FROM swim_lanes WHERE project_path='<repo>' AND id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT count(*) FROM pragma_table_info('tickets') WHERE name='story_points';
+-- last step of the lane
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Isolated copy (`bun run test-app --ticket 438`, deleted afterwards):
+```sql
+SELECT count(*), count(story_points) FROM tickets;
+SELECT version FROM schema_meta;
+SELECT path FROM projects WHERE path LIKE '%test-board' OR path LIKE '%Phase999/electron-app';
+SELECT lane_id FROM tickets WHERE id='<ticket>';
+SELECT coalesce(story_points,'NULL') FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET story_points=<4, 8 or 13> WHERE id='<ticket>';
+UPDATE tickets SET title='T438 outside' WHERE id='<ticket>';
+PRAGMA integrity_check;
+```
