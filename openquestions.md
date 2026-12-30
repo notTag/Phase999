@@ -2570,3 +2570,14 @@ None.
 	- Answer (Idea agent, from the title): no. The ticket asks for the ticket modal only
 - Are points already written in descriptions copied into the field?
 	- Answer (Idea agent): no. Existing tickets start as not set
+
+## Ticket #438, Ticket Points lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Can this 3-point ticket be split?
+	- Answer (Ticket Points agent): no. A test ties the app's schema to the copy the Go server tests use, so both stores change together, and the rest is too small for its own ticket
