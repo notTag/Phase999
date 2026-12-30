@@ -2264,3 +2264,22 @@ None
 	- Answer (Ticket Points agent): yes. The Settings control is #435 and headless Auto Run is #436, 2 points each. Both wait for #403 to merge
 - Does "Waiting to start" get its own ticket too?
 	- Answer (Ticket Points agent): no. Without it, waiting tickets would show as running or failed
+
+## Ticket #403, PRD lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Where does the queue live?
+	- Answer (PRD agent, from the code): in the main process, which every desktop window shares. The browser build is a separate process, so it has its own queue and limit
+- How does an orchestrator learn that a ticket is still waiting?
+	- Answer (PRD agent): the app adds a section to its prompt. Until a ticket starts, the ticket query doesn't show the tab title listed for it
+- How does a split batch keep one `git fetch`?
+	- Answer (PRD agent): the fetch runs once, before the orchestrator opens and the tickets join the queue. If it fails, the whole batch fails, as today
+- Do lane scripts take a slot?
+	- Answer (PRD agent): ticket scripts do, orchestrator scripts don't. A script is up when its tab's process is found
+- Is a slot free as soon as the agent's process shows up?
+	- Answer (PRD agent): no, after two checks 5 seconds apart. The process shows up before the agent has loaded. The 5 seconds are a guess, not measured
