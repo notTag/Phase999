@@ -10793,3 +10793,19 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='<design>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-30 — #402, Design lane (session 10e68233)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = the main checkout path, `<ticket>` = `1f3d6a67-4ac1-4567-a3af-24a28ef3410f`, `<design>` = `85cbe823-60ff-4ab2-9268-6e025800da00`.
+```sql
+-- `bun run pt ticket get 402` and `450` were refused before any query: this branch's code is one schema version ahead of the database
+SELECT number, lane_id, branch_name, updated_at, move_to_lane_id, images_json, length(description) FROM tickets WHERE project_path='<repo>' AND number IN (402,450,451);
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, substr(images_json,1,300) FROM tickets WHERE project_path='<repo>' AND images_json LIKE '%Design 1%' ORDER BY number DESC LIMIT 2;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), description=replace(description, '<old Design section>', CAST(readfile('<scratchpad>/design-ticket.md') AS TEXT)), updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' AND instr(description,'<old Design section>')>0 RETURNING number, images_json, typeof(description), length(description);
+PRAGMA integrity_check;
+SELECT substr(description, instr(description, '## Design')-40, 1300) FROM tickets WHERE id='<ticket>';
+-- last step of the lane
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id, waits_for_json, hold_lane_id;
+PRAGMA integrity_check;
+```

@@ -130,13 +130,65 @@ By the PRD agent, 2026-12-30:
 - **Reopen starts nothing.** Moving tickets and starting agents stay with the lanes and start requests
 
 ## Design
-Needed: a new view, a count in the title strip and an answer field. For Design to settle:
-- Where the control sits, and how its count stays visible in a narrow window
-- Modal or side panel, and how a long question or answer is shown
-- Wording and look of the states above, including the note that a sent answer is final
-- Where focus goes after Send, Reopen and closing the view
+Mock: `Design/t402-questions-view.html`, 10 frames on the app's real CSS. Attached to the ticket as "Design 1". Stitch timed out with no screen. The mock's two "NEW CSS" blocks go in `src/styles/modal.css` (after the `.open-tab` rules) and `src/styles/base.css`. Where this section differs from the rest of the PRD, this section wins.
+
+### Title strip
+- **Questions** sits right after **+ Ticket**, outside the `Teleport`, so it never moves into the ⋯ menu
+- The number is a dark pill after the word. With none open there is no pill. Accessible name: "Questions, 3 open", or "Questions"
+- The extra button overflowed a 960px window by 81px in the worst case (Offline badge, longest workflow name, two-digit count). So while the actions are collapsed, the strip gets the class `is-collapsed` and the workflow name is cut at 6rem instead of 12rem. Its tooltip already has the full name. Measured: it then fits
+
+### The view
+- A modal, 720px wide, built like Open Tab: near the top, fixed header, scrolling list. Not a side panel: long questions need the width, and nothing on the board is needed to answer
+- **Status line** under the title, always there so nothing shifts. It reads "Each answer goes to the agent that asked." until an action replaces it, and is a `role="status"`
+- Groups: Open, Not delivered yet, Ended. The last two are left out when empty. Open then says "No open questions. When an agent needs an answer from you, its question shows up here."
+- If reading the questions fails: "Couldn't load the questions: <reason>" with **Try again**, never the empty text
+
+### A question
+- First line: the ticket as an underlined button, age at the right. A board question says "Whole board"; a deleted ticket is plain text, "#402 (deleted)"
+- Second line: "Ticket agent · asked in Release", "Lane orchestrator · asked in Release" or "Lead orchestrator". A deleted lane reads "asked in a deleted lane"
+- Question (16px), then Recommendation and Answer as labelled blocks with a left bar. Text is shown in full, wraps anywhere and is at most 65 characters wide. No "Show more": the user should see everything before an answer that can't be changed
+- The answer field has a visible label and grows with its text up to 240px (`field-sizing: content`)
+- Footer: "A sent answer can't be changed. ⌘Enter sends." ("Ctrl+Enter" off the Mac), **Go to tab**, **Send**. Send is outlined and bold, not filled: white on the default accent is too faint
+- Send uses `aria-disabled`, so focus isn't lost while it is off or saving
+
+| State | What changes |
+|---|---|
+| Sending | Field read-only, button says "Sending…" |
+| Save failed | Red text under the field: "Couldn't save the answer: <reason>. Your text is still here. Try Send again." |
+| Someone else was first | "**Already answered.** Your answer wasn't sent.", then "The answer that counts", then "Your text, not sent" with **Copy your text** |
+| Over meanwhile | "**Over: #391 moved on.** Your answer wasn't sent.", the user's text, **Copy your text** and **Reopen**. After Reopen the text is back in the normal field |
+| Withdrawn meanwhile | "**Withdrawn by the agent.** Your answer wasn't sent.", the user's text and **Copy your text** |
+| Not delivered yet | Answer, "Answered 6 min ago", **Copy** and **Go to tab** |
+| Copied | The button says "Copied" for 2 seconds. On failure: "Couldn't copy. Select the text instead." |
+
+- In the three "meanwhile" states the same text field stays and turns read-only (dashed), so it doesn't jump or lose focus. These questions don't count as open
+- They stay in place until the view closes, also after copying. Unsent text isn't dropped then: it stays under Ended with **Copy your text**, because Escape is easy to hit by accident
+
+### Ended
+- Closed by default, and its rows are only rendered once opened
+- A row shows the first line of the question, how it ended and when. Opening it shows everything, and **Reopen** if it was over
+
+### Focus and keys
+| After | Focus goes to |
+|---|---|
+| Opening the view | Close, as in Open Tab |
+| Send worked | The next open question's card, not its field, so nobody types into a question they haven't read. With none left: the status line. If the user already moved to another field, focus stays there |
+| Send failed or came too late | Stays in the field |
+| Reopen | That question's card under Open |
+| Go to tab | Stays on the button. The view stays open, unlike Open Tab, so the user can come back and answer |
+| Closing | The Questions button |
+
+- Status texts: "Answer saved for #379. Waiting for the agent to confirm it." and "Reopened. The answer goes to the agent that asked, or to the ticket's next agent if that one has ended." For a board question: "Answer saved. …" and "Reopened. The answer goes to the agent that asked."
+- Ignore ⌘Enter while text is being composed (`event.isComposing`), and when the key is held down
+- Escape closes only the view. It must not also leave the board
+- No animation
+
+### Checked
+- Text contrast is at least 5.6:1 in Solarized Light, Solarized Dark and high contrast. `--color-text` is mixed 25% toward black, or white on dark themes, as in the prompt diff
+- No sideways scrolling, with a 100-character word and with shell characters
+- Not checked: the running app, other themes, a 680px high window, a screen reader
 
 ## Branch / worktree
 - Branch: `t402-answer-open-questions`
 - Worktree: `/Users/nicktag/Code/Projects/Phase999/electron-app/.worktrees/t402`
-- Holds only this PRD and query log entries. No code yet
+- Holds this PRD, the design mock and query log entries. No code yet
