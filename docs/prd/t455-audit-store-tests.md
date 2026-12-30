@@ -104,3 +104,7 @@ As on the ticket. Speed is not a goal here: no test in these files is slow.
 - Order dependence is part of this ticket: a test that needs an earlier test can't be trusted, and deleting tests would break it
 - `setTimeout(0)` helpers stay, for the reason in section 4. The ticket's line about fixed waits means waits that guess how long something takes
 - Vitest keeps running tests in file order by default: `vite.config.ts` belongs to #446. The shuffled runs are a check for this PR
+- All the files here reset mocks with `vi.resetAllMocks()`. In Vitest 3.2.6 it puts back the defaults in `projectsApiMock.ts` instead of dropping them, so no file has to set them again
+- A failed model check has no test, because it can't happen: the main process turns each failed source into an empty list, and the web app has no model detection. For the same reason the possible bug in `ApiKeysSettings.vue` got no ticket
+- `mockEntityWrites` now treats a missing wait and an empty one as the same, as `electron/storage/` does
+- `blocks a lane where nothing runs` was deleted: `src/shared/laneRunner.test.ts` covers every combination and is on `main`. #454 owns that file, so check it is still there before merging

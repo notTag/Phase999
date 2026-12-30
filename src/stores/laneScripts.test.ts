@@ -2,7 +2,6 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  NOTHING_RUNS_REASON,
   laneLaunchPlan,
   type HeadlessOrchestratorRun,
   type Phase999State,
@@ -44,7 +43,7 @@ const storedTicket = (store: ReturnType<typeof useProjectsStore>) => store.board
 
 beforeEach(() => {
   setActivePinia(createPinia())
-  vi.clearAllMocks()
+  vi.resetAllMocks()
   api.autoRunLane.mockImplementation(openedInProject)
   api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
   api.laneScriptRefusal.mockResolvedValue(null)
@@ -59,7 +58,8 @@ describe('#380 Full auto handoffs', () => {
     expect(ticketLaunches()).toHaveLength(1)
     expect(ticketLaunches()[0][10]).toEqual({ laneId: 'dev', runsTickets: true, runsOrchestrator: false, ticketIds: ['ticket-1'] })
     expect(orchestratorLaunches()).toHaveLength(1)
-    expect(orchestratorLaunches()[0][4].command).toContain('script')
+    expect(orchestratorLaunches()[0][4].command).toContain('tickets are run by scripts, not agents.')
+    expect(orchestratorLaunches()[0][4].command).toContain('sleep 120')
     expect(storedTicket(store).agentRun).toMatchObject({ runner: 'script', status: 'running', mode: 'terminal' })
     expect(storedTicket(store).agentRun?.sessionId).toBeUndefined()
   })
@@ -81,12 +81,16 @@ describe('#380 Full auto handoffs', () => {
     const store = await handOff({ orchestratorRunner: 'script', orchestratorScriptPath: '~/t.sh' })
     expect(api.autoRunLane).not.toHaveBeenCalled()
     expect(storedTicket(store).agentRun).toBeUndefined()
+    expect(store.error).toBe("Full auto couldn't start #7 in In Development.\nIn Development: script not found: ~/t.sh")
   })
 
-  it('does not start a second orchestrator script while one runs', async () => {
-    api.scriptOutcomes.mockResolvedValue(['running'])
+  it.each<[ScriptOutcome, object | undefined]>([
+    ['gone', { laneId: 'dev', runsTickets: false, runsOrchestrator: true, ticketIds: ['ticket-1'] }],
+    ['running', undefined]
+  ])('starts the orchestrator script only when none runs: the last one is %s', async (outcome, scripts) => {
+    api.scriptOutcomes.mockResolvedValue([outcome])
     await handOff({ orchestratorRunner: 'script', orchestratorScriptPath: '~/o.sh' })
-    expect(api.autoRunLane.mock.calls[0][10]).toBeUndefined()
+    expect(api.autoRunLane.mock.calls[0][10]).toEqual(scripts)
   })
 })
 
@@ -125,6 +129,68 @@ describe('#380 headless orchestrator scripts', () => {
     await store.reconcileAgentRuns()
     expect(store.headlessOrchestratorRun(PROJECT_PATH, 'dev')?.status).toBe(status)
   })
+
+  const startWithoutTickets = async () => {
+    const store = useProjectsStore()
+    store.state = stateWithDevLane('prd', orchestratorFields)
+    const scripts = { laneId: 'dev', runsTickets: false, runsOrchestrator: true, ticketIds: [] }
+    await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', '', [], false, undefined, undefined, scripts)
+    await flushLaunches()
+    return store
+  }
+
+  it.each([
+    ['ends well', async () => ({ exitCode: 0, output: 'ok', stopped: false }), { status: 'ended', output: 'ok' }, null],
+    ['fails', async () => ({ exitCode: 3, output: 'bad', stopped: false }), { status: 'failed', output: 'bad' }, 'In Development orchestrator script failed.\nbad'],
+    ['is stopped', async () => ({ exitCode: 143, output: '', stopped: true }), { status: 'stopped' }, null],
+    ['cannot start', async () => Promise.reject(new Error('script not found')), { status: 'failed', output: 'script not found' }, 'In Development orchestrator script failed.\nscript not found']
+  ])('records a script that %s', async (_case, runScript, run, error) => {
+    api.runLaneScript.mockImplementation(runScript)
+    const store = await startWithoutTickets()
+    expect(store.headlessOrchestratorRun(PROJECT_PATH, 'dev')).toMatchObject(run)
+    expect(store.error).toBe(error)
+    expect(store.notice).toBe('Auto Run started the headless orchestrator script.')
+  })
+
+  it.each([
+    [{ outcome: 'killed' }, 'stopped', null],
+    [{ outcome: 'failed', error: 'process 1 still running' }, 'running', 'Headless orchestrator did not stop: process 1 still running']
+  ])('stops a running script by its run id: %j', async (stop, status, error) => {
+    api.runLaneScript.mockReturnValue(new Promise(() => undefined))
+    api.stopLaneScript.mockResolvedValue(stop)
+    const store = await startWithoutTickets()
+    await store.stopHeadlessOrchestrator(PROJECT_PATH, 'dev')
+    expect(api.stopLaneScript).toHaveBeenCalledWith(store.headlessOrchestratorRun(PROJECT_PATH, 'dev')?.runId)
+    expect(store.headlessOrchestratorRun(PROJECT_PATH, 'dev')?.status).toBe(status)
+    expect(store.error).toBe(error)
+  })
+})
+
+describe('#380 ticket scripts in terminal tabs', () => {
+  it.each<[string, ScriptOutcome, Partial<TicketAgentRun>, string | null]>([
+    ['still runs', 'running', { status: 'running' }, null],
+    ['finished', { exitCode: 0, output: 'ok', stopped: false }, { status: 'succeeded', exitCode: 0, output: 'ok' }, null],
+    ['failed', { exitCode: 3, output: 'bad', stopped: false }, { status: 'failed', exitCode: 3, output: 'bad' }, null],
+    [
+      'lost its tab',
+      'gone',
+      { status: 'interrupted', output: 'The script ended before it finished. Run starts it again.' },
+      'Full auto paused on #7: script interrupted'
+    ]
+  ])('reconciles a script that %s', async (_case, outcome, run, notice) => {
+    const startedAt = new Date().toISOString()
+    const store = useProjectsStore()
+    store.state = stateWithDevLane('dev', { agentRunner: 'script' }, {
+      at: startedAt, startedAt, launchedAt: startedAt, laneId: 'dev', output: '', status: 'running',
+      mode: 'terminal', runner: 'script', runId: RUN_ID, terminalId: 'iterm2', tabTitle: '7-Dev'
+    })
+    api.terminalTabsAlive.mockResolvedValue(['unknown'])
+    api.scriptOutcomes.mockResolvedValue([outcome])
+    await store.reconcileAgentRuns()
+    expect(api.scriptOutcomes).toHaveBeenCalledWith([{ tabTitle: '7-Dev' }])
+    expect(storedTicket(store).agentRun).toMatchObject(run)
+    expect(store.notice).toBe(notice)
+  })
 })
 
 describe('#380 headless ticket scripts', () => {
@@ -146,6 +212,16 @@ describe('#380 headless ticket scripts', () => {
     expect(storedTicket(store).laneId).toBe('dev')
   })
 
+  it('records why a script could not start', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithDevLane('dev', { agentRunner: 'script' })
+    api.runLaneScript.mockRejectedValue(new Error('script not found'))
+    await store.runTicketScript(PROJECT_PATH, storedTicket(store), 'dev')
+    expect(storedTicket(store).agentRun).toMatchObject({ status: 'failed', output: 'script not found' })
+    expect(store.error).toBe('script not found')
+    expect(store.agentRunning['ticket-1']).toBe(false)
+  })
+
   it('stops a running script by its run id', async () => {
     const store = useProjectsStore()
     const run: TicketAgentRun = { at: '2026-01-01T00:00:00.000Z', laneId: 'dev', output: '', status: 'running', mode: 'headless', runner: 'script', runId: RUN_ID }
@@ -159,13 +235,9 @@ describe('#380 headless ticket scripts', () => {
 })
 
 describe('#380 what a launch hands to the main process', () => {
-  const lane = (fields: Partial<SwimLane>): SwimLane => ({ id: 'dev', name: 'Dev', agentPrompt: '', agentFilePath: '', ...fields })
+  const lane: SwimLane = { id: 'dev', name: 'Dev', agentPrompt: '', agentFilePath: '' }
 
   it('sends nothing for a lane without scripts', () => {
-    expect(scriptLaunchOf('dev', laneLaunchPlan(lane({}), 1), [])).toBeUndefined()
-  })
-
-  it('blocks a lane where nothing runs', () => {
-    expect(laneLaunchPlan(lane({ agentRunner: 'none', orchestratorRunner: 'none' }), 1).blockedReason).toBe(NOTHING_RUNS_REASON)
+    expect(scriptLaunchOf('dev', laneLaunchPlan(lane, 1), [])).toBeUndefined()
   })
 })
