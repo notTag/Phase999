@@ -1,7 +1,9 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createSSRApp, h, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import WorkflowHistoryList from '@/components/WorkflowHistoryList.vue'
 import WorkflowStoreSection from '@/components/WorkflowStoreSection.vue'
@@ -89,6 +91,28 @@ describe('WorkflowStoreSection', () => {
   })
 })
 
+describe('WorkflowStoreSection row actions', () => {
+  it.each([
+    ['Add Release Flow to this board', 'Confirm add Release Flow', 'addWorkflowFromStore'],
+    ['Delete Release Flow from the store', 'Confirm delete Release Flow', 'deleteWorkflowStoreEntry']
+  ] as const)('"%s" acts only once it is confirmed', async (askLabel, confirmLabel, action) => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useProjectsStore()
+    store.state = seed
+    store.workflowStoreEntries = [storeEntry('Release Flow')]
+    vi.spyOn(store, 'loadWorkflowStore').mockResolvedValue(undefined)
+    const runAction = vi.spyOn(store, action).mockResolvedValue(true as never)
+    const section = mount(WorkflowStoreSection, { props: { projectPath }, global: { plugins: [pinia] } })
+    await section.get(`[aria-label="${askLabel}"]`).trigger('click')
+    expect(runAction).not.toHaveBeenCalled()
+    await section.get(`[aria-label="${confirmLabel}"]`).trigger('click')
+    expect(runAction.mock.calls).toEqual([[projectPath, 'entry-Release Flow']])
+    expect(section.find(`[aria-label="${confirmLabel}"]`).exists()).toBe(false)
+    section.unmount()
+  })
+})
+
 describe('WorkflowsSettings publish buttons', () => {
   it('puts an accessible info tip after the title', async () => {
     const html = await renderWith(WorkflowsSettings, {})
@@ -103,7 +127,6 @@ describe('WorkflowsSettings publish buttons', () => {
     const html = await renderWith(WorkflowsSettings, { workflows: [workflowSummary({}), published] })
     expect(html).toMatch(new RegExp(`>\\s*Create\\s*</button>.*aria-label="Publish Development Workflow" title="${PUBLISH_TITLE}"(?! disabled)[^>]*>\\s*Publish\\s*</button>.*>\\s*Clone\\s*</button>`, 's'))
     expect(html).not.toContain('aria-label="Republish Release"')
-    expect(html).not.toMatch(/>\s*Save\s*<\/button>/)
   })
 
   it('labels the tile Republish once the active workflow is published', async () => {

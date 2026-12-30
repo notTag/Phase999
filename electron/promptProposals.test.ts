@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MAX_PROPOSAL_BYTES } from '../src/shared/promptProposals.js'
 import { readPromptProposals } from './promptProposals.js'
@@ -77,10 +77,21 @@ describe('reading prompt proposals from git', () => {
     expect(await readPromptProposals(repositoryPath)).toMatchObject([{ text: null }])
   })
 
-  it('finds nothing, without an error, when there is no folder, no commit or no git', async () => {
+  it('finds nothing, without an error, when there is no folder or no commit', async () => {
     expect(await readPromptProposals(repositoryPath)).toEqual([])
     commitAll()
     expect(await readPromptProposals(repositoryPath)).toEqual([])
-    expect(await readPromptProposals(scratch)).toEqual([])
+  })
+
+  it('finds nothing in a folder without git, even when the temp folder is inside a checkout', async () => {
+    vi.stubEnv('GIT_CEILING_DIRECTORIES', realpathSync(tmpdir()))
+    vi.resetModules()
+    const isolated = await import('./promptProposals.js')
+    try {
+      expect(() => git(scratch, 'rev-parse', '--show-toplevel')).toThrow('not a git repository')
+      expect(await isolated.readPromptProposals(scratch)).toEqual([])
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

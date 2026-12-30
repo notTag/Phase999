@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest'
-import { hideThenFocusNeighbour } from './useFloatingMenu'
+import { mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, ref } from 'vue'
+import { hideThenFocusNeighbour, useFloatingMenu, type MenuPoint } from './useFloatingMenu'
 
 const heading = (id: string, focusable: boolean) => {
   const element = document.createElement('header')
@@ -37,5 +39,53 @@ describe('hideThenFocusNeighbour', () => {
     await hideThenFocusNeighbour(headings, isHeading('done'), removeHeading('done'))
 
     expect(document.activeElement).toBe(todo)
+  })
+})
+
+describe('useFloatingMenu', () => {
+  const MENU_WIDTH = 200
+  const MENU_HEIGHT = 100
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const openMenuAt = (position: MenuPoint) => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(MENU_WIDTH)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(MENU_HEIGHT)
+    const close = vi.fn()
+    let placement = ref(position)
+    const Menu = defineComponent({
+      setup() {
+        const menuElement = ref<HTMLElement | null>(null)
+        placement = useFloatingMenu(menuElement, position, close)
+        return () => h('div', { ref: menuElement })
+      }
+    })
+    const menu = mount(Menu)
+    return { menu, close, placement }
+  }
+
+  it.each([
+    ['stays where it was opened when it fits', () => ({ x: 50, y: 60 }), () => ({ x: 50, y: 60 })],
+    [
+      'moves inside from the bottom right corner',
+      () => ({ x: window.innerWidth - 1, y: window.innerHeight - 1 }),
+      () => ({ x: window.innerWidth - 208, y: window.innerHeight - 108 })
+    ],
+    ['moves inside from the top left corner', () => ({ x: 0, y: 0 }), () => ({ x: 8, y: 8 })]
+  ])('%s', (_case, openedAt, shownAt) => {
+    const { menu, placement } = openMenuAt(openedAt())
+    expect(placement.value).toEqual(shownAt())
+    menu.unmount()
+  })
+
+  it('closes when the window is resized, until the menu is gone', () => {
+    const { menu, close } = openMenuAt({ x: 50, y: 60 })
+    window.dispatchEvent(new Event('resize'))
+    expect(close).toHaveBeenCalledTimes(1)
+    menu.unmount()
+    window.dispatchEvent(new Event('resize'))
+    expect(close).toHaveBeenCalledTimes(1)
   })
 })
