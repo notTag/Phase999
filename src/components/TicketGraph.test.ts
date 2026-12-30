@@ -2,7 +2,7 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
-import { orchestratorPromptContext, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
+import type { SwimLane } from '@/shared/projectTypes'
 import TicketGraph from './TicketGraph.vue'
 
 const emptyBoard = { lanes: [], tickets: [] }
@@ -13,9 +13,7 @@ vi.mock('@/components/board/boardContext', () => ({
   useBoardContext: () => ({
     board: computed(() => emptyBoard),
     activeWorkflowLockedReason: lockedReason,
-    autoRunTerminal: () => ({ id: 'terminal', label: 'Terminal' }),
-    orchestratorContextFor: (terminal: { id: string; label: string }) =>
-      orchestratorPromptContext(emptyBoard as ProjectBoard, '/project', terminal, appDefaultPrompt, { databasePath: '/project.sqlite' })
+    appDefaultOrchestratorPromptFor: () => appDefaultPrompt
   })
 }))
 

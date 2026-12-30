@@ -8,6 +8,7 @@ import TicketModal from './TicketModal.vue'
 import { formatDateTime } from './boardFormat'
 import { NO_NEIGHBOURS } from './neighbourIds'
 import { phase999Api } from '@/services/phase999Api'
+import { ticketModalSectionsOpen } from '@/modalWidth'
 
 const updateTicket = vi.fn(async () => undefined)
 const preferences = ref({ hiddenModalFields: [] as string[] })
@@ -463,7 +464,62 @@ describe('TicketModal sections', () => {
     expect(modal.findComponent({ name: 'NextLaneRulesTable' }).exists()).toBe(true)
   })
 
-  describe('When it\'s done hint', () => {
+  describe('Next Lane rules section (#447)', () => {
+    const AGENT_FIELDS = ['agent', 'model', 'machine', 'waitsFor', 'lastAgentRun']
+    const mountSections = () =>
+      shallowMount(TicketModal, {
+        props: { ticket: ticketWith(false), boardView: 'lanes', neighbours: NO_NEIGHBOURS },
+        global: { stubs: { NextLaneRulesTable: false } }
+      })
+    const sectionTitled = (modal: ReturnType<typeof mountSections>, title: string) =>
+      modal.findAll('details').find((section) => section.get('summary').text().startsWith(title))
+
+    afterEach(() => {
+      ticketModalSectionsOpen.nextLane = true
+    })
+
+    it('follows Agent completion, with the tip in its header', () => {
+      const modal = mountSections()
+      const titles = modal.findAll('summary').map((summary) => summary.text())
+      expect(titles.indexOf('Next Lane rules')).toBe(titles.indexOf('Agent completion') + 1)
+      const tip = sectionTitled(modal, 'Next Lane rules')!.get('summary').getComponent({ name: 'InfoTip' })
+      expect(tip.props('text')).toContain('One rule with no text = always go there.')
+    })
+
+    it('shows its title once and no "When it\'s done" caption', () => {
+      const modalText = mountSections().text()
+      expect(modalText.split('Next Lane rules')).toHaveLength(2)
+      expect(modalText).not.toContain("When it's done")
+    })
+
+    it('is open by default and closes apart from Agent completion, for every ticket', async () => {
+      const modal = mountSections()
+      const section = sectionTitled(modal, 'Next Lane rules')!
+      const details = section.element as HTMLDetailsElement
+      expect(details.open).toBe(true)
+      details.open = false
+      await section.trigger('toggle')
+      const reopened = mountSections()
+      expect((sectionTitled(reopened, 'Next Lane rules')!.element as HTMLDetailsElement).open).toBe(false)
+      expect((sectionTitled(reopened, 'Agent completion')!.element as HTMLDetailsElement).open).toBe(true)
+    })
+
+    it('goes away with the Next Lane field', () => {
+      preferences.value = { hiddenModalFields: ['nextLane'] }
+      const modal = mountSections()
+      expect(sectionTitled(modal, 'Next Lane rules')).toBeUndefined()
+      expect(sectionTitled(modal, 'Agent completion')).toBeDefined()
+    })
+
+    it('stays when every Agent completion field is hidden and that section goes away', () => {
+      preferences.value = { hiddenModalFields: AGENT_FIELDS }
+      const modal = mountSections()
+      expect(sectionTitled(modal, 'Agent completion')).toBeUndefined()
+      expect(sectionTitled(modal, 'Next Lane rules')).toBeDefined()
+    })
+  })
+
+  describe('Full auto hint', () => {
     const routedWith = (fullAuto: boolean) =>
       ({ ...ticketWith(fullAuto), nextLaneRules: [{ rule: '', laneId: 'qa' }] }) as Ticket
     const hintOf = (ticket: Ticket) => mountTicket(ticket).find('.next-lane-hint')

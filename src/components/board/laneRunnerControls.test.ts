@@ -7,7 +7,6 @@ import { computed, ref } from 'vue'
 import type { AutoRunChoice } from '@/shared/autoRun'
 import {
   activeWorkflow,
-  orchestratorPromptContext,
   workflowLockedReason,
   type LaneRunner,
   type ProjectBoard,
@@ -50,8 +49,7 @@ vi.mock('./boardContext', () => ({
     nextLaneOptionsFor: () => [],
     autoRunTerminal: () => ({ id: 'ghostty', label: 'Ghostty' }),
     autoRunAgent: () => claude,
-    orchestratorContextFor: (terminal: { id: string; label: string }) =>
-      orchestratorPromptContext(emptyBoard, '/project', terminal, 'Watch {{tickets}} {{ticket_numbers}}', { databasePath: '/db.sqlite' })
+    appDefaultOrchestratorPromptFor: () => 'Watch {{tickets}} {{ticket_numbers}}'
   })
 }))
 

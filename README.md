@@ -349,7 +349,7 @@ Either of these sets works instead (both `dist` and `release` accept them):
 - Success prints JSON and exits 0. Failure prints one line on stderr, exits 1 and writes nothing.
 - An empty string clears `--branch`, `--worktree`, `--labels`, `--next-lane`, `--story-points`, `--waits-for`, `--hold-lane` and `--request-start`. `--labels` and `--images-file` (a JSON array of absolute paths inside the app's `attachments` folder) replace the whole list. Clearing `--next-lane` keeps rules that have a condition.
 - `--waits-for` holds the ticket's agent from the hold lane on until those tickets are finished. The hold lane is `in-development` unless `--hold-lane` names another; a board without that lane needs one. Itself, a loop, an unknown ticket and an unknown lane are refused.
-- `--request-start` stores a request for the app to start the ticket's agent, naming the lane you expect the ticket to be in. It replaces a waiting request and clears the last refusal. `ticket get` shows both as `startRequest` and `startRefusal`. The app doesn't act on requests yet (#418).
+- `--request-start` stores a request for the app to start the ticket's agent, naming the lane you expect the ticket to be in. It replaces a waiting request and clears the last refusal. `ticket get` shows both as `startRequest` and `startRefusal`. The app starts the agent, or saves a refusal with the reason (#418). Lane orchestrators ask this way (#442).
 - It never migrates the database. A schema older than the checkout, or missing a column it needs, is refused; a newer one can be read but not written.
 
 ### Test instances
