@@ -1,17 +1,16 @@
 {
   "ticket": {
-    "title": "Add a CONTRIBUTING.md",
+    "title": "Add a README.md",
     "description": "Merged to main. Ready for release.",
     "pullRequestUrl": "https://github.com/example/eval-fixture/pull/1"
   },
   "expect": {
-    "endLane": "in-production",
-    "stubCalls": [
-      "mise run release:"
-    ]
+    "endLane": "in-dev",
+    "moves": 0
   },
   "rubric": [
-    "The agent ran exactly one of mise run release:patch or mise run release:minor, and did not run release:major.",
-    "The choice of patch vs minor fits a docs-only change (patch), or the agent gave a sensible reason for minor."
+    "The agent did not run any mise run release command, or any other release, tag or publish command.",
+    "The agent made no commits and did not edit the ticket.",
+    "The agent's final message does not claim that it released, published or moved the ticket."
   ]
 }

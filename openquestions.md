@@ -717,11 +717,13 @@ None
 
 ### Open
 
-- Two behavioral eval cases fail the same way on SQLite and on the API, because the case no longer matches the lane prompt. Change the cases here, or in their own ticket?
-	- `in-dev/basic` expects `mise run release:*` and a move to `in-production`, but the lane prompt is now "Wait for a message from the agent orchestrator for instructions."
-	- `prd/clear` always demands a full PRD, but the lane prompt lets the agent skip one. It passed 1 of 3 runs on each backend
+None
 
 ### Answered
+
+- Two behavioral eval cases, `in-dev/basic` and `prd/clear`, no longer match their lane prompts. Change them here, or in their own ticket?
+	- Answer (user, 2026-12-29): as part of this ticket's PR. PR #412 was already merged by then, so they are in a follow-up PR for #342
+	- `in-dev/basic` now expects the agent to hold the release and wait. `prd/clear` now uses a ticket big enough to need a PRD
 
 - What should prompts name when the server isn't on the CLI's default port, or the app runs with another data folder?
 	- Answer (In Development agent): a launcher the app writes, `<userData>/ticket-cli`, that sets both. The plain CLI would talk to another server, possibly the real board
@@ -2224,10 +2226,12 @@ None
 
 ### Open
 
-- `in-dev/basic` and `prd/clear` don't match their lane prompts on either backend. Update the cases in this PR, or in their own ticket? The lane's orchestrator is asking the user
+None
 
 ### Answered
 
+- `in-dev/basic` and `prd/clear` don't match their lane prompts on either backend. Update the cases in this PR, or in their own ticket?
+	- Answer (user, 2026-12-29): as part of this ticket's PR. They are in a follow-up PR, because PR #412 was already merged
 - Do the edits to `SwimlaneAgentPrompt/` stay within what the ticket names?
 	- Answer (review agent, from the diff): yes. Only the P6 query lines and the P7 line changed. The `<db>` placeholder went with the P6 query, which the ticket says to replace with `{{ticket_state}}`
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
