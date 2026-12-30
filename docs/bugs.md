@@ -37,6 +37,7 @@
 - A run killed before its agent was sent offered Resume for a session that never existed. Fix: the session id is removed and the text says Run.
 - In the browser build, a running agent that lost its connection was listed as "Couldn't start". Fix: a lost connection counts as a failed run and keeps its session.
 - With worktrees off, the prompt of a waiting ticket named a branch nobody had made. This also affected terminal launches since #403. Fix: the queued branch goes into the prompt only with worktrees on.
+- The failed starts banner showed the ticket number twice for a worktree failure ("#7: #7: could not create worktree"), found in the running app, in terminal launches too. Fix: the banner drops the number the reason already starts with.
 - Tests: `src/stores/headlessStartQueue.test.ts`, `electron/preload.test.ts`
 
 ## #410 — Go to tab check review findings (2026-12-30, never released)

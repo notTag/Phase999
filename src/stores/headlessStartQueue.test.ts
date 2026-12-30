@@ -191,7 +191,7 @@ describe('headless Auto Run in the start queue (#436)', () => {
   })
 
   it('fails only the tickets that never started, in one banner', async () => {
-    api.prepareTicketWorktrees.mockRejectedValueOnce(new Error('could not create worktree'))
+    api.prepareTicketWorktrees.mockRejectedValueOnce(new Error('#1: could not create worktree'))
     const store = openStore(5)
     store.error = 'An earlier error'
     await autoRunHeadless(store)
@@ -202,7 +202,7 @@ describe('headless Auto Run in the start queue (#436)', () => {
     expect(failedStartsText(store.startFailures)).toBe(
       "Couldn't start 2 agents in In Development.\n#1: could not create worktree\n#2: Unknown agent"
     )
-    expect(ticketOf(store, 1).agentRun).toMatchObject({ status: 'failed', output: 'could not create worktree', sessionId: undefined })
+    expect(ticketOf(store, 1).agentRun).toMatchObject({ status: 'failed', output: '#1: could not create worktree', sessionId: undefined })
     expect(store.error).toBe('An earlier error')
   })
 
