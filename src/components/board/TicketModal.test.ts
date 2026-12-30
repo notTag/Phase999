@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import type { Ticket } from '@/shared/projectTypes'
 import TicketModal from './TicketModal.vue'
+import { formatDateTime } from './boardFormat'
 import { NO_NEIGHBOURS } from './neighbourIds'
 import { phase999Api } from '@/services/phase999Api'
 
@@ -350,13 +351,14 @@ describe('TicketModal header actions', () => {
   })
 
   it('shows a Go to tab failure inside the header, after its controls', async () => {
-    vi.spyOn(phase999Api, 'focusTerminalTab').mockResolvedValue('missing' as never)
+    vi.spyOn(phase999Api, 'focusTerminalTab').mockRejectedValue(new Error('macOS refused control of iTerm2'))
     const modal = mountTicket(ticketWithTab)
     const goToTab = modal.findAll('.is-actions button').find((button) => button.text() === '↗ Go to tab')
     await goToTab!.trigger('click')
     await flushPromises()
     const error = modal.get('.ticket-modal-actions-header > .go-to-tab-error:last-child')
-    expect(error.text()).toContain("Couldn't find that tab")
+    expect(error.text()).toContain('macOS refused control of iTerm2')
+    expect(goToTab!.attributes('aria-disabled')).toBe('false')
   })
 })
 
@@ -377,6 +379,14 @@ describe('TicketModal timestamps', () => {
     expect(lines[0].element.previousElementSibling?.matches('.ticket-delete')).toBe(true)
     expect(lines[0].text()).toMatch(/^Created .+ · Updated .+/)
     expect(modal.get('.ticket-modal-header').text()).not.toContain('Created')
+  })
+
+  it('shows Created with its time to the second, in the same format as Updated', () => {
+    const createdAt = '2026-12-05T13:42:17.000Z'
+    const updatedAt = '2026-12-06T09:05:38.000Z'
+    const [line] = timestampLines({ ...ticketWith(false), createdAt, updatedAt } as Ticket)
+    expect(line.text()).toBe(`Created ${formatDateTime(createdAt)} · Updated ${formatDateTime(updatedAt)}`)
+    expect(line.text()).toMatch(/^Created [^·]*\D17\b/)
   })
 
   it('omits Updated and its separator when the ticket has none', () => {

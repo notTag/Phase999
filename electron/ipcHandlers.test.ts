@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSeedState, UNASSIGNED_LANE_ID, type MachineSettings, type Phase999State, type SwimLane, type Ticket } from '../src/shared/projectTypes.js'
 import type { AutoRunLaunchResult } from '../src/shared/bridgeApi.js'
+import type { StartQueueEvent } from '../src/shared/startQueue.js'
 import { assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { run as runCommand } from './launchers.js'
 import { readMachineSettings } from './machines.js'
@@ -45,7 +47,9 @@ afterEach(() => {
 
 const reviewLane: SwimLane = { id: 'review', name: 'In Review', agentPrompt: 'Review it.', agentFilePath: '', autoRunModel: 'opus' }
 
-const setUp = async (sourceLanes: SwimLane[] = [reviewLane]) => {
+type HandlerDependencies = Parameters<typeof createIpcHandlers>[0]
+
+const setUp = async (sourceLanes: SwimLane[] = [reviewLane], startLimit: Pick<HandlerDependencies, 'agentStartLimit' | 'onAgentStartLimitChange'> = {}) => {
   const root = mkdtempSync(path.join(tmpdir(), 'ipc-handlers-test-'))
   createdRoots.push(root)
   const scanDirectory = path.join(root, 'Projects')
@@ -84,12 +88,13 @@ const setUp = async (sourceLanes: SwimLane[] = [reviewLane]) => {
     openPath: async () => '',
     trashItem: async () => undefined,
     listSshConfigHosts: () => ['box'],
-    commandRunners: { iterm2: openedTerminalTabs }
+    commandRunners: { iterm2: openedTerminalTabs },
+    ...startLimit
   })
   const callFrom = (storage: StateStorage, channel: keyof typeof handlers, payload?: unknown): Promise<any> =>
     Promise.resolve(handlers[channel](payload, { repository: storage } as unknown as CallContext))
   const call = (channel: keyof typeof handlers, payload?: unknown) => callFrom(repository, channel, payload)
-  return { call, callFrom, repository, sourcePath, targetPath, scanDirectory, userDataPath }
+  return { call, callFrom, handlers, repository, sourcePath, targetPath, scanDirectory, userDataPath }
 }
 
 const failNextSaveAfterPrompts = (fail: () => never) => {
@@ -117,11 +122,16 @@ describe('workflow-store:* handlers (#204)', () => {
     mkdirSync(path.dirname(laneFile(sourcePath, 'AgentPrompt.md')), { recursive: true })
     writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent', 'utf8')
     writeFileSync(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'), '# Review orchestrator', 'utf8')
+    const entry = await publishedWorkflow(call, sourcePath)
+    return { entry, workflowId: entry.workflowId }
+  }
+
+  const publishedWorkflow = async (call: Awaited<ReturnType<typeof setUp>>['call'], sourcePath: string) => {
     const cloned = await call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' }) as State
     const workflowId = reviewFlowOf(cloned, sourcePath)?.id ?? ''
     await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
     const [entry] = await call('workflow-store:list') as { id: string; laneCount: number }[]
-    return { entry, workflowId }
+    return { ...entry, workflowId }
   }
 
   const reviewFlowOf = (state: State, projectPath: string) =>
@@ -209,16 +219,56 @@ describe('workflow-store:* handlers (#204)', () => {
     const { entry } = await publishedReviewFlow(call, sourcePath)
     const lane = { id: 'own-review', name: 'In Review', agentPrompt: '', agentFilePath: '' }
     await call('lane:create', { projectPath: targetPath, lane })
-    writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'hand-written', 'utf8')
+    writeTargetPrompt(targetPath, 'hand-written')
 
     const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
 
     expect((await repository.lane(targetPath, 'own-review'))?.agentFilePath).toBe(laneFile(targetPath, 'AgentPrompt.md'))
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('hand-written')
-    expect(readFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('')
+    expect(existsSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'))).toBe(false)
 
     await call('workflow:activate', { projectPath: targetPath, workflowId: reviewFlowOf(added, targetPath)?.id })
     expect((await repository.lane(targetPath, 'review'))?.agentFilePath).toBe(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
+  })
+
+  it('writes only the prompt with text into a separate folder (#401)', async () => {
+    const { call, repository, sourcePath, targetPath } = await setUp()
+    mkdirSync(path.dirname(laneFile(sourcePath, 'AgentPrompt.md')), { recursive: true })
+    writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent', 'utf8')
+    const entry = await publishedWorkflow(call, sourcePath)
+    writeTargetPrompt(targetPath, 'hand-written')
+
+    await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
+
+    expect(await addedReviewLane(repository, targetPath)).toMatchObject({
+      agentFilePath: reviewFlowCopy(targetPath, 'AgentPrompt.md'),
+      orchestratorFilePath: reviewFlowCopy(targetPath, 'AgentOrchestratorPrompt.md')
+    })
+    expect(readFileSync(reviewFlowCopy(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+    expect(existsSync(reviewFlowCopy(targetPath, 'AgentOrchestratorPrompt.md'))).toBe(false)
+  })
+
+  it('gives lanes with the same folder name and no prompts different paths and no folders (#401)', async () => {
+    const sameFolderLane = { ...reviewLane, id: 'review-2', name: 'in review' }
+    const { call, repository, sourcePath, targetPath } = await setUp([reviewLane, sameFolderLane])
+    const entry = await publishedWorkflow(call, sourcePath)
+    writeTargetPrompt(targetPath, 'hand-written')
+    writeFileSync(path.join(targetPath, 'SwimlaneAgentPrompt', 'probe'), '', 'utf8')
+    const isCaseInsensitive = existsSync(path.join(targetPath, 'SwimlaneAgentPrompt', 'PROBE'))
+    if (!isCaseInsensitive) {
+      const lowerCaseFolder = path.join(targetPath, 'SwimlaneAgentPrompt', 'in-review')
+      mkdirSync(lowerCaseFolder)
+      writeFileSync(path.join(lowerCaseFolder, 'AgentPrompt.md'), 'hand-written', 'utf8')
+    }
+
+    await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
+
+    const [workflow] = await repository.inactiveWorkflowLanes(targetPath)
+    const separateFolders = workflow.lanes.map((lane) => path.basename(path.dirname(lane.agentFilePath)))
+    expect(separateFolders).toEqual(['In-Review-Review-Flow', 'in-review-Review-Flow-2'])
+    for (const folder of separateFolders) {
+      expect(existsSync(path.join(targetPath, 'SwimlaneAgentPrompt', folder))).toBe(false)
+    }
   })
 
   it("skips a separate folder name that is another lane's default folder (#351)", async () => {
@@ -227,7 +277,6 @@ describe('workflow-store:* handlers (#204)', () => {
     writeTargetPrompt(targetPath, 'hand-written')
     const laneWithoutFiles = { id: 'no-files', name: 'In Review Review Flow', agentPrompt: '', agentFilePath: '' }
     await call('lane:create', { projectPath: targetPath, lane: laneWithoutFiles })
-    rmSync(path.dirname(reviewFlowCopy(targetPath, 'AgentPrompt.md')), { recursive: true, force: true })
     await call('lane:update', { projectPath: targetPath, laneId: 'no-files', patch: { agentFilePath: '', orchestratorFilePath: '' } })
 
     await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
@@ -767,15 +816,54 @@ describe('lane-store:* handlers (#146, #206)', () => {
 })
 
 describe('lane markdown files (#175)', () => {
-  it('gives a created lane empty default files and stores their paths', async () => {
+  it('stores the default paths of a created lane and writes no files (#401)', async () => {
     const { call, sourcePath } = await setUp()
     const lane = { id: 'qa', name: 'In Review', agentPrompt: '', agentFilePath: '' }
     const created = await call('lane:create', { projectPath: sourcePath, lane }) as { agentFilePath: string; orchestratorFilePath: string }
     expect(created.agentFilePath).toBe(laneFile(sourcePath, 'AgentPrompt.md'))
     expect(created.orchestratorFilePath).toBe(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'))
-    expect(readFileSync(created.agentFilePath, 'utf8')).toBe('')
-    expect(readFileSync(created.orchestratorFilePath, 'utf8')).toBe('')
+    expect(existsSync(path.join(sourcePath, 'SwimlaneAgentPrompt'))).toBe(false)
   })
+
+  it('leaves a git project clean when a lane is created, opened, renamed and deleted (#401)', async () => {
+    const { call, sourcePath } = await setUp()
+    execFileSync('git', ['init', '-q'], { cwd: sourcePath })
+    const gitStatus = () => execFileSync('git', ['status', '--porcelain'], { cwd: sourcePath, encoding: 'utf8' })
+    const lane = { id: 'qa', name: 'QA', agentPrompt: '', agentFilePath: '' }
+
+    await call('lane:create', { projectPath: sourcePath, lane })
+    expect(gitStatus()).toBe('')
+    await call('lane:ensure-markdown-files', { projectPath: sourcePath, laneId: 'review' })
+    expect(gitStatus()).toBe('')
+    await call('lane:update', { projectPath: sourcePath, laneId: 'qa', patch: { name: 'In QA' } })
+    await call('lane:ensure-markdown-files', { projectPath: sourcePath, laneId: 'qa' })
+    expect(gitStatus()).toBe('')
+    await call('lane:delete', { projectPath: sourcePath, laneId: 'qa' })
+    expect(gitStatus()).toBe('')
+  })
+
+  it.each(['agent', 'orchestrator'] as const)(
+    'reads an %s file added by hand at the stored path, also after a rename (#401)',
+    async (kind) => {
+      const { call, repository, sourcePath } = await setUp()
+      await call('lane:create', { projectPath: sourcePath, lane: { id: 'qa', name: 'QA', agentPrompt: '', agentFilePath: '' } })
+      const readContext = async () => {
+        const lane = await repository.lane(sourcePath, 'qa')
+        const filePath = kind === 'agent' ? lane?.agentFilePath : lane?.orchestratorFilePath
+        const context = await call('lane:read-markdown-context', { kind, projectPath: sourcePath, laneName: lane?.name, filePath })
+        return { filePath: filePath ?? '', context }
+      }
+      const { filePath, context: missingContext } = await readContext()
+      expect(missingContext).toBeNull()
+
+      mkdirSync(path.dirname(filePath), { recursive: true })
+      writeFileSync(filePath, 'By hand.', 'utf8')
+      expect((await readContext()).context).toEqual({ filePath, content: 'By hand.' })
+
+      await call('lane:update', { projectPath: sourcePath, laneId: 'qa', patch: { name: 'In QA' } })
+      expect((await readContext()).context).toEqual({ filePath, content: 'By hand.' })
+    }
+  )
 
   it('fills only empty fields of an existing lane and never overwrites a file', async () => {
     const { call, repository, sourcePath } = await setUp()
@@ -1674,6 +1762,30 @@ describe('lane scripts (#380)', () => {
     expect(await call('script:outcomes', { runs: [{ runId: RUN_ID }] })).toEqual([finish])
   })
 
+  it('counts a finished headless ticket script as up, so the next one gets its slot (#436)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const { repository, handlers, call, sourcePath } = await setUpScripts()
+    const turns: string[] = []
+    const caller = {
+      repository,
+      onStartQueueEvent: ({ ticketId }: StartQueueEvent) => void turns.push(ticketId),
+      onPageGone: () => () => undefined
+    } as unknown as CallContext
+    const runId = randomUUID()
+    const entries = ['t1', 't2', 't3', 't4'].map((ticketId) => ({ ticketId, laneId: 'review', scriptRunId: ticketId === 't1' ? runId : randomUUID() }))
+    await handlers['start-queue:join']({ entries }, caller)
+    await call('script:run', { projectPath: sourcePath, laneId: 'review', section: 'agent', runId, ticketIds: ['ticket-1'] })
+    for (const entry of entries.slice(0, 3)) await handlers['start-queue:report']({ ...entry, outcome: 'launched' }, caller)
+    expect(turns).toEqual(['t1', 't2', 't3'])
+    for (let check = 0; check < 30 && turns.length < 4; check += 1) {
+      vi.advanceTimersByTime(5_000)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    expect(turns).toEqual(['t1', 't2', 't3', 't4'])
+    vi.useRealTimers()
+    for (const entry of entries) await handlers['start-queue:report']({ ...entry, outcome: 'ended' }, caller)
+  })
+
   it('refuses a project outside the scan directories', async () => {
     const { call } = await setUpScripts()
     const outside = { projectPath: '/etc', laneId: 'review', section: 'agent', sections: ['agent'], runId: RUN_ID, ticketIds: ['ticket-1'] }
@@ -1687,5 +1799,62 @@ describe('lane scripts (#380)', () => {
     await expect(call('script:stop', { runId: 'x' })).rejects.toThrow('Invalid script run id.')
     await expect(call('script:outcomes', { runs: [{ tabTitle: 5 }] })).rejects.toThrow('Invalid script check.')
     await expect(call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { agentRunner: 'robot' } })).rejects.toThrow()
+  })
+})
+
+describe('start queue handlers (#403)', () => {
+  const entry = (ticketId: string) => ({ ticketId, laneId: 'review', sessionId: '3b241101-e2bb-4255-8caf-4136c566a962' })
+
+  it('gives turns to the window that joined and takes its reports', async () => {
+    const { repository, handlers } = await setUp()
+    const turns: string[] = []
+    const caller = {
+      repository,
+      onStartQueueEvent: ({ kind, ticketId }: StartQueueEvent) => void (kind === 'turn' && turns.push(ticketId)),
+      onPageGone: () => () => undefined
+    } as unknown as CallContext
+    const entries = ['t1', 't2', 't3', 't4', 't5'].map(entry)
+    expect(await handlers['start-queue:join']({ entries }, caller)).toMatchObject({ startingCount: 3 })
+    expect(await handlers['start-queue:leave'](entry('t4'), caller)).toBe('left')
+    await handlers['start-queue:report']({ ...entry('t1'), outcome: 'ended' }, caller)
+    expect([...new Set(turns)]).toEqual(['t1', 't2', 't3', 't5'])
+    for (const ticketId of ['t2', 't3', 't5']) await handlers['start-queue:report']({ ...entry(ticketId), outcome: 'ended' }, caller)
+  })
+
+  it('starts waiting tickets when the saved limit is raised (#435)', async () => {
+    let savedLimit = 1
+    let announceChange: () => void = () => undefined
+    const { repository, handlers } = await setUp([reviewLane], {
+      agentStartLimit: () => savedLimit,
+      onAgentStartLimitChange: (listener) => void (announceChange = listener)
+    })
+    const turns: string[] = []
+    const caller = {
+      repository,
+      onStartQueueEvent: ({ ticketId }: StartQueueEvent) => void turns.push(ticketId),
+      onPageGone: () => () => undefined
+    } as unknown as CallContext
+    const entries = ['t1', 't2', 't3', 't4'].map(entry)
+    expect(await handlers['start-queue:join']({ entries }, caller)).toMatchObject({ startingCount: 1 })
+    savedLimit = 3
+    announceChange()
+    expect(turns).toEqual(['t1', 't2', 't3'])
+    for (const ticketId of ['t1', 't2', 't3', 't4']) await handlers['start-queue:report']({ ...entry(ticketId), outcome: 'ended' }, caller)
+  })
+
+  it.each([
+    ['start-queue:join', { entries: [] }, 'Invalid start queue entries.'],
+    ['start-queue:join', { entries: [{ ...entry('t1'), sessionId: '; rm -rf ~' }] }, 'Invalid start queue entries.'],
+    ['start-queue:join', { entries: [{ ticketId: 't1', laneId: 'review', scriptRunId: 'x' }] }, 'Invalid start queue entries.'],
+    ['start-queue:leave', { ticketId: 't1' }, 'Invalid start queue ticket.'],
+    ['start-queue:report', { ...entry('t1'), outcome: 'done' }, 'Invalid start report.']
+  ] as const)('%s refuses %j', async (channel, payload, message) => {
+    const { handlers, repository } = await setUp()
+    expect(() => handlers[channel](payload, { repository } as unknown as CallContext)).toThrow(message)
+  })
+
+  it('fetches only for a scanned project', async () => {
+    const { call, scanDirectory } = await setUp()
+    await expect(call('lane:fetch-origin', { projectPath: path.join(scanDirectory, 'elsewhere') })).rejects.toThrow()
   })
 })

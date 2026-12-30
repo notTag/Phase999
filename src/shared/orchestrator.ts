@@ -181,6 +181,7 @@ export interface OrchestratorPromptContext extends TicketTracker {
   standingAnswers?: string[]
   ticketsRunScripts?: boolean
   variables?: BoardVariable[]
+  launchedAt?: string
 }
 
 const THIS_MAC = 'this Mac'
@@ -317,12 +318,12 @@ const warpTabSection = (context: OrchestratorPromptContext, laneId: string): str
 
 const headlessSection = (context: OrchestratorPromptContext, laneId: string): string => {
   const runStatusQuery = watchedTicketsQuery(context, laneId, {
-    columns: "number, id, lane_id, json_extract(agent_run_json, '$.laneId'), json_extract(agent_run_json, '$.status')",
-    fields: 'number,id,laneId,agentRun.laneId,agentRun.status'
+    columns: "number, id, lane_id, json_extract(agent_run_json, '$.laneId'), json_extract(agent_run_json, '$.status'), json_extract(agent_run_json, '$.startedAt')",
+    fields: 'number,id,laneId,agentRun.laneId,agentRun.status,agentRun.startedAt'
   })
   return [
     'Headless run: there are no tabs. Each ticket agent runs in the background under the session name listed above, and SendMessage reaches it only while it runs.',
-    "A ticket's agent is running while its run's lane id is this lane and its status is running (number, ticket id, lane id, run lane id, run status):",
+    "A ticket's agent is running while its run's lane id is this lane and its status is running (number, ticket id, lane id, run lane id, run status, run start time):",
     runStatusQuery,
     'Wherever these instructions mention tabs: never close one, there are none.',
     '"Its tab is gone while it is still in this lane" means its run status is not running while it is still in this lane.',
@@ -636,16 +637,38 @@ const withTrackerNotice = (identityLines: string, context: OrchestratorPromptCon
 const ticketScriptsSection = (context: OrchestratorPromptContext, lane: SwimLane): string => {
   if (!context.ticketsRunScripts) return ''
   const resultQuery = watchedTicketsQuery(context, lane.id, {
-    columns: "number, id, lane_id, json_extract(agent_run_json, '$.status'), json_extract(agent_run_json, '$.exitCode')",
-    fields: 'number,id,laneId,agentRun.status,agentRun.exitCode'
+    columns: "number, id, lane_id, json_extract(agent_run_json, '$.status'), json_extract(agent_run_json, '$.exitCode'), json_extract(agent_run_json, '$.startedAt')",
+    fields: 'number,id,laneId,agentRun.status,agentRun.exitCode,agentRun.startedAt'
   })
   const resultSource = context.cliPath ? 'agentRun' : 'agent_run_json'
   return [
     "Ticket scripts (from the app; overrides what the prompt above says about this lane's ticket agents):",
     "This lane's tickets are run by scripts, not agents. The scripts send no messages and can't receive any, so never wait for one.",
-    `Read each result from ${resultSource} (number, ticket id, lane id, run status, exit code). The app records it within about a minute of the script ending: succeeded is exit code 0, failed is any other code, interrupted means it was stopped or its tab was closed.`,
+    `Read each result from ${resultSource} (number, ticket id, lane id, run status, exit code, run start time). The app records it within about a minute of the script ending: succeeded is exit code 0, failed is any other code, interrupted means it was stopped or its tab was closed.`,
     resultQuery,
     'Each script moves its own ticket. A succeeded run whose ticket is still in this lane was left there by the script: report it to the user.'
+  ].join('\n')
+}
+
+const STILL_WAITING_RULE =
+  'If a listed ticket is still waiting 15 minutes after the last listed ticket started, tell the user: it may have been taken out of the queue.'
+
+const headlessStartQueueSection = (launchedAt = 'this orchestrator did'): string =>
+  [
+    'Waiting to start (from the app; overrides what the prompt above says about a run that is missing):',
+    'The app starts agents a few at a time, so a ticket listed above may start later.',
+    `Until it starts, the run status query shows no run for it, or a run that started before ${launchedAt}, and its session can't be messaged. Report it as "waiting to start". It is not a dead agent and doesn't need the user.`,
+    STILL_WAITING_RULE
+  ].join('\n')
+
+const startQueueSection = ({ terminalId, launchedAt }: OrchestratorPromptContext): string => {
+  if (terminalId === HEADLESS_AUTO_RUN_ID) return headlessStartQueueSection(launchedAt)
+  const otherRun = terminalId === 'warp' ? 'another session id' : 'another tab title'
+  return [
+    'Waiting to start (from the app; overrides what the prompt above says about a missing tab):',
+    'The app starts agents a few at a time, so a ticket listed above may start later.',
+    `Until it starts, the ticket query leaves it out, shows no run for it, or shows a run with ${otherRun} than the one listed. Report it as "waiting to start". Its missing tab is not a dead agent and doesn't need the user.`,
+    STILL_WAITING_RULE
   ].join('\n')
 }
 
@@ -661,7 +684,7 @@ export const orchestratorPrompt = (
   const prompt = [identity, filledPrompt].join('\n\n')
   const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts, context.variables)
   const promptWithFile = withAdditionalContext(prompt, filledOrchestratorFileContext)
-  const sections = [promptWithFile, ticketScriptsSection(context, lane), filledStandingAnswersSection(context.standingAnswers, context.variables)]
+  const sections = [promptWithFile, ticketScriptsSection(context, lane), startQueueSection(context), filledStandingAnswersSection(context.standingAnswers, context.variables)]
   return sections.filter(Boolean).join('\n\n')
 }
 

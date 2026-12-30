@@ -454,7 +454,6 @@ const renderMarkdown = (markdown: string | null) => {
     <span class="titlebar-title">Phase999</span>
     <div class="titlebar-actions">
       <OfflineBadge />
-      <MetricsPanel :project-paths="metricsProjectPaths" scope="dashboard" />
       <Teleport :to="TITLEBAR_OVERFLOW_MENU" :disabled="!titlebarActionsCollapsed" defer>
         <OpenInPicker />
         <ThemePicker />
@@ -497,7 +496,11 @@ const renderMarkdown = (markdown: string | null) => {
     </div>
   </header>
 
-  <UiSettingsPanel v-if="uiDemoPanelOpen" />
+  <UiSettingsPanel v-if="uiDemoPanelOpen">
+    <template #metrics>
+      <MetricsPanel :project-paths="metricsProjectPaths" scope="dashboard" />
+    </template>
+  </UiSettingsPanel>
 
   <main class="app-shell">
     <section v-if="showDirs" class="scan-paths">

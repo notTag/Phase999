@@ -39,7 +39,7 @@ describe('UiSettingsPanel', () => {
     await board.get('[aria-label="Button radius value"]').setValue('12')
     board.unmount()
 
-    const dashboard = mountPanel()
+    const dashboard = mountPanel({ metrics: '<p>metrics</p>' })
     expect(uiDemoValues.buttonRadius).toBe(12)
     await dashboard.get('.ui-demo-body button.secondary').trigger('click')
     const stored = JSON.parse(localStorage.getItem('phase999-ui-demo') ?? '{}')
@@ -61,6 +61,30 @@ describe('UiSettingsPanel', () => {
     expect(groupHeadings(wrapper)).toEqual(['Board Settings', 'UI Settings', 'App Settings'])
     expect(selectedItem(wrapper)).toContain('Metrics')
     expect(wrapper.find('.metrics-slot').exists()).toBe(true)
+  })
+
+  it('shows only Metrics under Dashboard Settings and app-wide knobs when metrics is the only slot', async () => {
+    selectedSettingsSection.value = 'metrics'
+    const wrapper = mountPanel({ metrics: '<p class="metrics-slot">metrics</p>' })
+    const dashboardGroup = wrapper.get('[aria-labelledby="settings-group-dashboard"]')
+
+    expect(groupHeadings(wrapper)).toEqual(['Dashboard Settings', 'UI Settings', 'App Settings'])
+    expect(dashboardGroup.findAll('button')).toHaveLength(1)
+    expect(selectedItem(wrapper)).toContain('Metrics')
+    expect(wrapper.find('.metrics-slot').exists()).toBe(true)
+
+    selectedSettingsSection.value = 'ui'
+    await flushPromises()
+    expect(controlLabels(wrapper)).toEqual(['Modal radius', 'Button radius', 'Modal opacity %'])
+    expect(wrapper.find('.metrics-slot').exists()).toBe(false)
+  })
+
+  it('falls back to UI Settings on the Dashboard and keeps a board-only selection for the board', () => {
+    selectedSettingsSection.value = 'workflows'
+    const wrapper = mountPanel({ metrics: '<p>metrics</p>' })
+
+    expect(selectedItem(wrapper)).toContain('UI Settings')
+    expect(selectedSettingsSection.value).toBe('workflows')
   })
 
   it('reopens at a stored size that exactly fits the window minus the margin', async () => {

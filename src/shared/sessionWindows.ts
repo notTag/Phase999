@@ -36,6 +36,18 @@ export const openWindowHint = (terminal: Pick<OpenInTarget, 'id' | 'label'>): st
   return `${terminal.label} can't add tabs to a window that's already open, so this covers only sessions opened by this run.`
 }
 
+export const queuedTicketWindow = (
+  terminal: Pick<OpenInTarget, 'id' | 'label'>,
+  ticketRunner: string
+): { isSeparate: boolean; hint: string } | undefined => {
+  if (terminal.id === 'ghostty') return undefined
+  if (terminal.id === 'warp') {
+    return { isSeparate: false, hint: `Warp adds each ticket ${ticketRunner}'s tab to whichever of its windows is focused.` }
+  }
+  const hint = `${terminal.label} can't add tabs to a window that's already open, so each ticket ${ticketRunner} opens in its own window.`
+  return { isSeparate: true, hint }
+}
+
 export type SessionWindow = 'orchestrator' | 'lead' | 'ticket'
 
 export interface SessionWindowGroup {
