@@ -2232,3 +2232,31 @@ None
 	- Answer (review agent, from the diff): yes. Only the P6 query lines and the P7 line changed. The `<db>` placeholder went with the P6 query, which the ticket says to replace with `{{ticket_state}}`
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
 	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac
+
+## Ticket #418, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Do #389, #345 or #403 already cover this?
+	- Answer (Idea agent, from the code and those tickets): no. #389 flags a missed launch but the user still presses Start, #345 is about releases, #403 only limits launches
+- May an orchestrator start a ticket that has Full auto off?
+	- Answer (Idea agent, from "the same checks as Auto Run"): yes. Auto Run by hand works on those tickets too
+- Does "no release" also bar starting a ticket's agent in the Release lane?
+	- Answer (Idea agent): no. Only the release flow is barred
+
+## Ticket #418, Ticket Points lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Can #418 be broken down?
+	- Answer (Ticket Points agent, from the code): yes. #441 stores the request (3 points), #418 acts on it (3), #442 tells orchestrators about it (2). Each waits for the one before it
+- Does #403's queue change this ticket?
+	- Answer (Ticket Points agent, from `main`): #403 has merged and `startLaneAgent` already goes through its queue. A ticket waiting to start needs its own refusal reason
