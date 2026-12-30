@@ -11231,3 +11231,19 @@ SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## Ticket #453, Merge Request Review lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `6c49b342-7c56-407e-b1b8-13c865c580e0`. The backup, the updates and the checks after them ran after this entry was committed.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=453;  -- again just before the merge
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT number, pull_request_url, pull_request_state, version, substr(title,1,60) FROM tickets WHERE project_path='<repo>' AND number IN (453,450,417,86);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/Phase999/pull/440', updated_at='<now>' WHERE id='<ticket>' RETURNING number, pull_request_url;
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;  -- after each update
+```
+
+`bun run test-app` copied the live database for the test app. In that copy (deleted), the app created one ticket on the throwaway board, edited it, put it back with Cancel and moved it to another lane.

@@ -100,7 +100,6 @@ describe('TicketModal Full auto', () => {
     expect(modal.get('.full-auto-toggle').classes()).not.toContain('is-overridden')
     expect(modal.find('.next-lane-hint').exists()).toBe(false)
   })
-
 })
 
 describe('#438 TicketModal story points', () => {
