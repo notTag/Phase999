@@ -59,6 +59,7 @@ describe('prompts on the API (#342)', () => {
   it('leaves the notice out for a ticket agent on an SSH machine', () => {
     const prompt = ticketAgentPrompt(ticket, lane(), { projectPath: PROJECT, lanes, cliPath: CLI, remoteHost: 'vps' })
     expect(prompt).not.toContain('Ticket tracker:')
+    expect(prompt).not.toContain(CLI)
     expect(prompt).not.toContain(shellQuote(CLI))
   })
 
@@ -141,6 +142,7 @@ describe('prompts on the API (#342)', () => {
     expect(leadPrompt).toContain('Read <ticket DB not reachable from vps>')
     for (const prompt of [lanePrompt, leadPrompt]) {
       expect(prompt).not.toContain(NOTICE)
+      expect(prompt).not.toContain(CLI)
       expect(prompt).not.toContain(shellQuote(CLI))
     }
   })

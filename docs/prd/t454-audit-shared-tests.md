@@ -111,6 +111,6 @@ As on the ticket.
 - No speed target: the files take about 10s, most of it loading
 - Weak tests and missing cases were found by breaking each condition in the source one at a time, in a scratch copy, and running the 40 files. Breaks that change nothing a user or agent could see got no test
 - `orchestrator.test.ts` now freezes the hash of all four default prompt versions. V3 and V4 shipped without one, so a change to them went unnoticed
-- `ticketTracker.test.ts` looked for the CLI path unquoted, which a prompt never contains. It now looks for the quoted path, so a leak to an SSH machine fails the test
+- `ticketTracker.test.ts` looked only for the unquoted CLI path, which prompts don't contain today. It now looks for both the quoted and unquoted path, so either leaking to an SSH machine fails the test
 - `isGithubUnreachableError` in `githubErrorMessage` has no test of its own: the wrapper is stripped to the same "Offline Mode" text without it
 - `webBridge.ts` had no test through any caller, so it got its own file. `openInTargets.ts` got one for the terminal fallback. `startQueue.ts`, `apiKeys.ts` and `bridgeApi.ts` hold only types and constants, and `orchestrator.test.ts` covers `orchestratorDefaultPrompts.ts`

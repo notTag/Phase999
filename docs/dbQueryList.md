@@ -11119,6 +11119,7 @@ SELECT number, lane_id, title, instr(description,'- Points:'), substr(descriptio
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET description=replace(replace(replace(description, '<old points line>', '<new points line>'), '<old why line>', '<new why line>'), '<old split line>', '<new split line>'), updated_at='<now>' WHERE id='<ticket>' AND updated_at='<value read>' RETURNING number, typeof(description), substr(description, instr(description,'## Estimate'), 900);
 PRAGMA integrity_check;
+```
 
 ## Ticket #452, Ticket Points lane, 2026-12-30
 
