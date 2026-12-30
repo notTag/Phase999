@@ -29,6 +29,7 @@
 - Auto Run refuses a busy lane without a word: `autoRunLane` returns `false` while the lane is launching, so every caller has to check first (#392 review: Run ended a wait without starting an agent; #403 review: ▶ Run took a ticket out of the start queue without starting it). Mitigation: #437, one refusal inside the launch that says why.
 - A run is told apart by a field that changes while it is still the same run, or read before its launch is saved (#410 review: `at` is rewritten when a run ends, and the run is saved before its tab opens). Mitigation: compare `startedAt` and `sessionId`, as `isSameRun` does, and wait for `launchedAt` before judging the tab. No ticket needed: #410 was the only new caller.
 - An argument added to one bridge is dropped by the other, and nothing complains: TypeScript accepts a function that takes fewer parameters, and store tests mock the API above both bridges (#436 review: the desktop app fetched origin for every queued ticket). Mitigation: `electron/preload.test.ts` compares the argument counts of both bridges. No ticket needed.
+- A held key acts on the control that focus lands on next (#425: a held Enter on Accept and Dismiss, #440 review: closing a lane's settings with a held Enter would have opened them again). Mitigation: `ignoreHeldKey` on any button that receives focus from code. #459 covers the Open Tab dialog's openers, which lack it.
 
 ## #442 — Start request prompt review findings (2026-12-30, never released)
 
@@ -362,3 +363,8 @@
 - Cause: filling in a lane's default prompt paths also created the folder and both files. Adding a published workflow wrote both files into a separate folder even when a prompt was empty.
 - Fix: only the paths are saved. A separate folder gets only the prompts with text, and names chosen in the same write are reserved so two lanes never share one.
 - Tests: `electron/ipcHandlers.test.ts`
+
+## #440 — Lane prompt change marker review finding (2026-12-30, never released)
+
+- Closing a lane's settings with a held Enter would have opened them again: focus goes to that lane's ⚙ on close, and the next key repeat pressed it. Fix: ⚙ ignores a held key.
+- Tests: `src/components/board/lanePromptMarker.test.ts`

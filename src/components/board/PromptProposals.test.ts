@@ -1,18 +1,18 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { createDefaultBoardPreferences, type BoardPreferences, type SwimLane } from '@/shared/projectTypes'
 import type { PromptProposalFile } from '@/shared/promptProposals'
+import { usePromptProposalsStore } from '@/stores/promptProposals'
 import PromptProposals from './PromptProposals.vue'
 
-const readFiles = vi.hoisted(() => vi.fn())
 const preferences = ref<BoardPreferences>(createDefaultBoardPreferences())
 const savePreferences = vi.fn(async (next: BoardPreferences) => {
   preferences.value = next
   return true
 })
-vi.mock('@/services/phase999Api', () => ({ phase999Api: { promptProposals: readFiles } }))
 vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
     projectPath: ref('/project'),
@@ -41,7 +41,7 @@ const savePrompt = vi.fn(async (kind: 'agent' | 'orchestrator', prompt: string) 
 let shownPrompts = { agent: '', orchestrator: '' }
 let wrapper: VueWrapper
 const mountWith = async (files: PromptProposalFile[], options: { agent?: string; orchestrator?: string; lane?: SwimLane; lockedReason?: string } = {}) => {
-  readFiles.mockResolvedValue(files)
+  usePromptProposalsStore().filesByProject['/project'] = files
   const { agent = 'old\nsecond', orchestrator = 'old', lane = reviewLane, lockedReason } = options
   shownPrompts = { agent, orchestrator }
   wrapper = mount(PromptProposals, {
@@ -69,6 +69,7 @@ const resultText = () => wrapper.find('[role="status"]').text()
 const stateLabels = () => wrapper.findAll('.prompt-change-heading > span').map((label) => label.text())
 
 beforeEach(() => {
+  setActivePinia(createPinia())
   preferences.value = createDefaultBoardPreferences()
   savePreferences.mockClear()
   savePrompt.mockClear()
@@ -76,16 +77,10 @@ beforeEach(() => {
 afterEach(() => wrapper.unmount())
 
 describe('PromptProposals', () => {
-  it('renders nothing without files, and when they cannot be read', async () => {
+  it("renders nothing without files, and ignores another project's", async () => {
+    usePromptProposalsStore().filesByProject['/other'] = [proposalFile(ONE)]
     await mountWith([])
     expect(wrapper.find('.prompt-proposals').exists()).toBe(false)
-    wrapper.unmount()
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    readFiles.mockRejectedValueOnce(new Error('no git'))
-    wrapper = mount(PromptProposals, { props: { lane: reviewLane, prompts: { agent: '', orchestrator: '' }, savePrompt } })
-    await flushPromises()
-    expect(wrapper.find('.prompt-proposals').exists()).toBe(false)
-    warn.mockRestore()
   })
 
   it('shows the diff as plain text with signs and spoken words, and writes nothing by itself', async () => {

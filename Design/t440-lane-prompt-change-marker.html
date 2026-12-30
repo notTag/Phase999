@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<!-- #440: marker on a lane's ⚙ button while a prompt change is waiting, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#440 Lane prompt change marker</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS: board.css, after .lane-heading .open-tab-glyph */
+  .lane-heading .icon-button:has(.lane-prompt-marker) { position: relative; }
+  .lane-heading .icon-button .lane-prompt-marker {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 16px;
+    height: 16px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    color: var(--color-text);
+    background: var(--color-surface);
+  }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1180px; padding: 24px; }
+  .frames { display: grid; gap: 28px; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #657b83; }
+  .stage { outline: 1px solid var(--color-border); background: var(--color-surface); }
+  .lanes { display: flex; align-items: flex-start; gap: 12px; padding: 16px; }
+  .lanes .lane { box-sizing: border-box; }
+  .lanes .ticket { display: block; }
+  .zoom { zoom: 2.5; }
+  .forced-focus { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .tooltip { align-self: center; padding: 3px 8px; border: 1px solid var(--color-border); font-size: 12px; background: var(--color-surface); color: var(--color-text); }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const AUTO_RUN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5v13a1 1 0 0 0 1.55.83L13 13.2V18.5a1 1 0 0 0 1.55.83l9-6.5a1 1 0 0 0 0-1.66l-9-6.5A1 1 0 0 0 13 5.5v5.3L4.55 4.67A1 1 0 0 0 3 5.5z"/></svg>'
+  const MARKER = '<svg class="lane-prompt-marker" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M7 2v6M4 5h6M4 11h6"/></svg>'
+  const WAITING_TOOLTIP = 'Lane settings: a prompt change is waiting'
+
+  const settingsButton = ({ name, waiting, focused }) => {
+    const title = waiting ? WAITING_TOOLTIP : 'Lane settings'
+    const label = `Lane settings for ${name}${waiting ? ', a prompt change is waiting' : ''}`
+    return `<button class="icon-button${focused ? ' forced-focus' : ''}" title="${title}" aria-label="${label}">⚙${waiting ? MARKER : ''}</button>`
+  }
+  const lane = ({ name, count, unseen, width = 272, unassigned, cards = [], ...settings }) => `<section class="lane${unassigned ? ' lane-unassigned' : ''}" style="width:${width}px">
+    <header class="lane-heading"><h2>${name}</h2><span class="lane-count">${count}</span>${unseen ? `<span class="lane-unseen-count">${unseen}</span>` : ''}
+      <button class="icon-button" aria-label="Open tabs in ${name}"><span class="open-tab-glyph" aria-hidden="true">&gt;_</span></button>
+      <button class="icon-button auto-run-button" aria-label="Auto Run">${AUTO_RUN}</button>${settingsButton({ name, ...settings })}</header>
+    ${cards.map((card) => `<article class="ticket">${card}</article>`).join('')}</section>`
+
+  const lanes = (list) => `<div class="lanes">${list.map(lane).join('')}</div>`
+  const BOARD = lanes([
+    { name: 'No status', count: 1, unassigned: true, waiting: true, cards: ['#9 Investigate slow page load'] },
+    { name: 'Idea', count: 2, cards: ['#3 Write onboarding copy', '#4 Dark mode toggle'] },
+    { name: 'In Development', count: 3, waiting: true, cards: ['#12 Offline mode', '#41 Retry failed loads'] },
+    { name: 'Merge Request Review', count: 12, unseen: 2, waiting: true, cards: ['#6 Upgrade build tooling'] }
+  ])
+  const NARROW = lanes([
+    { name: 'Design', count: 4, width: 200, waiting: true },
+    { name: 'Merge Request Review', count: 12, unseen: 3, width: 200, waiting: true },
+    { name: 'Merge Request Review', count: 12, unseen: 3, width: 200 },
+    { name: 'Done', count: 128, unseen: 14, width: 200, waiting: true }
+  ])
+  const CLOSE_UP = `<div class="zoom">${lanes([{ name: 'Review', count: 12, unseen: 2, width: 240, waiting: true }])}</div>`
+  const TOOLTIP = `<div class="lanes">${lane({ name: 'In Development', count: 3, waiting: true, focused: true })}<span class="tooltip">${WAITING_TOOLTIP}</span></div>`
+
+  const FRAMES = [
+    { name: '1 · Lanes with a prompt change waiting carry a ± marker on ⚙. Idea has none waiting', content: BOARD },
+    { name: '2 · Close-up: the unseen count is a filled round number, the marker an outlined square ± on the button it belongs to', content: CLOSE_UP },
+    { name: '3 · Minimum lane width, 200px: the name keeps the same room with the marker (2nd) as without (3rd)', content: NARROW },
+    { name: '4 · Keyboard focus, and the tooltip on hover', content: TOOLTIP },
+    { name: '5 · Dark', content: BOARD, dark: true }
+  ]
+  document.querySelector('.frames').innerHTML = FRAMES.map(({ name, content, dark }) =>
+    `<div><p class="frame-name">${name}</p><div class="stage${dark ? ' dark' : ''}">${content}</div></div>`).join('')
+
+  // Name widths, then the same with a separate 28px marker button, for comparison.
+  const measure = () => [...document.querySelectorAll('.lane-heading')].map((heading) => {
+    const name = heading.querySelector('h2')
+    return `${name.textContent} ${name.clientWidth}/${name.scrollWidth}`
+  }).join(' | ')
+  document.body.dataset.designed = measure()
+  const separateButtons = [...document.querySelectorAll('.lane-prompt-marker')].map((marker) => {
+    const button = document.createElement('button')
+    button.className = 'icon-button'
+    marker.closest('button').before(button)
+    return button
+  })
+  document.body.dataset.separateButton = measure()
+  separateButtons.forEach((button) => button.remove())
+</script>
+</body>
+</html>

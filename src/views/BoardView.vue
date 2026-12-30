@@ -48,6 +48,7 @@ import { useMachinesStore } from '@/stores/machines'
 import { agentLaunchLabel, scriptLaunchOf, withRebuildAtTurn } from '@/stores/agentRuns'
 import { laneScriptRefusal } from '@/stores/laneScripts'
 import { alreadyWaitingNotice, isWaitingToStart } from '@/stores/startQueue'
+import { usePromptProposalsStore } from '@/stores/promptProposals'
 import { useReleaseStore } from '@/stores/release'
 import {
   autoRunUsesWorktrees,
@@ -213,6 +214,23 @@ watch(laneDraftName, (name) => {
 
 const openTicket = computed(() => board.value.tickets.find((ticket) => ticket.id === openTicketId.value) ?? null)
 const openLane = computed(() => laneColumns.value.find((lane) => lane.id === openLaneId.value) ?? null)
+
+const promptProposals = usePromptProposalsStore()
+const readPromptProposals = () => {
+  if (store.loaded) void promptProposals.load(projectPath.value)
+}
+const readPromptProposalsUnlessLaneOpen = () => {
+  if (!openLane.value) readPromptProposals()
+}
+watch([projectPath, () => store.loaded, () => openLane.value?.id], readPromptProposals, { immediate: true })
+watch(
+  () => openLane.value?.id,
+  (laneId, closedLaneId) => {
+    if (!laneId && closedLaneId) lanesComponent.value?.focusLaneSettings(closedLaneId)
+  },
+  { flush: 'post' }
+)
+
 const openTicketNeighbours = computed(() => {
   const ticket = openTicket.value
   if (!ticket || ticketPendingDeletion.value || ticketPendingKill.value) return NO_NEIGHBOURS
@@ -530,10 +548,12 @@ const handleBoardKeydown = (event: KeyboardEvent) => {
 onMounted(() => {
   if (!store.state.snapshot.scannedAt) void store.load()
   window.addEventListener('keydown', handleBoardKeydown)
+  window.addEventListener('focus', readPromptProposalsUnlessLaneOpen)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleBoardKeydown)
+  window.removeEventListener('focus', readPromptProposalsUnlessLaneOpen)
   ticketDraft.value?.images.forEach((stagedImage) => URL.revokeObjectURL(stagedImage.previewUrl))
 })
 
