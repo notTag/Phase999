@@ -9973,3 +9973,16 @@ UPDATE tickets SET lane_id='idea', updated_at='<now>' WHERE project_path='<repo>
 PRAGMA integrity_check;
 SELECT number,lane_id,waits_for_json,branch_name,json_extract(agent_run_json,'$.status'),json_extract(agent_run_json,'$.tabTitle') FROM tickets WHERE project_path='<repo>' AND number IN (418,441,442);
 ```
+
+## 2026-12-30 — ticket #418 Product Requirements Document lane (session a5b1099e)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = the main checkout, `<ticket>` = `1c465b6e-ccf9-4098-abee-3a2ed1d3980a`.
+```sql
+SELECT number, lane_id, title, length(description), updated_at, description FROM tickets WHERE project_path='<repo>' AND number IN (441,442);
+SELECT lane_id, version, length(description), updated_at, waits_for_json, move_to_lane_id, branch_name, worktree_path FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND updated_at='<last read>' RETURNING number, lane_id, move_to_lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

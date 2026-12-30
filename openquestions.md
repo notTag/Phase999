@@ -3000,3 +3000,18 @@ None
 	- Answer (Ticket Points agent, from the code): yes. #441 stores the request (3 points), #418 acts on it (3), #442 tells orchestrators about it (2). Each waits for the one before it
 - Does #403's queue change this ticket?
 	- Answer (Ticket Points agent, from `main`): #403 has merged and `startLaneAgent` already goes through its queue. A ticket waiting to start needs its own refusal reason
+
+## Ticket #418, Product Requirements Document lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Should the app stop repeated requests after a launch keeps failing?
+	- Answer (PRD agent): no. Each request is one try with a saved result, and #442 tells orchestrators not to repeat a refused one
+- Where is Full auto checked on this path?
+	- Answer (PRD agent, from the code): also at the ticket's turn in the start queue (`needsFullAuto`), besides `requestedHandoff` and `startDeferredHandoffs`
+- What does an orchestrator see while an accepted ticket waits in the start queue?
+	- Answer (PRD agent): no request, no refusal and no run in the lane. #442 should read that as waiting to start
