@@ -2232,3 +2232,20 @@ None
 	- Answer (review agent, from the diff): yes. Only the P6 query lines and the P7 line changed. The `<db>` placeholder went with the P6 query, which the ticket says to replace with `{{ticket_state}}`
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
 	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac
+
+## Ticket #433, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Which screen is "the project dashboard"?
+	- Answer (Idea agent, from the code): the projects list (`DashboardView.vue`). It is the only place with a Metrics button; the board's metrics are already in Settings
+- Does the button stay as a shortcut?
+	- Answer (Idea agent, from the title): no, it moves
+- Where does Metrics sit in the Dashboard's Settings panel, which has no Board Settings group?
+	- Answer (Idea agent, assumed): in its own Dashboard Settings group, above UI Settings
+- Does Generate report show on the Dashboard?
+	- Answer (Idea agent, assumed): no. It covers one project and stays on the board
