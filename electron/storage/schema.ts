@@ -2,7 +2,7 @@
 // edit by any member is immediately what every other member sees. Users attach
 // to that shared data two ways — membership (who can see a project) and
 // assignment (who is working a ticket) — never by owning a private copy.
-export const SCHEMA_VERSION = 14
+export const SCHEMA_VERSION = 15
 // First version with closing lanes; opening an older file seeds and backfills them once.
 export const CLOSING_LANES_SCHEMA_VERSION = 5
 export const CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 7
@@ -11,6 +11,8 @@ export const APP_DEFAULT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 9
 export const USER_RENAMABLE_DEFAULT_WORKFLOW_SCHEMA_VERSION = 10
 export const TICKET_NEXT_LANE_RULES_SCHEMA_VERSION = 11
 export const AUTO_SAVED_WORKFLOWS_SCHEMA_VERSION = 12
+
+const BLANK_CHARACTERS = "' ' || char(9) || char(10) || char(13)"
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -249,6 +251,35 @@ CREATE TABLE IF NOT EXISTS ticket_lane_visits (
 
 CREATE INDEX IF NOT EXISTS ticket_lane_visits_by_ticket ON ticket_lane_visits (ticket_id, entered_at);
 
+CREATE TABLE IF NOT EXISTS questions (
+  id TEXT PRIMARY KEY,
+  project_path TEXT NOT NULL REFERENCES projects(path) ON DELETE CASCADE,
+  ticket_id TEXT,
+  ticket_number INTEGER,
+  lane_id TEXT,
+  asker TEXT NOT NULL CHECK (asker IN ('ticket-agent', 'lane-orchestrator', 'lead')),
+  session_id TEXT,
+  question TEXT NOT NULL CHECK (trim(question, ${BLANK_CHARACTERS}) <> ''),
+  recommendation TEXT,
+  outlives_lane INTEGER NOT NULL DEFAULT 0 CHECK (outlives_lane IN (0, 1)),
+  state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'answered', 'over', 'withdrawn')),
+  answer TEXT CHECK (trim(answer, ${BLANK_CHARACTERS}) <> ''),
+  over_reason TEXT CHECK (over_reason IN ('moved', 'deleted')),
+  asked_at TEXT NOT NULL,
+  answered_at TEXT,
+  delivered_at TEXT,
+  ended_at TEXT,
+  CHECK ((ticket_id IS NULL) = (ticket_number IS NULL)),
+  CHECK ((answer IS NOT NULL) = (state = 'answered')),
+  CHECK ((answered_at IS NOT NULL) = (state = 'answered')),
+  CHECK (delivered_at IS NULL OR state = 'answered'),
+  CHECK ((over_reason IS NOT NULL) = (state = 'over')),
+  CHECK ((ended_at IS NOT NULL) = (state IN ('over', 'withdrawn')))
+);
+
+CREATE INDEX IF NOT EXISTS questions_by_board ON questions (project_path, asked_at);
+CREATE INDEX IF NOT EXISTS questions_by_ticket ON questions (ticket_id);
+
 CREATE INDEX IF NOT EXISTS lane_store_versions_by_entry ON lane_store_versions (entry_id, published_at);
 CREATE INDEX IF NOT EXISTS tickets_by_board ON tickets (project_path, lane_id);
 CREATE INDEX IF NOT EXISTS tickets_by_assignee ON tickets (assignee_id);
@@ -384,6 +415,21 @@ WHEN NEW.lane_id IS NOT OLD.lane_id
 BEGIN
   UPDATE ticket_lane_visits SET left_at = ${NOW} WHERE ticket_id = NEW.id AND left_at IS NULL;
   INSERT INTO ticket_lane_visits (ticket_id, lane_id, entered_at) VALUES (NEW.id, NEW.lane_id, ${NOW});
+END;
+
+CREATE TRIGGER IF NOT EXISTS tickets_questions_over_on_move
+AFTER UPDATE OF lane_id ON tickets
+WHEN NEW.lane_id IS NOT OLD.lane_id
+BEGIN
+  UPDATE questions SET state = 'over', over_reason = 'moved', ended_at = ${NOW}
+  WHERE ticket_id = OLD.id AND lane_id = OLD.lane_id AND state = 'open' AND outlives_lane = 0;
+END;
+
+CREATE TRIGGER IF NOT EXISTS tickets_questions_over_on_delete
+AFTER DELETE ON tickets
+BEGIN
+  UPDATE questions SET state = 'over', over_reason = 'deleted', ended_at = ${NOW}
+  WHERE ticket_id = OLD.id AND state = 'open';
 END;
 
 -- Flagging a lane later counts what already sits in it, dated like the

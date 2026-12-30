@@ -4,11 +4,12 @@ import type { AddressInfo } from 'node:net'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { Phase999State } from '../../src/shared/projectTypes.js'
+import type { Phase999State, Question } from '../../src/shared/projectTypes.js'
+import { ApiClient, apiConnectionOf } from './apiClient.js'
 import type { ApiStorage } from './apiStorage.js'
 import type { WorkflowPromptFiles } from './stateRepository.js'
-import { openApiStorage, testServer } from './testing/backends.js'
-import { stateWithBoard } from './testing/boards.js'
+import { openApiStorage, prepareUserData, testServer } from './testing/backends.js'
+import { freshUserDataPath, stateWithBoard } from './testing/boards.js'
 
 type Intercept = (request: IncomingMessage, response: ServerResponse, forward: () => void) => void
 
@@ -134,6 +135,49 @@ describe('the app on the API (#341)', () => {
       await vi.waitFor(() => expect(window.hasExternalChanges()).toBe(true))
       await window.saveState(withTitle(state, projectPath, 'ticket-a', 'Renamed'))
       expect(await ticketIn(window, projectPath, 'ticket-a')).toMatchObject({ title: 'Renamed', startRequest: firstRequest })
+    })
+  })
+
+  describe('#450 questions', () => {
+    const askOver = async (projectPath: string, question = 'Which one?') => {
+      const userDataPath = freshUserDataPath()
+      prepareUserData(userDataPath)
+      const agent = new ApiClient(apiConnectionOf({ backend: 'api', url: testServer().url, cliPath: '' }, userDataPath))
+      const body = { project: projectPath, ticketId: 'ticket-a', asker: 'ticket-agent', question }
+      return agent.send<Question>('POST', '/v1/questions', { body })
+    }
+
+    it('keep one of two answers sent at once and give it to the other window', async () => {
+      const { window, projectPath } = await seededWindow()
+      const { id } = await askOver(projectPath)
+      const answers = await Promise.all([window, openApiStorage()].map((client, index) => client.answerQuestion(id, ` answer ${index}\n`)))
+      const [kept] = answers.filter((answer) => answer?.changed)
+      expect(answers.filter((answer) => answer?.changed)).toHaveLength(1)
+      expect(answers.map((answer) => answer?.question)).toEqual([kept!.question, kept!.question])
+      expect(await window.listQuestions(projectPath)).toEqual([kept!.question])
+    })
+
+    it('reach an open window, survive its save, and reopen after a move', async () => {
+      const { window, state, projectPath } = await seededWindow()
+      const text = ' "a" \'b\'\r\n$(id) `id` <b>&\u2028✓ '
+      const asked = await askOver(projectPath, text)
+      expect(asked.question).toBe(text)
+      await vi.waitFor(() => expect(window.hasExternalChanges()).toBe(true))
+      await window.saveState(withTitle(state, projectPath, 'ticket-a', 'Renamed'))
+      expect(await window.listQuestions(projectPath)).toEqual([asked])
+      expect(await window.reopenQuestion(asked.id)).toEqual({ changed: false, question: asked })
+      await window.updateTicket('ticket-a', { laneId: 'prd' })
+      expect(await window.listQuestions(projectPath)).toMatchObject([{ state: 'over', overReason: 'moved' }])
+      expect(await window.answerQuestion(asked.id, 'Late')).toMatchObject({ changed: false, question: { state: 'over' } })
+      expect(await window.reopenQuestion(asked.id)).toEqual({ changed: true, question: asked })
+    })
+
+    it('are null once gone, and a blank answer is refused', async () => {
+      const { window, projectPath } = await seededWindow()
+      const { id } = await askOver(projectPath)
+      await expect(window.answerQuestion(id, ' \n')).rejects.toThrow("answer must be text that isn't blank")
+      expect(await window.answerQuestion('gone', 'x')).toBeNull()
+      expect(await window.reopenQuestion('gone')).toBeNull()
     })
   })
 

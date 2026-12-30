@@ -11124,3 +11124,33 @@ PRAGMA integrity_check;
 ```
 
 Scratch databases, gone afterwards: SQLite in memory and Postgres in PGlite, each with the repo's schema, the `questions` table and its triggers from the PRD, plus the inserts, updates and deletes that tried them.
+
+## Ticket #450, In Development lane, 2026-12-30
+
+New queries in the app (`electron/storage/stateRepository.ts`) and the Go server (`server/internal/adapter/questions.go`, `server/internal/postgres/`):
+```sql
+SELECT * FROM questions WHERE project_path=? ORDER BY asked_at, id;
+SELECT * FROM questions WHERE id=?;
+SELECT * FROM questions WHERE id=? FOR UPDATE; -- Postgres
+INSERT INTO questions (id, project_path, ticket_id, ticket_number, lane_id, asker, session_id, question, recommendation, outlives_lane, asked_at) VALUES (…);
+UPDATE questions SET state='answered', answer=?, answered_at=? WHERE state='open' AND id=?;
+UPDATE questions SET delivered_at=? WHERE state='answered' AND delivered_at IS NULL AND id=?;
+UPDATE questions SET state='withdrawn', ended_at=? WHERE state='open' AND id=?;
+UPDATE questions SET state='open', over_reason=NULL, ended_at=NULL WHERE state='over' AND id=?;
+-- triggers tickets_questions_over_on_move and tickets_questions_over_on_delete
+UPDATE questions SET state='over', over_reason='moved', ended_at=<now> WHERE ticket_id=OLD.id AND lane_id=OLD.lane_id AND state='open' AND outlives_lane=0;
+UPDATE questions SET state='over', over_reason='deleted', ended_at=<now> WHERE ticket_id=OLD.id AND state='open';
+```
+
+Statements for agents on a SQLite board: section 8 of `docs/prd/t450-store-questions.md`.
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<ticket>` = `e337d0f7-8336-4f28-816b-b5a1cf0e4d85`. The last four run after this entry was committed.
+```sql
+.backup '<scratchpad>/live450/phase999.sqlite'
+SELECT id, lane_id, title FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', branch_name='t450-store-agents-questions', worktree_path='<worktree>', pull_request_url='<url>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+Scratch copy of the live database (twice, deleted): the upgrade to version 15, `SELECT * FROM <every table> ORDER BY rowid` before and after, the statements of section 8, `UPDATE questions SET state='answered', …`, `UPDATE tickets SET lane_id='in-pr' WHERE id='<ticket>'`, `PRAGMA integrity_check` and `PRAGMA foreign_key_check`. The tests use their own scratch databases on SQLite and Postgres.

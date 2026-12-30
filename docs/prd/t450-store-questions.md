@@ -156,6 +156,7 @@ WHERE id = '<id>' AND state = 'open' RETURNING id;
 
 - With "outlives the lane": `outlives_lane` 1, `'<lane id>'` in place of the selected `lane_id`, and no `lane_id` in the `WHERE`
 - A missing question file fails on `NOT NULL`. A missing recommendation file is stored as no recommendation
+- Leave out the `--` lines in a `sqlite3 <db> "…"` call: an argument that starts with `--` is read as an option
 - Read with `json_object`: plain `sqlite3` output leaves line breaks bare and may rewrite control characters
 
 ### What #451 asked for
@@ -203,6 +204,10 @@ These replace the ticket's list.
 - **Postgres (PGlite, one connection):** the same without confirm and the missing file
 - **Not tried:** two Postgres connections at once, the upgrade, the import. Docker wasn't running
 
+2026-12-30, In Development, on Postgres 17.12 and SQLite:
+- Two connections at once (ask against a move, five answers, five confirms), the upgrade from 12, 13 and 14, and the import of one question per state
+- A copy of the live SQLite database: it upgrades and keeps every table's rows, and the statements in 8 work there with `/usr/bin/sqlite3`
+
 ## Watch out for
 - **#449** (trash, In Development, PRD on branch `t449-keep-deleted-tickets`) also takes schema version 15. Whichever merges second takes the next number and keeps the other's table and upgrade step. Both also edit `tableNamesParentsFirst` and `tablesOfOneProject`
 - **Trashing and restoring:** #449 removes the `tickets` row, so the delete trigger fires and marks open questions over. A restore puts the ticket back under the same id, so its questions belong to it again and stay as they are. If the restore gives it a new number, `ticket_number` keeps the old one: update it in the restore. Whichever merges second tests both
@@ -228,13 +233,20 @@ By the PRD agent, 2026-12-30. The Idea agent's decisions in the ticket still hol
 - **No call for undelivered answers.** The list has everything needed to filter
 - **The asker's name isn't stored.** Nothing reads it
 
+By the In Development agent, 2026-12-30:
+- **The blank check strips spaces, tabs, line feeds and carriage returns only**, the same in the app, the server and both databases, so no layer refuses text another accepts
+- **Fields without a value are left out of the JSON**, not `null`, like a ticket's fields. Both CLIs print the same
+- **Listing an unknown board is an error on both stores**, not an empty list, so a wrong path can't look like "no questions"
+- **Asking doesn't check that a given lane still exists on the board.** The CLIs only accept known lanes, and a ticket can sit in a lane the board no longer has
+- **The database also refuses a ticket id without a number, and the reverse**
+
 ## Estimate
 3 points and about 900,000 tokens still stand.
 
 ## Branch / worktree
 - Branch: `t450-store-agents-questions`
 - Worktree: `/Users/nicktag/Code/Projects/Phase999/electron-app/.worktrees/t450`
-- Holds this PRD and query log entries. No code yet
+- Holds the code, this PRD and query log entries
 
 ## Open questions
 None

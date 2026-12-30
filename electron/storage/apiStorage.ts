@@ -15,6 +15,8 @@ import {
   type ProjectRecord,
   type ProjectWritePatch,
   type PublishMode,
+  type Question,
+  type QuestionChange,
   type StartRefusal,
   type SwimLane,
   type Ticket,
@@ -212,6 +214,29 @@ export class ApiStorage implements StateStorage {
         if (!isMissing(error)) throw error
       })
       this.patchBaseline((baseline) => withoutTicket(baseline, id))
+    })
+  }
+
+  listQuestions(projectPath: string) {
+    return this.read<Question[]>('/v1/questions', { project: projectPath })
+  }
+
+  answerQuestion(id: string, answer: string) {
+    return this.changeQuestion(id, 'answer', { answer })
+  }
+
+  reopenQuestion(id: string) {
+    return this.changeQuestion(id, 'reopen')
+  }
+
+  private changeQuestion(id: string, action: string, body?: object) {
+    return this.write(async () => {
+      try {
+        return await this.client.send<QuestionChange>('POST', pathOf('questions', id, action), { body })
+      } catch (error) {
+        if (isMissing(error)) return null
+        throw error
+      }
     })
   }
 
