@@ -47,10 +47,11 @@ describe('starting on the API (#341)', () => {
       response.writeHead(status, headers).end(typeof body === 'string' ? body : JSON.stringify(body))
     })
 
-  const connect = (url: string) => connectToApi({ backend: 'api', url, cliPath: '/cli' }, folder, 300)
+  const connect = (url: string, timeoutMs?: number) =>
+    connectToApi({ backend: 'api', url, cliPath: '/cli' }, folder, timeoutMs)
 
-  const startupErrorAt = async (url: string) => {
-    const error = await connect(url).then(() => undefined, (failure: unknown) => failure)
+  const startupErrorAt = async (url: string, timeoutMs?: number) => {
+    const error = await connect(url, timeoutMs).then(() => undefined, (failure: unknown) => failure)
     if (!(error instanceof StartupError)) throw new Error('The connection was accepted.')
     expect(error.title).toBe('Phase999 could not connect to its API')
     expect(error.text).not.toContain(TOKEN)
@@ -70,7 +71,7 @@ describe('starting on the API (#341)', () => {
 
   it('explains a server that does not answer', async () => {
     const url = await serve(() => undefined)
-    expect(await startupErrorAt(url)).toBe(
+    expect(await startupErrorAt(url, 300)).toBe(
       'The server did not answer within 0.3 seconds. | Check the server, then reopen Phase999.'
     )
   })
@@ -138,11 +139,13 @@ describe('starting on the API (#341)', () => {
     return writes
   }
 
-  it('saves the default orchestrator prompt once, and leaves an edited one alone', async () => {
-    expect(await servePrompt(undefined)).toEqual([CURRENT_ORCHESTRATOR_DEFAULT_PROMPT])
-    expect(await servePrompt(CURRENT_ORCHESTRATOR_DEFAULT_PROMPT)).toEqual([])
-    expect(await servePrompt('My own prompt')).toEqual([])
-    expect(await servePrompt(ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS[0])).toEqual([CURRENT_ORCHESTRATOR_DEFAULT_PROMPT])
+  it.each([
+    ['saves the default orchestrator prompt when none is stored', undefined, [CURRENT_ORCHESTRATOR_DEFAULT_PROMPT]],
+    ['leaves the current default orchestrator prompt alone', CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, []],
+    ['leaves an edited orchestrator prompt alone', 'My own prompt', []],
+    ['replaces an untouched older default orchestrator prompt', ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS[0], [CURRENT_ORCHESTRATOR_DEFAULT_PROMPT]]
+  ])('%s', async (_case, stored, expectedWrites) => {
+    expect(await servePrompt(stored)).toEqual(expectedWrites)
   })
 
   it('stops the web server with the same text and opens no SQLite file', async () => {

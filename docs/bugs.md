@@ -31,6 +31,12 @@
 - An argument added to one bridge is dropped by the other, and nothing complains: TypeScript accepts a function that takes fewer parameters, and store tests mock the API above both bridges (#436 review: the desktop app fetched origin for every queued ticket). Mitigation: `electron/preload.test.ts` compares the argument counts of both bridges. No ticket needed.
 - A held key acts on the control that focus lands on next (#425: a held Enter on Accept and Dismiss, #440 review: closing a lane's settings with a held Enter would have opened them again). Mitigation: `ignoreHeldKey` on any button that receives focus from code. #459 covers the Open Tab dialog's openers, which lack it.
 
+## #446 — Test audit review findings (2026-12-30, never released)
+
+- The new main process type check skipped itself and passed when run through a symlinked path, because it compared the unresolved entry path with its own. Fix: it resolves the real path first, like the other scripts.
+- The faster reset between API tests did not wait for a write still running on the server, so its rows could reach the next test, or the two could deadlock. Fix: it locks every table before deleting.
+- Tests: `electron/floatingPromises.test.ts` covers the rule. The symlinked run was checked by hand, and the lock was found by reading, not by a failing test.
+
 ## #450 — Question storage review findings (2026-12-30, never released)
 
 - On the API, listing questions right after the app's own move could still show a question as open, because the read didn't wait for the queued move and the app ignores its own change events. Fix: `listQuestions` waits for earlier writes, like the other reads.
