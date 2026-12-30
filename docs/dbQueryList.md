@@ -10204,6 +10204,7 @@ SELECT global_agent_rules_json FROM projects WHERE path='<repo>';
 SELECT id, next_lane_id, agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND (agent_prompt LIKE '%dbQueryList%' OR id IN ('in-development','in-pr'));
 SELECT variables_json FROM projects WHERE path='<repo>';
 SELECT lane_id, updated_at, pull_request_url FROM tickets WHERE id='<ticket>';
+SELECT lane_id, description FROM tickets WHERE project_path='<repo>' AND number=439;
 SELECT description FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), pull_request_url='<pr url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' AND updated_at='<last read>' RETURNING number, lane_id, typeof(description), length(description);
