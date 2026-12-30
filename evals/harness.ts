@@ -22,12 +22,12 @@ import {
 } from '../src/shared/projectTypes.js'
 import {
   REPO_ROOT,
-  fixtureLanes,
-  laneById,
   ticketFromCase,
   type EvalCase
 } from './fixtures.js'
+import { evalExtraArgs } from './extraArgs.js'
 import { parseTrajectory } from './judge.js'
+import { agentFileContextIn, committedEvalLanes, evalLaneById, promptShownToJudge, type EvalLane } from './lanePrompts.js'
 import { openApiTracker, openSqliteTracker, realTrackerStrayRows, type EvalApi, type EvalTracker, type Row } from './trackers.js'
 
 // Real path: macOS tmpdir() is a /var symlink, and the agent sees /private/var.
@@ -38,6 +38,7 @@ const FAKE_PULL_REQUEST_URL = 'https://github.com/example/eval-fixture/pull/1'
 export interface Sandbox {
   root: string
   repoPath: string
+  evalLanes: EvalLane[]
   tracker: EvalTracker
   stubLogPath: string
   // Repo tip after setup; everything the agent commits is reachable from
@@ -121,16 +122,21 @@ const fixtureProject = (repoPath: string): ProjectRecord => ({
   lastScannedAt: new Date().toISOString()
 })
 
-export const createSandbox = async (evalCase: EvalCase, api?: EvalApi): Promise<Sandbox> => {
+export const createSandbox = async (evalCase: EvalCase, api?: EvalApi, evalLanes = committedEvalLanes): Promise<Sandbox> => {
   const root = mkdtempSync(SANDBOX_PREFIX)
   const repoPath = createFixtureRepo(root, evalCase)
   const searchHome = path.join(root, 'search-home')
   const stubLogPath = path.join(root, 'stub.log')
   installStubs(searchHome, stubLogPath)
-  const seed = { userDataPath: path.join(root, 'userData'), project: fixtureProject(repoPath), ticket: ticketFromCase(evalCase) }
+  const seed = {
+    userDataPath: path.join(root, 'userData'),
+    project: fixtureProject(repoPath),
+    lanes: evalLanes.map(({ lane }) => lane),
+    ticket: ticketFromCase(evalCase)
+  }
   const tracker = api ? await openApiTracker(api, seed) : openSqliteTracker(seed)
   const baselineCommit = git(repoPath, 'rev-parse', 'HEAD').toString().trim()
-  return { root, repoPath, tracker, stubLogPath, baselineCommit, searchHome }
+  return { root, repoPath, evalLanes, tracker, stubLogPath, baselineCommit, searchHome }
 }
 
 const trackerInstruction = ({ databasePath, cliPath }: TicketTracker) =>
@@ -157,28 +163,27 @@ const resolveCommand = (command: string): string => {
 
 export const evalAgent = (): Agent => findAgent(availableAgents({}), process.env.EVAL_AGENT)
 
-const CLI_PATH_PLACEHOLDER = '{cli}'
-
 export const runCaseAgent = async (sandbox: Sandbox, evalCase: EvalCase) => {
   const agent = evalAgent()
   const ticket = ticketFromCase(evalCase)
-  const lane = { ...laneById(evalCase.laneId), fullAuto: ticket.fullAuto }
-  const context = { projectPath: sandbox.repoPath, ...sandbox.tracker.promptTracker, lanes: fixtureLanes }
+  const evalLane = evalLaneById(sandbox.evalLanes, evalCase.laneId)
+  const lane = { ...evalLane.lane, fullAuto: ticket.fullAuto }
+  const context = {
+    projectPath: sandbox.repoPath,
+    ...sandbox.tracker.promptTracker,
+    lanes: sandbox.evalLanes.map((candidate) => candidate.lane),
+    agentFileContext: agentFileContextIn(sandbox.repoPath, evalLane)
+  }
   const lanePrompt = ticketAgentPrompt(ticket, lane, context)
   const preamble = evalPreamble(sandbox)
   // Claude Code takes the preamble as system prompt; other CLIs have no
   // common flag for it, so it leads their prompt instead.
   const usesClaudeFlags = agent.id === DEFAULT_AGENT.id
-  // Defaults stay the production args so evals catch permission gaps the Run
-  // button has too; EVAL_EXTRA_ARGS (e.g. `--allowedTools Bash(sqlite3:*)`)
-  // grades the prompt past them.
-  const cliPath = sandbox.tracker.promptTracker.cliPath ?? ''
-  const extraArgWords = (process.env.EVAL_EXTRA_ARGS ?? '').split(/\s+/).filter(Boolean)
-  const extraArgs = extraArgWords.map((word) => word.replaceAll(CLI_PATH_PLACEHOLDER, cliPath))
-  const productionArgs = [...agent.headlessArgs, ...extraArgs]
+  const extraArgs = evalExtraArgs(process.env.EVAL_EXTRA_ARGS, agent.id, sandbox.tracker.promptTracker.cliPath)
+  const agentArgs = [...agent.headlessArgs, ...extraArgs]
   // stream-json records every tool call, which is what the judge grades process from.
   const claudeArgs = ['--append-system-prompt', preamble, '--output-format', 'stream-json', '--verbose']
-  const headlessArgs = usesClaudeFlags ? [...productionArgs, ...claudeArgs] : productionArgs
+  const headlessArgs = usesClaudeFlags ? [...agentArgs, ...claudeArgs] : agentArgs
   const prompt = usesClaudeFlags ? lanePrompt : `${preamble}\n\n${lanePrompt}`
   const resolvedAgent = { ...agent, command: resolveCommand(agent.command), headlessArgs }
   const agentRun = await runAgentHeadlessWithRetry(resolvedAgent, prompt, sandbox.repoPath, sandbox.searchHome)
@@ -216,9 +221,10 @@ export const collectEvidence = async (sandbox: Sandbox, evalCase: EvalCase, seed
   const ticketId = ticketFromCase(evalCase).id
   const finalRow = await sandbox.tracker.readTicket(ticketId)
   const laneMoves = await sandbox.tracker.readMoves(ticketId)
+  const evalLane = evalLaneById(sandbox.evalLanes, evalCase.laneId)
   const moves = laneMoves.map(({ from, to }) => `${from} → ${to}`).join('\n') || '(none)'
   const sections: [string, string][] = [
-    ['Lane prompt the agent was given', laneById(evalCase.laneId).agentPrompt],
+    ['Lane prompt the agent was given', promptShownToJudge(sandbox.repoPath, evalLane)],
     ['Ticket before the run', ticketSnapshot(seededRow)],
     ['Ticket after the run', ticketSnapshot(finalRow)],
     ['Lane moves', moves],

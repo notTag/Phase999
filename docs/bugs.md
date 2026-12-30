@@ -273,3 +273,10 @@
 - A web tab left open while the server restarted on the other backend kept building prompts for the old one. Fix: every launch and resume asks for the ticket tracker again.
 - Agents started when the configured CLI file was missing, and every ticket command they ran would have failed. Fix: the launch stops, and the notice names the file.
 - Tests: `src/stores/projects.test.ts`, `src/stores/launchRetries.test.ts`, `electron/ticketTracker.test.ts`
+
+## #434 — A plain `bun run eval` always failed (2026-12-30)
+
+- Symptom: 8 of 9 prompt sync checks failed, and cases that must move a ticket failed because their commands were blocked. Agents were also graded on committed text that live agents don't get on its own.
+- Cause: #175 made the lane markdown files extra context the app never writes, but the sync check still expected them to match the saved prompts and the evals still sent them as the prompt. The default permissions copied the Run button's, which block `sqlite3`, `git` and `gh`.
+- Fix: evals send the live board's saved prompt plus the lane file, built like a real launch, and fall back to the committed file per lane. The sync check is gone. With `EVAL_EXTRA_ARGS` unset, Claude may use the tracker and the stubbed commands.
+- Tests: `evals/static/lanePrompts.test.ts`, `evals/static/extraArgs.test.ts`
