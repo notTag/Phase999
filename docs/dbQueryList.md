@@ -10801,3 +10801,20 @@ UPDATE tickets SET full_auto=1, agent_run_json='<finished run>' WHERE id='<test-
 UPDATE swim_lanes SET full_auto=1 WHERE id='idea' AND project_path LIKE '%/projects/test-board';
 SELECT coalesce(next_lane_rules_json,'null') FROM tickets WHERE id='<test-ticket>';
 ```
+
+## 2026-12-30 — ticket #447 Merge Request Review lane (session f8ebe503)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `29df15bf-a94f-4a81-9ca5-721258d9ef57`.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=447;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id, pull_request_url, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Throwaway copy made by `scripts/test-app.mjs` (deleted after the check):
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT number, title, next_lane_rules_json FROM tickets WHERE project_path LIKE '%/test-board';
+SELECT coalesce(next_lane_rules_json,'null') FROM tickets WHERE project_path LIKE '%/test-board' AND number=2;
+```
