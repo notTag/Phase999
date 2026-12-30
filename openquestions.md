@@ -2232,3 +2232,22 @@ None
 	- Answer (review agent, from the diff): yes. Only the P6 query lines and the P7 line changed. The `<db>` placeholder went with the P6 query, which the ticket says to replace with `{{ticket_state}}`
 - Does a session resumed after a switch to the API learn that the SQLite file is out of date?
 	- Answer (review agent): it does now. The resume prompt carries the "not live" lines for runs on this Mac
+
+## Ticket #425, Idea lane, 2026-12-30
+
+### Open
+
+None
+
+### Answered
+
+- Are the #390 and #342 prompt changes already applied to the saved prompts?
+	- Answer (Idea agent, compared with the live database): no, neither. The saved Merge Request Review prompt also has three rules its repo file lacks, so replacing the whole text would delete them
+- Do the markdown files in `SwimlaneAgentPrompt/` need proposals too?
+	- Answer (Idea agent, from the code): no. They are read at launch, so a merged change applies by itself
+- How does the app know a proposal was written for an older version of the prompt?
+	- Answer (Idea agent, assumed): its old lines are no longer in the saved prompt exactly once
+- Is the `CLAUDE.md` line from #342 (question 19) part of this?
+	- Answer (Idea agent): no. It is a repo file, so a pull request can change it directly
+- What happens to a dismissed proposal whose file changes later?
+	- Answer (Idea agent, assumed): it shows again

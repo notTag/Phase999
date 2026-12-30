@@ -9040,3 +9040,22 @@ PRAGMA integrity_check;
 ```sql
 SELECT lane_id FROM tickets WHERE id='be4b255c-c264-4484-8749-2b426d022dcb';
 ```
+
+## 2026-12-30 — ticket #425 Idea lane (session 307b1d07)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `ca5115b6-1c66-4e44-8531-56cd5603805e`.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT number,title,lane_id,description FROM tickets WHERE project_path='<repo>' AND number IN (355,368,390,402);
+.schema swim_lanes
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT id,length(agent_prompt),agent_file_path,length(orchestrator_prompt),length(current_agent_orchestrator_prompt),orchestrator_file_path,store_entry_id,synced_at FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number,title,lane_id FROM tickets WHERE project_path='<repo>' AND (number IN (402,342,390,355) OR title LIKE '%prompt%' OR title LIKE '%propos%' OR title LIKE '%diff%');
+SELECT substr(description,1,5000) FROM tickets WHERE project_path='<repo>' AND number=402;
+SELECT current_agent_orchestrator_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='in-dev';
+SELECT agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';
+.tables
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+```
