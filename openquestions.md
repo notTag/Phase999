@@ -2271,3 +2271,18 @@ None.
 	- Answer (PRD agent, from `feature-map.md`): it stays. Reset never changes the Rendering group either
 - Can saving the limit change the rendering setting while rendering is forced off?
 	- Answer (PRD agent, from `electron/launchSettings.ts`): only if the wrong value is merged. The PRD says to merge the saved value, not the one in use
+
+## Ticket #435, Design lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Stepper, slider or plain number field?
+	- Answer (design agent): the stepper Auto Run's poll setting already uses, 120px wide. The range is only 1 to 10, and the label still fits on one line at the narrowest panel
+- Where does it go in the section?
+	- Answer (design agent): in its own Agents group between Rendering and Appearance. It isn't a rendering setting, it has to stay when Rendering is hidden, and Reset appearance doesn't touch it
+- Does a refused number show an error?
+	- Answer (design agent): no. The field goes back to the saved number, as the poll setting does, and the hint gives the range

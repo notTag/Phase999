@@ -70,3 +70,38 @@ Needed: it adds a new control and text to Settings.
 
 ## Open questions
 None.
+
+## Design spec
+Mock: `Design/t435-agents-starting-limit.html` on branch `t435-setting-for-how`, attached as Design 1. It uses the app's real CSS and shows light, dark, both ends of the range, a failed save, rendering forced off and the narrowest panel (480px).
+
+### Layout
+- A group of its own, **Agents**, in Settings → UI Settings, between Rendering and Appearance. Same shell as Rendering: small caps heading, hint, thin line below
+- One row: the label on the left, a 120px wide stepper (− number +) on the right. The number can be typed
+- When Rendering is hidden, Agents is the first group and nothing else moves
+
+### Text
+| Where | Text |
+|---|---|
+| Heading | Agents |
+| Label | Agents starting at once |
+| Hint | 1 to 10. Lower it if agents fail to launch. Doesn't limit how many run. Applies to every board on this Mac. |
+| Failed save | Couldn't save: `<reason>`. The setting wasn't changed. Try again. |
+
+### Behavior
+- − and + save at once. A typed number saves on Enter, or when the field loses focus
+- At 1, − is dimmed and does nothing. At 10, the same goes for +. Use `aria-disabled`, not `disabled`, so keyboard focus stays on the button
+- An empty field, a fraction or a number outside 1 to 10 goes back to the saved number, with no error. The hint gives the range
+- Esc in the field leaves it first, which saves or undoes, as in `OrchestratorPollStepper`
+- Ignore −, + and typed changes while a save is running, so two saves can't finish out of order
+- The error sits under the hint and goes away on the next change
+- No restart note and no "Saved" message
+
+### Accessibility
+- The label is tied to the number field, and the hint is its description
+- Button names: "Decrease agents starting at once" and "Increase agents starting at once"
+- A hidden live text reads the new number after − or + ("4 agents", "1 agent"). The error uses `role="alert"`
+
+### CSS (`src/styles/panels.css`)
+- Reuse `.poll-stepper` as it is. Add `.agent-start-limit` to the existing `.hardware-acceleration` shell rule and to its `p` rule
+- New: `.agent-start-limit-row` and the 120px stepper width. Both are in the mock under NEW CSS
+- No new colors, tokens or motion
