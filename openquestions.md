@@ -2572,3 +2572,16 @@ None.
 	- Answer (Idea agent): it must not. A refusal is saved only when no newer request is waiting, and a claim clears any earlier refusal
 - Which ticket CLI gets the new option?
 	- Answer (Idea agent): both, `scripts/lib/ticket-cli.mjs` for SQLite and `server/internal/cli/commands.go` for the API. The same suite runs against each
+
+## Ticket #441, Ticket Points lane, 2026-12-30
+
+### Open
+
+None.
+
+### Answered
+
+- Is 3 points still right?
+	- Answer (Ticket Points agent, from the recorded sessions of #392 and #435): no, 2 points and about 550,000 tokens. #392 took 39 minutes to build and 25 to review with its screens and start logic, and this ticket is its storage half
+- Should it be split?
+	- Answer (Ticket Points agent): no. It is under 3 points, and the two stores' schemas are checked against each other, so they change together
