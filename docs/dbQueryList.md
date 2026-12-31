@@ -10751,3 +10751,14 @@ SELECT l.name, v.entered_at, v.left_at FROM ticket_lane_visits v JOIN tickets t 
 UPDATE tickets SET description = rtrim(description, char(10)) || CAST(readfile('<scratchpad>/estimate.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND instr(description, '## Estimate') = 0 RETURNING number, lane_id, typeof(description), length(description), updated_at;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #432 PRD lane (session d4da7003)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `3b60a3f0-5383-44a6-b61c-54c254a84fab`.
+```sql
+SELECT id, lane_id, move_to_lane_id, updated_at, length(description) FROM tickets WHERE id='<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = rtrim(description, char(10)) || CAST(readfile('<scratchpad>/decisions.md') AS TEXT), move_to_lane_id = 'in-development', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '<ticket>' AND lane_id = 'prd' AND instr(description, '## PRD' || char(10)) = 0 RETURNING number, lane_id, move_to_lane_id, typeof(description), substr(description, -420);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, lane_id;
+```
