@@ -10124,3 +10124,13 @@ COMMIT;
 PRAGMA integrity_check;
 SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='idea';
 ```
+
+Finishing the ticket. The throwaway-ticket check was not done; its ticket existed only in two deleted test copies.
+```sql
+SELECT global_agent_rules_json LIKE '%only when the user has to answer it%', global_orchestrator_rules_json LIKE '%Keep questions the user has to answer%', lead_orchestrator_prompt LIKE '%Record questions the user has to answer%' FROM projects WHERE path='<repo>';
+SELECT count(*) FROM tickets WHERE number=99417;
+SELECT description, lane_id, agent_run_json FROM tickets WHERE id='c041e9b2-6851-4bf2-ad5e-51b9c40fc877';
+UPDATE tickets SET description='<old text with the outcome>', lane_id='in-dev', updated_at='<now>' WHERE id='c041e9b2-6851-4bf2-ad5e-51b9c40fc877' AND lane_id='in-pr' AND description='<old text>';
+PRAGMA integrity_check;
+```
+On the test copies only: `UPDATE swim_lanes SET full_auto=...`, `UPDATE tickets SET full_auto=0`, `INSERT INTO tickets ... 99417` and read-back `SELECT`s.
