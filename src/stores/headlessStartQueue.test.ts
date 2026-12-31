@@ -110,7 +110,7 @@ const changeOutside = (store: Store, number: number, patch: Partial<Ticket>) => 
 beforeEach(() => {
   vi.useFakeTimers()
   setActivePinia(createPinia())
-  vi.clearAllMocks()
+  vi.resetAllMocks()
   upIds.clear()
   sentRuns.clear()
   mockEntityWrites()
@@ -308,7 +308,7 @@ describe('headless Auto Run in the start queue (#436)', () => {
     const sessionId = ticketOf(store, 1).agentRun?.sessionId
     runOf(store, 1).reject(new TypeError('Failed to fetch'))
     await settle()
-    expect(failedStartsText(store.startFailures)).toBeFalsy()
+    expect(failedStartsText(store.startFailures)).toBe('')
     expect(store.error).toBe("Agent run on #1 failed — see the ticket's last run.")
     expect(ticketOf(store, 1).agentRun).toMatchObject({ status: 'failed', sessionId })
   })

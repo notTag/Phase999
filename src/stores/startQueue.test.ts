@@ -86,7 +86,7 @@ const changeOutside = (store: Store, number: number, patch: Partial<Ticket>) => 
 
 beforeEach(() => {
   setActivePinia(createPinia())
-  vi.clearAllMocks()
+  vi.resetAllMocks()
   mockEntityWrites()
   mockStartQueueWithFreeSlots(3)
   api.autoRunLane.mockImplementation(openedInProject)
@@ -216,6 +216,7 @@ describe('the check before a start (#403)', () => {
     api.refreshProjectState.mockRejectedValueOnce(new Error('database is locked'))
     await giveTurn(store, 4)
     expect(reportsOf(4)).toEqual(['postponed'])
+    expect(store.error).toBe('database is locked')
     expect(waitingNumbers(store)).toEqual([4])
     await giveTurn(store, 4)
     expect(launchedNumbers()).toEqual([1, 2, 3, 4])

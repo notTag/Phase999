@@ -12,7 +12,7 @@ vi.mock('@/services/phase999Api', async () => ({
 
 beforeEach(() => {
   setActivePinia(createPinia())
-  vi.clearAllMocks()
+  vi.resetAllMocks()
 })
 
 it('stores the default lanes of a never-saved board before locking it', async () => {

@@ -16,6 +16,7 @@ vi.mock('@/services/phase999Api', async () => ({
 const SESSION_ID = '3b241101-e2bb-4255-8caf-4136c566a962'
 const STARTED_AT = '2026-01-01T00:00:00.000Z'
 const TAB = { terminalId: 'ghostty', title: '7-Dev' }
+const TAB_MISSING = "Couldn't find that tab. It may be closed, or the agent renamed it."
 
 const setUp = (run: Partial<TicketAgentRun> = {}) => {
   const store = useProjectsStore()
@@ -58,7 +59,7 @@ const headlessRun = {
 
 beforeEach(() => {
   setActivePinia(createPinia())
-  vi.clearAllMocks()
+  vi.resetAllMocks()
   mockEntityWrites()
   api.saveProjectState.mockImplementation(async (state: unknown) => state)
   useMachinesStore().settings = { machines: [], sshConfigPath: '', configHosts: ['mac-mini'], remoteRepoPaths: {} }
@@ -166,7 +167,7 @@ describe('closeSession', () => {
     api.findTerminalTab.mockResolvedValue({ outcome: 'not-found' })
     const { store } = setUp()
     const itermSession = { ...laneSession, tab: { ...TAB, terminalId: 'iterm2' } }
-    expect(await closeSession(store, itermSession)).toMatchObject({ closed: false })
+    expect(await closeSession(store, itermSession)).toEqual({ closed: false, message: TAB_MISSING })
     api.terminalTabsAlive.mockResolvedValue(['gone'])
     expect(await closeSession(store, itermSession)).toEqual({ closed: true })
   })
@@ -175,7 +176,7 @@ describe('closeSession', () => {
     api.findTerminalTab.mockResolvedValue({ outcome: 'not-found' })
     const { store } = setUp()
     api.terminalTabsAlive.mockResolvedValue(['alive'])
-    expect(await closeSession(store, laneSession)).toMatchObject({ closed: false })
+    expect(await closeSession(store, laneSession)).toEqual({ closed: false, message: TAB_MISSING })
     api.terminalTabsAlive.mockResolvedValue(['unknown'])
     expect(await closeSession(store, laneSession)).toEqual({ closed: true })
   })
@@ -205,6 +206,36 @@ describe('closeSession', () => {
     expect(api.closeTerminalTab).toHaveBeenLastCalledWith('ghostty', '7-Dev', 'tab-1', true)
     expect(api.findTerminalTab).toHaveBeenCalledOnce()
     expect(api.killTicketAgentRun).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['in-use', 'The agent has ended, but something else is running in its tab, so the tab was left open. Close it by hand.'],
+    ['still-open', 'The agent has ended, but its tab is still open. Press × to close the tab, or close it by hand.']
+  ])('says the agent ended when its tab is %s', async (outcome, message) => {
+    api.closeTerminalTab.mockResolvedValue({ outcome })
+    const { store, session, ticket } = setUp()
+    expect(await closeSession(store, session)).toEqual({ closed: false, message, endedTabReference: 'tab-1' })
+    expect(ticket().agentRun?.status).toBe('interrupted')
+  })
+
+  it.each([
+    [{ isStillRunning: true }, "it's still running"],
+    [{ error: 'kill: not permitted.' }, 'kill: not permitted']
+  ])('keeps the run when the tab could not end its agent: %j', async (close, reason) => {
+    api.closeTerminalTab.mockResolvedValue({ outcome: 'not-ended', ...close })
+    const { store, session, ticket } = setUp({ sessionId: undefined })
+    expect(await closeSession(store, session)).toEqual({
+      closed: false,
+      message: `Couldn't end this agent: ${reason}. Its tab was left open. Press × to try again.`
+    })
+    expect(ticket().agentRun?.status).toBe('running')
+  })
+
+  it('says why when the terminal cannot be asked', async () => {
+    api.findTerminalTab.mockRejectedValue(new Error("Error invoking remote method 'terminal:find-tab': Error: osascript timed out"))
+    const { store, session, ticket } = setUp()
+    expect(await closeSession(store, session)).toEqual({ closed: false, message: "Couldn't close this agent: osascript timed out" })
+    expect(ticket().agentRun?.status).toBe('running')
   })
 
   it('closes a lane tab without stopping the headless orchestrator of that lane, and the reverse', async () => {

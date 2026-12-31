@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Phase999State } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
-import { mockEntityWrites, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
+import { flushLaunches, mockEntityWrites, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
 
 vi.mock('@/services/phase999Api', async () => ({
   phase999Api: (await import('@/stores/projectsApiMock')).api
@@ -20,7 +20,7 @@ const showing = (activeWorkflowId: string): Phase999State => {
 describe('updateWorkflowLane (#308)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     mockEntityWrites()
   })
@@ -39,11 +39,16 @@ describe('updateWorkflowLane (#308)', () => {
   it('leaves the board alone when a switch queued first took the workflow off it', async () => {
     const store = useProjectsStore()
     store.state = showing('default')
-    api.activateWorkflow.mockResolvedValue(showing('copy'))
+    let finishSwitch: (state: Phase999State) => void = () => undefined
+    api.activateWorkflow.mockReturnValueOnce(new Promise((resolve) => (finishSwitch = resolve)))
     api.updateLane.mockResolvedValueOnce(null)
     const switching = store.switchWorkflow(PROJECT_PATH, 'copy')
-    await Promise.resolve()
+    await flushLaunches()
+    expect(api.activateWorkflow).toHaveBeenCalledOnce()
     const saving = store.updateWorkflowLane(PROJECT_PATH, 'default', 'prd', { agentPrompt: 'typed' })
+    await flushLaunches()
+    expect(api.updateLane).not.toHaveBeenCalled()
+    finishSwitch(showing('copy'))
     await Promise.all([switching, saving])
     expect(api.updateLane).toHaveBeenCalledWith(PROJECT_PATH, 'prd', { agentPrompt: 'typed' }, 'default')
     expect(store.board(PROJECT_PATH).activeWorkflowId).toBe('copy')
