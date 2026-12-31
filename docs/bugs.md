@@ -384,3 +384,10 @@
 
 - Closing a lane's settings with a held Enter would have opened them again: focus goes to that lane's ⚙ on close, and the next key repeat pressed it. Fix: ⚙ ignores a held key.
 - Tests: `src/components/board/lanePromptMarker.test.ts`
+
+## #402 — Questions view review findings (2026-12-30, never released)
+
+- Closing the view with Esc or a backdrop click while typing an answer left the count and the list out of date until the next outside change: the skipped reload was only made up for by a click or key press inside the view. Fix: it is also made up for when the view closes.
+- Reopen was offered for a question whose ticket was deleted, so its answer might never reach an agent. Fix: no Reopen without the ticket.
+- Go to tab could go missing for an orchestrator's question when an older tab lookup finished after a newer one. Fix: the older result is ignored.
+- Tests: `src/components/board/QuestionsModal.test.ts`

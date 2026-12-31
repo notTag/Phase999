@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<!-- #402: the Questions view and its count in the board's title strip, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#402 Questions view</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS, part 1: modal.css, after the .open-tab rules. The shell, header and list spacing come from .open-tab-* */
+  .questions-modal { --questions-pole: black; --questions-text: color-mix(in srgb, var(--color-text) 75%, var(--questions-pole)); width: min(720px, 100%); color: var(--questions-text); }
+  [data-theme-type='dark'] .questions-modal { --questions-pole: white; }
+  .questions-modal .open-tab-header { padding-bottom: 0; }
+  .questions-modal .eyebrow { color: var(--questions-text); }
+  .modal p.questions-status { min-height: 1.45em; margin: 0; padding: 0 24px 12px; border-bottom: 1px solid var(--color-border); color: var(--questions-text); font-size: 0.875rem; }
+  .questions-modal .open-tab-lists { padding-top: 16px; }
+  .questions-modal .question-list { gap: 12px; }
+  .question { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--color-text-muted); border-radius: 8px; padding: 12px; background: var(--color-surface); font-size: 0.875rem; }
+  .modal .question p { margin: 0; color: inherit; }
+  .question-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+  .question-ticket { min-width: 0; max-width: 100%; min-height: 24px; overflow: hidden; border-radius: 4px; padding: 0; color: inherit; background: none; font-weight: 700; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+  button.question-ticket { text-decoration: underline; text-underline-offset: 3px; }
+  button.question-ticket:hover { text-decoration-thickness: 2px; }
+  .question-heading .question-ticket { flex: 1; }
+  .question-age { flex: none; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+  .question-asker { flex-basis: 100%; font-size: 0.75rem; }
+  .question-text, .question-quote > p { max-width: 65ch; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+  .modal .question .question-text { font-size: 1rem; }
+  .question-quote { border-left: 3px solid var(--color-text-muted); padding-left: 10px; }
+  .question-label { display: block; font-size: 0.75rem; font-weight: 700; }
+  .question textarea { display: block; width: 100%; min-height: 68px; max-height: 240px; margin-top: 4px; border: 1px solid var(--color-text-muted); border-radius: 8px; padding: 8px 10px; color: inherit; background: var(--color-surface-raised); resize: vertical; field-sizing: content; }
+  .question textarea[readonly] { border-style: dashed; background: transparent; }
+  .question-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+  .question-footer > p { flex: 1; min-width: 200px; font-size: 0.75rem; }
+  .question-footer button { min-height: 28px; border: 1px solid var(--color-text-muted); border-radius: 6px; padding: 0 12px; color: inherit; font-size: 0.875rem; }
+  .question-footer .question-send { min-width: 84px; font-weight: 700; }
+  .question-footer .question-send:not([aria-disabled='true']) { border-color: currentColor; }
+  .question-footer button[aria-disabled='true'] { cursor: not-allowed; opacity: 0.55; }
+  .modal .question p.field-error { color: color-mix(in srgb, var(--color-destructive) 80%, var(--questions-pole)); }
+  .question-outcome { font-weight: 700; }
+  .questions-modal :is(button, summary, [tabindex='-1']):focus-visible, .question textarea:focus-visible { outline: 2px solid var(--questions-text); outline-offset: 2px; }
+  .questions-ended > summary, .question-ended > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+  .questions-ended > summary { min-height: 28px; }
+  .questions-ended summary::-webkit-details-marker { display: none; }
+  .questions-ended summary::before { content: '›' / ''; width: 8px; flex: none; font-weight: 700; text-align: center; }
+  .questions-ended details[open] > summary::before, .questions-ended[open] > summary::before { transform: rotate(90deg); }
+  .questions-ended > summary h3 { flex: 1; margin: 0; }
+  .question-ended { border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface); font-size: 0.875rem; }
+  .question-ended > summary { min-height: 40px; padding: 0 10px; }
+  .question-ended > summary:hover { background: var(--color-hover); }
+  .question-ended > .question { border: 0; padding: 4px 12px 12px 26px; background: none; }
+  .question-ended-result { flex: none; font-size: 0.75rem; font-weight: 700; }
+
+  /* NEW CSS, part 2: base.css, after .titlebar-actions button */
+  .titlebar.is-collapsed .workflow-picker .filter-trigger strong { max-width: 6rem; } /* class set while actionsCollapsed */
+  .questions-button { --questions-pole: black; display: inline-flex; align-items: center; gap: 6px; }
+  [data-theme-type='dark'] .questions-button { --questions-pole: white; }
+  .questions-count { min-width: 18px; border-radius: 999px; padding: 0 5px; color: var(--color-surface); background: color-mix(in srgb, var(--color-text) 75%, var(--questions-pole)); font-size: 0.75rem; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1580px; padding: 24px; }
+  .frames { display: grid; grid-template-columns: repeat(2, 720px); gap: 32px 60px; align-items: start; }
+  .wide { grid-column: 1 / -1; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .stage .modal { margin: 0; max-height: none; box-shadow: none; }
+  .stage .titlebar { position: relative; border: 1px solid var(--color-border); }
+  .strip-960 { width: 960px; }
+  .forced-focus { outline: 2px solid var(--questions-text); outline-offset: 2px; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+  .contrast {
+    --color-surface: #000; --color-surface-raised: #0a0a0a; --color-surface-overlay: #111; --color-text: #fff; --color-text-muted: #ccc;
+    --color-accent: #ffd700; --color-border: #6fc3df; --color-destructive: #ff6b6b; --color-header-bg: #000; --color-hover: #333; color-scheme: dark; color: var(--color-text);
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const escapeHtml = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  const button = (label, { off, className = '' } = {}) =>
+    `<button type="button" class="secondary ${className}"${off ? ' aria-disabled="true"' : ''}>${label}</button>`
+  const GO = button('Go to tab')
+
+  const heading = ({ ticket, deleted, board, asker, age }) => {
+    const name = ticket ?? board
+    const nameTag = ticket && !deleted ? 'button' : 'span'
+    return `<div class="question-heading"><${nameTag} class="question-ticket">${name}</${nameTag}>
+      <time class="question-age" title="Dec 30, 2026, 2:12 PM">${age}</time><span class="question-asker">${asker}</span></div>`
+  }
+  const quote = (label, text) => (text ? `<div class="question-quote"><span class="question-label">${label}</span><p>${escapeHtml(text)}</p></div>` : '')
+  const field = ({ draft = '', readonly, focused, label = 'Your answer' }) =>
+    `<label><span class="question-label">${label}</span><textarea class="${focused ? 'forced-focus' : ''}"${readonly ? ' readonly' : ''}>${escapeHtml(draft)}</textarea></label>`
+
+  const FINAL = "A sent answer can't be changed. ⌘Enter sends."
+  const card = (item) => {
+    const { text, recommendation, answer, draft, state = 'open', error, focused } = item
+    const bodies = {
+      open: () => field(item) + (error ? `<p class="field-error" role="alert">${error}</p>` : '') +
+        `<div class="question-footer"><p>${FINAL}</p>${item.noTab ? '' : GO}${button('Send', { off: !draft, className: 'question-send' })}</div>`,
+      sending: () => field({ ...item, readonly: true }) +
+        `<div class="question-footer"><p>${FINAL}</p>${GO}${button('Sending…', { off: true, className: 'question-send' })}</div>`,
+      undelivered: () => quote('Answer', answer) +
+        `<div class="question-footer">${item.error ? `<p class="field-error" role="alert">${item.error}</p>` : ''}${button(item.copied ? 'Copied' : 'Copy')}${item.noTab ? '' : GO}</div>`,
+      answered: () => `<p role="alert"><span class="question-outcome">Already answered.</span> Your answer wasn't sent.</p>` + quote('The answer that counts', answer) +
+        field({ draft, readonly: true, label: 'Your text, not sent' }) + `<div class="question-footer">${button('Copy your text')}</div>`,
+      over: () => `<p role="alert"><span class="question-outcome">Over: #391 moved on.</span> Your answer wasn't sent.</p>` +
+        field({ draft, readonly: true, label: 'Your text, not sent' }) + `<div class="question-footer">${button('Copy your text')}${button('Reopen')}</div>`,
+      withdrawn: () => `<p role="alert"><span class="question-outcome">Withdrawn by the agent.</span> Your answer wasn't sent.</p>` +
+        field({ draft, readonly: true, label: 'Your text, not sent' }) + `<div class="question-footer">${button('Copy your text')}</div>`
+    }
+    return `<li><article class="question${item.cardFocused ? ' forced-focus' : ''}" tabindex="-1">${heading(item)}
+      <p class="question-text">${escapeHtml(text)}</p>${quote('Recommendation', recommendation)}${bodies[state]()}</article></li>`
+  }
+
+  const group = (name, items, count = items.length) =>
+    `<section class="open-tab-list"><h3 class="eyebrow"><span>${name}</span><span>${count || ''}</span></h3>
+      ${items.length ? `<ul class="question-list">${items.map(card).join('')}</ul>` : EMPTY}</section>`
+  const EMPTY = `<p class="open-tab-empty" style="line-height:1.45;min-height:0;color:inherit">No open questions. When an agent needs an answer from you, its question shows up here.</p>`
+
+  const endedRow = ({ line, result, open, ...item }) => `<li><details class="question-ended"${open ? ' open' : ''}>
+    <summary><span class="open-tab-name">${escapeHtml(line)}</span><span class="question-ended-result">${result}</span><span class="question-age">${item.age}</span></summary>
+    <div class="question">${heading(item)}<p class="question-text">${escapeHtml(item.text)}</p>${quote('Recommendation', item.recommendation)}${quote('Answer', item.answer)}
+      ${item.reopen ? `<div class="question-footer">${button('Reopen')}</div>` : ''}</div></details></li>`
+  const ended = (rows, count, open) => `<details class="open-tab-list questions-ended"${open ? ' open' : ''}><summary><h3 class="eyebrow"><span>Ended</span><span>${count}</span></h3></summary>
+    <ul style="margin-top:6px">${rows.map(endedRow).join('')}</ul></details>`
+
+  const DEFAULT_STATUS = 'Each answer goes to the agent that asked.'
+  const modal = (content, status = DEFAULT_STATUS) => `<section class="modal open-tab-modal questions-modal">
+    <header class="open-tab-header"><h2>Questions</h2><button type="button" class="secondary icon-button">×</button></header>
+    <p class="questions-status" role="status">${status}</p><div class="open-tab-lists">${content}</div></section>`
+
+  const strip = ({ count, narrow, themed, offline, workflow = 'Default', name = 'electron-app' }) => `<header class="titlebar${narrow ? ' strip-960 is-collapsed' : ''}">
+    <div class="titlebar-lead"><div class="titlebar-actions">${button('← Projects')}</div><span class="titlebar-title">${name}</span>
+      <div class="titlebar-actions">${narrow ? '' : `<button class="filter-trigger"><span>Open In</span><strong>VS Code</strong></button>${button('⌁ Open')}`}</div></div>
+    <div class="titlebar-actions">${offline ? '<span class="offline-badge">Offline</span>' : ''}
+      ${themed ? '' : `<div class="workflow-picker filter-menu"><button class="filter-trigger"><span>Workflow</span><strong>${workflow}</strong></button></div>`}
+      ${button('+ Ticket')}<button type="button" class="secondary questions-button" aria-label="Questions${count ? `, ${count} open` : ''}">Questions${count ? `<span class="questions-count">${count}</span>` : ''}</button>
+      ${narrow ? '' : button('<span class="open-tab-glyph">&gt;_</span> Open Tab') + button('⇣ Pull issues') + button('+ Swim lane')}
+      ${button('⚙ Settings')}${narrow ? '<div class="titlebar-overflow filter-menu"><button class="secondary">⋯</button></div>' : ''}</div></header>`
+
+  const RELEASE_NOTES = { ticket: '#379 Write release notes from merged tickets', asker: 'Ticket agent · asked in Release', age: '3 h ago',
+    text: 'The release has two tickets with no user-facing change. List them in the notes, or leave them out?', recommendation: "Leave them out. The notes are for people who use the app." }
+  const LEAD = { board: 'Whole board', asker: 'Lead orchestrator', age: '42 min ago', text: 'Two lanes are at their agent limit. Raise it to 6 for tonight?' }
+  const LANE = { board: 'Whole board', asker: 'Lane orchestrator · asked in Merge Request Review', age: '18 min ago', text: '#424 and #425 change the same file. Which one merges first?' }
+  const WAITING = { state: 'undelivered', ticket: '#391 Check the release before the version bump', asker: 'Ticket agent · asked in In Development', age: 'Answered 6 min ago',
+    text: 'Should a failed check stop the release, or only warn?', answer: 'Stop it.\nShow the reason in the dialog.' }
+  const ROWS = [
+    { line: 'Keep the old setting name in saved boards?', result: 'Over: #366 moved on', age: '1 h ago', open: true, reopen: true, ticket: '#366 Open Tab on the Dashboard', asker: 'Ticket agent · asked in Design', text: 'Keep the old setting name in saved boards?\nRenaming it means a migration.', recommendation: 'Keep it.' },
+    { line: 'Which Mac should run the nightly build?', result: 'Delivered', age: '5 h ago' , text: '', asker: '', board: '' },
+    { line: 'Is the 960px minimum still right?', result: 'Withdrawn by the agent', age: 'Yesterday', text: '', asker: '', board: '' }
+  ]
+  const OVER = { ...WAITING, state: 'over', age: '2 h ago', draft: 'Stop it, and show the reason.' }
+  const TRICKY = `Run this before the migration?\n\n    sqlite3 "$DB" ".backup '$(date +%F).sqlite'"\n\nIt copies the database (about 40 MB). Without it, a failed migration can only be undone from Time Machine. <b>This text stays plain.</b>\nhttps://example.com/averyveryveryveryveryveryveryveryveryveryveryveryveryverylongaddresswithoutanyspaces`
+
+  const usual = group('Open', [{ ...RELEASE_NOTES, draft: 'Leave them out.', focused: true }, LEAD]) + group('Not delivered yet', [WAITING]) + ended(ROWS, 14)
+  const FRAMES = [
+    { name: '1 · Title strip at 960px, the narrowest window: the count stays out of the ⋯ menu (Offline badge and a long workflow name included)', wide: true, content: strip({ count: 12, narrow: true, offline: true, workflow: 'Self improvement and research', name: 'a-project-with-a-long-name' }) },
+    { name: '2 · Title strip with no open questions: no number, still opens the view', wide: true, content: strip({}) },
+    { name: '3 · The usual view. Send is on once the field has text', content: modal(usual) },
+    { name: '4 · After Send: the status line says so, the question moves down, focus goes to the next open question', content: modal(group('Open', [{ ...LEAD, cardFocused: true }]) + group('Not delivered yet', [WAITING, { ...RELEASE_NOTES, state: 'undelivered', age: 'Answered just now', answer: 'Leave them out.', copied: true }]) + ended(ROWS, 14), 'Answer saved for #379. Waiting for the agent to confirm it.') },
+    { name: '5 · Someone else was first, and a question that ended while the user was typing. Neither counts as open', content: modal(group('Open', [{ ...RELEASE_NOTES, state: 'answered', answer: 'List them under "Internal".', draft: 'Leave them out.' }, OVER], 0)) },
+    { name: '6 · Sending, and a failed save. Go to tab found no tab', content: modal(group('Open', [{ ...LANE, state: 'sending', draft: '#424, it is smaller.' }, { ...RELEASE_NOTES, draft: 'Leave them out.', error: "Couldn't save the answer: database is locked. Your text is still here. Try Send again." }]) + group('Not delivered yet', [{ ...WAITING, error: 'That tab is no longer open.' }])) },
+    { name: '7 · Long text, shell characters and markup stay as typed. The ticket was deleted; its session is headless, so no Go to tab', content: modal(group('Open', [{ ticket: '#402 (deleted)', deleted: true, asker: 'Ticket agent · asked in a deleted lane', age: 'Dec 28', noTab: true, text: TRICKY, draft: "Yes, but name it `backup-$(whoami)`.\n  Keep the two leading spaces." }])) },
+    { name: '8 · Nothing open. Ended is opened, and one marked over by mistake can be reopened', content: modal(group('Open', []) + ended(ROWS, 3, true)) },
+    { name: '9 · Solarized Dark', theme: 'dark', content: strip({ count: 2, narrow: true, themed: true }).replace('strip-960', '') + '<br>' + modal(usual) },
+    { name: '10 · High contrast', theme: 'contrast', content: strip({ count: 2, narrow: true, themed: true }).replace('strip-960', '') + '<br>' + modal(usual) }
+  ]
+  document.querySelector('.frames').innerHTML = FRAMES.map(({ name, theme = '', wide, content }) =>
+    `<div class="${wide ? 'wide' : ''}"><p class="frame-name">${name}</p><div class="stage ${theme}"${theme ? ' data-theme-type="dark"' : ''}>${content}</div></div>`).join('')
+</script>
+</body>
+</html>
