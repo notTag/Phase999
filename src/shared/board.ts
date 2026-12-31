@@ -541,6 +541,7 @@ export const cloneTicketOnBoard = (
     laneVisits,
     startRequest,
     startRefusal,
+    restoredAt,
     ...copiedFields
   } = source
   const clone: Ticket = {

@@ -43,8 +43,10 @@ import type {
   TabLiveness,
   TerminalTab,
   PublishMode,
+  RestoredTicket,
   Ticket,
   TicketWritePatch,
+  TrashedTicket,
   WorkflowStoreEntry,
   WorkflowStoreVersion,
   WorkflowSummary
@@ -71,6 +73,9 @@ export const IPC_CHANNELS = [
   'ticket:claim-start-request',
   'ticket:save-start-refusal',
   'ticket:delete',
+  'trash:list',
+  'trash:restore',
+  'trash:delete',
   'question:list',
   'question:answer',
   'question:reopen',
@@ -216,6 +221,9 @@ export interface Phase999Bridge {
   claimStartRequest(id: string, requestId: string): Promise<Ticket | null>
   saveStartRefusal(id: string, refusal: StartRefusal): Promise<Ticket | null>
   deleteTicket(id: string): Promise<void>
+  listTrash(projectPath: string): Promise<TrashedTicket[]>
+  restoreTicket(projectPath: string, id: string): Promise<RestoredTicket | null>
+  deleteTrashedTickets(ids: string[]): Promise<string[]>
   listQuestions(projectPath: string): Promise<Question[]>
   answerQuestion(id: string, answer: string): Promise<QuestionChange | null>
   reopenQuestion(id: string): Promise<QuestionChange | null>

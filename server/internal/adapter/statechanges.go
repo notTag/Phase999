@@ -38,7 +38,7 @@ type pathChanges struct {
 	removed []string
 }
 
-var savedTicketFields = fieldsExcept(ticketFields, "laneVisits")
+var savedTicketFields = fieldsExcept(ticketFields, storeOwnedTicketFields...)
 
 func (adapter *Adapter) ChangeState(ctx context.Context, user User, body Object) error {
 	changes, err := stateChangesFrom(body)
@@ -258,7 +258,9 @@ func savedTicketsFrom(value json.RawMessage) ([]savedTicket, error) {
 		if err := RequireKnownFields(changed, namesOf(fieldsExcept(savedTicketFields, "id"))); err != nil {
 			return nil, inRow(name, err)
 		}
-		delete(sentTicket, "laneVisits")
+		for _, name := range storeOwnedTicketFields {
+			delete(sentTicket, name)
+		}
 		tickets = append(tickets, savedTicket{id: id, ticket: sentTicket, changed: changed})
 	}
 	return tickets, nil
@@ -286,8 +288,7 @@ func (changes stateChanges) apply(ctx context.Context, tx Transaction, user User
 		}
 	}
 	for _, boardChanges := range changes.boards {
-		deletedTickets := Row{"project_path": boardChanges.projectPath, "id": boardChanges.deletedTickets}
-		if err := tx.Delete(ctx, "tickets", deletedTickets); err != nil {
+		if err := boardIn(tx, boardChanges.projectPath).trashTickets(ctx, boardChanges.deletedTickets); err != nil {
 			return err
 		}
 	}
@@ -363,6 +364,10 @@ func (board board) saveTicket(ctx context.Context, saved savedTicket) error {
 		return err
 	}
 	if current == nil {
+		isInTrash, err := isTrashed(ctx, board.tx, saved.id)
+		if err != nil || isInTrash {
+			return err
+		}
 		return board.insertTicket(ctx, saved.ticket)
 	}
 	changedFields := Object{}
@@ -412,12 +417,22 @@ func (board board) isTicketNumberFree(ctx context.Context, number any) (bool, er
 	if number == nil {
 		return false, nil
 	}
+	for _, table := range []string{"tickets", "trashed_tickets"} {
+		isTaken, err := board.holdsTicketNumber(ctx, table, number)
+		if err != nil || isTaken {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+func (board board) holdsTicketNumber(ctx context.Context, table string, number any) (bool, error) {
 	holder, err := onlyRow(ctx, board, Selection{
-		Table:   "tickets",
+		Table:   table,
 		Columns: []string{"id"},
 		Match:   Row{"project_path": board.projectPath, "number": number},
 	})
-	return holder == nil, err
+	return holder != nil, err
 }
 
 func (paths pathChanges) save(ctx context.Context, tx Transaction, user User) error {

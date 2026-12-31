@@ -139,9 +139,9 @@ func TestPostgresHasEverythingSQLiteHas(t *testing.T) {
 		postgresQuery string
 		count         int
 	}{
-		{"tables", "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite%'", "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public'", 16},
+		{"tables", "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite%'", "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public'", 17},
 		{"columns", sqliteColumns, postgresColumns, 0},
-		{"named indexes", sqliteIndexes, postgresIndexes, 11},
+		{"named indexes", sqliteIndexes, postgresIndexes, 12},
 		{"unique keys", sqliteUniqueKeys, postgresUniqueKeys, 0},
 		{"foreign keys", sqliteForeignKeys, postgresForeignKeys, 0},
 		{"triggers", sqliteTriggers, postgresTriggers, 9},
@@ -338,7 +338,7 @@ func TestEnsureSchemaRunsOnceAcrossServers(t *testing.T) {
 	board := testsupport.ConnectPostgres(t, databaseURL)
 	versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
 	users := postgresLines(t, board, "SELECT id || '|' || name || '|' || (created_at ~ '^[0-9-]{10}T[0-9:]{8}\\.[0-9]{3}Z$') FROM users")
-	if !slices.Equal(versions, []string{"15"}) || !slices.Equal(users, []string{"local|Local|true"}) {
+	if !slices.Equal(versions, []string{"16"}) || !slices.Equal(users, []string{"local|Local|true"}) {
 		t.Fatalf("#338: got versions %q and users %q", versions, users)
 	}
 }
@@ -368,16 +368,18 @@ func TestEnsureSchemaAddsStoryPointsToAnOlderDatabase(t *testing.T) {
 
 func TestEnsureSchemaUpgradesOlderVersions(t *testing.T) {
 	const (
-		dropQuestions     = "DROP TABLE questions; DROP FUNCTION tickets_questions_over_on_move, tickets_questions_over_on_delete CASCADE; UPDATE schema_meta SET version = 14;"
+		dropTrash         = "DROP TABLE trashed_tickets; ALTER TABLE tickets DROP COLUMN restored_at; UPDATE schema_meta SET version = 15;"
+		dropQuestions     = dropTrash + "DROP TABLE questions; DROP FUNCTION tickets_questions_over_on_move, tickets_questions_over_on_delete CASCADE; UPDATE schema_meta SET version = 14;"
 		dropStartRequests = dropQuestions + "ALTER TABLE tickets DROP COLUMN start_request_json, DROP COLUMN start_refusal_json; UPDATE schema_meta SET version = 13;"
 		dropTicketWaits   = dropStartRequests + "ALTER TABLE tickets DROP COLUMN waits_for_json, DROP COLUMN hold_lane_id; UPDATE schema_meta SET version = 12;"
 	)
 	wantColumns := []string{
 		"agent_runner text C", "agent_script_path text C", "hold_lane_id text C", "orchestrator_runner text C", "orchestrator_script_path text C",
-		"start_refusal_json text C", "start_request_json text C", "variables_json text C", "waits_for_json text C",
+		"restored_at text C", "start_refusal_json text C", "start_request_json text C", "variables_json text C", "waits_for_json text C",
 	}
 	wantLanes := []string{"todo|", "doing|", "done|", "shipped|"}
 	cases := []struct{ name, statements string }{
+		{"version 15", dropTrash},
 		{"version 14", dropQuestions},
 		{"version 13", dropStartRequests},
 		{"with variables", dropTicketWaits},
@@ -399,19 +401,23 @@ func TestEnsureSchemaUpgradesOlderVersions(t *testing.T) {
 			}
 			board := testsupport.ConnectPostgres(t, databaseURL)
 			versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
-			columns := postgresLines(t, board, "SELECT DISTINCT concat_ws(' ', column_name, data_type, collation_name) FROM information_schema.columns WHERE table_name IN ('projects', 'swim_lanes', 'tickets') AND column_name IN ('agent_runner', 'agent_script_path', 'hold_lane_id', 'orchestrator_runner', 'orchestrator_script_path', 'start_refusal_json', 'start_request_json', 'variables_json', 'waits_for_json') ORDER BY 1")
+			columns := postgresLines(t, board, "SELECT DISTINCT concat_ws(' ', column_name, data_type, collation_name) FROM information_schema.columns WHERE table_name IN ('projects', 'swim_lanes', 'tickets') AND column_name IN ('agent_runner', 'agent_script_path', 'hold_lane_id', 'orchestrator_runner', 'orchestrator_script_path', 'restored_at', 'start_refusal_json', 'start_request_json', 'variables_json', 'waits_for_json') ORDER BY 1")
 			tickets := postgresLines(t, board, "SELECT id FROM tickets")
 			lanes := postgresLines(t, board, "SELECT id || '|' || agent_runner || orchestrator_runner || agent_script_path || orchestrator_script_path FROM swim_lanes ORDER BY position")
 			if !slices.Equal(lanes, wantLanes) {
 				t.Errorf("#380: got lanes %q", lanes)
 			}
-			if !slices.Equal(versions, []string{"15"}) || !slices.Equal(columns, wantColumns) || !slices.Equal(tickets, []string{"kept"}) {
+			if !slices.Equal(versions, []string{"16"}) || !slices.Equal(columns, wantColumns) || !slices.Equal(tickets, []string{"kept"}) {
 				t.Fatalf("#441: got versions %q, columns %q and tickets %q", versions, columns, tickets)
 			}
 			testsupport.ExecPostgres(t, databaseURL, askQuestion("asked", "kept", "todo")+"; UPDATE tickets SET lane_id = 'doing'")
 			questions := postgresLines(t, board, "SELECT state || '|' || over_reason FROM questions")
 			if !slices.Equal(questions, []string{"over|moved"}) {
 				t.Fatalf("#450: got questions %q", questions)
+			}
+			trash := postgresLines(t, board, "SELECT count(*)::text FROM trashed_tickets")
+			if !slices.Equal(trash, []string{"0"}) {
+				t.Fatalf("#449: got %q trashed tickets", trash)
 			}
 		})
 	}
@@ -420,7 +426,7 @@ func TestEnsureSchemaUpgradesOlderVersions(t *testing.T) {
 func TestEnsureSchemaRefusesOtherDatabases(t *testing.T) {
 	cases := []struct{ name, statements, message string }{
 		{"older version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (11)", "[11]"},
-		{"newer version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (16)", "[16]"},
+		{"newer version", "CREATE TABLE schema_meta (version bigint); INSERT INTO schema_meta VALUES (17)", "[17]"},
 		{"tables without a version", "CREATE TABLE other (id int)", "no schema version"},
 		{"empty version table", "CREATE TABLE schema_meta (version bigint)", "no schema version"},
 	}

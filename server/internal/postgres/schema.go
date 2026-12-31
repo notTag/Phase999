@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	CurrentSchemaVersion = 15
+	CurrentSchemaVersion = 16
 	LocalUserID          = "local"
 
 	localUserName        = "Local"
@@ -44,10 +44,14 @@ var schemaSQL string
 //go:embed questions.sql
 var questionsSQL string
 
+//go:embed trash.sql
+var trashSQL string
+
 var upgradeFromVersion = map[int64]string{
 	12: addTicketWaits,
 	13: addStartRequests,
 	14: questionsSQL + "UPDATE schema_meta SET version = 15",
+	15: trashSQL + "UPDATE schema_meta SET version = 16",
 }
 
 func (gateway *Gateway) EnsureSchema(ctx context.Context) error {
@@ -104,7 +108,7 @@ func existingTables(ctx context.Context, tx pgx.Tx) (map[string]bool, error) {
 }
 
 func createSchema(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, schemaSQL+questionsSQL); err != nil {
+	if _, err := tx.Exec(ctx, schemaSQL+questionsSQL+trashSQL); err != nil {
 		return fmt.Errorf("create the schema: %w", err)
 	}
 	if _, err := tx.Exec(ctx, "INSERT INTO schema_meta (version) VALUES ($1)", CurrentSchemaVersion); err != nil {

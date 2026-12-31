@@ -4,6 +4,7 @@ import {
   createSeedState,
   CURRENT_ORCHESTRATOR_DEFAULT_PROMPT,
   UNASSIGNED_LANE_ID,
+  withoutStoreOwnedFields,
   type LaneStoreEntry,
   type LaneStoreVersion,
   type LaneWritePatch,
@@ -14,6 +15,8 @@ import {
   type Phase999State,
   type ProjectRecord,
   type ProjectWritePatch,
+  type RestoredTicket,
+  type TrashedTicket,
   type PublishMode,
   type Question,
   type QuestionChange,
@@ -154,7 +157,7 @@ export class ApiStorage implements StateStorage {
 
   createTicket(projectPath: string, ticket: Omit<Ticket, 'number'>) {
     return this.write(async () => {
-      const { number: _number, laneVisits: _laneVisits, ...fields } = ticket as Ticket
+      const { number: _number, ...fields } = withoutStoreOwnedFields(ticket as Ticket)
       const created = await this.client.send<Ticket>('POST', '/v1/tickets', { body: { ...fields, project: projectPath } })
       this.patchBaseline((baseline) => withStoredTicket(baseline, projectPath, created))
       return created
@@ -215,6 +218,40 @@ export class ApiStorage implements StateStorage {
       })
       this.patchBaseline((baseline) => withoutTicket(baseline, id))
     })
+  }
+
+  listTrash(projectPath: string) {
+    return this.read<TrashedTicket[]>('/v1/trash', { project: projectPath })
+  }
+
+  restoreTicket(projectPath: string, id: string) {
+    return this.write(async () => {
+      const restorePath = pathOf('trash', id, 'restore')
+      const restoring = this.client.send<RestoredTicket>('POST', restorePath, { body: { project: projectPath } })
+      return restoring.catch((error: unknown) => {
+        if (isMissing(error)) return null
+        throw error
+      })
+    })
+  }
+
+  deleteTrashedTickets(ids: string[]) {
+    return this.write(async () => {
+      const deleteForever = () => this.client.send<{ deletedIds: string[] }>('POST', '/v1/trash/delete', { body: { ids } })
+      try {
+        const { deletedIds } = await deleteForever()
+        return deletedIds
+      } catch (error) {
+        if (!mayHaveSaved(error)) throw error
+        await deleteForever()
+        return this.idsWithoutTicket(ids)
+      }
+    })
+  }
+
+  private async idsWithoutTicket(ids: string[]) {
+    const tickets = await Promise.all(ids.map((id) => this.client.getOrUndefined<Ticket>(pathOf('tickets', id))))
+    return ids.filter((_id, index) => tickets[index] === undefined)
   }
 
   async listQuestions(projectPath: string) {

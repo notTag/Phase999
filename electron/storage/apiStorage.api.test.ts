@@ -443,6 +443,17 @@ describe('the app on the API (#341)', () => {
     expect(whenSaved).toHaveBeenCalledTimes(isSaved ? 1 : 0)
   })
 
+  it('names the tickets it deleted forever when the first answer was lost (#449)', async () => {
+    const { url, interception } = await openProxy()
+    const { window, projectPath } = await seededWindow(url)
+    await window.deleteTicket('ticket-a')
+    let deleteCalls = 0
+    loseAnswersTo(interception, (request) => request.url === '/v1/trash/delete' && ++deleteCalls === 1)
+    expect(await window.deleteTrashedTickets(['ticket-a', 'ticket-b'])).toEqual(['ticket-a'])
+    expect(deleteCalls).toBe(2)
+    expect(await window.listTrash(projectPath)).toEqual([])
+  })
+
   it('lets a window see a release made by the startup client', async () => {
     const { window, state, projectPath } = await seededWindow()
     const board = state.boards![projectPath]

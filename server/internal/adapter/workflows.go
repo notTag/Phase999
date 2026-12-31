@@ -556,20 +556,37 @@ func (board boardReader) workflowAfterDeleting(ctx context.Context, deletedID st
 	return remaining[0], nil
 }
 
-func (board board) moveOrphanedTickets(ctx context.Context, candidateLaneIDs []string) error {
-	liveLanes, err := board.lanes(ctx)
-	if err != nil {
-		return err
-	}
+func (board boardReader) laneNames(ctx context.Context) (map[string]string, error) {
 	workflows, err := board.workflows(ctx)
 	if err != nil {
+		return nil, err
+	}
+	liveLanes, err := board.lanes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var lanesLiveLast []Row
+	for _, workflow := range workflows {
+		lanesLiveLast = append(lanesLiveLast, readableStoredLanes(workflow["lanes_json"])...)
+	}
+	lanesLiveLast = append(lanesLiveLast, liveLanes...)
+	names := map[string]string{}
+	for _, lane := range lanesLiveLast {
+		names[textOf(lane["id"])] = textOf(lane["name"])
+	}
+	names[UnassignedLaneID] = unassignedLaneName
+	return names, nil
+}
+
+func (board board) moveOrphanedTickets(ctx context.Context, candidateLaneIDs []string) error {
+	laneNames, err := board.laneNames(ctx)
+	if err != nil {
 		return err
 	}
-	keptLaneIDs := append(laneIDsOf(liveLanes), UnassignedLaneID)
-	for _, workflow := range workflows {
-		keptLaneIDs = append(keptLaneIDs, laneIDsOf(readableStoredLanes(workflow["lanes_json"]))...)
-	}
-	orphanedLaneIDs := slices.DeleteFunc(candidateLaneIDs, func(laneID string) bool { return slices.Contains(keptLaneIDs, laneID) })
+	orphanedLaneIDs := slices.DeleteFunc(candidateLaneIDs, func(laneID string) bool {
+		_, isKept := laneNames[laneID]
+		return isKept
+	})
 	orphans := Row{"project_path": board.projectPath, "lane_id": orphanedLaneIDs}
 	return board.tx.Update(ctx, "tickets", orphans, Row{"lane_id": UnassignedLaneID, "updated_at": timestamp()})
 }
