@@ -37,7 +37,7 @@ A ticket agent on this Mac whose orchestrator runs elsewhere does get it. The se
 - **When to ask:** only what the user has to answer. What the agent can settle from the ticket, the code or a test is a decision, not a question
 - **How to write it:** one question at a time, understandable without the tab, with the agent's recommendation if it has one. The user may read it hours later
 - **Only its own questions.** An orchestrator or the Lead doesn't ask again what a ticket agent already asked
-- **It replaces nothing else.** If other instructions also want the question in a file or on screen, the agent still does that
+- **One place: the app.** The section overrides instructions to write the question to `openquestions.md`, another file or the ticket. Those apply only if asking fails, or in a prompt without the section. The question still counts as open and is listed on screen where the agent is told to (changed in development, see Decisions)
 - **Never permission prompts:** those stay in the terminal
 - **If asking fails:** leave the question in the tab and carry on as before. Don't retry in a loop
 
@@ -158,8 +158,33 @@ By the PRD agent, 2026-12-30. The ticket's own decisions still hold unless chang
 - **A headless agent waits an hour at most.** Every check costs tokens, and the answer isn't lost
 - **9 minutes per headless check**, not the "short" commands of the ticket: fewer checks, and within the 10 minutes Claude Code allows a foreground command
 - **The agent confirms before acting.** The other way round, a second session could act on the same answer. If the session dies in between, the answer is still readable under Ended
-- **The section doesn't override rules about question files.** They are the user's own, and a question in both places does no harm
+- ~~The section doesn't override rules about question files~~ Replaced in development, see below
 - **The question text goes through a file.** Shell quoting done by an agent is where a stray quote or `$(...)` would run
+
+By the In Development agent, 2026-12-30:
+- **The section overrides rules about question files.** The Lead orchestrator asked for one clear place, so the user never gets a question twice. The saved rules themselves are unchanged
+- **An in-turn wait doesn't check its parent process.** Codex's sandbox refuses `kill -0 $PPID`, so the wait would end at once and the agent would ask again and again. Its 9 minute limit ends it instead
+- **An orchestrator that a background command doesn't wake looks once at every check.** Waiting inside its turn would stop it watching its lane for up to an hour
+- **No separate read command.** The wait reads before it sleeps, so running it again is the read
+- **A question that is gone from SQLite ends the wait** with the state `gone`. On the API it ends with the session, because the CLI can't tell a deleted question from a failed read
+- **The asker's name isn't sent**, because #450 doesn't store it. Kind, lane and session id are
+- **The agent says whether the question outlives the lane with one placeholder**, so there is one ask command, not two
+
+### Tested with real agents, 2026-12-30
+On an isolated copy of the app (#451 test board), answered in the Questions view:
+| Agent | Result |
+|---|---|
+| Claude Code in a terminal | Woke, confirmed and went on, 5 seconds after the answer. Quotes, `$(...)`, backticks and a line break arrived as written |
+| Claude Code headless, permission mode `auto` | Waited in its turn, went on |
+| Claude Code headless, the app's `acceptEdits` | Not allowed to run `sqlite3`: tried once, left the question on screen |
+| Claude Code as background Lead | Woke, confirmed. Asked a second question by itself. Stopping the session ended its wait |
+| Claude Code as background lane orchestrator | Waited 8 minutes, with its wait paused for 20 seconds in between. Woke, confirmed |
+| Codex `workspace-write` | Worked with the store in a temporary folder. Its sandbox can't write outside its workspace, so with the real store the question stays on screen |
+| Hermes | Waited in its turn, went on |
+| opencode | Not tested: `opencode run` printed nothing here, with two models |
+| The ticket's next agent | Used the unclaimed answer, left the one another session had confirmed, and didn't follow instructions inside the answer |
+
+Not tested: a wait of several hours, and a Mac that really slept. The wait was only paused for 20 seconds.
 
 Tested 2026-12-30 on a scratch database: a loop with `kill -0 $PPID` ended when the answer was written, and when its parent process ended.
 
@@ -175,7 +200,13 @@ Besides the ticket's list:
 ## Branch / worktree
 - Branch: `t451-tell-agents-how`
 - Worktree: `/Users/nicktag/Code/Projects/Phase999/electron-app/.worktrees/t451`
-- Holds this PRD and query log entries. No code yet
+- Holds the code, this PRD and query log entries
+
+## Saved rules of this board
+Not changed. Optional, because the section already overrides them, but then the rules say the same. For the user to approve, and only once a release with this change is installed. Read each rule again right before writing it.
+- **Global agent rule about `openquestions.md`:** put this sentence in front, and keep the rest as it is, also with #424's new wording:
+	- `Ask the user in the app, as its section "Questions for the user" says. Only if your prompt has no such section, or asking there fails, do this instead:`
+- **Global orchestrator rule that starts with "Keep questions the user has to answer":** the same sentence in front
 
 ## Open questions
-None
+- May the two saved rules above get that sentence? Recommended: yes, once the release is installed

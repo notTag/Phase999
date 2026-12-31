@@ -11687,3 +11687,33 @@ SELECT state FROM q WHERE id='a';
 UPDATE q SET state='answered';
 UPDATE q SET state='open';
 ```
+
+## Ticket #451, In Development lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `cbaa7e98-3e26-49b8-bd74-ff05304d4063`. The statements from the backup on run after this entry was committed.
+```sql
+SELECT global_agent_rules_json FROM projects WHERE path='<repo>';
+SELECT global_orchestrator_rules_json FROM projects WHERE path='<repo>';
+SELECT id, agent_prompt LIKE '%openquestions%', current_agent_orchestrator_prompt LIKE '%openquestions%' FROM swim_lanes WHERE project_path='<repo>';
+.backup '<test app>/userdata/phase999.sqlite'
+SELECT count(*) FROM tickets;
+SELECT lane_id, move_to_lane_id, title FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', pull_request_url='<url>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Test app's copied database and test databases (deleted):
+```sql
+SELECT path, name FROM projects;
+SELECT version FROM schema_meta;
+SELECT kind, path FROM user_paths;
+SELECT id, asker, ticket_number, lane_id, session_id, state, question, recommendation, answer, asked_at, answered_at, delivered_at FROM questions;
+```
+Added to the app's prompts, run by agents and by `electron/storage/questionPrompt.test.ts`:
+```sql
+WITH asked(outlives_lane) AS (VALUES (<0|1>)) INSERT INTO questions (id, project_path, ticket_id, ticket_number, lane_id, asker, session_id, question, recommendation, outlives_lane, asked_at) SELECT lower(hex(randomblob(16))), project_path, id, number, '<lane>', '<asker>', '<session>', CAST(readfile('<question file>') AS TEXT), CAST(readfile('<recommendation file>') AS TEXT), asked.outlives_lane, <now> FROM tickets, asked WHERE id = '<ticket>' AND (lane_id = '<lane>' OR asked.outlives_lane) RETURNING id;
+INSERT INTO questions (id, project_path, lane_id, asker, question, recommendation, asked_at) SELECT lower(hex(randomblob(16))), path, '<lane>', '<asker>', CAST(readfile('<question file>') AS TEXT), CAST(readfile('<recommendation file>') AS TEXT), <now> FROM projects WHERE path = '<repo>' RETURNING id;
+SELECT json_object('state', state, 'answer', answer, 'deliveredAt', delivered_at) FROM questions WHERE id = '<question>' AND state <> 'open' UNION ALL SELECT json_object('state', 'gone') WHERE NOT EXISTS (SELECT 1 FROM questions WHERE id = '<question>');
+UPDATE questions SET delivered_at = <now> WHERE id = '<question>' AND state = 'answered' AND delivered_at IS NULL RETURNING 'confirmed';
+UPDATE questions SET state = 'withdrawn', ended_at = <now> WHERE id = '<question>' AND state = 'open' RETURNING 'withdrawn';
+```
