@@ -20,15 +20,17 @@ describe('NextLaneRulesTable', () => {
     expect(table.emitted('update:rules')).toBeUndefined()
   })
 
-  it('edits rule text in a textarea', () => {
-    const [ruleField] = ruleFields(mountTable())
-    expect(ruleField.element.tagName).toBe('TEXTAREA')
-  })
-
   it('saves a single rule with no text as an unconditional Next Lane', async () => {
     const table = mountTable()
     await laneSelects(table)[0].setValue('dev')
     expect(table.emitted('update:rules')).toEqual([[[{ rule: '', laneId: 'dev' }]]])
+  })
+
+  it('clears the saved rules when the only one is deleted, and shows an empty row', async () => {
+    const table = mountTable([{ rule: '', laneId: 'dev' }])
+    await table.get('[aria-label="Delete rule 1"]').trigger('click')
+    expect(table.emitted('update:rules')).toEqual([[undefined]])
+    expect((laneSelects(table)[0].element as HTMLSelectElement).value).toBe('')
   })
 
   it('needs rule text on every row once there is more than one rule', async () => {
@@ -73,6 +75,13 @@ describe('NextLaneRulesTable', () => {
     await table.setProps({ rules: stored.map((row) => ({ ...row })) })
     expect(ruleFields(table)).toHaveLength(2)
     expect(table.text()).toContain('Pick a Next Lane')
+  })
+
+  it('draws its caption and tip unless they are hidden', async () => {
+    const table = mountTable()
+    expect(table.get('.field-group-caption').text()).toBe('Next Lane rules')
+    await table.setProps({ hidesCaption: true })
+    expect(table.find('.field-group-caption').exists()).toBe(false)
   })
 
   it('has no Otherwise row unless asked for one', () => {

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount, shallowMount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount, shallowMount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
-import { activeWorkflow, orchestratorPromptContext, UNASSIGNED_LANE_ID, workflowLockedReason, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
+import { activeWorkflow, UNASSIGNED_LANE_ID, workflowLockedReason, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
 import { lanePromptView } from '@/modalWidth'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import LaneSettingsModal from './LaneSettingsModal.vue'
@@ -39,12 +39,13 @@ vi.mock('./boardContext', () => ({
     nextLaneOptionsFor: () => [],
     autoRunTerminal: () => ({ id: 'terminal', label: 'Terminal' }),
     autoRunAgent: () => ({ id: 'claude-code', name: 'Claude Code', command: 'claude' }),
-    orchestratorContextFor: (terminal: { id: string; label: string }) =>
-      orchestratorPromptContext(emptyBoard as ProjectBoard, '/project', terminal, APP_DEFAULT, { databasePath: '/project.sqlite' })
+    appDefaultOrchestratorPromptFor: () => APP_DEFAULT
   })
 }))
 
 const laneWith = (fullAuto: boolean): SwimLane => ({ id: 'build', name: 'Build', position: 0, agentPrompt: '', agentFilePath: '', fullAuto }) as SwimLane
+
+enableAutoUnmount(afterEach)
 
 const mountLane = (lane: SwimLane, attachTo?: HTMLElement) =>
   shallowMount(LaneSettingsModal, { attachTo, props: { lane, neighbours: NO_NEIGHBOURS }, global: { stubs: { FullAutoToggle: false } } })

@@ -24,6 +24,8 @@ import type {
   ProjectRecord,
   Phase999State,
   ProjectWritePatch,
+  Question,
+  QuestionChange,
   PullRequestStatus,
   RemoteTarget,
   SavedMachine,
@@ -69,6 +71,9 @@ export const IPC_CHANNELS = [
   'ticket:claim-start-request',
   'ticket:save-start-refusal',
   'ticket:delete',
+  'question:list',
+  'question:answer',
+  'question:reopen',
   'ticket-images:save-bytes',
   'ticket-images:remove',
   'ticket-images:copy',
@@ -211,6 +216,9 @@ export interface Phase999Bridge {
   claimStartRequest(id: string, requestId: string): Promise<Ticket | null>
   saveStartRefusal(id: string, refusal: StartRefusal): Promise<Ticket | null>
   deleteTicket(id: string): Promise<void>
+  listQuestions(projectPath: string): Promise<Question[]>
+  answerQuestion(id: string, answer: string): Promise<QuestionChange | null>
+  reopenQuestion(id: string): Promise<QuestionChange | null>
   // Each returns/accepts absolute paths of the copies under <userData>/attachments.
   pickTicketImages(ticketId: string): Promise<string[]>
   saveTicketImageBytes(ticketId: string, bytes: Uint8Array, fileName: string, mimeType: string): Promise<string>

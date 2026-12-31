@@ -32,6 +32,15 @@ describe('buildReportData', () => {
     ])
   })
 
+  it('sorts out-of-order items by day, then by ticket number', () => {
+    const items = [item(9, 'C', localIso(2026, 7, 2)), item(3, 'B', localIso(2026, 7, 2)), item(5, 'A', localIso(2026, 7, 1))]
+    const data = buildReportData({ items, today: '2026-07-02' })
+    expect(data.days.map((day) => [day.day, day.items.map((entry) => entry.number)])).toEqual([
+      ['2026-07-01', [5]],
+      ['2026-07-02', [3, 9]]
+    ])
+  })
+
   it('dates an item by its PR merge before its close', () => {
     const merged = item(1, 'Merged', localIso(2026, 6, 12), { pullRequestMergedAt: localIso(2026, 6, 10) })
     const data = buildReportData({ items: [merged], today: '2026-06-12' })
@@ -115,7 +124,6 @@ describe('reportHtml', () => {
   it('escapes titles and lists ticket and PR numbers', () => {
     const html = reportHtml(data, 'A & B')
     expect(html).not.toContain('<script>alert')
-    expect(html).toContain('&lt;script&gt;')
     expect(html).toContain('A &amp; B — Completed work report')
     expect(html).toContain('#7 &lt;script&gt;alert(1)&lt;/script&gt; — PR #42')
     expect(html).toContain('<li>#8 Plain</li>')
@@ -127,7 +135,45 @@ describe('reportHtml', () => {
     expect(html.match(/<polyline/g)).toHaveLength(3)
     expect(html).toContain('stroke-dasharray="6 4"')
     expect(html).toContain('PRs merged')
-    expect(html).toMatch(/S1|Sprint 1 ·/)
+    expect(html).toContain('Sprint 1 · Jul 28 – Aug 10')
+  })
+
+  it('names the requested range', () => {
+    const rangeOf = (start?: string, end?: string, items = [item(1, 'One', localIso(2026, 8, 1))]) => {
+      const html = reportHtml(buildReportData({ items, start, end, today: '2026-08-03' }), 'Project')
+      return html.match(/<p class="range">(.*?)<\/p>/)?.[1]
+    }
+    expect(rangeOf()).toBe('All time')
+    expect(rangeOf('2026-07-30')).toBe('Jul 30, 2026 – Aug 3, 2026')
+    expect(rangeOf(undefined, '2026-08-02')).toBe('Aug 1, 2026 – Aug 2, 2026')
+    expect(rangeOf(undefined, '2026-08-02', [])).toBe('Until Aug 2, 2026')
+  })
+
+  it('says so when nothing was completed instead of drawing a chart', () => {
+    const html = reportHtml(buildReportData({ items: [], today: '2026-08-03' }), 'Project')
+    expect(html).toContain('<p>No completed items.</p>')
+    expect(html).not.toContain('<svg')
+  })
+
+  it('centres a single day in the chart', () => {
+    const oneDay = buildReportData({ items: [item(1, 'One', localIso(2026, 8, 3))], today: '2026-08-03' })
+    const html = reportHtml(oneDay, 'Project')
+    expect(html).toContain('<polyline points="372,34"')
+    expect(html).not.toContain('NaN')
+  })
+
+  it('adds the year to chart dates only when the range crosses one', () => {
+    const crossing = buildReportData({ items: [], start: '2025-12-31', end: '2026-01-01', today: '2026-01-01' })
+    expect(reportHtml(crossing, 'Project')).toContain('class="tick">Dec 31, 2025</text>')
+    expect(reportHtml(data, 'Project')).toContain('class="tick">Aug 1</text>')
+  })
+
+  it('shortens sprint labels and thins day labels over a long range', () => {
+    const year = buildReportData({ items: [], firstCommitDay: '2026-01-01', start: '2026-01-01', end: '2026-12-31', today: '2026-12-31' })
+    const html = reportHtml(year, 'Project')
+    expect(html).toContain('class="sprint-label">S1</text>')
+    expect(html).not.toContain('Sprint 1 ·')
+    expect(html.match(/text-anchor="middle" class="tick"/g)).toHaveLength(10)
   })
 
   it('draws only the items line with a note when PR data is missing', () => {

@@ -35,6 +35,7 @@ type Transaction interface {
 	Delete(ctx context.Context, table string, match Row) error
 	LockProject(ctx context.Context, projectPath string) (found bool, err error)
 	LockTicket(ctx context.Context, id string) (Row, error)
+	LockQuestion(ctx context.Context, id string) (Row, error)
 	LockTickets(ctx context.Context, projectPath string, numbers []int64) ([]Row, error)
 	LockLane(ctx context.Context, projectPath, laneID string) (Row, error)
 	NextTicketNumber(ctx context.Context, projectPath string) (int64, error)

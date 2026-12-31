@@ -487,6 +487,10 @@ export const useProjectsStore = defineStore('projects', {
       return this.save((currentState) => ({ ...currentState, defaultAgentOrchestratorPrompt }))
     },
 
+    async pendingWritesSettled() {
+      await saveQueue.catch(() => undefined)
+    },
+
     async addLane(projectPath: string, name: string, fields: Partial<Omit<SwimLane, 'id' | 'name'>> = {}) {
       const lane: SwimLane = { id: crypto.randomUUID(), name, agentPrompt: '', agentFilePath: '', ...fields }
       await this.updateBoard(projectPath, (board) => ({ ...board, lanes: [...board.lanes, lane] }))

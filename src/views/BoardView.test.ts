@@ -188,6 +188,24 @@ describe('Auto Run and the start queue (#403)', () => {
     expect(leaveToRun).not.toHaveBeenCalled()
   })
 
+  it.each(['ghostty', HEADLESS_AUTO_RUN_ID])('#451: puts answers nobody picked up in the prompt, read again at its turn, in %s', async (terminalId) => {
+    const { launch, headlessLaunch } = await openBoard()
+    const answered = {
+      id: 'question', projectPath: PROJECT_PATH, ticketId: 'ticket-1', ticketNumber: 7, asker: 'ticket-agent', question: 'Which one?',
+      outlivesLane: true, state: 'answered', answer: 'At launch', askedAt: '', answeredAt: ''
+    } as const
+    const listQuestions = vi.spyOn(phase999Api, 'listQuestions').mockResolvedValue([answered])
+    await mounted.get('[data-lane-id="dev"] .auto-run-button').trigger('click')
+    await confirm(terminalId)
+    const [entry] = terminalId === HEADLESS_AUTO_RUN_ID ? headlessLaunch.mock.calls[0][4] : launch.mock.calls[0][4]
+    expect(entry.ticket.id).toBe(answered.ticketId)
+    expect(JSON.stringify(entry)).toContain('> At launch')
+    listQuestions.mockResolvedValue([{ ...answered, answer: 'At its turn' }])
+    const rebuilt = JSON.stringify(await entry.rebuiltFor!(entry.ticket))
+    expect(rebuilt).toContain('> At its turn')
+    expect(rebuilt).not.toContain('> At launch')
+  })
+
   it('queues a headless lane run, but not ▶ Run on one ticket (#436)', async () => {
     const { headlessLaunch } = await openBoard()
     await mounted.get('[data-lane-id="dev"] .auto-run-button').trigger('click')

@@ -59,3 +59,34 @@ describe('WorkflowPicker while agents run', () => {
     expect(picker.find('.workflow-menu').exists()).toBe(true)
   })
 })
+
+describe('WorkflowPicker clone', () => {
+  const nameClone = async (name: string) => {
+    const { picker, store } = mountPickerWithAgentsRunning()
+    const cloneWorkflow = vi.spyOn(store, 'cloneWorkflow').mockResolvedValue(true as never)
+    await picker.get('button.filter-trigger').trigger('click')
+    await picker.get('[role="menuitem"]').trigger('click')
+    const nameInput = picker.get('[aria-label="Cloned workflow name"]')
+    expect(document.activeElement).toBe(nameInput.element)
+    await nameInput.setValue(name)
+    return { picker, nameInput, cloneWorkflow }
+  }
+
+  it('clones under the typed name, trimmed, and closes', async () => {
+    const { picker, cloneWorkflow } = await nameClone('  Hotfix ')
+    await picker.get('form').trigger('submit')
+    expect(cloneWorkflow.mock.calls).toEqual([[projectPath, 'Hotfix']])
+    expect(picker.find('.workflow-menu').exists()).toBe(false)
+  })
+
+  it.each([
+    ['review pipeline', 'A workflow with that name already exists.', 'true'],
+    ['   ', 'Name the workflow.', 'false']
+  ])('refuses the name "%s"', async (name, problem, isMarkedInvalid) => {
+    const { picker, nameInput, cloneWorkflow } = await nameClone(name)
+    expect(picker.get('button[type="submit"]').attributes()).toMatchObject({ disabled: '', title: problem })
+    expect(nameInput.attributes('aria-invalid')).toBe(isMarkedInvalid)
+    await picker.get('form').trigger('submit')
+    expect(cloneWorkflow).not.toHaveBeenCalled()
+  })
+})

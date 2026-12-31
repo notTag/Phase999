@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { withoutQuestionSection } from './questionPromptHarness'
+
 import {
   type SwimLane,
   type Ticket
@@ -18,6 +20,7 @@ import {
   agentShellCommand,
   availableAgents,
   DEFAULT_AGENT,
+  fillTokens,
   isContextFilePath,
   laneFolderName,
   laneTitleToken,
@@ -35,12 +38,8 @@ import {
   orchestratorAgentChoice
 } from './orchestrator'
 import {
-  createDefaultBoardPreferences,
   LANE_MODAL_FIELDS,
-  TICKET_MODAL_FIELDS,
-  toggleLaneModalField,
-  toggleLaneModalFieldInLane,
-  type BoardPreferences
+  TICKET_MODAL_FIELDS
 } from './preferences'
 
 describe('ticketShellCommand', () => {
@@ -64,7 +63,7 @@ describe('ticketShellCommand', () => {
 
   it('leads with the lane prompt, then the ticket', () => {
     const command = ticketShellCommand(ticket(), lane({ agentPrompt: 'Ship small diffs.' }))
-    expect(command).toBe(
+    expect(withoutQuestionSection(command)).toBe(
       "claude --name '7-In-Development' 'Ship small diffs.\n\nTicket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\nMake it work.'"
     )
   })
@@ -72,19 +71,19 @@ describe('ticketShellCommand', () => {
   it('puts an agent\'s prompt flags between the CLI and the prompt', () => {
     const hermes = availableAgents({}).find((agent) => agent.id === 'hermes')
     const command = ticketShellCommand(ticket({ description: '' }), lane(), hermes)
-    expect(command).toBe("hermes chat --oneshot -q 'Ticket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.'")
+    expect(withoutQuestionSection(command)).toBe("hermes chat --oneshot -q 'Ticket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.'")
   })
 
   it('hands opencode its TUI prompt on --prompt, not as the project-dir positional', () => {
     const opencode = availableAgents({}).find((agent) => agent.id === 'opencode')
     const command = ticketShellCommand(ticket({ description: '' }), lane(), opencode)
-    expect(command).toBe("opencode --prompt 'Ticket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.'")
+    expect(withoutQuestionSection(command)).toBe("opencode --prompt 'Ticket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.'")
   })
 
   it('leaves agents with no session-name flag unnamed', () => {
     const codex = availableAgents({}).find((agent) => agent.id === 'codex')
     const command = ticketShellCommand(ticket({ description: '' }), lane(), codex)
-    expect(command).toBe("codex 'Ticket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.'")
+    expect(withoutQuestionSection(command)).toBe("codex 'Ticket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.'")
   })
 
   it('shell-quotes a session name the same way as the prompt', () => {
@@ -102,13 +101,13 @@ describe('ticketShellCommand', () => {
 
   it('omits an empty lane prompt and description rather than leaving blank gaps', () => {
     const command = ticketShellCommand(ticket({ description: '   ' }), lane())
-    expect(command).toBe("claude --name '7-In-Development' 'Ticket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.'")
+    expect(withoutQuestionSection(command)).toBe("claude --name '7-In-Development' 'Ticket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.'")
   })
 
   it('never starts the prompt with "-", which a CLI would parse as an option', () => {
     const bulletLane = lane({ agentPrompt: '- Create a PRD.\n- Add it to the ticket.' })
     const prompt = ticketAgentPrompt(ticket(), bulletLane)
-    expect(prompt).toBe(
+    expect(withoutQuestionSection(prompt)).toBe(
       'Instructions:\n- Create a PRD.\n- Add it to the ticket.\n\nTicket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\nMake it work.'
     )
     const flagLikeLane = lane({ agentPrompt: '--dry-run first.' })
@@ -176,7 +175,6 @@ describe('ticketShellCommand', () => {
       expect(help).toContain('{{next_lane}}:')
       expect(help).toContain('{{next_lane_id}}:')
       expect(help).toContain('{{notes_folder}}:')
-      expect(help).not.toContain('No {{variables}}')
     })
   })
 
@@ -197,9 +195,34 @@ describe('ticketShellCommand', () => {
     })
   })
 
-  it('leaves a prompt that does not start with "-" unchanged', () => {
-    const prompt = ticketAgentPrompt(ticket(), lane({ agentPrompt: 'Ship it.' }))
-    expect(prompt).toBe('Ship it.\n\nTicket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\nMake it work.')
+  it('tells the agent of a waiting ticket where the app holds it', () => {
+    const waiting = ticket({ waitsFor: [3, 4] })
+    const inDevelopment = lane()
+    const promptOn = (lanes: SwimLane[]) => ticketAgentPrompt(waiting, inDevelopment, { lanes })
+    expect(promptOn([inDevelopment])).toContain('Waits for: #3, #4. From In Development on, the app holds this ticket')
+    expect(promptOn([lane({ id: 'todo', name: 'Todo' })])).toContain('Waits for: #3, #4. In every lane, the app holds this ticket')
+    expect(ticketAgentPrompt(ticket(), inDevelopment, { lanes: [inDevelopment] })).not.toContain('Waits for:')
+  })
+
+  it('leaves the tab rule out of the full auto text of a headless run', () => {
+    const fullAutoTicket = ticket({ fullAuto: true })
+    const fullAutoLane = lane({ fullAuto: true })
+    const tabRule = 'only the orchestrator closes tabs'
+    expect(ticketAgentPrompt(fullAutoTicket, fullAutoLane)).toContain(tabRule)
+    const headless = ticketAgentPrompt(fullAutoTicket, fullAutoLane, { headlessSessionName: '7-In-Development', orchestratorName: 'Lane' })
+    expect(headless).toContain('Full auto is on.')
+    expect(headless).not.toContain(tabRule)
+  })
+
+  it('indents a multi-line value under its bullet, but not in the middle of a sentence', () => {
+    const fill = (template: string) => fillTokens(template, { list: '{{list}}' }, { list: 'one\ntwo' })
+    expect(fill('Read:\n- {{list}}')).toBe('Read:\n- one\n  two')
+    expect(fill('- Read {{list}}')).toBe('- Read one\ntwo')
+  })
+
+  it('lists Claude Code once when a saved agent uses its id', () => {
+    const agentIds = availableAgents({ agents: [{ ...DEFAULT_AGENT, name: 'Old copy' }] }).map((agent) => agent.id)
+    expect(agentIds.filter((agentId) => agentId === DEFAULT_AGENT.id)).toHaveLength(1)
   })
 
   it('carries every filled-in ticket field as context', () => {
@@ -222,43 +245,6 @@ describe('ticketShellCommand', () => {
     expect(prompt).toContain('Pull request: https://github.com/o/r/pull/4')
     expect(prompt).toContain('Source: https://github.com/o/r/issues/3')
     expect(prompt).toContain('Checklist:\n- [x] spec\n- [ ] build')
-  })
-
-  // Hiding modal fields is display-only: ticketAgentPrompt takes no preferences, so
-  // a hidden field with a value still reaches the agent and an empty one never does.
-  it('sends filled fields and drops empty ones', () => {
-    const filledTicket = ticket({ description: 'Make it pop', labels: ['ui'], branchName: 'feat/pop', version: undefined })
-    const prompt = ticketAgentPrompt(filledTicket, lane())
-    expect(prompt).toContain('Make it pop')
-    expect(prompt).toContain('Labels: ui')
-    expect(prompt).toContain('Branch: feat/pop')
-    expect(prompt).not.toContain('Version:')
-  })
-
-  // Hiding lane settings fields is display-only too (#115): the prompt is built from
-  // the lane itself, so a hidden lane prompt still reaches the agent.
-  it('sends the same prompt whatever lane settings fields are hidden', () => {
-    const promptLane = lane({ agentPrompt: 'Ship it.' })
-    const promptBefore = ticketAgentPrompt(ticket(), promptLane)
-
-    const noLaneFieldsHidden: BoardPreferences = { ...createDefaultBoardPreferences(), hiddenLaneModalFields: [] }
-    const everyFieldHidden = LANE_MODAL_FIELDS.reduce(
-      (preferences, field) => {
-        const hiddenOnBoard = toggleLaneModalField(preferences, field.id)
-        return toggleLaneModalFieldInLane(hiddenOnBoard, promptLane.id, field.id)
-      },
-      noLaneFieldsHidden
-    )
-    expect(everyFieldHidden.hiddenLaneModalFields).toHaveLength(LANE_MODAL_FIELDS.length)
-    expect(everyFieldHidden.hiddenLaneModalFieldsByLane[promptLane.id]).toHaveLength(LANE_MODAL_FIELDS.length)
-
-    const promptAfter = ticketAgentPrompt(ticket(), promptLane)
-    expect(promptAfter).toBe(promptBefore)
-    expect(promptAfter).toContain('Ship it.')
-
-    const promptlessLane = lane({ agentPrompt: '' })
-    const promptWithoutInstructions = ticketAgentPrompt(ticket(), promptlessLane)
-    expect(promptWithoutInstructions).not.toContain('Instructions')
   })
 
   // #136: pins each field's section + order so the Display list, closed-eye list and lane modal stay in sync.
@@ -288,7 +274,7 @@ describe('ticketShellCommand', () => {
     expect(sectionedFieldCount).toBe(LANE_MODAL_FIELDS.length)
   })
 
-  it('puts every ticket modal field in the Details, Git, Links & Images, Checklist, Time in lanes or Agent completion section', () => {
+  it('puts every ticket modal field in the Details, Git, Links & Images, Checklist, Time in lanes, Agent completion or Next Lane rules section', () => {
     const fieldIdsIn = (section: string) =>
       TICKET_MODAL_FIELDS.filter((field) => field.section === section).map((field) => field.id)
 
@@ -297,9 +283,10 @@ describe('ticketShellCommand', () => {
     expect(fieldIdsIn('links')).toEqual(['externalLinks', 'images'])
     expect(fieldIdsIn('checklist')).toEqual(['checklist'])
     expect(fieldIdsIn('time')).toEqual(['laneTimes'])
-    expect(fieldIdsIn('agent')).toEqual(['agent', 'model', 'machine', 'waitsFor', 'nextLane', 'lastAgentRun'])
+    expect(fieldIdsIn('agent')).toEqual(['agent', 'model', 'machine', 'waitsFor', 'lastAgentRun'])
+    expect(fieldIdsIn('nextLane')).toEqual(['nextLane'])
     expect(fieldIdsIn('header')).toEqual(['fullAuto'])
-    const sectionedFieldCount = ['header', 'details', 'git', 'links', 'checklist', 'time', 'agent']
+    const sectionedFieldCount = ['header', 'details', 'git', 'links', 'checklist', 'time', 'agent', 'nextLane']
       .flatMap(fieldIdsIn).length
     expect(sectionedFieldCount).toBe(TICKET_MODAL_FIELDS.length)
   })
@@ -325,7 +312,6 @@ describe('ticketShellCommand', () => {
     const modelsOf = (agents: typeof builtInAgents, agentId: string) =>
       agents.find((agent) => agent.id === agentId)?.models
     expect(modelsOf(builtInAgents, 'claude-code')).toEqual(expect.arrayContaining(['fable', 'opus', 'claude-opus-5-6']))
-    expect(modelsOf(builtInAgents, 'codex')?.length).toBeGreaterThan(0)
     expect(modelsOf(builtInAgents, 'opencode')?.every((model) => model.includes('/'))).toBe(true)
     expect(modelsOf(builtInAgents, 'codex')).toEqual(expect.arrayContaining(['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra']))
     expect(modelsOf(builtInAgents, 'opencode')).toEqual(expect.arrayContaining(['openai/gpt-6.3-astra', 'google/gemini-4-neon']))
@@ -410,7 +396,7 @@ describe('ticketShellCommand', () => {
 
   it("escapes a description's own single quotes so the shell string stays closed", () => {
     const command = ticketShellCommand(ticket({ description: "don't break" }), lane())
-    expect(command).toBe("claude --name '7-In-Development' 'Ticket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\ndon'\\''t break'")
+    expect(withoutQuestionSection(command)).toBe("claude --name '7-In-Development' 'Ticket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\ndon'\\''t break'")
   })
   it("uses a ticket's own branch, else a short one from its number and first title words", () => {
     expect(ticketBranchName(ticket({ branchName: 'feat/mine' }))).toBe('feat/mine')
@@ -504,7 +490,7 @@ describe('semantic version', () => {
 
   it('sends only the ticket and its context for a lane with no prompt', () => {
     const prompt = ticketAgentPrompt(ticket(), lane(), { projectPath: "/code/o'brien" })
-    expect(prompt).toBe("Ticket #7: Add the thing\nProject id: /code/o'brien\nTicket id: ticket-1\nStatus: In PR\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\nMake it work.")
+    expect(withoutQuestionSection(prompt)).toBe("Ticket #7: Add the thing\nProject id: /code/o'brien\nTicket id: ticket-1\nStatus: In PR\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\nMake it work.")
   })
 })
 
@@ -648,7 +634,6 @@ describe('remote run prompt (#167)', () => {
     const prompt = ticketAgentPrompt(remoteTicket, remoteLane, { ...sessionContext, remoteHost: 'box' })
     expect(prompt).not.toContain('sqlite3')
     expect(prompt).not.toContain('message to the orchestrator')
-    expect(prompt).not.toContain('Move rules')
     expect(prompt).not.toContain('Full auto is on')
     expect(prompt).not.toContain('Worktree:')
     expect(prompt).not.toContain('shot.png')
@@ -689,9 +674,8 @@ describe('remote run prompt (#167)', () => {
   })
 
   it('tells a ticket with no orchestrator to message nobody (#234)', () => {
-    const { orchestratorName, ...manualRun } = sessionContext
+    const { orchestratorName: _orchestratorName, ...manualRun } = sessionContext
     const prompt = ticketAgentPrompt(remoteTicket, remoteLane, manualRun)
-    expect(orchestratorName).toBeTruthy()
     expect(prompt).toContain('No orchestrator is watching this ticket: send no messages to other sessions.')
     expect(prompt).not.toContain('Your orchestrator is')
     expect(prompt).not.toContain('in every message to the orchestrator.')

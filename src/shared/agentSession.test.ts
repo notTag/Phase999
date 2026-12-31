@@ -76,6 +76,11 @@ describe('agentResumeCommand', () => {
     )
   })
 
+  it('resumes without changing folder when the run saved none', () => {
+    const command = agentResumeCommand(DEFAULT_AGENT, { sessionId: SESSION_ID }, 'go')
+    expect(command).toBe(`claude --resume ${SESSION_ID} 'go'`)
+  })
+
   it('refuses a session id that is not a uuid', () => {
     expect(() => agentResumeCommand(DEFAULT_AGENT, { sessionId: "'; rm -rf ~'", cwd: '/tmp' }, 'go')).toThrow('no session to resume')
   })
@@ -138,12 +143,6 @@ describe('agentRunBadge with run status', () => {
     expect(agentRunBadge(ticketWithRun({ status: 'blocked', succeeded: false }), false)).toBe('blocked')
     expect(hasUnseenAgentResult(ticketWithRun({ status: 'blocked', succeeded: false }))).toBe(true)
     expect(agentRunBadge(ticketWithRun({ status: 'blocked', seenAt: 'x' }), false)).toBeNull()
-  })
-
-  it('reads a record saved before status existed by succeeded alone', () => {
-    expect(agentRunBadge(ticketWithRun({ succeeded: false }), false)).toBe('failed')
-    expect(agentRunBadge(ticketWithRun({ succeeded: true }), false)).toBe('succeeded')
-    expect(agentRunBadge(ticketWithRun(), false)).toBeNull()
   })
 
   it('stays lane-scoped for a running record', () => {

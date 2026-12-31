@@ -237,3 +237,48 @@ describe('BoardFilters right-click menu', () => {
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
   })
 })
+
+describe('BoardFilters swim lane popover', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.spyOn(useModelsStore(), 'loadOnce').mockResolvedValue(undefined)
+  })
+
+  const popover = (wrapper: ReturnType<typeof mountFilters>) => wrapper.find('[aria-label="Swim lanes shown"]')
+  const openPopover = async (activeFilterLaneIds: string[] = []) => {
+    const wrapper = mountAllShown({}, { attachTo: document.body })
+    await wrapper.setProps({ activeFilterLaneIds })
+    await filterControl(wrapper, 'lanes').trigger('click')
+    const laneCheckbox = (name: string) => popover(wrapper).findAll('label').find((label) => label.text() === name)!.get('input')
+    return { wrapper, laneCheckbox }
+  }
+
+  it.each([
+    ['adds', [], ['prd']],
+    ['removes', ['prd', 'qa'], ['qa']]
+  ])('%s a toggled lane', async (_action, pickedBefore, pickedAfter) => {
+    const { wrapper, laneCheckbox } = await openPopover(pickedBefore)
+    expect(laneCheckbox('PRD').element.checked).toBe(pickedBefore.length > 0)
+    await laneCheckbox('PRD').trigger('change')
+    expect(wrapper.emitted('update:filterLaneIds')).toEqual([[pickedAfter]])
+    wrapper.unmount()
+  })
+
+  it('closes on Escape once, and on a press outside it', async () => {
+    const { wrapper, laneCheckbox } = await openPopover()
+    const { closeMenuOnEscape } = wrapper.vm as unknown as { closeMenuOnEscape: () => boolean }
+    laneCheckbox('PRD').element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await nextTick()
+    expect(popover(wrapper).exists()).toBe(true)
+    expect(closeMenuOnEscape()).toBe(true)
+    await nextTick()
+    expect(popover(wrapper).exists()).toBe(false)
+    expect(closeMenuOnEscape()).toBe(false)
+
+    await filterControl(wrapper, 'lanes').trigger('click')
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await nextTick()
+    expect(popover(wrapper).exists()).toBe(false)
+    wrapper.unmount()
+  })
+})

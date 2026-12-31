@@ -4,6 +4,8 @@ import { type BoardVariable, boardLaneById, effectiveNextLaneId, routedNextLaneR
 import { isFullAuto, standingAnswersSection, withGlobalRules } from './moveRules.js'
 import { effectiveHoldLaneId, isWaiting, ticketNumbersText } from './ticketWaits.js'
 import { TERMINAL_TARGETS } from './openInTargets.js'
+import { questionSection, undeliveredAnswersSection } from './questionPrompt.js'
+import type { Question } from './questions.js'
 
 // A coding agent a ticket can be handed to. `command` is the CLI that takes the
 // prompt as its last argument and runs in the project directory; `headlessArgs`
@@ -39,9 +41,12 @@ export interface Agent {
   backgroundArgs?: string[]
   backgroundStopArgs?: string[]
   backgroundListArgs?: string[]
+  wakesOnBackgroundCommand?: boolean
 }
 
 const SESSION_ID_TOKEN = '{sessionId}'
+
+export const HEADLESS_RUN_LIMIT_MINUTES = 30
 
 // acceptEdits lets a background run write its output files without a human to
 // approve them, while shell commands stay denied — the run can draft, not execute.
@@ -67,7 +72,8 @@ export const DEFAULT_AGENT: Agent = {
   resumeArgs: ['--resume', SESSION_ID_TOKEN],
   backgroundArgs: ['--bg', '--permission-mode', 'auto'],
   backgroundStopArgs: ['stop'],
-  backgroundListArgs: ['agents', '--json']
+  backgroundListArgs: ['agents', '--json'],
+  wakesOnBackgroundCommand: true
 }
 
 export const canRunInBackground = (agent: Agent): boolean =>
@@ -198,6 +204,8 @@ export interface TicketPromptContext extends TicketTracker {
   orchestratorName?: string
   headlessSessionName?: string
   orchestratorFailedToStart?: boolean
+  wakesOnBackgroundCommand?: boolean
+  undeliveredAnswers?: Question[]
 }
 
 const NO_ORCHESTRATOR_INSTRUCTION = 'No orchestrator is watching this ticket: send no messages to other sessions.'
@@ -240,6 +248,17 @@ const waitLine = (ticket: Ticket, lanes: SwimLane[]): string => {
   const heldFrom = holdLaneName ? `From ${holdLaneName} on` : 'In every lane'
   const awaitedNumbers = ticketNumbersText(ticket.waitsFor ?? [])
   return `Waits for: ${awaitedNumbers}. ${heldFrom}, the app holds this ticket and starts its next agent itself once the wait is over. Finish this lane's work as usual, and don't wait in your tab.`
+}
+
+const ticketQuestionSection = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext): string => {
+  const session = { kind: 'ticket-agent', ticketId: ticket.id, ticketNumber: ticket.number, laneId: lane.id, sessionId: context.sessionId } as const
+  if (context.headlessSessionName) return questionSection(session, context, 'in-headless-run')
+  return questionSection(session, context, context.wakesOnBackgroundCommand ? 'in-background' : 'in-turn')
+}
+
+const ticketUndeliveredAnswers = (ticket: Ticket, { undeliveredAnswers = [], lanes = [] }: TicketPromptContext): string => {
+  const ticketAnswers = undeliveredAnswers.filter(({ ticketId }) => ticketId === ticket.id)
+  return undeliveredAnswersSection(ticketAnswers, (laneId) => lanes.find(({ id }) => id === laneId)?.name ?? laneId)
 }
 
 // Only fields that carry a value become lines, so a bare ticket stays a short
@@ -530,6 +549,8 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const sharesOrchestratorMachine = remoteHost === context.orchestratorHost
   const sessionIdentity = sharesOrchestratorMachine ? sessionIdentityInstruction(ticket, context) : ''
   const remoteNotice = placementNotice(remoteHost, context.orchestratorHost)
+  const undeliveredAnswers = isLocal ? ticketUndeliveredAnswers(ticket, context) : ''
+  const questions = isLocal ? ticketQuestionSection(ticket, lane, context) : ''
   const sections = [
     lanePrompt,
     laneFileContext,
@@ -537,8 +558,10 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
     trackerNotice,
     sessionIdentity,
     ticketDescription,
+    undeliveredAnswers,
     nextLaneRules,
     filledStandingAnswersSection(context.standingAnswers, variables),
+    questions,
     fullAuto,
     remoteNotice
   ]
@@ -717,7 +740,7 @@ export const agentShellCommand = (
 }
 
 export const RESUME_PROMPT =
-  'You were interrupted mid-task. Check `git status` and the ticket, then continue where you left off.'
+  'You were interrupted mid-task. Check `git status` and the ticket, then continue where you left off. Any wait for an answer from the user ended too: if you asked questions in the app, run the wait again for each one that was open.'
 
 // Throws rather than building a half-command: callers gate on canResume first.
 export const agentResumeCommand = (agent: Agent, run: Pick<TicketAgentRun, 'sessionId' | 'cwd'>, prompt: string): string => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { effectiveMachine, isKnownMachine, machineLabel, remoteMachineOptions, type MachineSettings } from './machines'
+import { defaultRemoteRepoPath, effectiveMachine, isKnownMachine, machineLabel, remoteMachineOptions, type MachineSettings } from './machines'
 
 const SETTINGS: MachineSettings = {
   machines: [{ id: 'm1', name: 'Hetzner', host: '203.0.113.7' }],
@@ -35,8 +35,16 @@ describe('machine lists and labels', () => {
     expect(isKnownMachine(SETTINGS, 'saved:m1')).toBe(true)
     expect(isKnownMachine(SETTINGS, 'saved:gone')).toBe(false)
     expect(isKnownMachine(SETTINGS, 'old-alias')).toBe(false)
+    expect(machineLabel(SETTINGS, 'saved:m1')).toBe('Hetzner')
+    expect(machineLabel(SETTINGS, 'box')).toBe('box')
     expect(machineLabel(SETTINGS, 'saved:gone')).toBe('Removed machine (missing)')
     expect(machineLabel(SETTINGS, 'old-alias')).toBe('old-alias (missing)')
     expect(machineLabel(SETTINGS, '')).toBe('Local')
+  })
+})
+
+describe('defaultRemoteRepoPath', () => {
+  it.each(['/code/app', '/code/app/'])('names the remote folder after %s', (projectPath) => {
+    expect(defaultRemoteRepoPath(projectPath)).toBe('~/projects/app')
   })
 })

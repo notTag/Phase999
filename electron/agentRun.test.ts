@@ -1,8 +1,8 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { shellQuote } from '../src/shared/projectTypes.js'
 
@@ -44,7 +44,7 @@ describe('runAgentHeadlessWithRetry argv and output', () => {
     const failing = { ...echoLastArgument, headlessArgs: ['-e', 'console.log("partial"); process.exit(2)'] }
     const result = await runAgentHeadlessWithRetry(failing, 'prompt', tmpdir(), tmpdir())
     expect(result.succeeded).toBe(false)
-    expect(result.output).toContain('partial')
+    expect(result.output).toMatch(/^partial\n\nCommand failed: /)
   })
 
   it('names the missing CLI instead of surfacing a bare ENOENT', async () => {
@@ -219,30 +219,34 @@ describe('runAgentHeadlessWithRetry', () => {
     expect(result.attempts).toBe(1)
   })
 
-  it('ends a killed attempt as killed and never retries it', async () => {
-    const hangsAfterOverload = {
-      ...flakyAgent(),
-      headlessArgs: ['-e', 'console.error("API Error: 529 overloaded"); setInterval(() => {}, 1000)', '--']
-    }
+  const killAfterOverload = async (sessionKilled: boolean) => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'agent-run-kill-'))
+    const printedMarker = path.join(folder, 'printed')
+    const printThenHang =
+      `process.stderr.write("API Error: 529 overloaded\\n", () => require("node:fs").writeFileSync(${JSON.stringify(printedMarker)}, ""));` +
+      'setInterval(() => {}, 1000)'
+    const hangsAfterOverload = { ...flakyAgent(), headlessArgs: ['-e', printThenHang, '--'] }
     const { delays, sleep } = recordSleeps()
-    const running = runAgentHeadlessWithRetry(hangsAfterOverload, 'do it', tmpdir(), tmpdir(), { sessionId: SESSION_ID, sleep })
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    killHeadlessRun(SESSION_ID, Promise.resolve(true))
-    const result = await running
+    try {
+      const running = runAgentHeadlessWithRetry(hangsAfterOverload, 'do it', tmpdir(), tmpdir(), { sessionId: SESSION_ID, sleep })
+      await vi.waitUntil(() => existsSync(printedMarker), { timeout: 20_000 })
+      killHeadlessRun(SESSION_ID, Promise.resolve(sessionKilled))
+      return { result: await running, delays }
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+  }
+
+  it('ends a killed attempt as killed and never retries it', { timeout: 30_000 }, async () => {
+    const { result, delays } = await killAfterOverload(true)
+    expect(result.output).toContain('529 overloaded')
     expect(result).toMatchObject({ succeeded: false, blocked: false, killed: true, attempts: 1 })
     expect(delays).toEqual([])
   })
 
-  it('never retries, nor reports killed, a run whose session kill failed', async () => {
-    const hangsAfterOverload = {
-      ...flakyAgent(),
-      headlessArgs: ['-e', 'console.error("API Error: 529 overloaded"); setInterval(() => {}, 1000)', '--']
-    }
-    const { delays, sleep } = recordSleeps()
-    const running = runAgentHeadlessWithRetry(hangsAfterOverload, 'do it', tmpdir(), tmpdir(), { sessionId: SESSION_ID, sleep })
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    killHeadlessRun(SESSION_ID, Promise.resolve(false))
-    const result = await running
+  it('never retries, nor reports killed, a run whose session kill failed', { timeout: 30_000 }, async () => {
+    const { result, delays } = await killAfterOverload(false)
+    expect(result.output).toContain('529 overloaded')
     expect(result).toMatchObject({ succeeded: false, attempts: 1 })
     expect(result.killed).toBeUndefined()
     expect(delays).toEqual([])

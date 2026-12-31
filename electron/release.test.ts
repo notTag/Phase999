@@ -115,7 +115,8 @@ describe('release decisions', () => {
 })
 
 describe('release service', { timeout: 30_000 }, () => {
-  let template: string
+  let templates: string
+  let ticketOneCommit: string
   let root: string
   let projectPath: string
   let tickets: Ticket[]
@@ -138,13 +139,6 @@ describe('release service', { timeout: 30_000 }, () => {
   const gitIn = (directory: string, ...args: string[]) =>
     execFileSync('git', args, { cwd: directory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   const git = (...args: string[]) => gitIn(projectPath, ...args)
-
-  const configureAuthor = (directory: string) => {
-    gitIn(directory, 'config', 'user.email', 'test@example.com')
-    gitIn(directory, 'config', 'user.name', 'Test')
-    gitIn(directory, 'config', 'commit.gpgsign', 'false')
-    gitIn(directory, 'config', 'tag.gpgsign', 'false')
-  }
 
   const commitFile = (fileName: string, content: string, subject: string) => {
     writeFileSync(path.join(projectPath, fileName), content)
@@ -182,20 +176,25 @@ describe('release service', { timeout: 30_000 }, () => {
     git('push')
   }
 
-  const cloneOrigin = () => {
-    const otherClone = path.join(root, 'other')
-    execFileSync('git', ['clone', path.join(root, 'origin.git'), otherClone], { stdio: 'ignore' })
-    configureAuthor(otherClone)
-    return otherClone
+  const commitOnOrigin = (fileName: string, content: string, subject: string) => {
+    const origin = path.join(root, 'origin.git')
+    const commit = [
+      'commit refs/heads/main',
+      'committer Teammate <teammate@example.com> 1767225600 +0000',
+      `data ${Buffer.byteLength(subject)}`,
+      subject,
+      'from refs/heads/main^0',
+      `M 100644 inline ${fileName}`,
+      `data ${Buffer.byteLength(content)}`,
+      content,
+      ''
+    ].join('\n')
+    execFileSync('git', ['fast-import', '--quiet'], { cwd: origin, input: commit })
+    return gitIn(origin, 'rev-parse', 'refs/heads/main')
   }
 
   const mergeOnGithub = (number: number, fileName = 'feature-map.md') => {
-    const otherClone = cloneOrigin()
-    writeFileSync(path.join(otherClone, fileName), `entry ${number}`)
-    gitIn(otherClone, 'add', fileName)
-    gitIn(otherClone, 'commit', '-m', `docs: feature map for #${number}`)
-    gitIn(otherClone, 'push')
-    mergeCommits[number] = gitIn(otherClone, 'rev-parse', 'HEAD')
+    mergeCommits[number] = commitOnOrigin(fileName, `entry ${number}`, `docs: feature map for #${number}`)
     tickets.push(ticket(number))
   }
 
@@ -297,13 +296,17 @@ describe('release service', { timeout: 30_000 }, () => {
   const lanesOfTickets = () => tickets.map((candidate) => candidate.laneId)
   const bumpCount = () => commandsRun.filter((command) => command === RELEASE_COMMANDS.releaseMinor).length
 
-  beforeAll(() => {
-    template = mkdtempSync(path.join(tmpdir(), 'release-template-'))
-    const origin = path.join(template, 'origin.git')
-    projectPath = path.join(template, 'app')
-    execFileSync('git', ['init', '--bare', '-b', 'main', origin], { stdio: 'ignore' })
-    execFileSync('git', ['init', '-b', 'main', projectPath], { stdio: 'ignore' })
-    configureAuthor(projectPath)
+  const copyTemplate = (name: string) => {
+    rmSync(root, { recursive: true, force: true })
+    cpSync(path.join(templates, name), root, { recursive: true })
+  }
+
+  const saveTemplate = (name: string) => cpSync(root, path.join(templates, name), { recursive: true })
+
+  const createPublishedApp = () => {
+    mkdirSync(root)
+    execFileSync('git', ['init', '--bare', '--template=', '-b', 'main', path.join(root, 'origin.git')], { stdio: 'ignore' })
+    execFileSync('git', ['init', '--template=', '-b', 'main', projectPath], { stdio: 'ignore' })
     git('remote', 'add', 'origin', '../origin.git')
     const build = { publish: [{ provider: 'github', owner: 'acme', repo: 'app' }] }
     writeFileSync(path.join(projectPath, 'package.json'), JSON.stringify({ scripts: { release: 'x' }, build }))
@@ -314,13 +317,36 @@ describe('release service', { timeout: 30_000 }, () => {
     git('push', '-u', '--follow-tags', 'origin', 'main')
     mkdirSync(path.join(projectPath, 'dist'))
     writeFileSync(path.join(projectPath, 'dist', BLOCKMAP), 'blockmap')
+  }
+
+  const startFrom = (templateWithTicketOne: string) => {
+    copyTemplate(templateWithTicketOne)
+    mergeCommits[1] = ticketOneCommit
+    tickets.push(ticket(1))
+  }
+  const startWithTicketOneMerged = () => startFrom('ticket-one-merged')
+  const startWithTicketOneTagged = () => startFrom('ticket-one-tagged')
+
+  beforeAll(() => {
+    templates = mkdtempSync(path.join(tmpdir(), 'release-templates-'))
+    root = path.join(templates, 'building')
+    projectPath = path.join(root, 'app')
+    tickets = []
+    mergeCommits = {}
+    createPublishedApp()
+    saveTemplate('published')
+    mergeTicket(1)
+    ticketOneCommit = mergeCommits[1]
+    saveTemplate('ticket-one-merged')
+    setVersion('1.1.0')
+    saveTemplate('ticket-one-tagged')
   })
 
-  afterAll(() => rmSync(template, { recursive: true, force: true }))
+  afterAll(() => rmSync(templates, { recursive: true, force: true }))
 
   beforeEach(() => {
     root = mkdtempSync(path.join(tmpdir(), 'release-service-'))
-    cpSync(template, root, { recursive: true })
+    copyTemplate('published')
     projectPath = path.join(root, 'app')
     tickets = []
     lanes = [{ id: 'in-dev', name: 'In Dev Env' }, { id: 'in-production', name: 'Done' }]
@@ -343,7 +369,7 @@ describe('release service', { timeout: 30_000 }, () => {
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
   it('check lists every lane ticket with its reason and changes nothing', async () => {
-    mergeTicket(1)
+    startWithTicketOneMerged()
     tickets.push(ticket(2, { description: '## Open questions\nWhich?' }))
     tickets.push(ticket(3, { pullRequestUrl: undefined }))
     tickets.push(ticket(4, { laneId: 'idea' }))
@@ -359,9 +385,10 @@ describe('release service', { timeout: 30_000 }, () => {
     expect(git('rev-parse', 'HEAD')).toBe(headBefore)
   })
 
-  it('releases the batch, publishes one draft and moves only its tickets', async () => {
-    mergeTicket(1)
+  it('releases the batch, publishes one draft, removes its stray blockmap draft, moves only its tickets and hides the token', async () => {
+    startWithTicketOneMerged()
     tickets.push(ticket(2))
+    releases.push(releaseWith(50, 'v1.1.0', [BLOCKMAP]))
     const { run } = await releaseNow()
     expect(run).toMatchObject({ status: 'released', reached: 'moved', releaseUrl: 'https://github.com/acme/app/releases/v1.1.0' })
     expect(run.steps.every((step) => step.state === 'done')).toBe(true)
@@ -370,26 +397,14 @@ describe('release service', { timeout: 30_000 }, () => {
     expect(published).toHaveLength(1)
     expect(published[0].draft).toBe(false)
     expect(published[0].assets.map((asset) => asset.name)).toEqual([...INSTALLERS, BLOCKMAP])
-    expect(releases.some((release) => release.tag_name === 'v0.7.0')).toBe(true)
+    expect(githubWrites.filter((write) => write.startsWith('DELETE'))).toEqual([`DELETE ${REPO_API}/releases/50`])
     expect(onTicketsMoved).toHaveBeenCalledOnce()
-  })
-
-  it('removes the lone blockmap draft of this version only', async () => {
-    mergeTicket(1)
-    releases.push(releaseWith(50, 'v1.1.0', [BLOCKMAP]))
-    await releaseNow()
-    expect(githubWrites).toContain(`DELETE ${REPO_API}/releases/50`)
-    expect(githubWrites.filter((write) => write.startsWith('DELETE'))).toHaveLength(1)
-  })
-
-  it('never reports the token', async () => {
-    mergeTicket(1)
-    await releaseNow()
+    expect(JSON.stringify(progress)).toContain('using ***')
     expect(JSON.stringify(progress)).not.toContain(TOKEN)
   })
 
   it('blocks on a dirty tree, naming the files', async () => {
-    mergeTicket(1)
+    startWithTicketOneMerged()
     writeFileSync(path.join(projectPath, 'package.json'), '{"scripts":{"release":"x"},"build":{"publish":{"provider":"github","owner":"acme","repo":"app"}}}')
     writeFileSync(path.join(projectPath, 'new.txt'), '')
     const service = createService()
@@ -414,7 +429,7 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('#391 blocks a new batch while local main has commits that are not on origin', async () => {
-    mergeTicket(1)
+    startWithTicketOneMerged()
     commitFile('code.ts', 'one', 'feat: one')
     const firstLine = git('log', '-1', '--format=%h %s')
     expect((await createService().check(projectPath)).blockers).toEqual([
@@ -439,14 +454,12 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('#391 does not block a resume for being ahead of origin', async () => {
-    mergeTicket(1)
-    setVersion('1.1.0')
+    startWithTicketOneTagged()
     expect(await createService().check(projectPath)).toMatchObject({ position: 'resume', blockers: [] })
   })
 
   it('#391 resumes a release whose tag is only on origin', async () => {
-    mergeTicket(1)
-    setVersion('1.1.0')
+    startWithTicketOneTagged()
     git('push', '--follow-tags')
     const originTag = git('rev-parse', 'refs/tags/v1.1.0')
     git('tag', '-d', 'v1.1.0')
@@ -457,7 +470,7 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('#391 shows what the check before the bump printed, without npm lines', async () => {
-    mergeTicket(1)
+    startWithTicketOneMerged()
     commandFailures = { [RELEASE_COMMANDS.releaseMinor]: 'Exit code 1: npm error command failed' }
     commandOutput = ['> preversion', 'Release aborted before building:', 'First reason.', `Second ${TOKEN}.`, 'npm error code 1', 'after']
     const { run } = await releaseNow()
@@ -473,7 +486,7 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('#391 does not claim the version was not bumped when the check failed after the tag', async () => {
-    mergeTicket(1)
+    startWithTicketOneMerged()
     vi.spyOn(fakeCommands, RELEASE_COMMANDS.releaseMinor).mockImplementation(() => {
       setVersion('1.1.0')
       throw new Error('Exit code 1')
@@ -503,12 +516,10 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('stops before the bump when main cannot fast-forward', async () => {
-    mergeTicket(1)
+    startWithTicketOneMerged()
     const service = createService()
     const { id } = await service.check(projectPath)
-    const otherClone = cloneOrigin()
-    gitIn(otherClone, 'commit', '--allow-empty', '-m', 'elsewhere')
-    gitIn(otherClone, 'push')
+    commitOnOrigin('elsewhere.ts', 'elsewhere', 'feat: elsewhere')
     commitFile('code.ts', 'local', 'feat: local')
     await service.start(projectPath, id)
     const run = service.status(projectPath).run!
@@ -524,7 +535,7 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('a failed publish leaves tickets alone and resumes without a second bump', async () => {
-    mergeTicket(1)
+    startWithTicketOneMerged()
     failingRequest = `PATCH ${REPO_API}/releases/3`
     const service = createService()
     const { run } = await releaseNow(service)
@@ -541,8 +552,7 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('a build that failed after tagging rebuilds without a bump and pushes the tag', async () => {
-    mergeTicket(1)
-    setVersion('1.1.0')
+    startWithTicketOneTagged()
     const { check, run } = await releaseNow()
     expect(check).toMatchObject({ position: 'resume', stepsAlreadyDone: ['preflight', 'feature-map'] })
     expect(run.status).toBe('released')
@@ -552,8 +562,7 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('leaves out a ticket merged after the tag when resuming', async () => {
-    mergeTicket(1)
-    setVersion('1.1.0')
+    startWithTicketOneTagged()
     addDraft('1.1.0')
     mergeCommits[2] = 'f'.repeat(40)
     tickets.push(ticket(2))
@@ -562,21 +571,8 @@ describe('release service', { timeout: 30_000 }, () => {
     expect(tickets.map(({ laneId, version }) => [laneId, version])).toEqual([['in-production', '1.1.0'], ['in-dev', undefined]])
   })
 
-  it('only moves tickets when the release is already published', async () => {
-    mergeTicket(1)
-    setVersion('1.1.0')
-    git('push', '--follow-tags')
-    releases.push(releaseWith(60, 'v1.1.0', INSTALLERS, false))
-    const { check, run } = await releaseNow()
-    expect(check.position).toBe('stamp-only')
-    expect(run.status).toBe('released')
-    expect(commandsRun).toEqual([])
-    expect(githubWrites).toEqual([])
-    expect(lanesOfTickets()).toEqual(['in-production'])
-  })
-
   it('leaves a ticket out when its pull request was merged into a branch that has not reached main', async () => {
-    mergeTicket(1)
+    startWithTicketOneMerged()
     mergeTicket(2)
     mergedInto = { 1: 't9-parent', 2: 't9-parent' }
     mergeCommits[1] = 'f'.repeat(40)
@@ -588,7 +584,7 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('stops before the bump when a merge commit is not on main', async () => {
-    mergeTicket(1)
+    startWithTicketOneMerged()
     mergeCommits[1] = 'f'.repeat(40)
     const { run } = await releaseNow()
     expect(failedStepOf(run)).toBe('preflight')
@@ -613,8 +609,7 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('replaces a blockmap upload that never finished', async () => {
-    mergeTicket(1)
-    setVersion('1.1.0')
+    startWithTicketOneTagged()
     addDraft('1.1.0')
     releases.at(-1)!.assets.push({ id: 77, name: BLOCKMAP, state: 'starter' })
     const { run } = await releaseNow()
@@ -624,8 +619,7 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('stamps a published batch with its own version even when main has moved on', async () => {
-    mergeTicket(1)
-    setVersion('1.1.0')
+    startWithTicketOneTagged()
     releases.push(releaseWith(60, 'v1.1.0', INSTALLERS, false))
     mergeTicket(2)
     const { check, run } = await releaseNow()
@@ -644,7 +638,7 @@ describe('release service', { timeout: 30_000 }, () => {
       Object.fromEntries(check.tickets.map(({ number, shippedVersion }) => [number, shippedVersion]))
 
     it('stamps tickets from two published versions with their own versions and builds nothing', async () => {
-      mergeTicket(1)
+      startWithTicketOneMerged()
       publishVersion('1.9.0')
       mergeTicket(2)
       publishVersion('1.10.0')
@@ -652,12 +646,13 @@ describe('release service', { timeout: 30_000 }, () => {
       expect(check).toMatchObject({ position: 'stamp-only', version: '1.10.0' })
       expect(run.status).toBe('released')
       expect(commandsRun).toEqual([])
+      expect(githubWrites).toEqual([])
       expect(versionByTicket()).toEqual({ 1: '1.9.0', 2: '1.10.0' })
       expect(lanesOfTickets()).toEqual(['in-production', 'in-production'])
     })
 
     it('fetches a published version tag that is only on origin before it picks a version', async () => {
-      mergeTicket(1)
+      startWithTicketOneMerged()
       publishVersion('1.9.0')
       git('push', '--follow-tags')
       git('tag', '-d', 'v1.9.0')
@@ -682,8 +677,7 @@ describe('release service', { timeout: 30_000 }, () => {
     })
 
     it('treats a ticket that is only in an unpublished tag as unreleased', async () => {
-      mergeTicket(1)
-      setVersion('1.1.0')
+      startWithTicketOneTagged()
       addDraft('1.1.0')
       const check = await createService().check(projectPath)
       expect(check).toMatchObject({ position: 'resume', version: '1.1.0' })
@@ -691,8 +685,7 @@ describe('release service', { timeout: 30_000 }, () => {
     })
 
     it('skips unpublished and unrelated tags when it looks for the version', async () => {
-      mergeTicket(1)
-      setVersion('1.1.0')
+      startWithTicketOneTagged()
       git('tag', 'nightly')
       releases.push(releaseWith(59, 'nightly', [], false))
       publishVersion('1.2.0')
@@ -716,7 +709,7 @@ describe('release service', { timeout: 30_000 }, () => {
     })
 
     it('offers the new batch once the shipped tickets have moved', async () => {
-      mergeTicket(1)
+      startWithTicketOneMerged()
       publishVersion('1.1.0')
       git('push', '--follow-tags')
       mergeTicket(2)
@@ -729,7 +722,7 @@ describe('release service', { timeout: 30_000 }, () => {
     })
 
     it('never builds a new version when every ready ticket already shipped', async () => {
-      mergeTicket(1)
+      startWithTicketOneMerged()
       publishVersion('1.1.0')
       git('tag', '-d', 'v1.0.0')
       git('push', 'origin', ':refs/tags/v1.0.0')
@@ -741,7 +734,7 @@ describe('release service', { timeout: 30_000 }, () => {
     })
 
     it('keeps versions already written when a later one fails, and finishes on the next run', async () => {
-      mergeTicket(1)
+      startWithTicketOneMerged()
       publishVersion('1.1.0')
       mergeTicket(2)
       publishVersion('1.2.0')
@@ -761,7 +754,7 @@ describe('release service', { timeout: 30_000 }, () => {
     })
 
     it('names each ticket with its own version when the board does not show it', async () => {
-      mergeTicket(1)
+      startWithTicketOneMerged()
       publishVersion('1.1.0')
       mergeTicket(2)
       publishVersion('1.2.0')
@@ -776,7 +769,7 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('refuses to start a check that another window replaced', async () => {
-    mergeTicket(1)
+    startWithTicketOneMerged()
     const service = createService()
     const shown = await service.check(projectPath)
     await service.check(projectPath)
@@ -784,10 +777,6 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   describe('a pending release with newer merges', () => {
-    const bumpWithTicketOne = () => {
-      mergeTicket(1)
-      setVersion('1.1.0')
-    }
     const pushTag = () => git('push', 'origin', 'refs/tags/v1.1.0')
     const taggedCommit = () => git('rev-parse', 'refs/tags/v1.1.0^{commit}')
     const originCommit = (ref: string) => gitIn(path.join(root, 'origin.git'), 'rev-parse', `${ref}^{commit}`)
@@ -805,7 +794,7 @@ describe('release service', { timeout: 30_000 }, () => {
       ['only on origin', () => mergeOnGithub(2)],
       ['already in local main', () => mergeTicketLocally(2)]
     ])('moves the tag and ships every ticket when nothing was built and the merge is %s', async (_place, mergeNewer) => {
-      bumpWithTicketOne()
+      startWithTicketOneTagged()
       const bumpCommit = taggedCommit()
       addDraft('1.1.0', ['latest-mac.yml'])
       const leftoverDraft = releases.at(-1)!
@@ -834,7 +823,7 @@ describe('release service', { timeout: 30_000 }, () => {
     })
 
     it('blocks a rebuild that would ship no tickets', async () => {
-      bumpWithTicketOne()
+      startWithTicketOneTagged()
       mergeOnGithub(2)
       tickets.length = 0
       const check = await createService().check(projectPath)
@@ -843,7 +832,7 @@ describe('release service', { timeout: 30_000 }, () => {
     })
 
     it('rebuilds when two drafts both look complete', async () => {
-      bumpWithTicketOne()
+      startWithTicketOneTagged()
       addDraft('1.1.0')
       addDraft('1.1.0')
       mergeOnGithub(2)
@@ -854,7 +843,7 @@ describe('release service', { timeout: 30_000 }, () => {
     })
 
     it('stops before touching the tag or the draft when a newer ticket has no feature map entry', async () => {
-      bumpWithTicketOne()
+      startWithTicketOneTagged()
       addDraft('1.1.0', ['latest-mac.yml'])
       const tagBefore = git('rev-parse', 'refs/tags/v1.1.0')
       mergeOnGithub(2, 'code.ts')
@@ -866,7 +855,7 @@ describe('release service', { timeout: 30_000 }, () => {
     })
 
     it('resumes again after the rebuild fails', async () => {
-      bumpWithTicketOne()
+      startWithTicketOneTagged()
       mergeOnGithub(2)
       const service = createService()
       commandFailures = { [RELEASE_COMMANDS.publishDraft]: 'Exit code 1' }
@@ -885,7 +874,7 @@ describe('release service', { timeout: 30_000 }, () => {
       ['already in local main, tag not pushed', false, () => mergeTicketLocally(2)],
       ['already in local main, tag pushed', true, () => mergeTicketLocally(2)]
     ])('publishes the built commit and keeps later tickets when the merge is %s', async (_place, isTagPushed, mergeNewer) => {
-      bumpWithTicketOne()
+      startWithTicketOneTagged()
       addDraft('1.1.0')
       if (isTagPushed) pushTag()
       const builtCommit = taggedCommit()
@@ -902,7 +891,7 @@ describe('release service', { timeout: 30_000 }, () => {
     })
 
     it('resumes as built when a merge during the build made the push fail', async () => {
-      bumpWithTicketOne()
+      startWithTicketOneTagged()
       const builtCommit = taggedCommit()
       beforeBuild = () => mergeOnGithub(2)
       const service = createService()
@@ -917,7 +906,7 @@ describe('release service', { timeout: 30_000 }, () => {
     })
 
     it('needs a person when the tag is on origin without a complete draft', async () => {
-      bumpWithTicketOne()
+      startWithTicketOneTagged()
       pushTag()
       mergeOnGithub(2)
       const service = createService()
@@ -935,7 +924,7 @@ describe('release service', { timeout: 30_000 }, () => {
       ['not built', () => undefined],
       ['built', () => addDraft('1.1.0')]
     ])('undoes a conflicting merge and names the files when the release is %s', async (_state, prepareDraft) => {
-      bumpWithTicketOne()
+      startWithTicketOneTagged()
       prepareDraft()
       commitFile('code.ts', 'local', 'feat: local')
       mergeOnGithub(2, 'code.ts')
@@ -953,7 +942,7 @@ describe('release service', { timeout: 30_000 }, () => {
     })
 
     it("shows git's own message when the merge cannot start", async () => {
-      bumpWithTicketOne()
+      startWithTicketOneTagged()
       mergeOnGithub(2)
       git('config', 'merge.ff', 'only')
       const { run } = await releaseNow()
@@ -966,7 +955,7 @@ describe('release service', { timeout: 30_000 }, () => {
       ['before the run starts', 'preflight', () => pushTag(), () => undefined],
       ['during the feature map check', 'build', () => undefined, () => pushTag()]
     ])('never moves a tag that reaches origin %s', async (_moment, failedStep, changeAfterCheck, duringFeatureMapStep) => {
-      bumpWithTicketOne()
+      startWithTicketOneTagged()
       mergeOnGithub(2)
       const tagBefore = git('rev-parse', 'refs/tags/v1.1.0')
       onFeatureMapStep = duringFeatureMapStep
@@ -978,7 +967,7 @@ describe('release service', { timeout: 30_000 }, () => {
     })
 
     it('asks for a new check when a merge changes whether the tag moves', async () => {
-      bumpWithTicketOne()
+      startWithTicketOneTagged()
       const run = await startChecked(() => mergeOnGithub(2))
       expect(failedStepOf(run)).toBe('preflight')
       expect(run.failure?.title).toBe('main changed since this release was checked.')
@@ -986,7 +975,7 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('publishes when another merge lands right after main and the tag were pushed', async () => {
-    mergeTicket(1)
+    startWithTicketOneMerged()
     const pushRelease = fakeCommands[RELEASE_COMMANDS.releaseMinor]
     vi.spyOn(fakeCommands, RELEASE_COMMANDS.releaseMinor).mockImplementation(() => {
       pushRelease()
@@ -1004,7 +993,7 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('stops with tickets unmoved when one left the lane during the release', async () => {
-    mergeTicket(1)
+    startWithTicketOneMerged()
     mergeTicket(2)
     const service = createService()
     const { id } = await service.check(projectPath)
@@ -1018,7 +1007,7 @@ describe('release service', { timeout: 30_000 }, () => {
   })
 
   it('refuses a start without a check and a second start', async () => {
-    mergeTicket(1)
+    startWithTicketOneMerged()
     const service = createService()
     expect(() => service.start(projectPath, 'unknown')).toThrow('Check the release')
     const { id } = await service.check(projectPath)
