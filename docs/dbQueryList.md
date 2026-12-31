@@ -11901,6 +11901,18 @@ Throwaway Postgres for the API evals (deleted):
 CREATE DATABASE phase999;
 ```
 
+## Ticket #432, Merge Request Review lane, 2026-12-31
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `3b60a3f0-5383-44a6-b61c-54c254a84fab`. Everything after the title search ran after this entry was committed.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=432;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%dbQueryList%' OR title LIKE '%query log%' OR description LIKE '%code fence%' OR title LIKE '%PRD prompt%' OR title LIKE '%eval%');
+SELECT lane_id, move_to_lane_id, pull_request_url, agent_run_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, description=replace(description, '<branch heading>', '<review decisions and branch heading>'), updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id, typeof(description);
+PRAGMA integrity_check;
+```
+
 ## Ticket #455, Idea lane, 2026-12-30
 
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `6107460d-0f2a-4a61-8a03-2ecebfbb61ea`. The last two run after this entry was committed.
