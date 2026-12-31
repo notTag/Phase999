@@ -12292,3 +12292,19 @@ DELETE FROM user_settings WHERE key = 'theme';
 PRAGMA integrity_check;
 PRAGMA foreign_key_check;
 ```
+
+## 2026-12-31 — ticket #344, Idea lane (session eeaffb3a)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = f74b3f4b-dda2-49cf-8aa7-e5b4e7069678.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT count(*) AS released, sum(move_to_lane_id IS NOT NULL) AS with_next, sum(ready_lane_id IS NOT NULL) AS with_ready, sum(next_lane_rules_json IS NOT NULL) AS with_rules FROM tickets WHERE lane_id = 'in-production' AND version IS NOT NULL;
+SELECT number, lane_id, version, move_to_lane_id, ready_lane_id, next_lane_rules_json FROM tickets WHERE lane_id = 'in-production' AND version IS NOT NULL AND (move_to_lane_id IS NOT NULL OR ready_lane_id IS NOT NULL OR next_lane_rules_json IS NOT NULL) ORDER BY number DESC LIMIT 12;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<description file>') AS TEXT), lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', move_to_lane_id = NULL, ready_lane_id = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id, typeof(description), length(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+SELECT lane_id, description = CAST(readfile('<description file>') AS TEXT) AS description_matches FROM tickets WHERE id = '<ticket>';
+SELECT count(*) AS released, sum(move_to_lane_id IS NOT NULL) AS with_next, sum(ready_lane_id IS NOT NULL) AS with_ready, sum(next_lane_rules_json IS NOT NULL) AS with_rules, sum(number = 351 AND move_to_lane_id = 'in-development') AS has_351 FROM tickets WHERE project_path = '<repo>' AND lane_id = 'in-production' AND version IS NOT NULL;
+UPDATE tickets SET description = replace(description, '<counts for all projects>', '<counts for this project>'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '<ticket>' RETURNING lane_id, instr(description, 'of 289 released') > 0;
+PRAGMA integrity_check;
+```
