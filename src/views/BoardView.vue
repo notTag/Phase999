@@ -25,6 +25,7 @@ import NewTicketModal, { type TicketDraft, type TicketDraftSave } from '@/compon
 import OpenTabModal from '@/components/board/OpenTabModal.vue'
 import QuestionsModal from '@/components/board/QuestionsModal.vue'
 import ReleaseDialog from '@/components/board/ReleaseDialog.vue'
+import TrashModal from '@/components/board/TrashModal.vue'
 import TicketModal from '@/components/board/TicketModal.vue'
 import LaneContextMenu from '@/components/board/LaneContextMenu.vue'
 import TicketContextMenu from '@/components/board/TicketContextMenu.vue'
@@ -165,6 +166,15 @@ watch(
   },
   { flush: 'post' }
 )
+const trashOpen = ref(false)
+const trashModalComponent = ref<InstanceType<typeof TrashModal> | null>(null)
+watch(
+  trashOpen,
+  (isOpen) => {
+    if (!isOpen) filtersComponent.value?.focusTrash()
+  },
+  { flush: 'post' }
+)
 const questionsOpen = ref(false)
 const { openCount: openQuestionTotal } = useBoardQuestions(projectPath, board)
 const closeQuestions = async () => {
@@ -185,6 +195,7 @@ watch(
   ([path, loaded]) => {
     releaseDialogOpen.value = false
     openTabModalOpen.value = false
+    trashOpen.value = false
     questionsOpen.value = false
     if (loaded) void releases.load(path).catch(() => undefined)
   },
@@ -270,6 +281,7 @@ const anyModalOpen = computed(
         autoRunConfirmRequest.value ||
         releaseDialogOpen.value ||
         openTabModalOpen.value ||
+        trashOpen.value ||
         questionsOpen.value ||
         ticketPendingDeletion.value ||
         ticketPendingKill.value ||
@@ -485,6 +497,7 @@ const closeModals = () => {
   autoRunConfirmRequest.value = null
   releaseDialogOpen.value = false
   openTabModalOpen.value = false
+  trashOpen.value = false
   questionsOpen.value = false
   ticketPendingDeletion.value = null
   ticketPendingKill.value = null
@@ -534,6 +547,7 @@ const handleBoardKeydown = (event: KeyboardEvent) => {
   if (ticketModalComponent.value?.closeMenuOnEscape()) return claimEscape()
   if (laneSettingsComponent.value?.closeMenuOnEscape()) return claimEscape()
   if (openTabModalComponent.value?.closeConfirmOnEscape()) return claimEscape()
+  if (trashModalComponent.value?.closeConfirmOnEscape()) return claimEscape()
   // The delete confirm sits on top of the ticket modal; Escape backs out of it alone.
   if (ticketPendingDeletion.value) {
     ticketPendingDeletion.value = null
@@ -1046,6 +1060,7 @@ const launchTerminalAutoRun = async (
       @clear="clearFilters"
       @switch-view="switchBoardView"
       @open-workflows="openWorkflowsSettings"
+      @open-trash="trashOpen = true"
     />
 
     <TicketGraph
@@ -1159,6 +1174,7 @@ const launchTerminalAutoRun = async (
     <p id="delete-ticket-question">
       Are you sure you want to delete ticket #{{ ticketPendingDeletion.number }}?
     </p>
+    <p class="confirm-detail">It goes to the trash. You can restore it from there.</p>
   </ConfirmDeleteModal>
 
   <ConfirmDeleteModal
@@ -1195,6 +1211,8 @@ const launchTerminalAutoRun = async (
   />
 
   <OpenTabModal v-if="openTabModalOpen" ref="openTabModalComponent" :lane-id="openTabLaneId" @close="openTabModalOpen = false" />
+
+  <TrashModal v-if="trashOpen" ref="trashModalComponent" @close="trashOpen = false" />
 
   <QuestionsModal v-if="questionsOpen" @close="closeQuestions" @open-ticket="openTicketOfQuestion" />
 

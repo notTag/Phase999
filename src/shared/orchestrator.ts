@@ -686,7 +686,11 @@ interface StartRequestStore {
   requestNotes: string[]
   heldRule: string
   fullAutoReason: string
+  restoredRule: string
 }
+
+const restoredTicketsRule = (isParked: string): string =>
+  `Restored tickets: a ticket ${isParked} came back from the trash, and nobody has moved it or started an agent on it since. The app doesn't start or move it by itself. Never ask for one unless the user or the Lead orchestrator asked you to start it. Full auto, following it, or a wait that ended is not a reason.`
 
 const sqlStartRequestStore = (context: OrchestratorPromptContext, laneId: string): StartRequestStore => {
   const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)
@@ -695,10 +699,13 @@ const sqlStartRequestStore = (context: OrchestratorPromptContext, laneId: string
   const openWithoutRunHere = `(${runLaneId} IS NOT ${quotedLaneId} AND closed_at IS NULL)`
   const hasRequestOrRefusal = 'start_request_json IS NOT NULL OR start_refusal_json IS NOT NULL'
   const laneFullAuto = '(SELECT full_auto FROM swim_lanes WHERE project_path = tickets.project_path AND id = tickets.lane_id)'
+  const movedSinceRestore = 'EXISTS (SELECT 1 FROM ticket_lane_visits WHERE ticket_id = tickets.id AND left_at IS NULL AND entered_at > restored_at)'
+  const ranSinceRestore = "coalesce(json_extract(agent_run_json, '$.startedAt') > restored_at, 0)"
+  const parkedAfterRestore = `(restored_at IS NOT NULL AND NOT ${movedSinceRestore} AND NOT ${ranSinceRestore})`
   const listSql = [
-    `SELECT number, id, title, full_auto, ${laneFullAuto} AS lane_full_auto, ${runLaneId} AS run_lane_id, waits_for_json, hold_lane_id, start_request_json, start_refusal_json`,
+    `SELECT number, id, title, full_auto, ${laneFullAuto} AS lane_full_auto, ${runLaneId} AS run_lane_id, waits_for_json, hold_lane_id, start_request_json, start_refusal_json, ${parkedAfterRestore} AS parked_after_restore`,
     `FROM tickets WHERE project_path = ${sqlStringLiteral(context.projectPath)} AND lane_id = ${quotedLaneId}`,
-    `AND (${openWithoutRunHere} OR ${hasRequestOrRefusal});`
+    `AND (${openWithoutRunHere} OR ${hasRequestOrRefusal} OR ${parkedAfterRestore});`
   ].join(' ')
   const requestSql = [
     "UPDATE tickets SET start_request_json = json_object('id', lower(hex(randomblob(16))), 'laneId', lane_id),",
@@ -711,22 +718,26 @@ const sqlStartRequestStore = (context: OrchestratorPromptContext, laneId: string
     requestCommand: `sqlite3 ${quotedDatabasePath} ${shellQuote(requestSql)}`,
     requestNotes: ['If it prints nothing, the ticket has left this lane and nothing was requested.'],
     heldRule: heldTicketsRule('waits_for_json', 'hold_lane_id'),
-    fullAutoReason: '- Its full_auto and lane_full_auto are both 1 in the list.'
+    fullAutoReason: '- Its full_auto and lane_full_auto are both 1 in the list.',
+    restoredRule: restoredTicketsRule('whose parked_after_restore is 1 in the list')
   }
 }
 
 const cliStartRequestStore = (cliPath: string, projectPath: string, laneId: string): StartRequestStore => {
-  const fields = 'number,id,title,fullAuto,agentRun.laneId,waitsFor,holdLaneId,startRequest,startRefusal'
+  const fields = 'number,id,title,fullAuto,agentRun.laneId,agentRun.startedAt,waitsFor,holdLaneId,startRequest,startRefusal,restoredAt,laneVisits'
   const laneFullAutoCommand = trackerCliCommand(cliPath, 'lanes list', projectPath, { lane: laneId, fields: 'id,fullAuto' })
   return {
     listCommand: trackerCliCommand(cliPath, 'ticket list', projectPath, { lane: laneId, fields }),
     listNotes: [
-      `That command lists the whole lane. Ignore a ticket whose agentRun.laneId is ${laneId}, unless it has a startRequest or a startRefusal. It can't show whether a ticket is closed.`
+      `That command lists the whole lane. Ignore a ticket whose agentRun.laneId is ${laneId}, unless it has a startRequest or a startRefusal, or is a restored ticket as described below. It can't show whether a ticket is closed.`
     ],
     requestCommand: trackerCliCommand(cliPath, 'ticket update <N>', projectPath, { 'request-start': laneId }),
     requestNotes: [],
     heldRule: heldTicketsRule('waitsFor', 'holdLaneId'),
-    fullAutoReason: `- Its fullAuto is true, and so is the lane's. Check the lane first: ${laneFullAutoCommand}`
+    fullAutoReason: `- Its fullAuto is true, and so is the lane's. Check the lane first: ${laneFullAutoCommand}`,
+    restoredRule: restoredTicketsRule(
+      "with a restoredAt, whose open laneVisits entry (the one with no leftAt) has an enteredAt no later than that, and whose agentRun.startedAt, if any, isn't later either,"
+    )
   }
 }
 
@@ -775,6 +786,7 @@ const startRequestSection = (context: OrchestratorPromptContext, lane: SwimLane)
     'Leave any other ticket alone: it may be parked here on purpose.',
     "Don't ask for a followed ticket whose agent stopped with open questions: report the questions. Don't ask for one that has waited over 15 minutes to start: tell the user, as above.",
     store.heldRule,
+    store.restoredRule,
     '',
     `Ask once per ticket. Replace only ${context.cliPath ? '<N> with the ticket number' : '<TICKET_ID> with the ticket id'}:`,
     store.requestCommand,

@@ -49,6 +49,39 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('Trash (#357)', () => {
+  const trashButton = () => mounted.get('.board-trash')
+  const pressEscape = async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+    await flushPromises()
+  }
+
+  it('opens from the filter row in both views, and Escape closes the confirm before the dialog', async () => {
+    const trashedTicket = { id: 't3', number: 3, title: 'Gone', laneId: 'dev', laneName: 'In Development', deletedAt: '2026-12-30T10:00:00.000Z' }
+    vi.spyOn(phase999Api, 'listTrash').mockResolvedValue([trashedTicket])
+    mounted = await mountBoard()
+    await mounted.get('[aria-label="Graph view"]').trigger('click')
+    await trashButton().trigger('click')
+    await flushPromises()
+    await mounted.get('.trash-footer button').trigger('click')
+    expect(mounted.find('[role="alertdialog"]').exists()).toBe(true)
+    await pressEscape()
+    expect(mounted.find('[role="alertdialog"]').exists()).toBe(false)
+    expect(mounted.find('.trash-modal').exists()).toBe(true)
+    await pressEscape()
+    expect(mounted.find('.trash-modal').exists()).toBe(false)
+    expect(document.activeElement).toBe(trashButton().element)
+  })
+
+  it('says in the delete confirm that the ticket can be restored', async () => {
+    mounted = await mountBoard()
+    mounted.getComponent(TicketCard).vm.$emit('open', 'ticket-1')
+    await flushPromises()
+    await mounted.get('[aria-label="Delete ticket"]').trigger('click')
+    expect(mounted.get('[role="alertdialog"]').text()).toContain('It goes to the trash. You can restore it from there.')
+  })
+})
+
 describe('Lane Open Tab button', () => {
   it('sits directly left of Auto Run on every lane and names the lane', async () => {
     mounted = await mountBoard()

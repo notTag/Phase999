@@ -689,6 +689,7 @@ const queuedStartOf = (store: ProjectsStore, queuedEntry: AutoRunLaunchEntry, se
     laneId,
     entry: { ticketId: ticket.id, laneId, sessionId, scriptTabTitle },
     lastRunStartedAt: ticket.agentRun?.startedAt,
+    restoredAt: ticket.restoredAt,
     needsFullAuto: settings.needsFullAuto,
     onDropped: settings.onTicketDropped && ((reason) => settings.onTicketDropped?.(ticket, reason)),
     start: (currentTicket, onLaunched) => launchAtTurn(store, queuedEntry, settings, currentTicket, onLaunched)
@@ -915,6 +916,7 @@ const headlessQueuedStart = (store: ProjectsStore, queuedEntry: HeadlessAutoRunE
     laneId,
     entry: { ticketId: queuedTicket.id, laneId, sessionId, scriptRunId },
     lastRunStartedAt: queuedTicket.agentRun?.startedAt,
+    restoredAt: queuedTicket.restoredAt,
     needsFullAuto: false,
     start: (ticket, onLaunched, onRunEnded) =>
       new Promise((resolve, reject) => {
@@ -1363,7 +1365,8 @@ export function startDeferredHandoffs(store: ProjectsStore, runKey: string): voi
   const board = getBoard(store.state, deferred.projectPath)
   const stillInLane = deferred.handoffs.flatMap((handoff) => {
     const currentTicket = board.tickets.find((ticket) => ticket.id === handoff.ticket.id)
-    return currentTicket?.laneId === handoff.toLane.id ? [{ ...handoff, ticket: currentTicket }] : []
+    const isSameStay = currentTicket?.laneId === handoff.toLane.id && currentTicket.restoredAt === handoff.ticket.restoredAt
+    return isSameStay ? [{ ...handoff, ticket: currentTicket }] : []
   })
   const toLane = boardLaneById(board, deferred.handoffs[0].toLane.id)
   if (!toLane) {

@@ -5,7 +5,7 @@ import {
   boardLaneById,
   getBoard,
   heldTicketsText,
-  isFullAuto,
+  fullAutoMayStart,
   isHeld,
   isWaiting,
   laneMayHaveAgentWork,
@@ -59,7 +59,7 @@ const releaseTicket = async (
   const wasHeldInItsLane = isHeld({ ...ticket, waitsFor: awaited, holdLaneId }, board)
   if (!isWaitOver || !wasHeldInItsLane) return { handoffs: moveHandoffs }
   const toLane = boardLaneById(board, ticket.laneId)
-  const starts = toLane !== undefined && isFullAuto(ticket, toLane) && laneMayHaveAgentWork(toLane)
+  const starts = toLane !== undefined && fullAutoMayStart(ticket, toLane) && laneMayHaveAgentWork(toLane)
   const notice = waitOverNotice(finished, ticket.number, starts)
   const handoffs = starts ? [{ projectPath, handoffs: [{ ticket, toLane }] }] : []
   return { handoffs, notice }

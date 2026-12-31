@@ -28,7 +28,7 @@ const props = defineProps<{
   boardView: 'lanes' | 'graph'
   contextMenuBlocked?: boolean
 }>()
-const emit = defineEmits<{ clear: []; switchView: [view: 'lanes' | 'graph']; openWorkflows: []; contextMenu: []; filterControlHidden: [control: BoardFilterControl] }>()
+const emit = defineEmits<{ clear: []; switchView: [view: 'lanes' | 'graph']; openWorkflows: []; openTrash: []; contextMenu: []; filterControlHidden: [control: BoardFilterControl] }>()
 const query = defineModel<string>('query', { required: true })
 const onlyMine = defineModel<boolean>('onlyMine', { required: true })
 const filterLaneIds = defineModel<string[]>('filterLaneIds', { required: true })
@@ -49,6 +49,7 @@ const {
 const activeWorkflowSummary = computed(() => activeWorkflow(board.value))
 const activeWorkflowTicketTotal = computed(() => activeWorkflowTickets(board.value).length)
 const filterQueryInput = ref<HTMLInputElement | null>(null)
+const trashButton = ref<HTMLButtonElement | null>(null)
 const laneFilterMenuOpen = ref(false)
 
 const githubImportLane = computed(
@@ -203,6 +204,7 @@ defineExpose({
     filterQueryInput.value?.focus()
     filterQueryInput.value?.select()
   },
+  focusTrash: () => trashButton.value?.focus(),
   contextMenuOpen: () => Boolean(contextMenu.value),
   closeContextMenu: () => {
     contextMenu.value = null
@@ -286,14 +288,20 @@ defineExpose({
     </button>
     <span class="filter-count">{{ visibleTicketCount }} of {{ activeWorkflowTicketTotal }}</span>
     <button v-if="filtersActive" class="secondary" @click="emit('clear')">Clear</button>
-    <div class="board-view-switch" role="group" aria-label="Ticket view" :class="{ 'is-graph': boardView === 'graph' }">
-      <span class="view-switch-slider" aria-hidden="true" />
-      <button title="Graph view" aria-label="Graph view" :aria-pressed="boardView === 'graph'" @click="emit('switchView', 'graph')">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 7L17 12L6 18"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="12" r="3"/><circle cx="5" cy="19" r="3"/></svg>
+    <div class="board-filters-end">
+      <button ref="trashButton" type="button" class="secondary board-trash" title="See and restore deleted tickets" @click="emit('openTrash')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/></svg>
+        Trash
       </button>
-      <button title="Swimlane view" aria-label="Swimlane view" :aria-pressed="boardView === 'lanes'" @click="emit('switchView', 'lanes')">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
-      </button>
+      <div class="board-view-switch" role="group" aria-label="Ticket view" :class="{ 'is-graph': boardView === 'graph' }">
+        <span class="view-switch-slider" aria-hidden="true" />
+        <button title="Graph view" aria-label="Graph view" :aria-pressed="boardView === 'graph'" @click="emit('switchView', 'graph')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 7L17 12L6 18"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="12" r="3"/><circle cx="5" cy="19" r="3"/></svg>
+        </button>
+        <button title="Swimlane view" aria-label="Swimlane view" :aria-pressed="boardView === 'lanes'" @click="emit('switchView', 'lanes')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        </button>
+      </div>
     </div>
     <FloatingMenu
       v-if="contextMenu && contextMenuTarget"

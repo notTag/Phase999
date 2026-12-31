@@ -1,5 +1,5 @@
 import { UNASSIGNED_LANE_ID } from './board.js'
-import { isFullAuto, laneHasAgentWork } from './moveRules.js'
+import { fullAutoMayStart, laneHasAgentWork } from './moveRules.js'
 import type { SwimLane, Ticket, TicketAgentRun } from './tickets.js'
 
 export const LAUNCH_RETRY_DELAYS_MS = [60_000, 5 * 60_000, 15 * 60_000]
@@ -40,7 +40,7 @@ export const launchProblemIn = (
   agentFileHasText: boolean,
   now: number
 ): LaunchProblem | undefined => {
-  const expectsAgent = lane && isFullAuto(ticket, lane) && !lane.closesTicket && laneHasAgentWork(lane, agentFileHasText)
+  const expectsAgent = lane && fullAutoMayStart(ticket, lane) && !lane.closesTicket && laneHasAgentWork(lane, agentFileHasText)
   if (!expectsAgent) return undefined
   const enteredAt = openVisitEnteredAt(ticket)
   const run = runOfThisVisit(ticket, enteredAt)

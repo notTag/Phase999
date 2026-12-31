@@ -75,6 +75,7 @@ import {
   type WorkflowStoreEntry,
   type ScanProgress,
   type PublishMode,
+  type RestoredTicket,
   type StartRefusal,
   type SwimLane,
   type Ticket,
@@ -937,10 +938,20 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async removeTicket(projectPath: string, ticketId: string) {
-      await this.updateBoard(projectPath, (board) => ({
+      const removed = await this.updateBoard(projectPath, (board) => ({
         ...board,
         tickets: board.tickets.filter((ticket) => ticket.id !== ticketId)
       }))
+      if (removed) delete this.launchRetries[ticketId]
+    },
+
+    async restoreTrashedTicket(projectPath: string, ticketId: string): Promise<RestoredTicket | null> {
+      let restored: RestoredTicket | null = null
+      await this.adoptTicketWrite(projectPath, async () => {
+        restored = await phase999Api.restoreTicket(projectPath, ticketId)
+        return restored?.ticket ?? null
+      })
+      return restored
     },
 
     async ensureTicketTracker() {

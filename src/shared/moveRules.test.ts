@@ -15,7 +15,9 @@ import {
 import {
   completionMoves,
   fullAutoHandoffs,
+  fullAutoMayStart,
   isFullAuto,
+  isParkedAfterRestore,
   isReadyToMove,
   keptStandingAnswers,
   laneOverridesFullAuto,
@@ -57,6 +59,31 @@ describe('full auto', () => {
     description: 'Make it work.',
     createdAt: '2026-01-01T00:00:00.000Z',
     ...overrides
+  })
+
+  describe('after a restore from the trash (#357)', () => {
+    const BEFORE = '2026-01-01T00:00:00.000Z'
+    const RESTORED = '2026-01-02T00:00:00.000Z'
+    const AFTER = '2026-01-03T00:00:00.000Z'
+    const restored = (overrides: Partial<Ticket> = {}) =>
+      ticket({ fullAuto: true, restoredAt: RESTORED, laneVisits: [{ laneId: 'prd', enteredAt: BEFORE }], ...overrides })
+    const runStarted = (startedAt: string) => ({ at: AFTER, startedAt, laneId: 'prd', output: '', status: 'failed' as const })
+
+    it.each([
+      ['restored as it was', {}, true],
+      ['put in No status by the restore', { laneVisits: [{ laneId: 'prd', enteredAt: RESTORED }] }, true],
+      ['restored without lane visits', { laneVisits: undefined }, true],
+      ['with a run from before the restore that ended after it', { agentRun: runStarted(BEFORE) }, true],
+      ['with a run since', { agentRun: runStarted(AFTER) }, false],
+      ['moved since', { laneVisits: [{ laneId: 'prd', enteredAt: AFTER }] }, false],
+      ['just moved, before its new visit is read back', { laneVisits: [{ laneId: 'idea', enteredAt: BEFORE }] }, false],
+      ['never in the trash', { restoredAt: undefined }, false]
+    ])('%s: parked is %s', (_case, overrides, isParked) => {
+      const candidate = restored(overrides as Partial<Ticket>)
+      expect(isParkedAfterRestore(candidate)).toBe(isParked)
+      expect(fullAutoMayStart(candidate, lane('prd'))).toBe(!isParked)
+      expect(isFullAuto(candidate, lane('prd'))).toBe(true)
+    })
   })
 
   const FULL_AUTO_SECTION = 'Full auto is on.'

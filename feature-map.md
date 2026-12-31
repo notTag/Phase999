@@ -345,6 +345,20 @@ Lists what this board's agents asked, takes the user's answer and shows whether 
 
 (`QuestionsModal.vue`, `QuestionCard.vue`, `useBoardQuestions.ts`, `src/stores/questions.ts`, `src/shared/questions.ts`, `src/shared/relativeAge.ts`, `askerTab` in `src/shared/openSessions.ts`)
 
+### 3.1c Trash
+
+Lists this project's deleted tickets, to restore or delete forever (#357). Opened with **Trash** in the filter bar (3.3), in the desktop app and the browser build, also on a board with no lanes or tickets. Built like the Open Tab modal. Esc, × and a backdrop click close it, with focus back on **Trash**.
+
+- Newest deleted first. Each row: `#N`, title (two lines, full title on hover), the lane's name when it was deleted, and when that was. Read each time the trash opens
+- Empty: "The trash is empty." If it can't be read: the reason and **Try again**, never the empty text
+- **Restore** (no confirm) puts the ticket back at once. The line above the list says where it went, and, when they apply: its new number, the lane that is gone, the workflow to switch to, and that its agent doesn't start by itself
+- **Delete forever** and **Empty trash** ask first, with focus on Cancel. Attachments and lane history go too; branches and worktrees stay. Empty trash removes only the tickets that were listed, then reads the trash again
+- A busy row ignores presses, and Empty trash waits for busy rows. A ticket another window already took out: said, and the list is reloaded. A failed action reloads it too, in case it was saved after all
+- After an action focus goes to the next row, else the one above, else ×. If the dialog closed first, the result shows as a notice
+- **Restored tickets are parked**: until one is moved, or an agent is started on it, Full auto starts nothing on it and doesn't move it on. Its Full auto setting stays. A finished checklist changes nothing when it comes back, a merged pull request only marks it ready to move, a wait that ends says "is ready to run", and starts queued, requested or due for a retry before the delete are dropped. Run, Start, Retry and new start requests work (`isParkedAfterRestore` and `fullAutoMayStart` in `src/shared/moveRules.ts`)
+
+(`TrashModal.vue`, `trashText.ts`, `restoreTrashedTicket` in `src/stores/projects.ts`; storage in 4.2)
+
 ### 3.2 Notices and errors
 
 See 1.7. Board notices include:
@@ -411,6 +425,7 @@ From left to right:
 - The text box, Swim lane filter, Assigned to me and each column toggle can be hidden from Display → **Ticket Dashboard** (3.5). Hiding one with a filter set clears that filter. Hiding a column toggle hides only the button, not the column. With the text box hidden, ⌘⇧F does nothing.
 - **Right-click menu** on the text box, Swim lane filter, Assigned to me and every chip (or Shift+F10 / the ContextMenu key on it): one item, **Hide <control>** (chips read **Hide <lane> chip**). It hides that control exactly as unticking it in Display → Ticket Dashboard does; a picked lane chip is removed from the bar and its column stays. Header = control label, truncated with ellipsis. Opening it closes the Swim lane popover; after hiding, focus moves to the next control (else the previous). Same keyboard, close and viewport rules as the lane menu, and only one of the filter, lane and card menus is open at a time (`BoardFilters.vue`, `FloatingMenu.vue`). Hidden items come back only through Display.
 - **View switch**: a two-button slider for **Graph view** and **Swimlane view** (the default). Switching closes any open ticket.
+- **Trash**: directly left of the view switch, on the same row as it. Opens the trash (3.1c). No count, and it can't be hidden.
 
 ### 3.4 Swimlane view
 
@@ -554,7 +569,7 @@ In graph view this opens as a side panel instead of a centered modal.
 
 **Header:** two groups that wrap rather than clip or overlap. Left, in order: `#N` (lined up with the title field's left edge), Expand / Collapse, Clone ticket, Ticket fields. Right, kept on the right edge when it wraps to its own row: Full auto, ▶ Run, ↗ Go to tab. Tab order matches. The header stays pinned to the top of the modal while the rest of the ticket scrolls under it: transparent at rest, solid with a thin bottom line once scrolled. A Go to tab failure message (other than a missing tab, #410) shows inside it, so it is visible from anywhere in the ticket. One row at the normal 760px width; two or three in the graph side panel.
 
-**Delete ticket** (trash icon, first in the footer, at its left edge): 40px outlined icon button in the destructive color, faint destructive wash on hover, browser focus ring like its neighbors. `title` / `aria-label` "Delete ticket"; opens the delete confirm. The ticket goes to its project's trash (#449, 4.2). No screen opens the trash yet (#357).
+**Delete ticket** (trash icon, first in the footer, at its left edge): 40px outlined icon button in the destructive color, faint destructive wash on hover, browser focus ring like its neighbors. `title` / `aria-label` "Delete ticket"; opens the delete confirm. The ticket goes to its project's trash, where it can be restored (3.1c).
 
 **Timestamps:** `Created <date time> · Updated <date time>`, both to the second in the user's locale and time zone, small muted text in the footer, right of Delete ticket, vertically centered with Cancel and Done. It takes the footer's free space, so the buttons after it stay on the right. When space is short the two dates stack. Near the graph panel's 280px minimum each also wraps inside. No Updated part when the ticket has never been updated.
 
@@ -647,7 +662,7 @@ One section, captioned groups laid out in wrapping rows that span the modal (`.f
   - Dropped without a refusal: the request names another lane than the ticket's, or the ticket leaves the lane or is deleted before its start.
   - Refused with a saved reason (`src/shared/startRequests.ts`): the lane isn't in the open workflow, closes tickets, runs a script or nothing, or has no agent work; the ticket is held; an agent is starting, waiting or running; the last run's tab in this lane is still open. Also when the launch fails, or the ticket is dropped from the start queue or taken out of it. Running a waiting ticket by hand saves no refusal.
   - A run still marked running is checked first, so one whose agent is gone doesn't block the request.
-  - **Asked for by lane orchestrators** (#442, `startRequestSection` in `src/shared/orchestrator.ts`): the app adds an "Agent start requests" section after every lane orchestrator prompt, saved ones included. It lists the lane's tickets with no agent, gives the command for the board's ticket store, and says when to ask and how to report the result. Full auto counts as a reason only when it is on for the ticket and the lane, read again before asking. Left out for a remote or headless orchestrator and for lanes the app would refuse. The Release lane gets a rule instead: no requests, and only the user starts a release.
+  - **Asked for by lane orchestrators** (#442, `startRequestSection` in `src/shared/orchestrator.ts`): the app adds an "Agent start requests" section after every lane orchestrator prompt, saved ones included. It lists the lane's tickets with no agent, gives the command for the board's ticket store, and says when to ask and how to report the result. Full auto counts as a reason only when it is on for the ticket and the lane, read again before asking. Left out for a remote or headless orchestrator and for lanes the app would refuse. The Release lane gets a rule instead: no requests, and only the user starts a release. It also lists tickets that are parked after a restore from the trash (`parked_after_restore`) and says never to ask for one unless the user or the Lead does (#357).
   - Requests wait until the startup checks are done and each board has opened on its default workflow.
   - The ticket reports to the lane orchestrator already open, also from another machine. A new orchestrator opens only when its tab is known to be gone, which includes a terminal that isn't running. When that can't be checked, none opens and the notice says so.
   - Any new running agent run clears the refusal. A request never starts a release.
@@ -699,7 +714,7 @@ One section, captioned groups laid out in wrapping rows that span the modal (`.f
 
 **Actions**
 
-- **Trash icon** (far left of the footer) asks "Are you sure you want to delete ticket #N?". Delete removes it, and Cancel, Escape or a backdrop click keep it.
+- **Trash icon** (far left of the footer) asks "Are you sure you want to delete ticket #N?" and says it goes to the trash and can be restored from there (3.1c). Delete moves it there, drops its launch retry, and Cancel, Escape or a backdrop click keep it.
 - **Cancel** undoes the edits made since the modal opened, then closes it. Every text button in the footer's right group (Kill agent, Cancel, Done, Resume) has the header buttons' look: 1px border, accent border on hover. Kill agent keeps its red text and border.
 - **Done** closes the modal and keeps edits, as do ✕, a backdrop click and Escape. Every field saves on change.
 
@@ -1105,7 +1120,6 @@ Things in the code worth knowing, or fixing:
 
 - **The Scan button's tooltip is wrong.** It says a `.git` must be present, but the scanner accepts any of 9 markers (see 4.1).
 - **"N open" on the Dashboard links to `/pulls`,** but the count is GitHub's `open_issues_count`, which counts issues and PRs together.
-- **Deleting a ticket can't be undone.** It asks for confirmation first (see 3.8).
 - **Skip in the first-launch modal lasts only until the app reloads.** The modal comes back on the next launch until a scan succeeds or a scan directory is added.
 - **Hiding then un-hiding a project resets its status to `unknown`.** Its previous status isn't restored.
 - **Background agent runs can't be cancelled.** They time out after 30 minutes.

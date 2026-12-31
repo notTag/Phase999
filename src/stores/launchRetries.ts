@@ -1,7 +1,7 @@
 import { formatClockTime } from '@/components/board/boardFormat'
 import { autoRunKey, isFailedLaunch, LAUNCH_RETRY_DELAYS_MS, launchKey } from '@/shared/launchProblem'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
-import { boardLaneById, getBoard, isFullAuto, isScriptRun, type LaneHandoff, type SwimLane, type Ticket, type TicketAgentRun } from '@/shared/projectTypes'
+import { boardLaneById, fullAutoMayStart, getBoard, isFullAuto, isScriptRun, type LaneHandoff, type SwimLane, type Ticket, type TicketAgentRun } from '@/shared/projectTypes'
 import { tabLiveness, type LaunchFailure } from '@/stores/agentRuns'
 import type { ProjectsStore } from '@/stores/projects'
 import { fullAutoFailureHeadline, pendingRetriesText, retryInstruction, withFailedStart } from '@/stores/startFailures'
@@ -15,7 +15,7 @@ const currentTicket = (store: ProjectsStore, projectPath: string, ticketId: stri
 const failedRunStartedAtIn = (ticket: Ticket | undefined, lane: SwimLane): string | undefined => {
   const run = ticket?.agentRun
   const isFailedInLane = ticket?.laneId === lane.id && run?.laneId === lane.id && isFailedLaunch(run)
-  return isFailedInLane && isFullAuto(ticket, lane) && !lane.closesTicket ? run.startedAt : undefined
+  return isFailedInLane && fullAutoMayStart(ticket, lane) && !lane.closesTicket ? run.startedAt : undefined
 }
 
 interface FailedRun {
