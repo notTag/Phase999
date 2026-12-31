@@ -429,4 +429,5 @@
 
 - A ticket opened with Enter needed two Escapes to close: the focused row's tooltip stayed up and took the first one. Fix: a click by keyboard hides the tooltip, like a mouse click.
 - In a narrow window a long list squeezed its rows, so lane and project overlapped. Fix: rows keep their full height and the list scrolls.
-- Tests: `src/components/TitleTooltip.test.ts`; the row height was checked in the running app.
+- Found in review: a double-click on **Don't start**, or Enter held on it, also took out the next ticket. The row went away at once, and the next row's button got the second click or the focus. Fix: the button ignores repeated clicks and a held Enter.
+- Tests: `src/components/TitleTooltip.test.ts`, `src/components/board/LaunchQueue.test.ts`; the row height was checked in the running app.

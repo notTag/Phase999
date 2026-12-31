@@ -130,6 +130,16 @@ describe('LaunchQueue (#463)', () => {
     expect(rowTexts()).toEqual([])
   })
 
+  it('takes out one ticket when a double-click or a held Enter lands on the next row', async () => {
+    await openQueue([listed(1, 'ticket-1'), listed(2, 'ticket-2')])
+    const nextButton = leaveButton(8).element
+    nextButton.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))
+    const heldEnter = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true })
+    nextButton.dispatchEvent(heldEnter)
+    expect(heldEnter.defaultPrevented).toBe(true)
+    expect(useProjectsStore().leaveStartQueue).not.toHaveBeenCalled()
+  })
+
   it('asks again after leaving when an older request was still under way', async () => {
     await openQueue([listed(1, 'ticket-1')])
     let answerOld: (list: StartQueueList) => void = () => undefined

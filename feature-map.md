@@ -500,7 +500,7 @@ From left to right:
 - **Summary** next to the heading: "2 of 3 starting · 4 waiting". With the limit lowered below what is starting: "3 starting, limit 2 · 4 waiting".
 - **Rows**: starting tickets first (▶), then the waiting ones with their place in line. Each shows number and title, the lane it was queued for, and the project.
   - A row of the open board opens its ticket. Rows of other boards are plain text.
-  - **Don't start** on waiting rows does the same as on the card, also for a ticket another window queued. When its row goes away, focus moves to the next **Don't start**, else the previous one, else the heading.
+  - **Don't start** on waiting rows does the same as on the card, also for a ticket another window queued. When its row goes away, focus moves to the next **Don't start**, else the previous one, else the heading. A double-click or a held Enter takes out one ticket only.
   - A ticket that can't be found reads "Ticket not found" and has no **Don't start**.
 - Empty: "No tickets are waiting to start."
 - Asks the main process once a second while it is open (channel `start-queue:list`), never two requests at once. A failed request keeps the last list and shows "Couldn't load the launch queue. Trying again."

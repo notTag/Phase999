@@ -82,6 +82,7 @@ Starts over the limit wait, but each waiting ticket says so only on its own card
 - **A ticket that can't be found shows no project** (In Development): the queue's entries carry no project path, so there is no folder name to show
 - **A click by keyboard hides a tooltip, like a mouse click** (In Development): the tooltip of a row opened with Enter stayed up and took the first Escape, so the modal closed only on the second. Fixed in `TitleTooltip.vue`, for every button
 - **List rows keep their full height** (In Development, `grid-auto-rows: max-content`): under 760px a long list squeezed them and lane and project overlapped. The mock has the same fix
+- **Don't start ignores the second click of a double-click and a held Enter** (Merge Request Review): the next row moves into place at once, so the repeat took out that ticket too
 
 ## Design
 Mock: `Design/t463-launch-queue-view.html`, 6 frames on the app's real CSS. Attached to the ticket as "Design 1". Stitch timed out with no screen. The mock's "NEW CSS" blocks go in `src/styles/ticket-modal.css` (after `.is-graph .view-switch-slider`) and `src/styles/board.css` (after the `.launch-problem` rules). Design wins on wording and looks, the rest of this PRD on behaviour.

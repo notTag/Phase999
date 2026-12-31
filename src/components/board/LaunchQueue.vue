@@ -105,6 +105,15 @@ const leaveQueue = async ({ id, laneId, ticket }: QueueRow) => {
   leavingStartIds.value.delete(id)
 }
 
+const leaveOnSingleClick = (event: MouseEvent, row: QueueRow) => {
+  const isRepeatedClick = event.detail > 1
+  if (!isRepeatedClick) void leaveQueue(row)
+}
+
+const ignoreHeldKey = (event: KeyboardEvent) => {
+  if (event.repeat) event.preventDefault()
+}
+
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   void refreshQueue()
@@ -152,7 +161,8 @@ onBeforeUnmount(() => {
           :aria-label="`Don't start #${row.ticket.number}`"
           :aria-disabled="leavingStartIds.has(row.id) || undefined"
           :data-start-id="row.id"
-          @click="leaveQueue(row)"
+          @keydown.enter="ignoreHeldKey"
+          @click="leaveOnSingleClick($event, row)"
         >
           Don't start
         </button>
