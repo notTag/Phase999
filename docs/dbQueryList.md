@@ -12292,3 +12292,15 @@ DELETE FROM user_settings WHERE key = 'theme';
 PRAGMA integrity_check;
 PRAGMA foreign_key_check;
 ```
+
+## 2026-12-31 — ticket #343, Idea lane (session 001dca46)
+```sql
+SELECT * FROM tickets WHERE id='d9d1cff3-66c1-4908-910a-667ad2078309';
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title, pull_request_url FROM tickets WHERE project_path='<repo>' AND number IN (335,336,337,338,339,340,341,342,344);
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND id<>'<ticket>' AND (title LIKE '%test-app%' OR title LIKE '%seed%' OR description LIKE '%test-app%') LIMIT 20;
+SELECT key, substr(value,1,80) FROM user_settings;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<description file>') AS TEXT), lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id, typeof(description), length(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+```
