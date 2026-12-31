@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<!-- #463: the Launch queue view and its button in the board's view switch, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#463 Launch queue view</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS, part 1: ticket-modal.css, after .is-graph .view-switch-slider */
+  .is-queue .view-switch-slider { transform: translateX(80px); }
+
+  /* NEW CSS, part 2: board.css, after the .launch-problem rules */
+  .launch-queue { --queue-pole: black; --queue-text: color-mix(in srgb, var(--color-text) 75%, var(--queue-pole)); display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; max-width: 1100px; color: var(--queue-text); font-size: 0.875rem; }
+  [data-theme-type='dark'] .launch-queue { --queue-pole: white; }
+  .launch-queue-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  .launch-queue-heading h2 { margin: 0; font-size: 1.125rem; }
+  .launch-queue p { margin: 0; }
+  .launch-queue-summary { font-variant-numeric: tabular-nums; }
+  .launch-queue-error { border-left: 3px solid var(--color-destructive); padding-left: 8px; color: color-mix(in srgb, var(--color-destructive) 65%, var(--queue-pole)); }
+  .launch-queue-list { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: 4px; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+  .launch-queue-row { position: relative; display: grid; grid-template-columns: 24px 64px minmax(0, 1fr) minmax(0, 180px) minmax(0, 150px) 96px; align-items: center; gap: 12px; min-height: 40px; border: 1px solid var(--color-border); border-radius: 6px; padding: 0 5px 0 10px; }
+  .launch-queue-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .launch-queue-row.is-openable { background: var(--color-surface-raised); }
+  .launch-queue-row.is-openable:hover { border-color: var(--color-accent); background: var(--color-hover); }
+  .launch-queue-place { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+  .launch-queue-row.is-starting .launch-queue-state { font-weight: 700; }
+  .launch-queue-row button { color: inherit; background: none; font-size: inherit; }
+  .launch-queue-row button.launch-queue-ticket { min-height: 28px; border-radius: 4px; padding: 0; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+  button.launch-queue-ticket::after { content: ''; position: absolute; inset: 0; border-radius: 6px; }
+  .launch-queue-row .launch-queue-leave { position: relative; z-index: 1; min-height: 28px; border: 1px solid var(--color-text-muted); border-radius: 6px; padding: 0 8px; background: var(--color-surface); }
+  .launch-queue-row .launch-queue-leave:not([aria-disabled='true']):hover { border-color: var(--color-accent); box-shadow: none; }
+  .launch-queue-row .launch-queue-leave[aria-disabled='true'] { cursor: not-allowed; opacity: 0.55; }
+  .launch-queue-row .launch-queue-ticket:focus-visible { outline: none; }
+  button.launch-queue-ticket:focus-visible::after, .launch-queue-leave:focus-visible, .launch-queue h2:focus-visible { outline: 2px solid var(--queue-text); outline-offset: -1px; }
+  @media (max-width: 760px) {
+    .launch-queue-row { grid-template-columns: 24px 64px minmax(0, 1fr) 96px; gap: 2px 12px; padding-block: 6px; }
+    .launch-queue-lane { grid-area: 2 / 3; }
+    .launch-queue-project { grid-area: 3 / 3; }
+    .launch-queue-leave { grid-area: 1 / 4; }
+  }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1328px; padding: 24px; }
+  .frames { display: grid; gap: 28px; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .stage { padding: 16px 20px 20px; border: 1px solid var(--color-border); background: var(--color-surface); display: flex; flex-direction: column; gap: 12px; }
+  .narrow { width: 960px; }
+  .forced-focus::after { outline: 2px solid var(--queue-text); outline-offset: -1px; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+  .contrast {
+    --color-surface: #000; --color-surface-raised: #0a0a0a; --color-surface-overlay: #111; --color-text: #fff; --color-text-muted: #ccc;
+    --color-accent: #ffd700; --color-border: #6fc3df; --color-destructive: #ff6b6b; --color-hover: #333; color-scheme: dark; color: var(--color-text);
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const GRAPH_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 7L17 12L6 18"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="12" r="3"/><circle cx="5" cy="19" r="3"/></svg>'
+  const LANES_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>'
+  // NEW ICON: a list with a play triangle, for "next to start"
+  const QUEUE_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h7M3 18h7"/><path d="M14.5 11v8l6.5-4z" fill="currentColor"/></svg>'
+
+  const filterRow = `<section class="board-filters">
+    <button type="button" class="workflow-label">Default</button>
+    <input type="search" class="filter-query" placeholder="Filter tickets…">
+    <div class="filter-menu"><button class="filter-trigger">All swim lanes</button></div>
+    <button class="secondary">Assigned to me</button><span class="filter-count">41 of 41</span>
+    <div class="board-filters-end"><button type="button" class="secondary board-trash">Trash</button>
+      <div class="board-view-switch is-queue" role="group" aria-label="Ticket view"><span class="view-switch-slider" aria-hidden="true"></span>
+        <button title="Graph view" aria-label="Graph view" aria-pressed="false">${GRAPH_ICON}</button>
+        <button title="Swimlane view" aria-label="Swimlane view" aria-pressed="false">${LANES_ICON}</button>
+        <button title="Launch queue" aria-label="Launch queue" aria-pressed="true">${QUEUE_ICON}</button></div></div></section>`
+
+  const row = ({ place, number, title, lane, project = 'acme-web', focused, leaving }) => {
+    const isStarting = place === undefined
+    const isOpenable = project === 'acme-web' && Boolean(number)
+    const tag = isOpenable ? 'button' : 'span'
+    const name = number ? `#${number} ${title}` : 'Ticket not found'
+    const leave = !isStarting && number
+      ? `<button type="button" class="launch-queue-leave" title="Take this ticket out of the start queue" aria-label="Don't start #${number}"${leaving ? ' aria-disabled="true"' : ''}>Don't start</button>` : ''
+    return `<li class="launch-queue-row${isStarting ? ' is-starting' : ''}${isOpenable ? ' is-openable' : ''}">
+      <span class="launch-queue-place"${isStarting ? ' aria-hidden="true"' : ''}>${place ?? '▶\uFE0E'}</span>
+      <span class="launch-queue-state">${isStarting ? 'Starting' : 'Waiting'}</span>
+      <${tag} class="launch-queue-ticket${focused ? ' forced-focus' : ''}" title="${name}">${name}</${tag}>
+      <span class="launch-queue-lane" title="${lane}">${lane}</span><span class="launch-queue-project" title="${project}">${project}</span>${leave}</li>`
+  }
+
+  const view = ({ summary = '', rows = [], error, empty }) => `<section class="launch-queue" aria-labelledby="queue-title">
+    <div class="launch-queue-heading"><h2 tabindex="-1">Launch queue</h2>${summary ? `<p class="launch-queue-summary">${summary}</p>` : ''}
+      ${error ? `<p class="launch-queue-error" role="status">Couldn't load the launch queue. Trying again.</p>` : ''}</div>
+    ${rows.length ? `<ul class="launch-queue-list">${rows.map(row).join('')}</ul>` : ''}
+    ${empty ? '<div><p><strong>No tickets are waiting to start.</strong></p><p>Starts over the limit of 3 wait here for their turn.</p></div>' : ''}</section>`
+
+  const STARTING = [
+    { number: 118, title: 'Keep the cart after signing in', lane: 'In Development' },
+    { number: 42, title: 'Rate limit the search endpoint', lane: 'Code Review', project: 'acme-api' }
+  ]
+  const WAITING = [
+    { place: 1, number: 121, title: 'Show a clear message when the payment is declined', lane: 'In Development' },
+    { place: 2, number: 43, title: 'Return 404 for deleted users', lane: 'In Development', project: 'acme-api' },
+    { place: 3, number: 124, title: 'Remember the last used address', lane: 'Product Requirements Document' },
+    { place: 4, number: 125, title: 'Add a print view for orders', lane: 'Design' }
+  ]
+  const USUAL = { summary: '2 of 3 starting · 4 waiting', rows: [...STARTING, ...WAITING] }
+  const LONG = 'Move every setting of the checkout page into one dialog and keep the values people have already chosen, also after an update of the app'
+  const TRICKY = [
+    ...STARTING, { number: 119, title: 'Sort orders by date', lane: 'In Development' },
+    { place: 1, number: 1204, title: LONG, lane: 'Waiting for a second opinion from another agent', project: 'a-project-with-a-very-long-folder-name' },
+    { place: 2, lane: 'Unknown lane', project: 'acme-old' },
+    { place: 3, number: 121, title: 'Show a clear message when the payment is declined', lane: 'In Development', leaving: true },
+    { place: 12, number: 126, title: 'Two-digit place', lane: 'Design' }
+  ]
+  const FRAMES = [
+    { name: '1 · The usual view. Tickets of this board are filled and underlined, and open on click. Other boards\' rows are plain', content: view(USUAL) },
+    { name: '2 · Narrowest window, 960px. Limit lowered from 3 to 2. Long texts, a deleted ticket, and a Don\'t start that was just clicked (#121)', narrow: true, content: view({ summary: '3 starting, limit 2 · 12 waiting', rows: TRICKY }) },
+    { name: '3 · A request failed: the last list stays. Keyboard focus on #118 rings the whole row', content: view({ ...USUAL, error: true, rows: [{ ...STARTING[0], focused: true }, ...WAITING.slice(0, 1)], summary: '1 of 3 starting · 1 waiting' }) },
+    { name: '4 · Empty', content: view({ summary: '0 of 3 starting', empty: true }) },
+    { name: '5 · Solarized Dark', theme: 'dark', content: view({ ...USUAL, error: true }) },
+    { name: '6 · High contrast', theme: 'contrast', content: view({ ...USUAL, error: true }) }
+  ]
+  document.querySelector('.frames').innerHTML = FRAMES.map(({ name, theme = '', narrow, content }) =>
+    `<div><p class="frame-name">${name}</p><div class="stage ${theme}${narrow ? ' narrow' : ''}"${theme ? ' data-theme-type="dark"' : ''}>${filterRow}${content}</div></div>`).join('')
+</script>
+</body>
+</html>

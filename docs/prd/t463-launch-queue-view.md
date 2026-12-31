@@ -4,9 +4,6 @@ Required: yes. It is a new view, and it leaves choices about ordering, updates a
 
 This PRD is the spec. Where it differs from the ticket, the PRD wins.
 
-## Design
-Needed: it adds a button and a view.
-
 Branch `t463-create-a-launch`, worktree `.worktrees/t463`.
 
 ## What we're building
@@ -69,7 +66,7 @@ Starts over the limit wait, but each waiting ticket says so only on its own card
 | Ticket modal open over the list | The list keeps updating. Escape closes the modal first, as in the other views |
 | Escape in the view with nothing open | Leaves the board, as in the other views |
 | Long title | Cut with an ellipsis, full text in the tooltip |
-| Many rows | The page scrolls |
+| Many rows | The list scrolls under the heading |
 | App restarted | The queue is empty, as today |
 | Browser build | Lists the starts of the web server only, with its limit of 3 |
 | ▶ Run or Resume on one ticket, agents on other machines | Not listed: they skip the queue |
@@ -83,8 +80,36 @@ Starts over the limit wait, but each waiting ticket says so only on its own card
 - **Rows get an id from the main process.** Ticket and lane can repeat, and an index as key would move focus to another ticket's **Don't start**
 - **Every board is listed, filters don't apply, and the limit is the existing setting**: decided in the ticket
 
-## Left to Design
-The icon, the row layout, how place in line and state look, and the look of the empty and error states. The texts above are the default. If Design changes one, Design wins on wording and looks, this PRD on behaviour.
+## Design
+Mock: `Design/t463-launch-queue-view.html`, 6 frames on the app's real CSS. Attached to the ticket as "Design 1". Stitch timed out with no screen. The mock's "NEW CSS" blocks go in `src/styles/ticket-modal.css` (after `.is-graph .view-switch-slider`) and `src/styles/board.css` (after the `.launch-problem` rules). Design wins on wording and looks, the rest of this PRD on behaviour.
+
+### Button
+- Icon: a list with a play triangle at its lower right, 20px, stroke 2, `QUEUE_ICON` in the mock
+- The switch gets the class `is-queue`, which moves the slider to 80px
+
+### Layout
+- Heading (18px) and summary on one line. "· 4 waiting" is left out when nothing waits
+- Rows, one line each, at least 40px high, up to 1100px wide. Columns: place, state, number and title, lane, project, **Don't start**
+- **Starting**: ▶ in place of a number, "Starting" in bold. No green dot: that means a running agent on the cards
+- **Waiting**: its place in bold, then "Waiting"
+- No group headings: the first two columns already separate the groups
+- **Rows of this board** are filled, with the ticket underlined. Its button covers the whole row, so a click anywhere opens the ticket. **Don't start** lies above it, so buttons aren't nested
+- **Other boards' rows** are plain text without fill or hover
+- **Don't start** uses `aria-disabled` while its click is answered, not `disabled`, so focus isn't lost
+- The list scrolls under the heading, not the page, as the lanes do
+- Under 760px (browser build only) lane and project go below the title
+
+### States
+- **Empty**, only when nothing starts or waits: "**No tickets are waiting to start.**" and "Starts over the limit of 3 wait here for their turn." The number is the current limit
+- **First answer not in yet**: only the heading, no loading line. The answer comes from memory
+- **Failed request**: the message stands beside the summary, so rows don't move. It is a `role="status"`. If the first request fails there is no summary and no list, only the message
+- The summary isn't a live region: it would talk every second
+- No animation when rows come, go or move up
+
+### Checked
+- Text contrast is at least 5.3:1 in Solarized Light, Solarized Dark and high contrast
+- 960px and 600px wide without sideways scrolling, with long titles, lanes and project names
+- Not checked: the running app, other themes, a screen reader
 
 ## Execution plan
 1. **Shared types**, `src/shared/startQueue.ts`: `ListedStart` (`id: number`, `ticketId`, `laneId`, `isStarting`) and `StartQueueList` (`limit`, `starts`). Pure helper that sorts starting before waiting and numbers the waiting ones
