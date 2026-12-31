@@ -424,3 +424,9 @@
 - A whole-state save built before a restore, but run after it, would have trashed the restored ticket again: the restore had already added it to the save baseline. Fix: a restore no longer changes the baseline.
 - With the API, when the answer to deleting forever was lost, the attachment folders stayed on disk and a retry could not remove them. Fix: the app sends the delete again and removes the folders of every id that has no ticket.
 - Tests: `electron/storage/trash.test.ts`, `electron/storage/apiStorage.api.test.ts`
+
+## #463 — Launch queue view findings (2026-12-31, never released)
+
+- A ticket opened with Enter needed two Escapes to close: the focused row's tooltip stayed up and took the first one. Fix: a click by keyboard hides the tooltip, like a mouse click.
+- In a narrow window a long list squeezed its rows, so lane and project overlapped. Fix: rows keep their full height and the list scrolls.
+- Tests: `src/components/TitleTooltip.test.ts`; the row height was checked in the running app.

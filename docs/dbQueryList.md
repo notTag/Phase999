@@ -12348,3 +12348,13 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'in-development', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #463, In Development lane (session 71499d13)
+```sql
+SELECT lane_id, full_auto, updated_at, move_to_lane_id, pull_request_url FROM tickets WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+-- bun run test-app, 3 times: .backup of the live database to a scratch copy, SELECT count(*) FROM tickets, SELECT the run's spaceId of ticket 463
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', pull_request_url = '<pr url>', description = replace(description, '- [ ]', '- [x]'), updated_at = '<now>' WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9' AND lane_id = 'in-development' RETURNING number, lane_id, pull_request_url, typeof(description);
+PRAGMA integrity_check;
+```
