@@ -12292,3 +12292,17 @@ DELETE FROM user_settings WHERE key = 'theme';
 PRAGMA integrity_check;
 PRAGMA foreign_key_check;
 ```
+
+## 2026-12-31 — ticket #463, Idea lane (session 49ea578b)
+```sql
+SELECT * FROM tickets WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9';
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND (title LIKE '%queue%' OR title LIKE '%limit%' OR title LIKE '%launch%' OR description LIKE '%launch limit%' OR description LIKE '%launch queue%') ORDER BY number;
+SELECT number, lane_id, pull_request_url, pull_request_state, description FROM tickets WHERE project_path = '<repo>' AND number IN (403, 435, 436, 442, 458);
+SELECT id, name, position, full_auto FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, title, substr(description, 1, 1500) FROM tickets WHERE project_path = '<repo>' AND number IN (381, 418, 458);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<description file>') AS TEXT), updated_at = '<now>' WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9' AND updated_at = '<updated_at read before>' RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9' AND lane_id = 'idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
