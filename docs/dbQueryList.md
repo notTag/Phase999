@@ -10347,6 +10347,30 @@ SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 SELECT global_agent_rules_json, global_orchestrator_rules_json, lead_orchestrator_prompt FROM projects WHERE path='<repo>';
 ```
 
+## 2026-12-30 — ticket #417 Merge Request Review lane, saving the approved rules (session 679d56d6)
+Live database, `<repo>` = this project's path. Old and new text are in PR #426.
+```sql
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), pull_request_url FROM tickets WHERE number=417 AND project_path='<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+SELECT * FROM projects;
+UPDATE projects SET global_agent_rules_json='<new>', global_orchestrator_rules_json='<new>', lead_orchestrator_prompt='<new>' WHERE path='<repo>' AND global_agent_rules_json='<old>' AND global_orchestrator_rules_json='<old>' AND lead_orchestrator_prompt='<old>';
+SELECT * FROM projects;
+COMMIT;
+PRAGMA integrity_check;
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='idea';
+```
+
+Finishing the ticket. The throwaway-ticket check was not done; its ticket existed only in two deleted test copies.
+```sql
+SELECT global_agent_rules_json LIKE '%only when the user has to answer it%', global_orchestrator_rules_json LIKE '%Keep questions the user has to answer%', lead_orchestrator_prompt LIKE '%Record questions the user has to answer%' FROM projects WHERE path='<repo>';
+SELECT count(*) FROM tickets WHERE number=99417;
+SELECT description, lane_id, agent_run_json FROM tickets WHERE id='c041e9b2-6851-4bf2-ad5e-51b9c40fc877';
+UPDATE tickets SET description='<old text with the outcome>', lane_id='in-dev', updated_at='<now>' WHERE id='c041e9b2-6851-4bf2-ad5e-51b9c40fc877' AND lane_id='in-pr' AND description='<old text>';
+PRAGMA integrity_check;
+```
+On the test copies only: `UPDATE swim_lanes SET full_auto=...`, `UPDATE tickets SET full_auto=0`, `INSERT INTO tickets ... 99417` and read-back `SELECT`s.
+
 ## 2026-12-30 — ticket #418 In Development lane (session cd4f058e)
 Live database. `<repo>` = this project's path, `<ticket>` = 1c465b6e-ccf9-4098-abee-3a2ed1d3980a.
 ```sql
