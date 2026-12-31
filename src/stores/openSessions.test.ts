@@ -48,7 +48,7 @@ const tabLaunch = {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
+  vi.resetAllMocks()
   setActivePinia(createPinia())
   mockEntityWrites()
   api.saveProjectState.mockImplementation(async (state: unknown) => state)
@@ -122,7 +122,7 @@ describe('checkOpenSessions', () => {
     const store = useProjectsStore()
     await store.saveHeadlessOrchestratorRun(PROJECT_PATH, LEAD_ORCHESTRATOR_RUN_KEY, runOf('box'))
 
-    expect((await checkOpenSessions(store, PROJECT_PATH).lead)?.tab).toBeDefined()
+    expect((await checkOpenSessions(store, PROJECT_PATH).lead)?.tab).toEqual({ terminalId: 'ghostty', title: LEAD_TITLE })
   })
 })
 

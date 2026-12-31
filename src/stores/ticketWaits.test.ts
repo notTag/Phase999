@@ -52,7 +52,7 @@ const refreshTo = async (...tickets: Ticket[]) => {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
+  vi.resetAllMocks()
   setActivePinia(createPinia())
   mockEntityWrites()
   api.autoRunLane.mockImplementation(openedInProject)

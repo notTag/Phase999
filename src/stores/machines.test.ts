@@ -19,7 +19,7 @@ const settingsWithPath = (remotePath?: string): MachineSettings => {
 describe('machines store launch blockers', () => {
   beforeEach(async () => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.listMachines.mockResolvedValue(settingsWithPath())
     await useMachinesStore().load()
   })

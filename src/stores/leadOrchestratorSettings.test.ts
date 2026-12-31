@@ -27,7 +27,7 @@ const seedStore = (settings: LeadOrchestratorSettings) => {
 describe('Lead orchestrator settings', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     mockEntityWrites()
   })
