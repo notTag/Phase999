@@ -10785,6 +10785,7 @@ SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY p
 UPDATE tickets SET description = rtrim(description, char(10)) || CAST(readfile('<scratchpad>/decisions.md') AS TEXT), move_to_lane_id = 'in-development', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '<ticket>' AND lane_id = 'prd' AND instr(description, '## PRD' || char(10)) = 0 RETURNING number, lane_id, move_to_lane_id, typeof(description), substr(description, -420);
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'in-development', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, lane_id;
+```
 
 ## 2026-12-30 — ticket #442 Idea lane (session a12617d0)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `17a01bdf-3710-48a3-9afb-44d9ec7f1cde`.
@@ -11898,6 +11899,7 @@ UPDATE tickets SET lane_id=? WHERE id=?;
 Throwaway Postgres for the API evals (deleted):
 ```sql
 CREATE DATABASE phase999;
+```
 
 ## Ticket #455, Idea lane, 2026-12-30
 
