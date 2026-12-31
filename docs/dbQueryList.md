@@ -12358,3 +12358,19 @@ SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
 UPDATE tickets SET lane_id = 'in-pr', pull_request_url = '<pr url>', description = replace(description, '- [ ]', '- [x]'), updated_at = '<now>' WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9' AND lane_id = 'in-development' RETURNING number, lane_id, pull_request_url, typeof(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #463, Merge Request Review lane (session 5583fb2b)
+```sql
+SELECT name FROM pragma_table_info('tickets');
+SELECT id, lane_id, agent_run_json, pull_request_url, move_rules, full_auto FROM tickets WHERE project_path = '<repo>' AND number = 463;
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+-- before the merge: the same agent_run_json read again
+-- after the merge
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+-- isolated test app only, its own empty database with 6 made-up tickets on 2 boards
+INSERT INTO user_paths, projects, project_members, swim_lanes, tickets;
+UPDATE swim_lanes SET agent_script_path, orchestrator_runner; UPDATE tickets SET agent_run_json = NULL;
+SELECT from tickets, swim_lanes, workflows, projects, user_paths, sqlite_master;
+```
