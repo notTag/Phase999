@@ -11873,3 +11873,28 @@ SELECT count(*) FROM questions WHERE project_path='<test board>';
 SELECT id, ticket_number, state, asker, lane_id, session_id, question, answered_at, delivered_at FROM questions WHERE project_path='<test board>';
 SELECT id, json_extract(agent_run_json, '$.status'), json_extract(agent_run_json, '$.output') FROM tickets WHERE id IN ('<test ticket>', '<test ticket>');
 ```
+
+## Ticket #432, In Development lane, 2026-12-31
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `3b60a3f0-5383-44a6-b61c-54c254a84fab`. The backup, the ticket update and the last check ran after this entry was committed.
+```sql
+SELECT id, agent_file_path, agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id IN ('in-dev','in-development','prd');
+SELECT lane_id, updated_at FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr-url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+The evals also read the live board (`swim_lanes` prompts, stray-row count on `tickets`):
+```sql
+SELECT id, name, agent_prompt, agent_file_path FROM swim_lanes WHERE project_path = '<repo>';
+SELECT count(*) AS stray FROM tickets WHERE number = 9046 OR project_path LIKE '<sandbox prefix>%';
+```
+Must-fail check on throwaway sandbox databases (deleted):
+```sql
+UPDATE tickets SET description=? WHERE id=?;
+UPDATE tickets SET lane_id=? WHERE id=?;
+```
+Throwaway Postgres for the API evals (deleted):
+```sql
+CREATE DATABASE phase999;
+```
