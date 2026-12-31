@@ -138,3 +138,9 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 ### Open
 
 - May this board's saved rules be changed to the text under "Rules for this board" in `docs/prd/t424-ticket-agent-notes-folder.md`? Recommended: yes, once the release with the token is installed
+
+## Ticket #451, In Development lane, 2026-12-30
+
+### Open
+
+- May this board's two saved rules about question files get the sentence under "Saved rules of this board" in `docs/prd/t451-ask-questions-in-the-app.md`? Recommended: yes, once a release with #451 is installed

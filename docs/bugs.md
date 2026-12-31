@@ -30,6 +30,17 @@
 - A run is told apart by a field that changes while it is still the same run, or read before its launch is saved (#410 review: `at` is rewritten when a run ends, and the run is saved before its tab opens). Mitigation: compare `startedAt` and `sessionId`, as `isSameRun` does, and wait for `launchedAt` before judging the tab. No ticket needed: #410 was the only new caller.
 - An argument added to one bridge is dropped by the other, and nothing complains: TypeScript accepts a function that takes fewer parameters, and store tests mock the API above both bridges (#436 review: the desktop app fetched origin for every queued ticket). Mitigation: `electron/preload.test.ts` compares the argument counts of both bridges. No ticket needed.
 - A held key acts on the control that focus lands on next (#425: a held Enter on Accept and Dismiss, #440 review: closing a lane's settings with a held Enter would have opened them again). Mitigation: `ignoreHeldKey` on any button that receives focus from code. #459 covers the Open Tab dialog's openers, which lack it.
+- A prompt asks for something the app or the agent's settings don't allow (#451 review: an hour of waiting in a run the app ends after 30 minutes, a look at every check for an orchestrator that never polls, a wait that ended with the process Resume replaces). Mitigation: build the sentence from the same constant or setting the app uses, as `HEADLESS_RUN_LIMIT_MINUTES` does, and test each combination. No ticket needed: the known cases are fixed.
+
+## #451 — Prompts for questions in the app review findings (2026-12-30, never released)
+
+- A headless agent was told to wait up to an hour, but the app ends its run after 30 minutes and records it as failed. Fix: two waits at most, and the prompt names the limit.
+- An orchestrator that a background command doesn't wake, with polling off, never looked for its answer. Fix: it waits inside its turn.
+- A confirm whose reply got lost made the agent ignore its own answer on the second try. Fix: the prompt says the first try worked.
+- A queued headless agent could start with the old lane's prompt if its ticket moved while undelivered answers were read. Fix: the lane is checked again after the read.
+- A resumed agent wasn't told that its wait had ended. Fix: the resume prompt says to run it again.
+- Vertical tab, form feed and U+0085 in an answer started a line outside the quote. Fix: they are quoted too.
+- Tests: `src/shared/questionPrompt.test.ts`, `src/stores/headlessStartQueue.test.ts`
 
 ## #456 — Question stream test failed at random (2026-12-30, tests only)
 

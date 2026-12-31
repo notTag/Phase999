@@ -1,10 +1,15 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { StateRepository } from '../electron/storage/stateRepository'
-import { createSeedState } from '../src/shared/projectTypes'
+import { createSeedState, leadOrchestratorPrompt, ticketAgentPrompt } from '../src/shared/projectTypes'
+import { questionCommandsIn } from '../src/shared/questionPromptHarness'
+
+const execFileAsync = promisify(execFile)
 
 export const PROJECT = '/repo-a'
 const OTHER_PROJECT = '/repo-b'
@@ -484,6 +489,42 @@ export const describeTicketCli = (cliName, openCli) => {
           await expectNoQuestion(['question', action], 'Missing question id')
         }
       })
+
+      it('#451: takes the commands of a built prompt, and the wait ends on its output', async () => {
+        const argumentsFile = path.join(cli.userDataPath, 'arguments')
+        const outputFile = textFile('output', '')
+        const recorder = textFile("it's a cli", `#!/bin/sh\nprintf '%s\\0' "$@" > '${argumentsFile}'\ncat '${outputFile}'\n`)
+        chmodSync(recorder, 0o755)
+        const shell = async (command) => (await execFileAsync('/bin/sh', ['-c', command])).stdout.trim()
+        const runInPrompt = async (command) => {
+          await shell(command)
+          const commandArguments = readFileSync(argumentsFile, 'utf8').split('\0').slice(0, -1)
+          return cli.run([...commandArguments, '--user-data', cli.userDataPath])
+        }
+        const access = { projectPath: PROJECT, cliPath: recorder }
+        const ofAgent = questionCommandsIn(ticketAgentPrompt(ticket('a1', 1, 'prd'), lane('prd', 'PRD'), { ...access, sessionId: 'session', wakesOnBackgroundCommand: true }))
+        const withFiles = (command) =>
+          command
+            .replace('<QUESTION_FILE>', questionFile(exactText))
+            .replace('<RECOMMENDATION_FILE>', textFile('recommendation.md', exactText))
+            .replace('<OUTLIVES_LANE>', 'false')
+        const { id, ...asked } = await runInPrompt(withFiles(ofAgent.askAboutTicket))
+        expect(asked).toMatchObject({ ticketId: 'a1', laneId: 'prd', asker: 'ticket-agent', sessionId: 'session', question: exactText, recommendation: exactText })
+        const ofLead = questionCommandsIn(leadOrchestratorPrompt({ ...access, lanes: [], terminalId: 'ghostty', terminalLabel: 'Ghostty', appDefaultPrompt: '' }, {}))
+        expect(await runInPrompt(withFiles(ofLead.askAboutBoard))).toMatchObject({ asker: 'lead', question: exactText })
+
+        const on = (command) => command.replaceAll('<QUESTION_ID>', id)
+        const copyOutput = async () => writeFileSync(outputFile, (await spawnPt('question', 'get', id)).stdout)
+        await copyOutput()
+        const waited = shell(on(ofAgent.wait).replace('sleep 5', 'sleep 0.1'))
+        const stillWaiting = new Promise((resolve) => setTimeout(() => resolve('waiting'), 500))
+        expect(await Promise.race([waited, stillWaiting])).toBe('waiting')
+        await answer(id, 'Not "state": "open" but $(whoami)')
+        await copyOutput()
+        expect(JSON.parse(await waited)).toMatchObject({ id, state: 'answered', answer: 'Not "state": "open" but $(whoami)' })
+        expect(await runInPrompt(on(ofAgent.confirm))).toMatchObject({ changed: true })
+        expect(await runInPrompt(on(ofAgent.withdraw))).toMatchObject({ changed: false })
+      }, 60_000)
 
       it('exits 0 when nothing changed', async () => {
         const { id } = await ask('--ticket', '1')

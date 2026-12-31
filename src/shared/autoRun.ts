@@ -376,7 +376,7 @@ export interface HeadlessAutoRunEntry {
   sessionName?: string
   orchestratorFailedPrompt?: string
   machine?: string
-  rebuiltFor?: (ticket: Ticket) => HeadlessAutoRunEntry
+  rebuiltFor?: (ticket: Ticket) => Promise<HeadlessAutoRunEntry>
 }
 
 export type HeadlessOrchestratorStatus = 'running' | 'failed' | 'stopped' | 'ended'
@@ -417,7 +417,7 @@ export interface AutoRunLaunchEntry {
   agentId?: string
   sessionId?: string
   scriptRunId?: string
-  rebuiltFor?: (ticket: Ticket) => AutoRunLaunchEntry
+  rebuiltFor?: (ticket: Ticket) => Promise<AutoRunLaunchEntry>
 }
 
 // With worktrees on, the branch goes into the ticket before its prompt is
@@ -466,7 +466,7 @@ export const buildAutoRunLaunch = (
   // Fresh per launch: the CLI refuses a session id that is already in use.
   const sessionId = queuedEntry ? queuedEntry.sessionId : newAgentSessionId(agent)
   const title = queuedEntry?.launch.title ?? ticketTabTitle(ticket, lane, sessionId)
-  const contextWithSession = { ...context, sessionId, tabTitle: title }
+  const contextWithSession = { ...context, sessionId, tabTitle: title, wakesOnBackgroundCommand: agent.wakesOnBackgroundCommand }
   const command = ticketShellCommand(ticketAsRun, lane, agent, contextWithSession, model, sessionId, autoApprove)
   const launch = { number: ticket.number, branchName, command, title }
   return { ticket, launch, agentId: agent.id, sessionId }
