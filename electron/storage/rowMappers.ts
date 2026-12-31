@@ -1,6 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite'
 
-import { isLaneRunner, isNextLaneRule, isStartRefusal, isStartRequest, isStoryPoints, isTicketNumberList, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type LaneRunner, type NextLaneRule, type ProjectRecord, type StartRefusal, type StartRequest, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
+import { isLaneRunner, isNextLaneRule, isStartRefusal, isStartRequest, isStoryPoints, isTicketNumberList, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type LaneRunner, type NextLaneRule, type ProjectRecord, type Question, type StartRefusal, type StartRequest, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
 
 export type Row = Record<string, unknown>
 
@@ -146,6 +146,26 @@ export const ticketFromRow = (row: Row): Ticket => ({
   startRequest: startRequestFromJson(row.start_request_json),
   startRefusal: startRefusalFromJson(row.start_refusal_json),
   nextLaneRules: nextLaneRulesFromJson(row.next_lane_rules_json)
+})
+
+export const questionFromRow = (row: Row): Question => ({
+  id: String(row.id),
+  projectPath: String(row.project_path),
+  ticketId: asText(row.ticket_id),
+  ticketNumber: row.ticket_number == null ? undefined : Number(row.ticket_number),
+  laneId: asText(row.lane_id),
+  asker: String(row.asker) as Question['asker'],
+  sessionId: asText(row.session_id),
+  question: String(row.question),
+  recommendation: asText(row.recommendation),
+  outlivesLane: asBool(row.outlives_lane),
+  state: String(row.state) as Question['state'],
+  answer: asText(row.answer),
+  overReason: asText(row.over_reason) as Question['overReason'],
+  askedAt: String(row.asked_at),
+  answeredAt: asText(row.answered_at),
+  deliveredAt: asText(row.delivered_at),
+  endedAt: asText(row.ended_at)
 })
 
 export const leadOrchestratorSettingsFromRow = (row: Row): LeadOrchestratorSettings => ({

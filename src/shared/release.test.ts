@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  canRunAgain,
   formatElapsed,
   isSameRelease,
   laneReleaseLabel,
@@ -11,6 +12,7 @@ import {
   releaseRunSummary,
   releaseRunTitle,
   releaseStepDetail,
+  runAgainHint,
   type ReleaseCheck,
   type ReleaseRun,
   type ReleaseTicket
@@ -178,6 +180,40 @@ describe('release wording', () => {
       expect(isSameRelease(run({ tickets: [ticket(1)] }), check({ tickets: [shipped(1, '0.13.0')] }))).toBe(true)
       expect(isSameRelease(run({ tickets: [ticket(1)] }), check({ tickets: [shipped(1, '0.12.0')] }))).toBe(false)
     })
+  })
+
+  it('counts several open questions and tickets that stay', () => {
+    const withQuestions = [ticket(1, { hasOpenQuestions: true }), ticket(2, { hasOpenQuestions: true })]
+    const staying = [ticket(3, { ready: false }), ticket(4, { ready: false })]
+    const tickets = [...withQuestions, ...staying]
+    expect(releaseCheckSummary(check({ tickets }))).toBe('2 of 4 tickets ship. 2 have open questions and still ship.')
+    expect(releaseRunSummary(run({ status: 'released', tickets }), 'In Dev Env')).toBe('2 tickets moved to Done. 2 stay in In Dev Env.')
+    expect(releaseRunSummary(run({ status: 'released', tickets: withQuestions }), 'In Dev Env')).toBe('2 tickets moved to Done.')
+  })
+
+  it('offers no release when a person has to look first', () => {
+    const stuck = check({ position: 'needs-person' })
+    expect(releaseCheckTitle(stuck)).toBe("v0.13.0 can't be resumed")
+    expect(releaseCheckSummary(stuck)).toBe('Nothing was changed.')
+  })
+
+  it('titles and sums up a run by its status', () => {
+    expect(releaseCheckTitle(check())).toBe('Release v0.13.0')
+    expect(releaseRunTitle(run())).toBe('Releasing v0.13.0')
+    expect(releaseRunTitle(run({ status: 'released' }))).toBe('v0.13.0 is released')
+    expect(releaseRunSummary(run(), 'In Dev Env')).toBe(
+      'Step 3 of 6. Keeps running if you close this. Quitting the app stops it.'
+    )
+  })
+
+  it.each([
+    ['nothing', true, 'Run again to start from step 1.'],
+    ['tagged', true, "Run again to resume from this step. The version won't be bumped twice."],
+    ['moved', false, 'Look at v0.13.0 on GitHub to confirm it. Check again looks for the next release.']
+  ] as const)('says how a run that reached %s goes on', (reached, canRun, hint) => {
+    const stopped = run({ status: 'failed', reached })
+    expect(canRunAgain(stopped)).toBe(canRun)
+    expect(runAgainHint(stopped)).toBe(hint)
   })
 
   it('formats elapsed time', () => {

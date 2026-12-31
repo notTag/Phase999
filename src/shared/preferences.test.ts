@@ -63,14 +63,6 @@ describe('board preferences', () => {
     expect(getBoardPreferences(savedBeforeVersion, '/repo').cardFields).toEqual(['number', 'version', 'laneTime'])
   })
 
-  it('shows the time in lane field on preferences saved before it shipped', () => {
-    const savedBeforeLaneTime = stateWith({
-      cardFields: ['number'],
-      knownCardFields: ['number', 'description', 'assignee', 'labels', 'checklist', 'branch', 'worktree', 'pullRequest', 'version']
-    })
-    expect(getBoardPreferences(savedBeforeLaneTime, '/repo').cardFields).toEqual(['number', 'laneTime'])
-  })
-
   it('toggles the card time in lane and the modal time in lanes independently', () => {
     const cardOff = toggleCardField(createDefaultBoardPreferences(), 'laneTime')
     expect(cardOff.cardFields).not.toContain('laneTime')

@@ -11,6 +11,7 @@ import { resolveAutoRunTerminal, TERMINAL_TARGETS } from '@/shared/openInTargets
 import { useMachinesStore } from '@/stores/machines'
 import { useOpenInStore } from '@/stores/openIn'
 import type { ProjectHandoffs, ProjectsStore } from '@/stores/projects'
+import { undeliveredTicketAgentAnswers } from '@/stores/questions'
 import { withoutHeldTickets } from '@/stores/ticketWaits'
 import {
   agentResumeCommand,
@@ -77,6 +78,7 @@ import {
   type OpenSession,
   type OpenTab,
   type ProjectBoard,
+  type Question,
   type RemoteTarget,
   type SessionWindowChoice,
   type TabLiveness,
@@ -275,6 +277,7 @@ const launchHandoffGroup = async (
   const machines = useMachinesStore()
   const toLane = groupedHandoffs[0].toLane
   const agentFileContext = await store.readLaneMarkdownContext(projectPath, toLane, 'agent')
+  const undeliveredAtLaunch = await undeliveredTicketAgentAnswers(projectPath)
   const isRequested = groupedHandoffs[0].startRequest !== undefined
   const refuseTickets = (tickets: Ticket[], reasonFor: (ticket: Ticket) => string) => {
     const refusedIds = new Set(tickets.map(({ id }) => id))
@@ -370,15 +373,15 @@ const launchHandoffGroup = async (
   const orchestratorName = startsOrchestratorAgent
     ? orchestratorSessionName(orchestratorChoice.agent, toLane, projectPath)
     : undefined
-  const agentLaunchFor = (ticket: Ticket, queuedEntry?: AutoRunLaunchEntry): AutoRunLaunchEntry => {
+  const agentLaunchFor = (ticket: Ticket, undeliveredAnswers: Question[], queuedEntry?: AutoRunLaunchEntry): AutoRunLaunchEntry => {
     const machineRef = queuedEntry ? LOCAL_MACHINE : machineOf(ticket)
     const remoteHost = isRemoteMachine(machineRef) ? machines.labelOf(machineRef) : undefined
-    const promptContext = { ...store.promptContextFor(ticket, projectPath), agentFileContext, remoteHost, orchestratorName }
+    const promptContext = { ...store.promptContextFor(ticket, projectPath), agentFileContext, undeliveredAnswers, remoteHost, orchestratorName }
     const launch = buildAutoRunLaunch(ticket, toLane, agent, promptContext, useWorktrees, model, undefined, queuedEntry)
     return launchOnMachine(launch, machineRef)
   }
   const launches = laneHandoffs.map(({ ticket }) =>
-    runsTicketScripts ? buildScriptLaunch(ticket, toLane) : withRebuildAtTurn(agentLaunchFor(ticket), agentLaunchFor)
+    runsTicketScripts ? buildScriptLaunch(ticket, toLane) : withRebuildAtTurn(projectPath, agentLaunchFor(ticket, undeliveredAtLaunch), agentLaunchFor)
   )
   const machineRefs = launches.map(({ launch }) => launch.machine ?? LOCAL_MACHINE)
   const remotePaths = machines.remotePathsFor(projectPath, machineRefs)
@@ -513,9 +516,13 @@ const orchestratorOnlyNotice = (liveness: TabLiveness, laneName: string, termina
 }
 
 export const withRebuildAtTurn = (
+  projectPath: string,
   entry: AutoRunLaunchEntry,
-  launchFor: (ticket: Ticket, queuedEntry: AutoRunLaunchEntry) => AutoRunLaunchEntry
-): AutoRunLaunchEntry => ({ ...entry, rebuiltFor: (ticket) => launchFor(ticket, entry) })
+  launchFor: (ticket: Ticket, undeliveredAnswers: Question[], queuedEntry: AutoRunLaunchEntry) => AutoRunLaunchEntry
+): AutoRunLaunchEntry => ({
+  ...entry,
+  rebuiltFor: async (ticket) => launchFor(ticket, await undeliveredTicketAgentAnswers(projectPath), entry)
+})
 
 export interface StartQueueing {
   isRequested?: boolean
@@ -646,7 +653,7 @@ const launchAtTurn = async (
   await store.updateBoardForHandoff(path, agentRunsUpdate(runByTicketId))
   const ticketScript = runsScripts ? { laneId, runsTickets: true, runsOrchestrator: false, ticketIds: [ticket.id] } : undefined
   try {
-    const { launch } = queuedEntry.rebuiltFor?.(ticket) ?? currentEntry
+    const { launch } = (await queuedEntry.rebuiltFor?.(ticket)) ?? currentEntry
     const { runDirectories } = await openSessionTabs(
       path,
       targetId,
@@ -887,8 +894,10 @@ const headlessQueuedStart = (store: ProjectsStore, queuedEntry: HeadlessAutoRunE
   const agent = findAgent(availableAgents(store.state), agentId)
   const sessionId = runsScripts ? undefined : newAgentSessionId(agent)
   const scriptRunId = runsScripts ? crypto.randomUUID() : undefined
-  const runAtTurn = (ticket: Ticket, onSent: () => void): Promise<void> => {
-    const entry = queuedEntry.rebuiltFor?.(ticket) ?? { ...queuedEntry, ticket }
+  const runAtTurn = async (ticket: Ticket, onSent: () => void): Promise<void> => {
+    const entry = (await queuedEntry.rebuiltFor?.(ticket)) ?? { ...queuedEntry, ticket }
+    const isStillInLane = store.board(path).tickets.some(({ id, laneId: currentLaneId }) => id === ticket.id && currentLaneId === laneId)
+    if (!isStillInLane) return
     const turn: HeadlessTurn = {
       prepareDirectory: useWorktrees ? (run) => worktreeAtTurn(store, path, entry, run) : undefined,
       onSent,

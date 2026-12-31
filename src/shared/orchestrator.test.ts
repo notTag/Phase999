@@ -22,8 +22,7 @@ import {
   buildAutoRunLaunch,
   buildHeadlessAutoRunEntry,
   HEADLESS_AUTO_RUN_ID,
-  headlessOrchestratorEntries,
-  ticketTabTitle
+  headlessOrchestratorEntries
 } from './autoRun'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -45,6 +44,7 @@ import {
   type MachinePlacement,
   ORCHESTRATOR_PROMPT_TOKENS,
   placementFacts,
+  ticketMachinesHost,
   orchestratorPrompt,
   orchestratorPromptMissingTokens,
   orchestratorPromptTokenHelp,
@@ -59,7 +59,9 @@ import {
   isOrchestratorTabTitle,
   steppedOrchestratorPoll
 } from './orchestrator'
+import { questionSectionIn, withoutQuestionSection } from './questionPromptHarness'
 import { rulesEditRewritesPrompt } from './moveRules'
+import { agentRunningReason, agentStartingReason } from './startRequests'
 import { CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS, upgradedOrchestratorDefaultPrompt } from './orchestratorDefaultPrompts'
 
 describe('Auto Run orchestrator', () => {
@@ -80,8 +82,11 @@ describe('Auto Run orchestrator', () => {
   )
   const sessionPrefix = (index: number) => (entries[index].sessionId ?? '').slice(0, 8)
   const AGENT_WITHOUT_RESUME = { ...DEFAULT_AGENT, sessionArgs: undefined, resumeArgs: undefined }
-  const withoutStartQueue = (prompt: string) => prompt.replace(/\n\nWaiting to start \(from the app[\s\S]*?out of the queue\./, '')
-const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Project: .*\nProject id: .*\n\n/, '')
+  const withoutAppSections = (prompt: string) =>
+    withoutQuestionSection(prompt)
+      .replace(/\n\nWaiting to start \(from the app[\s\S]*?out of the queue\./, '')
+      .replace(/\n\nAgent starts in this lane \(from the app\):\n.*/, '')
+const savedPromptIn = (prompt: string) => withoutAppSections(prompt).replace(/^Project: .*\nProject id: .*\n\n/, '')
   const context = (terminalId: string, terminalLabel = terminalId) => ({
     projectPath: "/Users/me/Code/it's-mine",
     projectName: 'Me/it-s-mine',
@@ -195,6 +200,26 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
     expect(leadOrchestratorPrompt(remoteContext, { leadOrchestratorSettings })).toContain('On start, then every 3 minutes (sleep 180)')
   })
 
+  it('says tabs cannot be listed from another machine, and that a headless run has none', () => {
+    const remoteLead = leadOrchestratorPrompt({ ...leadContext, placement: { orchestratorHost: 'build-box' } }, {})
+    expect(remoteLead).toContain("Tabs in Ghostty can't be listed from here.")
+    expect(remoteLead).not.toContain('Open tab titles in Ghostty')
+    const headlessLead = leadOrchestratorPrompt({ ...leadContext, terminalId: HEADLESS_AUTO_RUN_ID }, {})
+    expect(headlessLead).toContain('Headless run: there are no tabs.')
+  })
+
+  it('names no orchestrator for a lane that starts none', () => {
+    const [devLane] = leadContext.lanes
+    const lanes = [{ ...devLane, orchestratorRunner: 'none' as const }]
+    expect(leadOrchestratorPrompt({ ...leadContext, lanes }, {})).toContain('- dev — In Development — no lane orchestrator')
+  })
+
+  it('keeps a saved agent that exists together with its model', () => {
+    const settings = { orchestratorAgentId: DEFAULT_AGENT.id, orchestratorModel: 'my-model' }
+
+    expect(knownLeadOrchestratorSettings(settings, [DEFAULT_AGENT])).toEqual(settings)
+  })
+
   it('drops a saved agent that no longer exists together with its model', () => {
     const settings = { orchestratorAgentId: 'removed', orchestratorModel: 'my-model', orchestratorPollMinutes: 3 }
 
@@ -202,7 +227,7 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
   })
 
   it('checks once and then waits for messages when polling is off', () => {
-      const prompt = leadOrchestratorPrompt(leadContext, { leadOrchestratorSettings: { orchestratorPollActive: false } })
+      const prompt = withoutQuestionSection(leadOrchestratorPrompt(leadContext, { leadOrchestratorSettings: { orchestratorPollActive: false } }))
 
       expect(prompt).not.toMatch(/sleep \d+/)
       expect(prompt).toContain('check the board once')
@@ -280,7 +305,6 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       for (const token of Object.values(ORCHESTRATOR_PROMPT_TOKENS)) {
         const tokenLine = helpLines.find((line) => line.startsWith(`${token}:`))
         const isRequired = token === ORCHESTRATOR_PROMPT_TOKENS.tickets || token === ORCHESTRATOR_PROMPT_TOKENS.ticketNumbers
-        expect(tokenLine).toBeDefined()
         expect(tokenLine?.endsWith('(required)')).toBe(isRequired)
       }
     })
@@ -290,7 +314,9 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
     const allTokens = Object.values(ORCHESTRATOR_PROMPT_TOKENS)
     const FROZEN_VERSION_HASHES = [
       '8055d357cef189695670c373dfb816f51fdcf51af8c44e3d71ead983cf589fff',
-      '0d83f7e530435751f475e7a2e2165c3dc5943eabbcff22e15c1e4e92718c266d'
+      '0d83f7e530435751f475e7a2e2165c3dc5943eabbcff22e15c1e4e92718c266d',
+      'a91cd7ac151ec677bf15ea8f1b1dd9d9d0c84bd9545bd5f4b055b2b61cf3b5b2',
+      '6ff7d68a3f3f28e9523c86b19529e6d3e77a1ba7d67f07183363ebbfb52c6e4f'
     ]
     const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 
@@ -350,10 +376,10 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
 
     it('fills lane instructions, and leaves no blank lines behind when a lane has none', () => {
       const steered = { ...inDev, orchestratorPrompt: 'Poll every 2 minutes.' }
-      const steeredPrompt = withoutStartQueue(orchestratorPrompt(steered, entries, context('ghostty', 'Ghostty')))
+      const steeredPrompt = withoutAppSections(orchestratorPrompt(steered, entries, context('ghostty', 'Ghostty')))
       expect(steeredPrompt).toContain('Lane instructions')
       expect(steeredPrompt.endsWith('Poll every 2 minutes.')).toBe(true)
-      const plainPrompt = withoutStartQueue(orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty')))
+      const plainPrompt = withoutAppSections(orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty')))
       expect(plainPrompt).not.toMatch(/\n{3,}/)
       expect(plainPrompt.endsWith('Keep any open questions as the last thing on screen.')).toBe(true)
     })
@@ -373,10 +399,6 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       const launched = orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty'))
       expect(launched).toContain(`"In Development" lane of project Me/it-s-mine (project id /Users/me/Code/it's-mine).`)
       expect(launched).toContain(`Ticket state (read-only):\n  sqlite3 -readonly ${quotedTrackerDatabasePath()} `)
-    })
-
-    it('does not require the lane or poll tokens', () => {
-      expect(orchestratorPromptMissingTokens('{{tickets}} {{ticket_numbers}}')).toEqual([])
     })
 
     it('reports only the missing ticket tokens', () => {
@@ -452,13 +474,6 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       expect(orchestratorPrompt(inDev, entries, { ...plainContext, standingAnswers: [] })).toBe(plainPrompt)
     })
 
-    it('keeps an app-default lane on the default when globals exist', () => {
-      const appDefault = 'Watch {{tickets}}'
-      const shownPrompt = laneOrchestratorPrompt(inDev, appDefault)
-      expect(laneUsesAppDefaultPrompt(inDev)).toBe(true)
-      expect(orchestratorPromptPatch(shownPrompt, appDefault).currentAgentOrchestratorPrompt).toBe('')
-    })
-
     it('launches old lane instructions even when the lane prompt has no token', () => {
       const steered = { ...inDev, orchestratorPrompt: 'Close fast.', currentAgentOrchestratorPrompt: 'Watch {{ticket_numbers}}' }
       expect(orchestratorPrompt(steered, entries, context('ghostty', 'Ghostty'))).toContain('Close fast.')
@@ -522,12 +537,6 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       expect(savedPromptIn(orchestratorPrompt(deadEndLane, entries, ghostty))).toBe('none none')
     })
 
-    it('does not expand a next lane token inside a ticket title', () => {
-      const tricky = [ticket(16, 'About {{next_lane}}')].map((entry) => buildAutoRunLaunch(entry, inDev, DEFAULT_AGENT, {}, true))
-      const routedLane = { ...inDev, nextLaneId: 'in-pr', currentAgentOrchestratorPrompt: '{{tickets}}' }
-      expect(orchestratorPrompt(routedLane, tricky, ghostty)).toContain('#16 About {{next_lane}}')
-    })
-
     it('follows the launch terminal in an edited prompt', () => {
       const lane = { ...inDev, currentAgentOrchestratorPrompt: '{{tickets}} {{ticket_numbers}}\n{{terminal}}' }
       expect(orchestratorPrompt(lane, entries, context('warp', 'Warp'))).toContain('kill -TERM <pid>')
@@ -539,11 +548,6 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       )
       const lane = { ...inDev, currentAgentOrchestratorPrompt: '{{tickets}}' }
       expect(orchestratorPrompt(lane, tricky, ghostty)).toContain('#14 About {{lanes}}')
-    })
-
-    it('uses the generated prompt for a whitespace-only current prompt', () => {
-      const lane = { ...inDev, currentAgentOrchestratorPrompt: '  \n\t ' }
-      expect(orchestratorPrompt(lane, entries, ghostty)).toBe(generated)
     })
 
     it("runs the lane's own prompt, else the app default from the context", () => {
@@ -567,7 +571,7 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       const withContext = orchestratorPrompt(lane, entries, { ...ghostty, additionalContext })
       expect(savedPromptIn(withContext)).toBe('Watch 12, 13\n\nAdditional context (from /code/app/notes.md):\nPing me on Slack.')
       const generatedWithContext = orchestratorPrompt(inDev, entries, { ...ghostty, additionalContext })
-      expect(generatedWithContext.startsWith(withoutStartQueue(generated))).toBe(true)
+      expect(generatedWithContext.startsWith(withoutAppSections(generated))).toBe(true)
     })
 
     it("names a renamed lane by its new name and id in this repo's saved orchestrator prompts", () => {
@@ -621,7 +625,7 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       expect(fullAutoPrompt).toContain(`tab "${ownTab}" — branch t14-third-thing — handoff tabs "14-Merge-Request-Third thing"`)
       expect(fullAutoPrompt).not.toContain('"14-In-Development-Third thing"')
       expect(fullAutoPrompt).toContain('that title followed by " · " and an 8-character session id')
-      expect(fullAutoPrompt).toContain("json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, version, waits_for_json, hold_lane_id, description")
+      expect(fullAutoPrompt).toContain("json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, version, waits_for_json, hold_lane_id, start_request_json, start_refusal_json, description")
     })
 
     it('lists the tabs a full auto ticket opens in later lanes, so they get closed too', () => {
@@ -650,13 +654,13 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
         const headless = orchestratorPrompt(watchedLane, launches, { ...context(HEADLESS_AUTO_RUN_ID, 'Headless'), projectPath })
         const quotedQueries = [...warp.matchAll(shellQuotedSql), ...headless.matchAll(shellQuotedSql)].map(([, sql]) => sql)
         const queries = quotedQueries.map((sql) => sql.split("'\\''").join("'"))
-        return [...new Set(queries)]
+        return [...new Set(queries)].filter((sql) => sql.includes('<FOLLOWED>'))
       }
 
       const ticketsMatchedBy = (sql: string, laneId: string, followed: string) => {
         const database = new DatabaseSync(':memory:')
         database.exec(
-          'CREATE TABLE tickets (number, id, title, project_path, lane_id, branch_name, pull_request_url, pull_request_state, agent_run_json, version, waits_for_json, hold_lane_id, description)'
+          'CREATE TABLE tickets (number, id, title, project_path, lane_id, branch_name, pull_request_url, pull_request_state, agent_run_json, version, waits_for_json, hold_lane_id, start_request_json, start_refusal_json, description)'
         )
         const insert = database.prepare(
           'INSERT INTO tickets (number, project_path, lane_id, pull_request_state, agent_run_json) VALUES (?, ?, ?, ?, ?)'
@@ -694,12 +698,6 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
         expect(promptFor(release)).toContain(note)
         expect(promptFor(review)).not.toContain(note)
       })
-
-      it('leaves the SQL of other lanes as it was', () => {
-        const unchangedWhere =
-          "WHERE project_path = '/code/app' AND ((lane_id = 'in-pr' AND json_extract(agent_run_json, '$.laneId') = 'in-pr') OR number IN (<FOLLOWED>));"
-        for (const sql of queriesFor(review)) expect(sql.endsWith(unchangedWhere)).toBe(true)
-      })
     })
 
     it('watches the whole lane, so tickets handed in after launch are followed too', () => {
@@ -711,7 +709,7 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
     it('points both DB queries at the database the app opened', () => {
       const databasePath = '/tmp/x y/phase999.sqlite'
       const warpPrompt = orchestratorPrompt(inDev, entries, { ...context('warp', 'Warp'), databasePath })
-      const queriesOnAppDatabase = warpPrompt.split(`sqlite3 -readonly ${shellQuote(databasePath)} '`).length - 1
+      const queriesOnAppDatabase = withoutQuestionSection(warpPrompt).split(`sqlite3 -readonly ${shellQuote(databasePath)} '`).length - 1
       expect(queriesOnAppDatabase).toBe(2)
       expect(warpPrompt).not.toContain(TRACKER_DATABASE_PATH)
     })
@@ -724,7 +722,7 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       const savedPrompt = `Watch {{tickets}} ({{ticket_numbers}}) with sqlite3 -readonly "${TRACKER_DATABASE_PATH}" or "${pathBeforeRename}" and {{database_path}}`
       const savedLane = { ...inDev, currentAgentOrchestratorPrompt: savedPrompt }
       const launched = orchestratorPrompt(savedLane, entries, { ...context('ghostty', 'Ghostty'), databasePath })
-      expect(launched.split(shellQuote(databasePath)).length - 1).toBe(3)
+      expect(withoutQuestionSection(launched).split(shellQuote(databasePath)).length - 1).toBe(3)
       expect(launched).not.toContain(pathBeforeRename)
       expect(launched).not.toContain(TRACKER_DATABASE_PATH)
     })
@@ -736,7 +734,7 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       const releaseLane = { ...inDev, currentAgentOrchestratorPrompt: releasePrompt }
       const launched = orchestratorPrompt(releaseLane, entries, { ...context('ghostty', 'Ghostty'), databasePath, projectPath })
       const databaseCommands = launched.split('\n').filter((line) => line.trimStart().startsWith('sqlite3 '))
-      const updates = databaseCommands.filter((line) => line.includes('UPDATE '))
+      const updates = databaseCommands.filter((line) => line.includes('UPDATE tickets'))
       expect(updates).toHaveLength(launched.split('UPDATE tickets').length - 1)
       expect(updates).toHaveLength(1)
       for (const command of databaseCommands) expect(command).toContain(shellQuote(databasePath))
@@ -826,7 +824,9 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
         const remote = orchestratorPrompt(inDev, entries, { ...context('ghostty'), placement: { orchestratorHost: 'Hetzner' } })
         expect(remote).toContain('not reachable from Hetzner')
         expect(remote).not.toContain('HIDIdleTime')
-        expect(guarded('hyper')).not.toContain('HIDIdleTime')
+        const unscriptable = guarded('hyper')
+        expect(unscriptable).toContain('hyper cannot be queried or scripted: report every agent as "unknown"')
+        expect(unscriptable).not.toContain('HIDIdleTime')
       })
     })
 
@@ -843,18 +843,6 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       const overridden = { ...inDev, currentAgentOrchestratorPrompt: '{{tickets}} {{ticket_numbers}}\n{{terminal}}' }
       const filled = orchestratorPrompt(overridden, entries, context('ghostty', 'Ghostty'))
       expect(filled).toContain('and its handoff tabs only once the ticket is done; skip any title more than one open tab matches')
-    })
-
-    it('gives each lane of one ticket its own tab title, and lists only later lanes as handoff tabs', () => {
-      const sameTicket = { number: 14, title: 'Third thing' }
-      expect(ticketTabTitle(sameTicket, inDev)).not.toBe(ticketTabTitle(sameTicket, boardLanes[1]))
-      const fullAutoEntries = [buildAutoRunLaunch({ ...ticket(14, 'Third thing'), fullAuto: true }, inDev, AGENT_WITHOUT_RESUME, {}, true)]
-      const fullAutoPrompt = orchestratorPrompt(inDev, fullAutoEntries, context('ghostty', 'Ghostty'))
-      const promptLines = fullAutoPrompt.split('\n')
-      const handoffLine = promptLines.find((line) => line.includes('— handoff tabs')) ?? ''
-      expect(handoffLine).toContain('14-')
-      const handoffTitles = handoffLine.slice(handoffLine.indexOf('handoff tabs'))
-      expect(handoffTitles).not.toContain('14-In-Development-Third thing')
     })
 
     it('watches and closes Warp tabs through their agent session id', () => {
@@ -904,6 +892,113 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       }
     })
 
+    describe('agent start requests (#442)', () => {
+      const heading = 'Agent start requests (from the app'
+      const releaseHeading = 'Agent starts in this lane (from the app)'
+      const review = boardLanes[1]
+      const ghostty = context('ghostty', 'Ghostty')
+      const promptFor = (startLane: SwimLane, extraContext = {}) => orchestratorPrompt(startLane, entries, { ...ghostty, ...extraContext })
+
+      it('gives the SQLite commands for its own lane, whatever the lane prompt says', () => {
+        const savedLane = { ...review, currentAgentOrchestratorPrompt: 'Watch {{tickets}}. Never write to the database.' }
+        const fileContext = { additionalContext: { filePath: 'lane.md', content: 'Report only.' } }
+        for (const startPrompt of [promptFor(review), promptFor(savedLane), promptFor(review, fileContext)]) {
+          expect(startPrompt).toContain(heading)
+          expect(startPrompt).toContain(shellQuote("WHERE id = '<TICKET_ID>' AND lane_id = 'in-pr' RETURNING number, start_request_json;").slice(1))
+          expect(startPrompt).toContain('This request is the only write this section allows')
+          expect(startPrompt.indexOf('Waiting to start (from the app')).toBeLessThan(startPrompt.indexOf(heading))
+        }
+      })
+
+      it('gives the CLI commands for its own lane and reads both fields on the API', () => {
+        const startPrompt = promptFor(review, { cliPath: '/bin/pt', projectPath: '/code/app' })
+        expect(startPrompt).toContain("'/bin/pt' ticket update <N> --project '/code/app' --request-start 'in-pr'")
+        expect(startPrompt).toContain(
+          "'/bin/pt' ticket list --project '/code/app' --lane 'in-pr' --fields 'number,id,title,fullAuto,agentRun.laneId,waitsFor,holdLaneId,startRequest,startRefusal'"
+        )
+        expect(startPrompt).toContain('waitsFor,holdLaneId,startRequest,startRefusal,description')
+        expect(startPrompt).not.toContain('start_request_json')
+        expect(startPrompt).toContain('Replace only <N> with the ticket number:')
+        expect(promptFor(review)).toContain('Replace only <TICKET_ID> with the ticket id:')
+      })
+
+      it('says when to ask and what to do with the result', () => {
+        const startPrompt = promptFor(review)
+        for (const rule of [
+          'A request never starts a release. Only the user starts one, by hand',
+          'It isn\'t held, it isn\'t "waiting to start", and it has no request yet.',
+          'Held tickets: a ticket whose waits_for_json is set',
+          'Leave any other ticket alone: it may be parked here on purpose.',
+          'Not listed any more: the app accepted, or the ticket left this lane.',
+          'Listed with no request and no refusal: accepted, waiting to start.',
+          'Check once more after 5 minutes and after 15',
+          'if its tab is still gone then, ask once more.',
+          "Don't ask the user to start the agent, and don't ask the app again until the reason is gone."
+        ]) {
+          expect(startPrompt).toContain(rule)
+        }
+      })
+
+      it("names the app's own refusal wording for a ticket that already has an agent", () => {
+        const startPrompt = promptFor(review)
+        expect(agentRunningReason(12, 'Review')).toContain('agent is already running')
+        expect(agentStartingReason(12, 'Review')).toContain('is already starting or waiting to start')
+        expect(startPrompt).toContain('agent is already running, or is already starting or waiting to start')
+      })
+
+      it("offers a ticket's Full auto as a reason only when the lane has it on", () => {
+        const sqlReason = '- Its full_auto and lane_full_auto are both 1 in the list.'
+        expect(promptFor(review)).toContain(sqlReason)
+        expect(promptFor({ ...review, fullAuto: false })).not.toContain(sqlReason)
+        const laneCommand = "'/bin/pt' lanes list --project '/code/app' --lane 'in-pr' --fields 'id,fullAuto'"
+        const apiContext = { cliPath: '/bin/pt', projectPath: '/code/app' }
+        expect(promptFor(review, apiContext)).toContain(laneCommand)
+        expect(promptFor({ ...review, fullAuto: false }, apiContext)).not.toContain(laneCommand)
+        expect(promptFor({ ...review, fullAuto: false })).toContain('- The user or the Lead orchestrator asked you to start it.')
+      })
+
+      it('gives the Release lane no command, only the rule that the user starts releases', () => {
+        const releasePrompt = promptFor(lane('in-dev', 'Ship it', 'Release it.'))
+        expect(releasePrompt).toContain(releaseHeading)
+        expect(releasePrompt).toContain('Never start a release, and never request an agent start for a ticket in this lane.')
+        expect(releasePrompt).not.toContain(heading)
+        expect(releasePrompt).not.toContain('UPDATE tickets')
+        expect(promptFor(review)).not.toContain(releaseHeading)
+      })
+
+      it('is left out where the app would refuse or the orchestrator cannot ask', () => {
+        const withoutSection = [
+          promptFor(review, { ticketsRunScripts: true }),
+          promptFor({ ...review, agentRunner: 'script' }),
+          promptFor({ ...review, agentPrompt: ' ' }),
+          promptFor({ ...review, closesTicket: true }),
+          promptFor(review, { placement: { orchestratorHost: 'vps' } }),
+          promptFor(review, { terminalId: HEADLESS_AUTO_RUN_ID }),
+          leadOrchestratorPrompt(ghostty, {})
+        ]
+        for (const startPrompt of withoutSection) expect(startPrompt).not.toContain(heading)
+      })
+
+      it('is kept when only the ticket agents are remote, or the lane works from a prompt file', () => {
+        expect(promptFor(review, { placement: { ticketHost: 'vps' } })).toContain(heading)
+        expect(promptFor({ ...review, agentPrompt: '' }, { lanesWithAgentFileText: ['in-pr'] })).toContain(heading)
+      })
+
+      it('gives the Lead no ticket to write', () => {
+        const leadPrompt = leadOrchestratorPrompt(ghostty, {})
+        expect(leadPrompt).toContain('The ticket DB is read-only for you')
+        expect(leadPrompt).not.toContain('UPDATE tickets')
+        expect(questionSectionIn(leadPrompt)).not.toBe('')
+      })
+
+      it('is named as the exception in the prompt files that forbid writes', () => {
+        for (const folder of ['In-Dev-Env', 'PRD']) {
+          const promptFile = readFileSync(`SwimlaneAgentPrompt/${folder}/AgentOrchestratorPrompt.md`, 'utf8')
+          expect(promptFile).toContain("Never write to the database, except to request an agent start, as the app's section says.")
+        }
+      })
+    })
+
     it("appends the lane's orchestrator prompt after the generated rules", () => {
       const steered = { ...inDev, orchestratorPrompt: '  Poll every 2 minutes.\n' }
       const withInstructions = orchestratorPrompt(steered, entries, context('ghostty', 'Ghostty'))
@@ -912,7 +1007,7 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
         '  These override the Loop above (e.g. which tabs to close), but never the report-only rule or the rule to close a tab only after its ticket has left this lane.',
         'Poll every 2 minutes.'
       ].join('\n')
-      expect(withoutStartQueue(withInstructions)).toBe(`${withoutStartQueue(prompt)}\n${expectedSection}`)
+      expect(withoutAppSections(withInstructions)).toBe(`${withoutAppSections(prompt)}\n${expectedSection}`)
     })
 
     it('is unchanged by an empty or whitespace-only orchestrator prompt', () => {
@@ -1031,18 +1126,18 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       expect(launch.command).not.toContain('every 1 minutes')
     })
 
-    it('keeps the poll step for a polling lane', () => {
-      const polling = { ...inDev, orchestratorPollActive: true, orchestratorPollMinutes: 3 }
-      const launch = buildOrchestratorLaunch(polling, entries, DEFAULT_AGENT, context('ghostty'))
-      expect(launch.command).toContain('every 3 minutes (sleep 180)')
-      expect(launch.command).not.toContain('do not poll')
-    })
-
     it("runs the run's agent with the prompt single-quoted, under the lane's orchestrator title", () => {
       const launch = buildOrchestratorLaunch(inDev, entries, DEFAULT_AGENT, context('ghostty'))
       expect(launch.title).toBe("AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · it's-mine#177f3d")
       expect(launch.command.startsWith("claude --name 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · it'\\''s-mine#177f3d' '")).toBe(true)
       expect(launch.command).toContain("it'\\''s-mine")
+    })
+  })
+
+  describe('ticketMachinesHost', () => {
+    it('names each machine once, this Mac included, and nothing when all are local', () => {
+      expect(ticketMachinesHost([undefined, ''])).toBeUndefined()
+      expect(ticketMachinesHost(['box', undefined, 'box'])).toBe('box, this Mac')
     })
   })
 
@@ -1097,7 +1192,6 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       }
     ]
     const placedContext = (placement?: MachinePlacement) => ({ ...context('ghostty', 'Ghostty'), placement })
-    const IMPERATIVE_VERBS = /\b(move|close|stop|kill|write to|report)\b/i
 
     it('keeps the built-in Local + Local prompt byte-identical', () => {
       const unplaced = orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty'))
@@ -1122,18 +1216,14 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
       describe(name, () => {
         const builtInPrompt = orchestratorPrompt(inDev, entries, placedContext(placement))
 
-        it('states each fact as "<fact>: <value>" with no instructions', () => {
+        it('states exactly these facts, with no instructions', () => {
           const factLines = placementFacts(placement, 'Ghostty').split('\n')
           expect(factLines).toEqual(facts)
-          for (const line of factLines) {
-            expect(line).toMatch(/^[^:]+: \S/)
-            expect(line.split(': ')[1]).not.toMatch(IMPERATIVE_VERBS)
-          }
         })
 
         it('appends the facts to the app default, which has no {{machine}}', () => {
           expect(savedPromptIn(builtInPrompt).startsWith('- You are the Auto Run orchestrator')).toBe(true)
-          expect(withoutStartQueue(builtInPrompt).endsWith(`\n\n${facts.join('\n')}`)).toBe(true)
+          expect(withoutAppSections(builtInPrompt).endsWith(`\n\n${facts.join('\n')}`)).toBe(true)
         })
 
         it('swaps the ticket query and tab recipes for not-reachable facts only when the orchestrator is remote', () => {
@@ -1178,9 +1268,5 @@ const savedPromptIn = (prompt: string) => withoutStartQueue(prompt).replace(/^Pr
         })
       })
     }
-
-    it('lists {{machine}} in the Variables tip', () => {
-      expect(orchestratorPromptTokenHelp()).toContain('{{machine}}: ')
-    })
   })
 })

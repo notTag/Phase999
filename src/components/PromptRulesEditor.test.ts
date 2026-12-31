@@ -61,8 +61,7 @@ describe('PromptRulesEditor', () => {
     expect(editor.get('.graph-rule-add').attributes('disabled')).toBeDefined()
 
     await globalText.setValue('new global')
-    await globalText.trigger('change')
-    expect(editor.emitted('saveGlobal')).toBeTruthy()
+    expect(editor.emitted('saveGlobal')).toEqual([[['new global']]])
     expect(editor.emitted('save')).toBeUndefined()
   })
 
@@ -126,6 +125,34 @@ describe('PromptRulesEditor global rules', () => {
     await editor.get('[aria-label="Make rule 2 global"]').trigger('click')
     editor.unmount()
     expect(savedGlobalRules).toEqual([['global rule', 'lane rule']])
+  })
+})
+
+describe('PromptRulesEditor dragging a rule', () => {
+  const dragRule = async (from: number, to: number) => {
+    const editor = mount(PromptRulesEditor, { props: { prompt: '- A\n- B\n- C', label: 'Agent prompt', globalRules: ['G'] } })
+    await editor.get(`[aria-label="Reorder rule ${from}"]`).trigger('dragstart')
+    const target = editor.findAll('.graph-rule')[to - 1]
+    await target.trigger('dragover')
+    const dropClasses = target.classes().filter((name) => name.startsWith('drop-'))
+    await target.trigger('drop')
+    return { editor, dropClasses }
+  }
+
+  it.each([
+    [2, 4, 'drop-after', '- B\n- C\n- A'],
+    [4, 2, 'drop-before', '- C\n- A\n- B']
+  ])('moves rule %i to the place of rule %i', async (from, to, dropClass, prompt) => {
+    const { editor, dropClasses } = await dragRule(from, to)
+    expect(dropClasses).toEqual([dropClass])
+    expect(editor.emitted('save')).toEqual([[prompt]])
+  })
+
+  it('does not move a lane rule among the global ones', async () => {
+    const { editor, dropClasses } = await dragRule(2, 1)
+    expect(dropClasses).toEqual([])
+    expect(editor.emitted('save')).toBeUndefined()
+    expect(editor.emitted('saveGlobal')).toBeUndefined()
   })
 })
 

@@ -1,7 +1,9 @@
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   createDefaultBoard,
@@ -38,6 +40,24 @@ const seededRepository = async (userDataPath: string) => {
   const repository = openStorage(userDataPath)
   const saved = await repository.saveState(stateWithBoard())
   return { repository, projectPath: saved.snapshot.projects[0].path }
+}
+
+let seededFolder: string
+
+beforeAll(() => {
+  seededFolder = mkdtempSync(path.join(tmpdir(), 'phase999-seeded-'))
+  const repository = new StateRepository(seededFolder)
+  repository.saveState(stateWithBoard())
+  repository.close()
+})
+
+afterAll(() => rmSync(seededFolder, { recursive: true, force: true }))
+
+const openSeededDatabaseFile = (userDataPath: string) => {
+  const databasePath = path.join(userDataPath, DATABASE_FILE_NAME)
+  copyFileSync(path.join(seededFolder, DATABASE_FILE_NAME), databasePath)
+  const projectPath = stateWithBoard().snapshot.projects[0].path
+  return { projectPath, olderDatabase: new DatabaseSync(databasePath) }
 }
 
 const blankPrompts: LanePrompts = { agent: '', orchestrator: '' }
@@ -232,8 +252,7 @@ describe('StateRepository', () => {
   })
 
   it.skipIf(usesApi)('adds ticket columns missing from a database created before they existed', async () => {
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN worktree_path')
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN pull_request_url')
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN pull_request_state')
@@ -261,8 +280,7 @@ describe('StateRepository', () => {
   })
 
   it.skipIf(usesApi)('adds the move rules columns to a database created before they existed, and round-trips them', async () => {
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN move_rules')
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN move_rules_passed_lane_id')
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN ready_lane_id')
@@ -280,8 +298,7 @@ describe('StateRepository', () => {
   })
 
   it.skipIf(usesApi)('adds the lane position columns to an older database, keeping the board in number order', async () => {
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('DROP TRIGGER tickets_lane_position_on_move')
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN lane_position')
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN lane_position_lane_id')
@@ -346,8 +363,7 @@ describe('StateRepository', () => {
   })
 
   it.skipIf(usesApi)('adds the version column to a database created before they existed', async () => {
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN version')
     olderDatabase.close()
 
@@ -363,8 +379,7 @@ describe('StateRepository', () => {
   })
 
   it.skipIf(usesApi)('gives lanes the default orchestrator poll in a database created before it existed', async () => {
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN orchestrator_poll_minutes')
     olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN orchestrator_poll_active')
     olderDatabase.close()
@@ -376,8 +391,7 @@ describe('StateRepository', () => {
   })
 
   it.skipIf(usesApi)('adds the next lane column to a database created before it existed, then round-trips it', async () => {
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN next_lane_id')
     olderDatabase.close()
 
@@ -394,8 +408,7 @@ describe('StateRepository', () => {
   })
 
   it.skipIf(usesApi)('adds the graph position column to a database created before it existed, then round-trips it', async () => {
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN graph_position_json')
     olderDatabase.close()
 
@@ -414,8 +427,7 @@ describe('StateRepository', () => {
   })
 
   it.skipIf(usesApi)('adds the Auto Run machine columns to an older database, defaulting to Local, then round-trips them', async () => {
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN auto_run_host')
     olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN auto_run_remote_paths_json')
     olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN orchestrator_host')
@@ -438,8 +450,7 @@ describe('StateRepository', () => {
   })
 
   it.skipIf(usesApi)("adds the ticket's machine column to an older database, defaulting to the lane's machine, then round-trips it", async () => {
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN machine')
     olderDatabase.close()
 
@@ -462,8 +473,7 @@ describe('StateRepository', () => {
   })
 
   it.skipIf(usesApi)('adds the stacking column to a database created before it existed, defaulting every lane to its own column', async () => {
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN stacks_below_previous')
     olderDatabase.close()
 
@@ -479,8 +489,7 @@ describe('StateRepository', () => {
   })
 
   it.skipIf(usesApi)('adds the agent model columns to a database created before they existed', async () => {
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     for (const column of ['auto_run_model', 'orchestrator_agent_id', 'orchestrator_model']) {
       olderDatabase.exec(`ALTER TABLE swim_lanes DROP COLUMN ${column}`)
     }
@@ -504,8 +513,7 @@ describe('StateRepository', () => {
   })
 
   it.skipIf(usesApi)('loads tickets with no images from a database created before images existed', async () => {
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN images_json')
     olderDatabase.close()
 
@@ -520,8 +528,7 @@ describe('StateRepository', () => {
   })
 
   it.skipIf(usesApi)('loads tickets with no links from a database created before external links existed', async () => {
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN external_links_json')
     olderDatabase.close()
 
@@ -2200,8 +2207,7 @@ describe('StateRepository archived projects', () => {
 
   it.skipIf(usesApi)('adds the archived column to a database created before it existed', async () => {
     const userDataPath = freshUserDataPath()
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('ALTER TABLE projects DROP COLUMN archived')
     olderDatabase.close()
 
@@ -2784,8 +2790,7 @@ describe('Next Lane rules (#218)', () => {
 
   it.skipIf(usesApi)('adds the columns to a database created before them, loading no rules', async () => {
     const userDataPath = freshUserDataPath()
-    const { projectPath } = await seededRepository(userDataPath)
-    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN next_lane_rules_json')
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN next_lane_rules_json')
     olderDatabase.close()

@@ -24,7 +24,8 @@ export const ticketModalSectionsOpen = reactive<Record<TicketModalSection, boole
   links: true,
   checklist: true,
   time: true,
-  agent: true
+  agent: true,
+  nextLane: true
 })
 
 export const graphPanelWidth = ref<number | null>(null)

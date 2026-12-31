@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   fetchForWorktrees,
   localRunner,
+  type MachineRunner,
   ensureTicketWorktree,
   freshMainRef,
   isWorktreeOf,
@@ -19,26 +20,55 @@ import {
 const runGit = (repositoryPath: string, ...args: string[]) =>
   execFileSync('git', ['-C', repositoryPath, ...args], { encoding: 'utf8' }).trim()
 const commit = (repositoryPath: string, message: string) =>
-  runGit(repositoryPath, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', message)
+  runGit(repositoryPath, 'commit', '-q', '--allow-empty', '-m', message)
+
+const recordingRunner = () => {
+  const commands: string[] = []
+  let addsRunning = 0
+  let mostAddsAtOnce = 0
+  const runner: MachineRunner = {
+    ...localRunner,
+    run: async (args, options) => {
+      const command = args.slice(2).join(' ')
+      commands.push(command)
+      if (!command.startsWith('worktree add')) return localRunner.run(args, options)
+      addsRunning += 1
+      mostAddsAtOnce = Math.max(mostAddsAtOnce, addsRunning)
+      return localRunner.run(args, options).finally(() => (addsRunning -= 1))
+    }
+  }
+  const countOf = (prefix: string) => commands.filter((command) => command.startsWith(prefix)).length
+  return { runner, countOf, mostAddsAtOnce: () => mostAddsAtOnce }
+}
 
 // A bare "origin", the user's checkout cloned from it, and a second clone that
 // stands in for teammates pushing to main after the checkout last pulled.
 describe('ticket worktrees', () => {
+  let template: string
   let scratch: string
-  let originPath: string
   let checkoutPath: string
   let teammatePath: string
 
+  beforeAll(() => {
+    template = mkdtempSync(path.join(tmpdir(), 'ticket-worktree-template-'))
+    const templateOrigin = path.join(template, 'origin.git')
+    const templateTeammate = path.join(template, 'teammate')
+    const templateCheckout = path.join(template, 'checkout')
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', templateOrigin])
+    execFileSync('git', ['clone', '-q', templateOrigin, templateTeammate], { stdio: 'ignore' })
+    commit(templateTeammate, 'init')
+    runGit(templateTeammate, 'push', '-q', 'origin', 'main')
+    execFileSync('git', ['clone', '-q', templateOrigin, templateCheckout])
+    for (const clone of [templateTeammate, templateCheckout]) runGit(clone, 'remote', 'set-url', 'origin', '../origin.git')
+  })
+
+  afterAll(() => rmSync(template, { recursive: true, force: true }))
+
   beforeEach(() => {
     scratch = mkdtempSync(path.join(tmpdir(), 'ticket-worktree-'))
-    originPath = path.join(scratch, 'origin.git')
+    cpSync(template, scratch, { recursive: true })
     checkoutPath = path.join(scratch, 'checkout')
     teammatePath = path.join(scratch, 'teammate')
-    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', originPath])
-    execFileSync('git', ['clone', '-q', originPath, teammatePath])
-    commit(teammatePath, 'init')
-    runGit(teammatePath, 'push', '-q', 'origin', 'main')
-    execFileSync('git', ['clone', '-q', originPath, checkoutPath])
   })
 
   afterEach(() => rmSync(scratch, { recursive: true, force: true }))
@@ -64,7 +94,7 @@ describe('ticket worktrees', () => {
   it('does not set the new branch to track main', async () => {
     const { root, baseRef } = await setUp()
     const worktree = await ensureTicketWorktree(root, 2, 'ticket-2', baseRef)
-    expect(() => runGit(worktree, 'rev-parse', '--abbrev-ref', '@{upstream}')).toThrow()
+    expect(runGit(worktree, 'for-each-ref', '--format=%(refname:short)>%(upstream)', 'refs/heads/ticket-2')).toBe('ticket-2>')
   })
 
   it('gives each ticket its own worktree on its own branch', async () => {
@@ -77,10 +107,13 @@ describe('ticket worktrees', () => {
   })
 
   it('prepares one worktree per ticket from a single fetch', async () => {
-    const worktreePaths = await prepareTicketWorktrees(checkoutPath, [
+    const { runner, countOf } = recordingRunner()
+    const tickets = [
       { number: 20, branchName: 'ticket-20' },
       { number: 21, branchName: 'ticket-21' }
-    ])
+    ]
+    const worktreePaths = await prepareTicketWorktrees(checkoutPath, tickets, runner)
+    expect(countOf('fetch')).toBe(1)
     const root = await repositoryRootOf(checkoutPath)
     expect(worktreePaths).toStrictEqual([ticketWorktreePath(root, 20), ticketWorktreePath(root, 21)])
   })
@@ -92,12 +125,16 @@ describe('ticket worktrees', () => {
     commit(teammatePath, 'landed after the shared fetch')
     runGit(teammatePath, 'push', '-q', 'origin', 'main')
 
-    const numbers = [30, 31, 32, 33]
+    const { runner, countOf, mostAddsAtOnce } = recordingRunner()
+    const numbers = [30, 31, 32]
     const prepared = await Promise.all(
-      numbers.map((number) => prepareTicketWorktrees(checkoutPath, [{ number, branchName: `ticket-${number}` }], localRunner, { isFetched }))
+      numbers.map((number) => prepareTicketWorktrees(checkoutPath, [{ number, branchName: `ticket-${number}` }], runner, { isFetched }))
     )
 
     expect(prepared.flat().map((worktree) => runGit(worktree, 'rev-parse', 'HEAD'))).toEqual(numbers.map(() => fetchedMainSha))
+    expect(countOf('fetch')).toBe(0)
+    expect(countOf('worktree add')).toBe(numbers.length)
+    expect(mostAddsAtOnce()).toBe(1)
   })
 
   it('accepts only checkouts git lists for the project as an agent directory', async () => {
@@ -159,6 +196,12 @@ describe('ticket worktrees', () => {
     runGit(checkoutPath, 'remote', 'remove', 'origin')
     const { baseRef } = await setUp()
     expect(baseRef).toBe('main')
+  })
+
+  it('asks for an origin or a main branch when the project has neither', async () => {
+    runGit(checkoutPath, 'remote', 'remove', 'origin')
+    runGit(checkoutPath, 'branch', '-m', 'main', 'trunk')
+    await expect(setUp()).rejects.toThrow('Auto Run needs an origin remote or a local "main" branch.')
   })
 
   // TMPDIR can sit inside a checkout (sandboxed runs), so git would walk up into

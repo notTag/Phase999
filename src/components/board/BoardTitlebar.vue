@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import OfflineBadge from '@/components/OfflineBadge.vue'
 import OpenInPicker from '@/components/OpenInPicker.vue'
@@ -10,8 +10,8 @@ import WorkflowPicker from '@/components/WorkflowPicker.vue'
 import { phase999Api } from '@/services/phase999Api'
 import { useBoardContext } from './boardContext'
 
-defineProps<{ projectTitle: string; githubUrl?: string; pullingIssues: boolean }>()
-const emit = defineEmits<{ newTicket: []; newLane: []; toggleSettings: []; pullIssues: []; openTab: [] }>()
+const props = defineProps<{ projectTitle: string; githubUrl?: string; pullingIssues: boolean; openQuestionCount: number }>()
+const emit = defineEmits<{ newTicket: []; newLane: []; toggleSettings: []; pullIssues: []; openTab: []; questions: [] }>()
 
 const router = useRouter()
 const { store, openInStore, projectPath, activeWorkflowLockedReason } = useBoardContext()
@@ -21,11 +21,14 @@ const showsOpenTab = phase999Api.canFocusTerminalTab()
 const openTabButton = ref<HTMLButtonElement | null>(null)
 const overflowMenu = ref<InstanceType<typeof TitlebarOverflow> | null>(null)
 const focusOpenTab = () => (actionsCollapsed.value ? overflowMenu.value?.focus() : openTabButton.value?.focus())
-defineExpose({ focusOpenTab })
+const questionsButton = ref<HTMLButtonElement | null>(null)
+const focusQuestions = () => questionsButton.value?.focus()
+const questionsLabel = computed(() => (props.openQuestionCount > 0 ? `Questions, ${props.openQuestionCount} open` : 'Questions'))
+defineExpose({ focusOpenTab, focusQuestions })
 </script>
 
 <template>
-  <header class="titlebar">
+  <header class="titlebar" :class="{ 'is-collapsed': actionsCollapsed }">
     <div class="titlebar-lead">
       <div class="titlebar-actions">
         <button class="secondary" title="Back to projects" @click="router.push('/')">← Projects</button>
@@ -53,6 +56,15 @@ defineExpose({ focusOpenTab })
         @click="emit('newTicket')"
       >
         + Ticket
+      </button>
+      <button
+        ref="questionsButton"
+        class="secondary questions-button"
+        title="Questions your agents asked, and your answers"
+        :aria-label="questionsLabel"
+        @click="emit('questions')"
+      >
+        Questions <span v-if="openQuestionCount > 0" class="questions-count">{{ openQuestionCount }}</span>
       </button>
       <Teleport :to="TITLEBAR_OVERFLOW_MENU" :disabled="!actionsCollapsed" defer>
         <button
