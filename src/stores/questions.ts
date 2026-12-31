@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 
 import { phase999Api } from '@/services/phase999Api'
 import { ipcErrorMessage } from '@/shared/ipcError'
-import type { Question, QuestionChange } from '@/shared/projectTypes'
+import { isUndelivered, type Question, type QuestionChange } from '@/shared/projectTypes'
 
 type SendOutcome = 'sent' | 'too-late' | 'failed'
 
@@ -16,6 +16,15 @@ const projectsToReadAgain = new Set<string>()
 const existingQuestionIn = (change: QuestionChange | null): Question => {
   if (!change) throw new Error('This question no longer exists')
   return change.question
+}
+
+export const undeliveredTicketAgentAnswers = async (projectPath: string): Promise<Question[]> => {
+  try {
+    const questions = await phase999Api.listQuestions(projectPath)
+    return questions.filter((question) => question.asker === 'ticket-agent' && isUndelivered(question))
+  } catch {
+    return []
+  }
 }
 
 export const useQuestionsStore = defineStore('questions', {

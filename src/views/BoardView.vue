@@ -47,6 +47,7 @@ import { autoRunKey } from '@/shared/launchProblem'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import { RELEASE_LANE_ID } from '@/shared/release'
 import { useMachinesStore } from '@/stores/machines'
+import { undeliveredTicketAgentAnswers } from '@/stores/questions'
 import { agentLaunchLabel, scriptLaunchOf, withRebuildAtTurn } from '@/stores/agentRuns'
 import { laneScriptRefusal } from '@/stores/laneScripts'
 import { alreadyWaitingNotice, isWaitingToStart } from '@/stores/startQueue'
@@ -94,6 +95,7 @@ import {
   type GraphPosition,
   type LaneLaunchPlan,
   type LaneScriptLaunch,
+  type Question,
   type SessionWindowChoice,
   type SwimLane,
   type Ticket,
@@ -846,17 +848,19 @@ const launchHeadlessAutoRun = async (
   const orchestratorName = orchestratorChoice && orchestratorSessionName(orchestratorChoice.agent, lane, boardPath)
   const orchestratorHost = orchestratorChoice && remoteHostLabel(picks.orchestratorMachine)
   const agentFileContext = await store.readLaneMarkdownContext(boardPath, lane, 'agent')
-  const headlessEntryFor = (ticket: Ticket, queuedEntry?: HeadlessAutoRunEntry): HeadlessAutoRunEntry => {
+  const undeliveredAtLaunch = await undeliveredTicketAgentAnswers(boardPath)
+  const headlessEntryFor = (ticket: Ticket, undeliveredAnswers: Question[], queuedEntry?: HeadlessAutoRunEntry): HeadlessAutoRunEntry => {
     const machine = queuedEntry ? LOCAL_MACHINE : machineForRun(ticket, picks)
     const remoteHost = remoteHostLabel(machine)
     const ticketContext = store.promptContextFor(ticket, boardPath)
-    const ticketPromptContext = { ...ticketContext, agentFileContext, remoteHost, orchestratorHost, orchestratorName }
+    const ticketPromptContext = { ...ticketContext, agentFileContext, undeliveredAnswers, remoteHost, orchestratorHost, orchestratorName }
     const entry = buildHeadlessAutoRunEntry(ticket, lane, ticketPromptContext, useWorktrees, queuedEntry)
     return { ...entry, machine }
   }
   const entries = runnable.map((ticket) => {
-    const entry = headlessEntryFor(ticket)
-    return { ...entry, rebuiltFor: (ticketAtTurn: Ticket) => headlessEntryFor(ticketAtTurn, entry) }
+    const entry = headlessEntryFor(ticket, undeliveredAtLaunch)
+    const rebuiltFor = async (ticketAtTurn: Ticket) => headlessEntryFor(ticketAtTurn, await undeliveredTicketAgentAnswers(boardPath), entry)
+    return { ...entry, rebuiltFor }
   })
   const launchedContext = orchestratorChoice && (await headlessOrchestratorContext(lane, entries, picks))
   const ticketsRunScripts = scripts?.runsTickets ?? false
@@ -920,16 +924,18 @@ const launchTerminalAutoRun = async (
   const orchestratorName = startsOrchestratorAgent
     ? orchestratorSessionName(orchestratorChoice.agent, lane, boardPath)
     : undefined
-  const [agentFileContext, additionalContext, lanesWithAgentFileText] = await Promise.all([
+  const [agentFileContext, additionalContext, lanesWithAgentFileText, undeliveredAtLaunch] = await Promise.all([
     store.readLaneMarkdownContext(boardPath, lane, 'agent'),
     store.readLaneMarkdownContext(boardPath, lane, 'orchestrator'),
-    store.lanesWithAgentFileText(boardPath, generatedContext.lanes)
+    store.lanesWithAgentFileText(boardPath, generatedContext.lanes),
+    undeliveredTicketAgentAnswers(boardPath)
   ])
-  const agentLaunchFor = (ticket: Ticket, queuedEntry?: AutoRunLaunchEntry) => {
+  const agentLaunchFor = (ticket: Ticket, undeliveredAnswers: Question[], queuedEntry?: AutoRunLaunchEntry) => {
     const machine = queuedEntry ? LOCAL_MACHINE : machineForRun(ticket, picks)
     const ticketPromptContext = {
       ...store.promptContextFor(ticket, boardPath),
       agentFileContext,
+      undeliveredAnswers,
       remoteHost: remoteHostLabel(machine),
       orchestratorHost,
       orchestratorName
@@ -938,7 +944,7 @@ const launchTerminalAutoRun = async (
     return launchOnMachine(launch, machine)
   }
   const launches = runnable.map((ticket) =>
-    ticketsRunScripts ? buildScriptLaunch(ticket, lane) : withRebuildAtTurn(agentLaunchFor(ticket), agentLaunchFor)
+    ticketsRunScripts ? buildScriptLaunch(ticket, lane) : withRebuildAtTurn(boardPath, agentLaunchFor(ticket, undeliveredAtLaunch), agentLaunchFor)
   )
   const machineRefs = launches.map(({ launch }) => launch.machine ?? LOCAL_MACHINE)
   const remotePaths = machines.remotePathsFor(boardPath, [...machineRefs, orchestratorMachine])

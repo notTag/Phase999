@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { buildAutoRunLaunch, DEFAULT_AGENT, getBoard, launchOnMachine, type Phase999State, type Ticket } from '@/shared/projectTypes'
+import { buildAutoRunLaunch, DEFAULT_AGENT, getBoard, launchOnMachine, type Phase999State, type Question, type Ticket } from '@/shared/projectTypes'
 import { withRebuildAtTurn } from '@/stores/agentRuns'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
@@ -56,9 +56,9 @@ const autoRun = async (store: Store, { machine = '' }: { machine?: string } = {}
   const board = store.board(PROJECT_PATH)
   const lane = board.lanes.find(({ id }) => id === 'dev')!
   const launches = board.tickets.map((ticket, index) => {
-    const launchFor = (current: Ticket, queuedEntry?: Parameters<typeof buildAutoRunLaunch>[7]) =>
-      buildAutoRunLaunch(current, lane, DEFAULT_AGENT, {}, true, undefined, undefined, queuedEntry)
-    const entry = withRebuildAtTurn(launchFor(ticket), launchFor)
+    const launchFor = (current: Ticket, undeliveredAnswers: Question[], queuedEntry?: Parameters<typeof buildAutoRunLaunch>[7]) =>
+      buildAutoRunLaunch(current, lane, DEFAULT_AGENT, { undeliveredAnswers }, true, undefined, undefined, queuedEntry)
+    const entry = withRebuildAtTurn(PROJECT_PATH, launchFor(ticket, []), launchFor)
     return index === 0 ? launchOnMachine(entry, machine) : entry
   })
   const hasLaunched = await store.autoRunLane(
@@ -304,6 +304,28 @@ describe('Full auto handoffs (#403)', () => {
     expect(launchedNumbers()).toEqual([1, 2, 3])
     expect(waitingNumbers(store)).toEqual([4, 5])
     expect(store.notice).toBe('Full auto: #1, #2, #3, #4, #5 → In Development. 2 are waiting to start.')
+  })
+
+  it('#451: read the answers nobody picked up again at each turn', async () => {
+    const answerTo = (number: number, answer: string, patch: Partial<Question> = {}): Question => ({
+      id: `question-${number}`, projectPath: PROJECT_PATH, ticketId: `ticket-${number}`, ticketNumber: number, laneId: 'prd', asker: 'ticket-agent',
+      question: 'Which one?', outlivesLane: true, state: 'answered', answer, askedAt: '', answeredAt: '', ...patch
+    })
+    const promptOf = (number: number) => ticketLaunches().find(([, , [launch]]) => launch.number === number)![2][0].command
+    const atLaunch = [answerTo(1, 'First'), answerTo(2, 'For the lane', { asker: 'lane-orchestrator' }), answerTo(4, 'Confirmed meanwhile')]
+    api.listQuestions.mockResolvedValue(atLaunch)
+    const store = await handOff(6)
+    expect(promptOf(1)).toContain('> First')
+    expect(promptOf(2)).not.toContain('Answers nobody picked up')
+    api.listQuestions.mockResolvedValue([answerTo(4, 'Confirmed meanwhile', { deliveredAt: 'now' }), answerTo(5, 'Given meanwhile')])
+    await giveTurn(store, 4)
+    await giveTurn(store, 5)
+    expect(promptOf(4)).not.toContain('Confirmed meanwhile')
+    expect(promptOf(5)).toContain('> Given meanwhile')
+    api.listQuestions.mockRejectedValue(new Error('locked'))
+    await giveTurn(store, 6)
+    expect(promptOf(6)).not.toContain('Answers nobody picked up')
+    api.listQuestions.mockReset()
   })
 
   it('join the queue while earlier tickets of the lane wait, with one orchestrator', async () => {
