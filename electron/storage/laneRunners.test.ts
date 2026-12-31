@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { LanePrompts, WorkflowPromptFiles } from './stateRepository.js'
 import { openStorage, queryRows } from './testing/backends.js'
@@ -68,18 +68,23 @@ describe('#380 lane runners in storage', () => {
     expect(addedLane?.orchestratorScriptPath ?? '').toBe('')
   })
 
-  it('does not treat a changed path as something to publish', async () => {
-    const { repository, sourcePath } = await twoBoards()
-    const publishedLink = async () => {
-      const state = await repository.peekState()
-      return state.boards?.[sourcePath]?.laneStoreLinks?.prd
-    }
-    await repository.publishLane(sourcePath, 'prd', noPromptFiles)
-    const cleanLink = await publishedLink()
+  it('still pulls a published update after its own path changed, and keeps the path', async () => {
+    const { repository, sourcePath, otherPath } = await twoBoards()
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T00:00:00.000Z') })
+    try {
+      await repository.publishLane(sourcePath, 'prd', noPromptFiles)
+      const [entry] = await repository.listLaneStore()
+      await repository.addLaneFromStore(otherPath, entry.id, noPromptFiles)
+      await repository.updateSwimLane(otherPath, 'prd', { agentScriptPath: '~/other.sh' })
 
-    await repository.updateSwimLane(sourcePath, 'prd', { agentScriptPath: '~/other.sh' })
-    expect(await publishedLink()).toEqual(cleanLink)
-    expect(cleanLink).toBeDefined()
+      vi.setSystemTime(new Date('2026-12-02T00:00:00.000Z'))
+      await repository.updateSwimLane(sourcePath, 'prd', { autoRunModel: 'changed-model' })
+      await repository.publishLane(sourcePath, 'prd', noPromptFiles)
+      await repository.pullLaneUpdate(otherPath, 'prd', noPromptFiles)
+      expect(await repository.lane(otherPath, 'prd')).toMatchObject({ autoRunModel: 'changed-model', agentScriptPath: '~/other.sh' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps the paths when the workflow is cloned on the same board', async () => {

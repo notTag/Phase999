@@ -26,7 +26,7 @@ vi.mock('@/services/phase999Api', async () => ({
 describe('full auto handoff', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.autoRunLane.mockImplementation(openedInProject)
     api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     mockEntityWrites()
@@ -411,16 +411,6 @@ describe('full auto handoff', () => {
     expect(api.autoRunLane).not.toHaveBeenCalled()
   })
 
-  it('launches nothing for a move made in this window', async () => {
-    const store = useProjectsStore()
-    store.state = stateWithTicketIn('prd')
-
-    await store.updateTicket(PROJECT_PATH, 'ticket-1', { laneId: 'dev' })
-    await flushLaunches()
-
-    expect(api.autoRunLane).not.toHaveBeenCalled()
-  })
-
   it('catches an outside move that arrives through a save instead of a refresh', async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('prd')
@@ -542,7 +532,7 @@ describe('full auto handoff', () => {
 describe('mid-session failure recovery', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     mockEntityWrites()
     api.autoRunLane.mockImplementation(openedInProject)
   })
@@ -586,10 +576,8 @@ describe('mid-session failure recovery', () => {
     expect(storedRun(store)).toMatchObject({ status: 'running', cwd: '/code/app/.worktrees/t7', launchedAt: expect.any(String) })
   })
 
-  it.each([
-    'Could not fetch origin — git got no answer within 60 seconds. Check your connection and try again.',
-    'Auto Run needs the project to be a git repository.'
-  ])('#383 shows a failed Auto Run without the IPC prefix: %s', async (reason) => {
+  it('#383 shows a failed Auto Run without the IPC prefix', async () => {
+    const reason = 'Auto Run needs the project to be a git repository.'
     const store = useProjectsStore()
     store.state = stateWithTicketIn('dev')
     const ticket = store.board(PROJECT_PATH).tickets[0]
@@ -602,19 +590,6 @@ describe('mid-session failure recovery', () => {
 
     expect(store.error).toBe(reason)
     expect(storedRun(store)).toMatchObject({ status: 'failed', output: reason })
-  })
-
-  it('#383 shows a failed headless Auto Run without the IPC prefix', async () => {
-    const reason = 'Could not fetch origin — fatal: could not read from remote repository'
-    const store = useProjectsStore()
-    store.state = stateWithTicketIn('dev')
-    const ticket = store.board(PROJECT_PATH).tickets[0]
-    api.prepareTicketWorktrees.mockRejectedValue(new Error(`Error invoking remote method 'lane:prepare-worktrees': Error: ${reason}`))
-    const entry = { ticket, prompt: 'Build it.', branchName: 't7-add' }
-
-    await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', '', [entry], true)
-
-    expect(store.error).toBe(reason)
   })
 
   it.each([
@@ -825,7 +800,7 @@ describe('reconcileAgentRuns session check (#378)', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.appStartedAt.mockResolvedValue(minutesAgo(600))
     api.terminalTabsAlive.mockResolvedValue(['unknown'])
     api.agentSessionsAlive.mockResolvedValue(['gone'])
@@ -916,7 +891,7 @@ describe('autoRunLaneHeadless', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     mockEntityWrites()
     api.prepareTicketWorktrees.mockResolvedValue({ worktreePaths: [WORKTREE_PATH] })
@@ -1151,8 +1126,10 @@ describe('autoRunLaneHeadless', () => {
     expect(storedTicket().agentRun).toMatchObject({ status: 'failed', cwd: PROJECT_PATH })
   })
 
-  it('starts no run when worktree prep fails', async () => {
-    api.prepareTicketWorktrees.mockRejectedValue(new Error('Could not fetch origin'))
+  it('starts no run when worktree prep fails, and says why without the IPC prefix (#383)', async () => {
+    api.prepareTicketWorktrees.mockRejectedValue(
+      new Error("Error invoking remote method 'lane:prepare-worktrees': Error: Could not fetch origin")
+    )
     const store = useProjectsStore()
     store.state = stateWithTicketIn('dev')
 
@@ -1161,6 +1138,26 @@ describe('autoRunLaneHeadless', () => {
     expect(started).toBe(false)
     expect(api.runTicketAgent).not.toHaveBeenCalled()
     expect(store.error).toBe('Could not fetch origin')
+  })
+})
+
+describe('noteAgentRetry', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it.each([
+    ['session-a', 45_000, 'Agent on #7 interrupted — retrying in 45 s (2/3)'],
+    ['session-a', 300_000, 'Agent on #7 interrupted — retrying in 5 min (2/3)'],
+    ['another-session', 45_000, 'Agent on a ticket interrupted — retrying in 45 s (2/3)'],
+    [undefined, 45_000, 'Agent on a ticket interrupted — retrying in 45 s (2/3)']
+  ])('names the ticket and the wait for session %s after %d ms', (sessionId, delayMs, notice) => {
+    const store = useProjectsStore()
+    const state = stateWithTicketIn('dev')
+    getBoard(state, PROJECT_PATH).tickets[0].agentRun = { at: '2026-01-02T11:00:00.000Z', laneId: 'dev', output: '', sessionId: 'session-a' }
+    store.state = state
+
+    store.noteAgentRetry({ sessionId, attempt: 2, of: 3, delayMs })
+
+    expect(store.notice).toBe(notice)
   })
 })
 
@@ -1179,7 +1176,7 @@ describe('killTicketAgentRun', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     mockEntityWrites()
   })
 

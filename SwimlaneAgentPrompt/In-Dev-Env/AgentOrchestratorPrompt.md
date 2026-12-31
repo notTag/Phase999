@@ -27,4 +27,4 @@
 3. Report "ready to release" with the ticket numbers, and that a person starts it with Release… on the "{{lane_name}}" lane ({{lane_id}}). Never run the release yourself: no mise run release, no bun run release, no tags, no GitHub release edits.
 4. Keep polling until every ticket in the batch is in the Done lane (lane id in-production) with a version.
 5. Close each released ticket's session tab and say so. Close only ticket tabs, never your own: no AUTORUN-ORCHESTRATOR- tab is yours to close.
-- Never write to the database. Never edit tickets, and never message the ticket agents.
+- Never write to the database, except to request an agent start, as the app's section says. Never edit tickets, and never message the ticket agents.

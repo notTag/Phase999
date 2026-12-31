@@ -23,7 +23,10 @@ import type {
   ProjectRecord,
   Phase999State,
   ProjectWritePatch,
+  Question,
+  QuestionChange,
   RemoteTarget,
+  RestoredTicket,
   SavedMachine,
   ScanProgress,
   ScanResult,
@@ -34,6 +37,7 @@ import type {
   PublishMode,
   TerminalTab,
   Ticket,
+  TrashedTicket,
   WorkflowStoreEntry,
   WorkflowStoreVersion,
   WorkflowSummary
@@ -101,6 +105,30 @@ export const phase999Api = {
 
   deleteTicket(id: string): Promise<void> {
     return bridge().deleteTicket(id)
+  },
+
+  listTrash(projectPath: string): Promise<TrashedTicket[]> {
+    return bridge().listTrash(projectPath)
+  },
+
+  restoreTicket(projectPath: string, id: string): Promise<RestoredTicket | null> {
+    return bridge().restoreTicket(projectPath, id)
+  },
+
+  deleteTrashedTickets(ids: string[]): Promise<string[]> {
+    return bridge().deleteTrashedTickets(toPlainJson(ids))
+  },
+
+  listQuestions(projectPath: string): Promise<Question[]> {
+    return bridge().listQuestions(projectPath)
+  },
+
+  answerQuestion(id: string, answer: string): Promise<QuestionChange | null> {
+    return bridge().answerQuestion(id, answer)
+  },
+
+  reopenQuestion(id: string): Promise<QuestionChange | null> {
+    return bridge().reopenQuestion(id)
   },
 
   createLane(projectPath: string, lane: SwimLane): Promise<SwimLane> {

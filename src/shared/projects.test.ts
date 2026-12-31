@@ -56,6 +56,13 @@ describe('scan directory removal', () => {
     expect(restored.snapshot.projects[0]).toMatchObject({ archived: false, notes: 'notes for /code/a/app', priority: 'high' })
   })
 
+  it('leaves projects of other removed directories archived', () => {
+    const both = stateWith(['/code/a', '/code/b'], ['/code/a/app', '/code/b/app'])
+    const archived = removeScanDirectory(removeScanDirectory(both, '/code/a'), '/code/b')
+    const restored = addScanDirectory(archived, '/code/a')
+    expect(restored.snapshot.projects.map((project) => project.archived)).toEqual([false, true])
+  })
+
   it('carries archived projects through a scan that cannot see them', () => {
     const archived = removeScanDirectory(stateWith(['/code/a', '/code/b'], ['/code/a/app', '/code/b/app']), '/code/a')
     const merged = mergeScannedProjects(archived, [projectAt('/code/b/app')], [])

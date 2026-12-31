@@ -67,6 +67,45 @@ describe('project scanner failures', () => {
   })
 })
 
+describe('project scanner paths and links', () => {
+  it('skips a hidden folder but not a sibling that shares its prefix, and marks third-party projects', async () => {
+    const root = makeTempRoot()
+    for (const name of ['secret', 'secret-santa', 'libs']) makeProject(path.join(root, name, 'app'))
+
+    const { snapshot } = await scanProjectDirectories([root], [path.join(root, 'secret')], [path.join(root, 'libs')])
+    expect(snapshot.projects.map(({ name, source }) => [name, source])).toEqual([
+      ['libs/app', 'third-party'],
+      ['secret-santa/app', 'first-party']
+    ])
+  })
+
+  it('reports a broken symlink and still finds the projects beside it', async () => {
+    const root = makeTempRoot()
+    makeProject(path.join(root, 'app'))
+    const brokenLink = path.join(root, 'broken')
+    symlinkSync(path.join(root, 'gone'), brokenLink)
+
+    const { snapshot, failures } = await scanProjectDirectories([root], [], [])
+    expect(failures).toEqual([{ path: brokenLink, message: expect.stringContaining('ENOENT') }])
+    expect(snapshot.projects.map(({ name }) => name)).toEqual(['app'])
+  })
+
+  it.each([
+    ['bun', 'bun.lock'],
+    ['bun', 'bun.lockb'],
+    ['pnpm', 'pnpm-lock.yaml'],
+    ['yarn', 'yarn.lock'],
+    ['npm', 'package-lock.json'],
+    ['npm', 'README.md']
+  ])('reads %s as the package manager of a package.json project with %s', async (packageManager, fileName) => {
+    const root = makeTempRoot()
+    makeProject(root)
+    writeFileSync(path.join(root, fileName), '')
+    const { snapshot } = await scanProjectDirectories([root], [], [])
+    expect(snapshot.projects[0].packageManager).toBe(packageManager)
+  })
+})
+
 describe('project scanner on large trees', () => {
   it('finds projects four levels down and nothing deeper', async () => {
     const root = makeTempRoot()
@@ -189,17 +228,17 @@ describe('project scanner progress and cancel', () => {
     const root = makeTempRoot()
     for (let index = 0; index < 50; index++) makeProject(path.join(root, `group-${index}`, 'app'))
     const controller = new AbortController()
-    let lastSeen = 0
+    const onProgress = vi.fn(() => controller.abort())
+    let clock = 0
+    const everyReadIsReported = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1_000))
 
-    await expect(
-      scanProjectDirectories([root], [], [], {
-        signal: controller.signal,
-        onProgress: (update) => {
-          lastSeen = update.directoriesSeen
-          controller.abort()
-        }
-      })
-    ).rejects.toMatchObject({ name: 'AbortError' })
-    expect(lastSeen).toBe(1)
+    try {
+      const cancelled = scanProjectDirectories([root], [], [], { signal: controller.signal, onProgress })
+      await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' })
+      await scanProjectDirectories([root], [], [])
+      expect(onProgress).toHaveBeenCalledOnce()
+    } finally {
+      everyReadIsReported.mockRestore()
+    }
   })
 })

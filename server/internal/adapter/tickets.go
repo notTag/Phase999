@@ -129,10 +129,11 @@ func (adapter *Adapter) Ticket(ctx context.Context, id string) (Object, error) {
 
 func (adapter *Adapter) DeleteTicket(ctx context.Context, id string) error {
 	return adapter.gateway.InTransaction(ctx, func(tx Transaction) error {
-		if _, err := tx.LockTicket(ctx, id); err != nil {
+		ticket, err := tx.LockTicket(ctx, id)
+		if err != nil || ticket == nil {
 			return err
 		}
-		return tx.Delete(ctx, "tickets", Row{"id": id})
+		return boardIn(tx, textOf(ticket["project_path"])).trashTicket(ctx, ticket)
 	})
 }
 
@@ -171,6 +172,13 @@ func (adapter *Adapter) CreateTicket(ctx context.Context, body Object) (Object, 
 		}
 		if existing != nil {
 			return Refuse(ErrGuardFailed, "Ticket %s already exists.", id)
+		}
+		isInTrash, err := isTrashed(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if isInTrash {
+			return Refuse(ErrGuardFailed, "Ticket %s is in the trash.", id)
 		}
 		values["number"], err = tx.NextTicketNumber(ctx, projectPath)
 		if err != nil {

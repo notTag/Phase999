@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useLingeringReveal } from '@/components/board/lingeringReveal'
+import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import { lockedControl } from '@/components/lockedAttributes'
 import LaneCardList from '@/components/LaneCardList.vue'
 import TicketCard from '@/components/TicketCard.vue'
@@ -14,16 +15,19 @@ import {
   laneOverridesFullAuto,
   isReadyToMove,
   laneColumns,
+  laneOrchestratorPrompt,
   laneScriptPath,
   scriptFileName,
   UNASSIGNED_LANE_ID,
   waitExplanation,
   waitLabel,
   type LaneLaunchPlan,
+  type LaneMarkdownKind,
   type SwimLane,
   type Ticket
 } from '@/shared/projectTypes'
 import { autoRunStartsHeadless, orchestratorOnlyRunTooltip } from '@/shared/autoRun'
+import { isProposalWaiting } from '@/shared/promptProposals'
 import { RELEASE_LANE_ID } from '@/shared/release'
 import { phase999Api } from '@/services/phase999Api'
 import { isWaitingToStart } from '@/stores/startQueue'
@@ -36,6 +40,7 @@ import { useLaneDrag } from './useLaneDrag'
 import { measureLaneElement, useLaneHeightResize } from './useLaneHeightResize'
 import { useLaneResize } from './useLaneResize'
 import { useLaunchProblems } from './useLaunchProblems'
+import { usePromptProposals } from './usePromptProposals'
 import { useTicketDrag } from './useTicketDrag'
 
 const props = defineProps<{
@@ -73,7 +78,8 @@ const {
   laneName,
   autoRunTerminal,
   autoRunAgent,
-  autoRunDefaults
+  autoRunDefaults,
+  appDefaultOrchestratorPromptFor
 } = useBoardContext()
 
 const { isLaunching, launchProblemOf, startLaneAgent, leaveStartQueue } = useLaunchProblems()
@@ -264,6 +270,22 @@ const unseenCountByLaneId = computed(() => {
 })
 const unseenAgentResultCount = (laneId: string) => unseenCountByLaneId.value.get(laneId) ?? 0
 
+const { sortedProposals, dismissedKeys } = usePromptProposals({ projectPath, board, preferences })
+const savedPromptOf = (lane: SwimLane, kind: LaneMarkdownKind) =>
+  kind === 'agent' ? (lane.agentPrompt ?? '') : laneOrchestratorPrompt(lane, appDefaultOrchestratorPromptFor(lane))
+const hasWaitingPromptChange = (lane: SwimLane) =>
+  sortedProposals.value.proposals.some(
+    (proposal) =>
+      proposal.laneId === lane.id && isProposalWaiting(proposal, savedPromptOf(lane, proposal.kind), dismissedKeys.value)
+  )
+const laneIdsWithPromptChange = computed(
+  () => new Set(props.visibleLanes.filter(hasWaitingPromptChange).map((lane) => lane.id))
+)
+const settingsTooltip = (lane: SwimLane) =>
+  laneIdsWithPromptChange.value.has(lane.id) ? 'Lane settings: a prompt change is waiting' : 'Lane settings'
+const settingsLabel = (lane: SwimLane) =>
+  `Lane settings for ${lane.name}${laneIdsWithPromptChange.value.has(lane.id) ? ', a prompt change is waiting' : ''}`
+
 // Claimed first in BoardView's Escape order: an unhandled Escape leaves the board.
 defineExpose({
   focusOpenTab: (laneId: string) => {
@@ -271,6 +293,8 @@ defineExpose({
     openTabButton?.focus()
     return Boolean(openTabButton)
   },
+  focusLaneSettings: (laneId: string) =>
+    boardElement.value?.querySelector<HTMLElement>(`${laneSelector(laneId)} .lane-settings-button`)?.focus(),
   cancelDragOnEscape: () => {
     if (!laneDrag.value?.active) return false
     cancelLaneDrag()
@@ -370,13 +394,25 @@ defineExpose({
             </svg>
           </button>
           <button
-            class="icon-button"
-            title="Lane settings"
-            :aria-label="`Lane settings for ${lane.name}`"
+            class="icon-button lane-settings-button"
+            :title="settingsTooltip(lane)"
+            :aria-label="settingsLabel(lane)"
+            @keydown="ignoreHeldKey"
             @click="emit('openLane', lane.id)"
             @dblclick.stop
           >
             ⚙
+            <svg
+              v-if="laneIdsWithPromptChange.has(lane.id)"
+              class="lane-prompt-marker"
+              viewBox="0 0 14 14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              aria-hidden="true"
+            >
+              <path d="M7 2v6M4 5h6M4 11h6" />
+            </svg>
           </button>
         </header>
         <LaneReleaseButton v-if="lane.id === RELEASE_LANE_ID" :project-path="projectPath" @open="emit('release')" />

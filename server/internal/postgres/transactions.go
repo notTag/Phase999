@@ -21,7 +21,7 @@ const (
 	changesChannel       = "phase999_changes"
 )
 
-var tablesOfOneProject = []string{"projects", "project_members", "swim_lanes", "tickets", "workflows"}
+var tablesOfOneProject = []string{"projects", "project_members", "swim_lanes", "tickets", "ticket_lane_visits", "trashed_tickets", "questions", "workflows"}
 
 type reader struct {
 	source querier
@@ -140,6 +140,22 @@ func refusedRow(err error) error {
 }
 
 func (transaction *transaction) Insert(ctx context.Context, table string, values adapter.Row) error {
+	return transaction.insert(ctx, table, values, "")
+}
+
+func (transaction *transaction) InsertSaved(ctx context.Context, table string, savedRow adapter.Row) error {
+	columns, err := queryRows(ctx, transaction.tx,
+		"SELECT column_name::text AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1", table)
+	if err != nil {
+		return err
+	}
+	values := adapter.Row{}
+	for _, column := range columns {
+		name := column["name"].(string)
+		if value, isSaved := savedRow[name]; isSaved {
+			values[name] = value
+		}
+	}
 	return transaction.insert(ctx, table, values, "")
 }
 

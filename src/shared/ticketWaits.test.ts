@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { type ProjectBoard, removeLaneFromBoard } from './board'
 import type { SwimLane, Ticket } from './tickets'
-import { isHeld, waitChain, waitExplanation, waitRefusal, waitSettlements } from './ticketWaits'
+import { isHeld, isTicketNumberList, waitChain, waitExplanation, waitLabel, waitOverNotice, waitRefusal, waitSettlements } from './ticketWaits'
 
 const lane = (id: string, extra: Partial<SwimLane> = {}): SwimLane => ({ id, name: id, agentPrompt: 'Work', agentFilePath: '', fullAuto: true, ...extra })
 const LANES = [lane('design'), lane('in-development'), lane('review'), lane('done', { closesTicket: true })]
@@ -40,6 +40,22 @@ describe('#392 held tickets', () => {
     const waiting = ticket(2, 'design', { waitsFor: [1], holdLaneId: 'gone' })
     expect(isHeld(waiting, boardOf([]))).toBe(false)
     expect(isHeld(waiting, boardOf([], [lane('design')]))).toBe(true)
+  })
+
+  it('are labelled with what they wait for', () => {
+    const waiting = ticket(3, 'review', { waitsFor: [1, 2] })
+    expect(waitLabel(waiting, true)).toBe('held · waits for #1, #2')
+    expect(waitLabel(waiting, false)).toBe('waits for #1, #2')
+  })
+
+  it('are announced once the wait is over', () => {
+    expect(waitOverNotice([1], 3, true)).toBe('#1 is finished. Starting #3.')
+    expect(waitOverNotice([1, 2], 3, false)).toBe('#1, #2 are finished. #3 is ready to run.')
+  })
+
+  it('take only a list of positive whole ticket numbers', () => {
+    expect(isTicketNumberList([1, 2])).toBe(true)
+    for (const value of [undefined, 1, [0], [-1], [1.5], ['1']]) expect(isTicketNumberList(value)).toBe(false)
   })
 
   it('explain what happens next', () => {

@@ -27,10 +27,13 @@ const (
 	heldLanes = "SELECT string_agg(lane->>'id', ',') FROM workflows, json_array_elements(lanes_json::json) lane WHERE workflows.id = "
 )
 
-func TestEveryNewRouteNeedsTheToken(t *testing.T) {
+func TestBoardAndStoreRoutesNeedTheToken(t *testing.T) {
 	server := newBoardServer(t)
 	routes := []string{
+		"GET /v1/tickets", "POST /v1/tickets", "POST /v1/tickets/version", "GET /v1/tickets/x", "PATCH /v1/tickets/x",
+		"DELETE /v1/tickets/x", "POST /v1/tickets/x/move", "PUT /v1/tickets/x/next-lane", "GET /v1/lanes",
 		"POST /v1/lanes", "PUT /v1/lanes/order", "PATCH /v1/lanes/x", "DELETE /v1/lanes/x", "POST /v1/releases",
+		"GET /v1/trash", "POST /v1/trash/delete", "POST /v1/trash/x/restore",
 		"GET /v1/state", "POST /v1/state/changes", "GET /v1/events", "GET /v1/projects", "PATCH /v1/projects",
 		"GET /v1/settings/x", "PUT /v1/settings/x", "GET /v1/workflows", "POST /v1/workflows", "PATCH /v1/workflows/x",
 		"DELETE /v1/workflows/x", "POST /v1/workflows/x/activate", "PATCH /v1/workflows/x/lanes/y",

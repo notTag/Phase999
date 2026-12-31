@@ -8,6 +8,10 @@ import {
   createSeedState,
   changedFields,
   createUnassignedLane,
+  boardQuestionRefusal,
+  isBlankText,
+  isQuestionAsker,
+  QUESTION_ASKERS,
   DEFAULT_USER_ID,
   DEFAULT_USER_NAME,
   DEFAULT_WORKFLOW_ID,
@@ -18,6 +22,7 @@ import {
   sameRow,
   SEEDED_CLOSING_LANE_IDS,
   UNASSIGNED_LANE_ID,
+  UNASSIGNED_LANE_NAME,
   LAST_WORKFLOW_MESSAGE,
   laneFolderName,
   CURRENT_ORCHESTRATOR_DEFAULT_PROMPT,
@@ -32,6 +37,8 @@ import {
   type StartRefusal,
   type SwimLane,
   type LaneVisit,
+  type RestoredTicket,
+  type TrashedTicket,
   type Ticket,
   type TicketWritePatch,
   type LaneStoreEntry,
@@ -42,6 +49,9 @@ import {
   type BoardVariable,
   type LeadOrchestratorSettings,
   type ProjectWritePatch,
+  type NewQuestion,
+  type Question,
+  type QuestionChange,
   type User,
   type PublishMode,
   type WorkflowLane,
@@ -49,7 +59,7 @@ import {
   type WorkflowStoreVersion,
   type WorkflowSummary,
   waitRefusal,
-  withoutLaneVisits,
+  withoutStoreOwnedFields,
   workflowAfterDeleting
 } from '../../src/shared/projectTypes.js'
 import type { CompletedItem } from '../../src/shared/metricsReport.js'
@@ -68,6 +78,7 @@ import {
   nextLaneRulesJson,
   parseJson,
   projectFromRow,
+  questionFromRow,
   ticketFromRow,
   ticketValues,
   withLegacyOrchestratorDefaultFolded,
@@ -125,6 +136,10 @@ import { attachmentsRootOf } from '../ticketImages.js'
 export type { PositionedLane } from './stateChanges.js'
 
 export const DATABASE_FILE_NAME = 'phase999.sqlite'
+
+const assertFilledText = (fieldName: string, text: string) => {
+  if (isBlankText(text)) throw new Error(`${fieldName} must be text that isn't blank`)
+}
 
 const LEAD_ORCHESTRATOR_COLUMNS: Record<keyof LeadOrchestratorSettings, string> = {
   orchestratorFilePath: 'lead_orchestrator_file_path',
@@ -498,6 +513,11 @@ export class StateRepository {
         currentPrefix,
         formerPrefix
       ])
+      this.run(
+        `UPDATE trashed_tickets SET ticket_json = json_set(ticket_json, '$.images_json', replace(ticket_json ->> '$.images_json', ?, ?))
+         WHERE CASE WHEN json_valid(ticket_json) THEN instr(ticket_json ->> '$.images_json', ?) > 0 END`,
+        [formerPrefix, currentPrefix, formerPrefix]
+      )
     }
   }
 
@@ -736,6 +756,7 @@ export class StateRepository {
     // Numbered inside the write transaction, so two writers creating at once
     // get distinct numbers. UNIQUE (project_path, number) is the backstop.
     const created = this.transaction(() => {
+      if (this.isTrashed(ticket.id)) throw new Error(`Ticket ${ticket.id} is in the trash.`)
       const numbered = { ...ticket, number: this.nextTicketNumber(projectPath) }
       this.assertWaitAllowed(projectPath, numbered)
       this.insertTicketRow(projectPath, numbered)
@@ -852,6 +873,181 @@ export class StateRepository {
   deleteTicket(id: string) {
     this.transaction(() => this.deleteTicketRow(id))
     this.patchBaseline((baseline) => withoutTicket(baseline, id))
+  }
+
+  listTrash(projectPath: string): TrashedTicket[] {
+    this.readProject(projectPath)
+    const rows = this.select(
+      `SELECT id, number, title, lane_id, lane_name, deleted_at FROM trashed_tickets
+       WHERE project_path = ? ORDER BY deleted_at DESC, number DESC`,
+      [projectPath]
+    )
+    return rows.map((row) => ({
+      id: String(row.id),
+      number: Number(row.number),
+      title: String(row.title),
+      laneId: String(row.lane_id),
+      laneName: asText(row.lane_name) ?? UNASSIGNED_LANE_NAME,
+      deletedAt: String(row.deleted_at)
+    }))
+  }
+
+  restoreTicket(projectPath: string, id: string): RestoredTicket | null {
+    return this.transaction(() => {
+      const [trashedRow] = this.select('SELECT * FROM trashed_tickets WHERE project_path = ? AND id = ?', [projectPath, id])
+      return trashedRow ? this.restoreTrashedRow(projectPath, trashedRow) : null
+    })
+  }
+
+  deleteTrashedTickets(ids: string[]): string[] {
+    return this.transaction(() => {
+      const deleteTrashed = this.db.prepare('DELETE FROM trashed_tickets WHERE id = ?')
+      return ids.filter((id) => Number(deleteTrashed.run(id).changes) === 1)
+    })
+  }
+
+  private restoreTrashedRow(projectPath: string, trashedRow: Row): RestoredTicket {
+    const savedTicket = JSON.parse(String(trashedRow.ticket_json)) as Row
+    const savedVisits = JSON.parse(String(trashedRow.lane_visits_json)) as Row[]
+    const id = String(trashedRow.id)
+    const laneId = String(savedTicket.lane_id)
+    const savedNumber = Number(savedTicket.number)
+    const isLaneGone = !this.laneNamesOf(projectPath).has(laneId)
+    const number = this.isNumberOnBoard(projectPath, savedNumber) ? this.nextTicketNumber(projectPath) : savedNumber
+
+    this.ensureAssignee(ticketFromRow(savedTicket))
+    this.insertSavedRow('tickets', {
+      ...savedTicket,
+      number,
+      start_request_json: null,
+      start_refusal_json: null,
+      restored_at: new Date().toISOString()
+    })
+    this.replaceLaneVisits(id, savedVisits)
+    if (isLaneGone) this.parkInNoStatus(id)
+    else this.closeAsLaneDoes(projectPath, laneId, savedTicket)
+    if (number !== savedNumber) this.run('UPDATE questions SET ticket_number = ? WHERE ticket_id = ?', [number, id])
+    this.run('DELETE FROM trashed_tickets WHERE id = ?', [id])
+
+    return {
+      ticket: this.readTicket(id),
+      goneLaneName: isLaneGone ? asText(trashedRow.lane_name) : undefined,
+      previousNumber: number === savedNumber ? undefined : savedNumber
+    }
+  }
+
+  private insertSavedRow(table: 'tickets' | 'ticket_lane_visits', savedRow: Row) {
+    const tableColumns = this.select(`PRAGMA table_info(${table})`).map((column) => String(column.name))
+    const columns = tableColumns.filter((column) => column in savedRow)
+    const placeholders = columns.map(() => '?').join(', ')
+    const values = columns.map((column) => savedRow[column] as SQLInputValue)
+    this.run(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${placeholders})`, values)
+  }
+
+  private replaceLaneVisits(ticketId: string, savedVisits: Row[]) {
+    this.run('DELETE FROM ticket_lane_visits WHERE ticket_id = ?', [ticketId])
+    for (const visit of savedVisits) this.insertSavedRow('ticket_lane_visits', { ...visit, ticket_id: ticketId })
+  }
+
+  private parkInNoStatus(ticketId: string) {
+    this.run('UPDATE tickets SET lane_id = ? WHERE id = ?', [UNASSIGNED_LANE_ID, ticketId])
+    this.run(
+      `UPDATE tickets SET restored_at =
+         (SELECT entered_at FROM ticket_lane_visits WHERE ticket_id = tickets.id AND left_at IS NULL)
+       WHERE id = ?`,
+      [ticketId]
+    )
+  }
+
+  private closeAsLaneDoes(projectPath: string, laneId: string, savedTicket: Row) {
+    const liveLane = this.lane(projectPath, laneId)
+    const savedClosedAt = asText(savedTicket.closed_at)
+    const closedAtInClosingLane = savedClosedAt ?? asText(savedTicket.updated_at) ?? String(savedTicket.created_at)
+    const closedAtInLiveLane = liveLane?.closesTicket ? closedAtInClosingLane : undefined
+    const closedAt = liveLane ? closedAtInLiveLane : savedClosedAt
+    this.run('UPDATE tickets SET closed_at = ? WHERE id = ?', [closedAt ?? null, String(savedTicket.id)])
+  }
+
+  listQuestions(projectPath: string): Question[] {
+    this.readProject(projectPath)
+    const rows = this.select('SELECT * FROM questions WHERE project_path = ? ORDER BY asked_at, id', [projectPath])
+    return rows.map(questionFromRow)
+  }
+
+  question(id: string): Question | null {
+    const [row] = this.select('SELECT * FROM questions WHERE id = ?', [id])
+    return row ? questionFromRow(row) : null
+  }
+
+  askQuestion(asked: NewQuestion): Question {
+    if (!isQuestionAsker(asked.asker)) throw new Error(`asker must be one of ${QUESTION_ASKERS.join(', ')}`)
+    assertFilledText('question', asked.question)
+    const id = randomUUID()
+    return this.transaction(() => {
+      this.readProject(asked.projectPath)
+      const { ticketNumber, laneId } = this.placeOfQuestion(asked)
+      this.run(
+        `INSERT INTO questions (id, project_path, ticket_id, ticket_number, lane_id, asker, session_id, question, recommendation, outlives_lane, asked_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          id,
+          asked.projectPath,
+          asked.ticketId ?? null,
+          ticketNumber ?? null,
+          laneId ?? null,
+          asked.asker,
+          asked.sessionId ?? null,
+          asked.question,
+          asked.recommendation ?? null,
+          asked.outlivesLane ? 1 : 0,
+          new Date().toISOString()
+        ]
+      )
+      return this.question(id)!
+    })
+  }
+
+  private placeOfQuestion(asked: NewQuestion): Partial<Pick<Question, 'ticketNumber' | 'laneId'>> {
+    if (asked.ticketId === undefined) {
+      const refusal = boardQuestionRefusal(asked)
+      if (refusal) throw new Error(refusal)
+      return { laneId: asked.laneId }
+    }
+    const { ticket, projectPath } = this.readTicketWithProject(asked.ticketId)
+    if (projectPath !== asked.projectPath) throw new Error(`Ticket ${asked.ticketId} does not exist.`)
+    const laneId = asked.laneId ?? ticket.laneId
+    if (laneId !== ticket.laneId && !asked.outlivesLane) {
+      throw new Error(`Ticket #${ticket.number} is in lane "${ticket.laneId}", not "${laneId}". Nothing was changed.`)
+    }
+    return { ticketNumber: ticket.number, laneId }
+  }
+
+  answerQuestion(id: string, answer: string): QuestionChange | null {
+    assertFilledText('answer', answer)
+    return this.changeQuestion(id, "SET state = 'answered', answer = ?, answered_at = ? WHERE state = 'open'", [
+      answer,
+      new Date().toISOString()
+    ])
+  }
+
+  confirmAnswer(id: string): QuestionChange | null {
+    return this.changeQuestion(id, "SET delivered_at = ? WHERE state = 'answered' AND delivered_at IS NULL", [new Date().toISOString()])
+  }
+
+  withdrawQuestion(id: string): QuestionChange | null {
+    return this.changeQuestion(id, "SET state = 'withdrawn', ended_at = ? WHERE state = 'open'", [new Date().toISOString()])
+  }
+
+  reopenQuestion(id: string): QuestionChange | null {
+    return this.changeQuestion(id, "SET state = 'open', over_reason = NULL, ended_at = NULL WHERE state = 'over'")
+  }
+
+  private changeQuestion(id: string, guardedUpdate: string, params: SQLInputValue[] = []): QuestionChange | null {
+    return this.transaction(() => {
+      const { changes } = this.db.prepare(`UPDATE questions ${guardedUpdate} AND id = ?`).run(...params, id)
+      const question = this.question(id)
+      return question && { changed: Number(changes) === 1, question }
+    })
   }
 
   // Appended after every lane already on the board, whatever the caller's copy
@@ -1150,13 +1346,8 @@ export class StateRepository {
   }
 
   private moveOrphanedTicketsToNoStatus(projectPath: string, candidateLaneIds: string[]) {
-    const remainingWorkflows = this.select('SELECT lanes_json FROM workflows WHERE project_path = ?', [projectPath])
-    const remainingLaneIds = new Set([
-      ...this.liveLaneIds(projectPath),
-      ...remainingWorkflows.flatMap((workflow) => this.storedLaneIds(workflow)),
-      UNASSIGNED_LANE_ID
-    ])
-    const orphanLaneIds = candidateLaneIds.filter((laneId) => !remainingLaneIds.has(laneId))
+    const remainingLanes = this.laneNamesOf(projectPath)
+    const orphanLaneIds = candidateLaneIds.filter((laneId) => !remainingLanes.has(laneId))
     if (orphanLaneIds.length === 0) return
     const placeholders = orphanLaneIds.map(() => '?').join(', ')
     this.run(
@@ -1164,6 +1355,15 @@ export class StateRepository {
        WHERE project_path = ? AND lane_id IN (${placeholders})`,
       [UNASSIGNED_LANE_ID, new Date().toISOString(), projectPath, ...orphanLaneIds]
     )
+  }
+
+  private laneNamesOf(projectPath: string): Map<string, string> {
+    const workflows = this.select('SELECT lanes_json FROM workflows WHERE project_path = ?', [projectPath])
+    const storedLanes = workflows.flatMap((workflow) => parseLaneRows(String(workflow.lanes_json)))
+    const liveLanes = this.select('SELECT id, name FROM swim_lanes WHERE project_path = ?', [projectPath])
+    const lanesLiveLast = [...storedLanes, ...liveLanes]
+    const laneNames = new Map(lanesLiveLast.map((lane) => [String(lane.id), String(lane.name)]))
+    return laneNames.set(UNASSIGNED_LANE_ID, UNASSIGNED_LANE_NAME)
   }
 
   private liveLaneIds(projectPath: string): string[] {
@@ -2216,7 +2416,40 @@ export class StateRepository {
   }
 
   private deleteTicketRow(id: string) {
+    const [ticketRow] = this.select('SELECT * FROM tickets WHERE id = ?', [id])
+    if (!ticketRow) return
+    const visitRows = this.select('SELECT * FROM ticket_lane_visits WHERE ticket_id = ? ORDER BY entered_at, id', [id])
+    const savedVisits = visitRows.map((visit) => withoutColumns(visit, ['id', 'ticket_id']))
+    const projectPath = String(ticketRow.project_path)
+    const laneId = String(ticketRow.lane_id)
+    this.run(
+      `INSERT OR REPLACE INTO trashed_tickets (id, project_path, number, title, lane_id, lane_name, deleted_at, ticket_json, lane_visits_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        projectPath,
+        Number(ticketRow.number),
+        String(ticketRow.title),
+        laneId,
+        this.laneNamesOf(projectPath).get(laneId) ?? null,
+        new Date().toISOString(),
+        JSON.stringify(ticketRow),
+        JSON.stringify(savedVisits)
+      ]
+    )
     this.run('DELETE FROM tickets WHERE id = ?', [id])
+  }
+
+  private isTrashed(id: string): boolean {
+    return this.select('SELECT 1 FROM trashed_tickets WHERE id = ?', [id]).length > 0
+  }
+
+  private isNumberOnBoard(projectPath: string, number: number): boolean {
+    return this.select('SELECT 1 FROM tickets WHERE project_path = ? AND number = ?', [projectPath, number]).length > 0
+  }
+
+  private isNumberInTrash(projectPath: string, number: number): boolean {
+    return this.select('SELECT 1 FROM trashed_tickets WHERE project_path = ? AND number = ?', [projectPath, number]).length > 0
   }
 
   private readTicketWithProject(id: string): { ticket: Ticket; projectPath: string } {
@@ -2455,8 +2688,8 @@ export class StateRepository {
     const keptTicketIds = new Set(board.tickets.map((ticket) => ticket.id))
     for (const ticket of board.tickets) {
       const baselineTicket = baselineTickets.get(ticket.id)
-      const savedTicket = withoutLaneVisits(ticket)
-      const savedBaselineTicket = baselineTicket && withoutLaneVisits(baselineTicket)
+      const savedTicket = withoutStoreOwnedFields(ticket)
+      const savedBaselineTicket = baselineTicket && withoutStoreOwnedFields(baselineTicket)
       if (!sameRow(savedTicket, savedBaselineTicket)) this.writeTicketRow(projectPath, ticket, baselineTicket)
     }
     for (const ticketId of baselineTickets.keys()) {
@@ -2470,26 +2703,29 @@ export class StateRepository {
   private writeTicketRow(projectPath: string, ticket: Ticket, baselineTicket: Ticket | undefined) {
     const [currentRow] = this.select('SELECT * FROM tickets WHERE id = ?', [ticket.id])
     if (currentRow) {
-      const savedTicket = withoutLaneVisits(ticket)
-      const savedBaselineTicket = baselineTicket && withoutLaneVisits(baselineTicket)
+      const savedTicket = withoutStoreOwnedFields(ticket)
+      const savedBaselineTicket = baselineTicket && withoutStoreOwnedFields(baselineTicket)
       const editedFields = savedBaselineTicket ? changedFields(savedTicket, savedBaselineTicket) : savedTicket
       const merged = { ...ticketFromRow(currentRow), ...editedFields }
       this.updateTicketRow(projectPath, merged)
       return
     }
+    if (this.isTrashed(ticket.id)) return
     // The renderer numbers a new ticket from its own copy of the board, and
     // another writer may have used that number since. Take the next free one.
-    const numberTaken =
-      this.select('SELECT 1 FROM tickets WHERE project_path = ? AND number = ?', [projectPath, ticket.number])
-        .length > 0
+    const numberTaken = this.isNumberOnBoard(projectPath, ticket.number) || this.isNumberInTrash(projectPath, ticket.number)
     const number = numberTaken ? this.nextTicketNumber(projectPath) : ticket.number
     this.insertTicketRow(projectPath, { ...ticket, number })
   }
 
   private nextTicketNumber(projectPath: string): number {
-    const [row] = this.select('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM tickets WHERE project_path = ?', [
-      projectPath
-    ])
+    const [row] = this.select(
+      `SELECT COALESCE(MAX(number), 0) + 1 AS next FROM (
+         SELECT number FROM tickets WHERE project_path = ?
+         UNION ALL SELECT number FROM trashed_tickets WHERE project_path = ?
+       )`,
+      [projectPath, projectPath]
+    )
     return Number(row.next)
   }
 

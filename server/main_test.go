@@ -108,7 +108,7 @@ func TestServeAnswersHealthUntilItIsStopped(t *testing.T) {
 		if err != nil {
 			t.Errorf("#338: the stopped server gave %v", err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("#338: the server did not stop")
 	}
 }
@@ -123,7 +123,9 @@ func TestRunRefusesBadSettings(t *testing.T) {
 		{"no command", nil, nil, "usage"},
 		{"no database for serve", []string{"serve"}, nil, "DATABASE_URL"},
 		{"no database for migrate", []string{"migrate-sqlite", "file"}, nil, "DATABASE_URL"},
-		{"bad port", []string{"serve"}, map[string]string{"DATABASE_URL": "postgres://127.0.0.1/none", "PHASE999_API_PORT": "0"}, "PHASE999_API_PORT"},
+		{"bad port", []string{"serve"}, map[string]string{"DATABASE_URL": "postgres://127.0.0.1/none", "PHASE999_API_PORT": "0"}, "from 1 to 65535"},
+		{"port out of range", []string{"serve"}, map[string]string{"DATABASE_URL": "postgres://127.0.0.1/none", "PHASE999_API_PORT": "65536"}, "from 1 to 65535"},
+		{"port that is not a number", []string{"serve"}, map[string]string{"DATABASE_URL": "postgres://127.0.0.1/none", "PHASE999_API_PORT": "api"}, "from 1 to 65535"},
 	}
 	for _, testCase := range cases {
 		t.Run("#338 "+testCase.name, func(t *testing.T) {

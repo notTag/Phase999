@@ -241,6 +241,7 @@ export interface Ticket {
   startRequest?: StartRequest
   startRefusal?: StartRefusal
   laneVisits?: LaneVisit[]
+  restoredAt?: string
 }
 
 export interface LaneVisit {
@@ -250,7 +251,13 @@ export interface LaneVisit {
   backfilled?: boolean
 }
 
-export const withoutLaneVisits = <T extends Partial<Ticket>>({ laneVisits: _laneVisits, ...ticket }: T) => ticket
+export type StoreOwnedTicketField = 'laneVisits' | 'restoredAt'
+
+export const withoutStoreOwnedFields = <T extends Partial<Ticket>>({
+  laneVisits: _laneVisits,
+  restoredAt: _restoredAt,
+  ...ticket
+}: T) => ticket
 
 export type TicketPatch = Partial<Omit<Ticket, 'id' | 'createdAt' | 'updatedAt'>>
 

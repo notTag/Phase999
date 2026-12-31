@@ -1,37 +1,52 @@
-# Phase999 (Electron)
+# Phase999
 
-Phase999 is a macOS desktop app for keeping track of projects on your machine. Point it at the folders where you keep your work, then use the dashboard to check priorities and status or open a project's ticket board. Your data stays in a local SQLite database.
+Phase999 is a macOS desktop app for people who run coding agents, such as Claude Code or Codex, from the command line. Each project gets a ticket board, each lane has its own agent prompt, and Phase999 starts an agent for each ticket and can move finished work on to the next lane. The agents run in your own terminal with the CLIs you already use.
+
+![A Phase999 board with tickets in six lanes. Green dots mark tickets with a running agent.](docs/images/board.png)
 
 ## Features
 
-- See each project's status, priority, notes, README and GitHub stats on the dashboard.
-- Give each project its own ticket board. Add as many swim lanes as you need and drag tickets between them.
-- Save an agent prompt for each lane, including the built-in No status column. You can also point it at a markdown file for extra instructions.
-- Import open GitHub issues as tickets. Importing again skips issues you've already pulled in, using the issue number to avoid duplicates.
-- Assign shared tickets to a user and use the *Assigned to me* filter to find your work.
+**Run agents**
 
-Agent prompts can be saved and edited, but they don't run yet. Connecting an agent provider is still on the to-do list.
+- **One agent per ticket.** Auto Run on a lane starts an agent for every ticket in it, in terminal tabs (Warp, Ghostty, iTerm2 or Terminal) or in the background. Each ticket gets its own git worktree and branch, unless you turn worktrees off for the lane.
+- **Start queue.** The app starts 3 agents at a time by default and queues the rest.
+- **Supported agents.** Claude Code (the default), Codex, Hermes and opencode. Custom agents work too, but there is no screen for adding one. Choose the agent and model per board, lane or ticket. A lane can also run a script instead of an agent.
+- **Remote machines.** Run a lane's or a ticket's agents on another machine over SSH. The repo is cloned there if the path you give doesn't exist yet.
+
+**Hand work on**
+
+- **Lane orchestrators.** An agent that watches one lane, follows its tickets and closes their tabs once they have moved on.
+- **Lead orchestrator.** One optional agent per board, above the lane orchestrators.
+- **Full auto.** When a ticket finishes in a lane, it moves to its next lane and that lane's agent starts. Runs only where both the ticket and the lane have it on.
+- **Next Lane rules.** Send tickets to different lanes based on rules in plain language. The lane's agent reads the rules and picks the lane.
+- **Questions.** Agents on this Mac ask you in the app, and your answer goes back to the agent that asked.
+
+**Organize**
+
+- **Workflows.** A workflow is a named set of lanes with their settings and prompts. Switch a board between workflows, or publish a workflow or a single lane so your other boards can use it and pick up later versions.
+- **Dashboard.** Point the app at the folders where you keep your work to see each project's status, priority, notes, README and GitHub stats.
+- **GitHub issues.** Import open issues as tickets. Importing again skips the ones you already have.
+
+[feature-map.md](feature-map.md) describes every feature in detail.
 
 ## Prerequisites
 
-- macOS for packaged builds; development may work on other platforms
-- Node.js 18+ (22+ recommended)
-- Bun or npm to install dependencies
+- macOS. Development may work on other platforms.
+- Node.js 22.18 or later
+- Bun. npm can install the dependencies, but some scripts call `bun`.
+- git, and the CLI of at least one [supported agent](#features), to run agents
+
+The optional [API server](#api-server) also needs Go and Docker.
 
 ## Setup
 
-Clone the repository, then open the app directory and install dependencies:
-
 ```bash
-cd electron-app
+git clone https://github.com/notTag/Phase999.git
+cd Phase999
 bun install
 ```
 
-If you use npm:
-
-```bash
-npm install
-```
+Then start the app with `bun run dev`.
 
 ## Development
 
@@ -343,13 +358,18 @@ Either of these sets works instead (both `dist` and `release` accept them):
 | `ticket pr <n> --url <url> [--state open\|draft\|merged\|closed]` | Set the PR link. A new URL without `--state` clears the old state. `merged` stamps the merge date if none is stored |
 | `ticket agent-run <n> [--path a.b]` | The ticket's agent run, or one value in it |
 | `ticket create --title <t> [--lane <lane>] [--description-file f] [--labels a,b] [--waits-for 1,2] [--hold-lane <lane>]` | Create a ticket, in `unassigned` by default |
+| `question ask --asker ticket-agent\|lane-orchestrator\|lead --text-file f [--recommendation-file f] [--ticket <n>] [--lane <lane>] [--session <id>] [--outlives-lane true]` | Store a question for the user and print it with its id |
+| `question get <id>` | The question, with its state and answer |
+| `question confirm <id>` | Say the answer arrived. `changed` is `false` when there is no answer yet or it was confirmed before |
+| `question withdraw <id>` | Take back an open question. `changed` is `false` when it is no longer open |
 
 - `--project <path>` defaults to the main checkout of the current repo, `--user-data <dir>` to `PHASE999_USER_DATA` when set (a test instance's agents write to that instance), else the live app's folder. Under `bun run`, relative paths start at the package root.
 - `<lane>` is an id, or a name in any case. Ids win.
 - Success prints JSON and exits 0. Failure prints one line on stderr, exits 1 and writes nothing.
 - An empty string clears `--branch`, `--worktree`, `--labels`, `--next-lane`, `--story-points`, `--waits-for`, `--hold-lane` and `--request-start`. `--labels` and `--images-file` (a JSON array of absolute paths inside the app's `attachments` folder) replace the whole list. Clearing `--next-lane` keeps rules that have a condition.
 - `--waits-for` holds the ticket's agent from the hold lane on until those tickets are finished. The hold lane is `in-development` unless `--hold-lane` names another; a board without that lane needs one. Itself, a loop, an unknown ticket and an unknown lane are refused.
-- `--request-start` stores a request for the app to start the ticket's agent, naming the lane you expect the ticket to be in. It replaces a waiting request and clears the last refusal. `ticket get` shows both as `startRequest` and `startRefusal`. The app doesn't act on requests yet (#418).
+- `--request-start` stores a request for the app to start the ticket's agent, naming the lane you expect the ticket to be in. It replaces a waiting request and clears the last refusal. `ticket get` shows both as `startRequest` and `startRefusal`. The app starts the agent, or saves a refusal with the reason (#418). Lane orchestrators ask this way (#442).
+- A question is `open`, `answered`, `over` or `withdrawn`. An open one is over once its ticket leaves the lane it was asked in, unless it was asked with `--outlives-lane true`, or once the ticket is deleted. Without `--lane` it gets the ticket's lane; a lane the ticket isn't in is refused. A question about the board has no `--ticket`: a lane orchestrator names its lane, the Lead names none. Text is stored exactly as the file has it. Only the user answers, so there is no command for that.
 - It never migrates the database. A schema older than the checkout, or missing a column it needs, is refused; a newer one can be read but not written.
 
 ### Test instances
@@ -366,35 +386,59 @@ Window placement (macOS): the instance never takes focus. `--ticket <id>` reads 
 ## Project structure
 
 ```
-electron-app/
-├── electron/
-│   ├── main.ts        # Window lifecycle, menu, IPC registration
-│   ├── ipcHandlers.ts # Request handling for every channel, shared by IPC and the web server
-│   ├── preload.cts    # contextBridge (compiled to CommonJS)
-│   ├── web/           # Local web server for the browser build
-│   ├── scanner/       # Filesystem project discovery
-│   └── storage/       # SQLite schema and repository
-├── src/
-│   ├── views/         # DashboardView, BoardView
-│   ├── stores/        # Pinia stores
-│   ├── shared/        # Types and pure reducers — compiled into both processes
-│   └── services/      # IPC client wrapper
-├── assets/            # App icon and static assets
-├── build/             # electron-builder resources (entitlements)
-├── out/               # Compiled app, generated by `bun run build`
-│   ├── renderer/      # Vite bundle of src/
-│   ├── web/           # Vite bundle of src/ for the browser, from `bun run web`
-│   └── main/          # tsc output of electron/ and src/shared/
-└── dist/              # Packaged .app, .dmg, .zip, generated by `bun run dist`
+Phase999/
+├── electron/              # Main process
+│   ├── main.ts            # Window lifecycle, menu, IPC registration
+│   ├── ipcHandlers.ts     # Request handling for every channel, shared by IPC and the web server
+│   ├── preload.cts        # contextBridge (compiled to CommonJS)
+│   ├── web/               # Local web server for the browser build
+│   ├── scanner/           # Filesystem project discovery
+│   └── storage/           # Storage interface: SQLite schema and repository, API client
+├── src/                   # Renderer (Vue)
+│   ├── views/             # DashboardView, BoardView
+│   ├── components/        # Modals, settings panels, board parts
+│   ├── stores/            # Pinia stores
+│   ├── shared/            # Types and pure reducers, compiled into both processes
+│   ├── services/          # IPC client wrapper
+│   └── styles/            # Shared CSS
+├── server/                # Optional Go API server over Postgres, and the Go ticket CLI
+├── evals/                 # Lane prompt evals: static and behavioral
+├── scripts/               # Dev, build, release and test launchers, ticket CLI
+├── SwimlaneAgentPrompt/   # Lane prompts of this project's own board
+├── Design/                # Design system, screenshots and mockups
+├── docs/                  # PRDs, reports, release notes, smoke test
+├── assets/                # App icon
+├── build/                 # electron-builder resources (entitlements)
+├── .github/workflows/     # CI
+└── feature-map.md         # What the app does, screen by screen
 ```
+
+Not in a clone, because the build creates them:
+
+```
+├── out/                   # Compiled app, from `bun run build`
+│   ├── renderer/          # Vite bundle of src/
+│   ├── web/               # Vite bundle of src/ for the browser, from `bun run web`
+│   └── main/              # tsc output of electron/ and src/shared/
+└── dist/                  # Packaged .app, .dmg and .zip, from `bun run dist`
+```
+
+## Evals
+
+Two tiers of tests check that a lane prompt still does its job after an edit:
+
+- **Static** — part of `bun run test`, no agent runs. Checks the committed prompt files for mistakes such as unknown lane ids, and snapshots the full prompt each lane builds, so a prompt edit shows up as a diff.
+- **Behavioral** — `bun run eval`, opt-in, costs tokens. Runs the lane's real agent on a throwaway repo and ticket database. Each run is graded on its outcome first (did the ticket end in the right lane?), then by an LLM judge against the case's rubric.
+
+[evals/README.md](evals/README.md) covers the settings, permissions and grading.
 
 ## Architecture
 
-The app is written in TypeScript. Electron's main process handles database access, files and GitHub requests, so there's no separate backend server to run.
+The app is written in TypeScript. Electron's main process handles storage, files, agent launches and GitHub requests. By default it stores data in a local SQLite file, so there's no server to run. The [Go API server over Postgres](#api-server) is an optional replacement for SQLite.
 
 | Process | Runtime | Responsibilities |
 |---------|---------|------------------|
-| **Main** (`electron/`) | Node.js, ES2022/NodeNext ESM | SQLite, filesystem scanning, GitHub API, window lifecycle. Channel handlers live in `ipcHandlers.ts`, shared with the web server |
+| **Main** (`electron/`) | Node.js, ES2022/NodeNext ESM | Storage (SQLite, or the API server), filesystem scanning, agent and terminal launches, GitHub API, window lifecycle. Channel handlers live in `ipcHandlers.ts`, shared with the web server |
 | **Preload** (`electron/preload.cts`) | sandboxed bridge | Exposes the renderer's API through `contextBridge`. Compiled to CommonJS (`.cts`) because sandboxed preloads cannot load ESM |
 | **Renderer** (`src/`) | Chromium, sandboxed | Vue 3 UI. No filesystem or database access; everything goes through `window.phase999` IPC |
 
@@ -406,7 +450,7 @@ flowchart LR
     subgraph WIN["BrowserWindow (sandboxed)"]
         P["Preload<br/>window.phase999"] --> R["Renderer (src/)<br/>Vue + Pinia"]
     end
-    OS <--> FS[("SQLite · filesystem<br/>git · terminal app")]
+    OS <--> FS[("SQLite (default) or Go API<br/>filesystem · git · terminal app")]
     R -- "calls exposed fn" --> P
     P -- "invoke('projects:scan')" --> M
     M -- "reply" --> P
@@ -417,15 +461,17 @@ flowchart LR
 
 Both processes compile `src/shared/`, so the Vue components and SQLite layer use the same type definitions, including `Ticket`. This directory also holds the pure reducers for lane deletion, ticket numbering and GitHub import. The unit tests cover these reducers.
 
-The main process opens the database file directly with `node:sqlite`, which is built into Electron's Node, so there's no native module to rebuild. The database runs in WAL mode with a 5 second busy timeout. A second app instance or the `sqlite3` CLI can read and write while the app is open. Each write is its own transaction, committed by SQLite.
+With SQLite, the main process opens the database file directly with `node:sqlite`, which is built into Electron's Node, so there's no native module to rebuild. The database runs in WAL mode with a 5 second busy timeout. A second app instance or the `sqlite3` CLI can read and write while the app is open. Each write is its own transaction, committed by SQLite.
 
 ## Data storage
 
-The app saves its data outside the repository, in Electron's `userData` directory:
+SQLite is the default. The app saves its data outside the repository, in Electron's `userData` directory:
 
 ```
 ~/Library/Application Support/Phase999/phase999.sqlite
 ```
+
+To keep the data in Postgres instead, through the optional Go API, see [Running the app on the API](#running-the-app-on-the-api). The rest of this section is about SQLite.
 
 ### Coming from Project999
 
@@ -452,6 +498,8 @@ To restore one:
 3. Delete `phase999.sqlite-wal` and `phase999.sqlite-shm` if they exist.
 4. Relaunch the app.
 
+### Tables
+
 When you write file contents into a text column from the `sqlite3` CLI, wrap them as `CAST(readfile('<path>') AS TEXT)`. A bare `readfile()` returns a BLOB, which SQLite stores as-is. The app decodes BLOBs as UTF-8 when it reads them, but other tools may not.
 
 Projects, swim lanes and tickets are stored as shared rows, so every member sees the same edits. Project membership determines who can see a project; ticket assignment records who's working on it.
@@ -462,11 +510,15 @@ Projects, swim lanes and tickets are stored as shared rows, so every member sees
 | `projects` | keyed by absolute path |
 | `project_members` | who can see a project; scanning a project adds membership |
 | `swim_lanes` | ordered by `position`; `is_unassigned` flags the undeletable No status column |
-| `workflows` | named lane sets per board, full lane rows in `lanes_json` (the stored copy); the active one (`projects.active_workflow_id`) is also live in `swim_lanes` (the working copy), saved back only by Save or Save and switch |
+| `workflows` | named lane sets per board, full lane rows in `lanes_json` (the stored copy); the active one (`projects.active_workflow_id`) is also live in `swim_lanes` (the working copy). Every lane edit is saved to both |
 | `workflow_store` | published workflows shared by every board (#204): lanes without file paths or machine settings, plus each lane's prompt markdown; boards link to an entry through `workflows.store_entry_id` |
+| `workflow_store_versions` | history of every published version of a `workflow_store` entry |
 | `lane_store` | published single lanes shared by every board (#146, #206): the lane without file paths or machine settings, plus its prompt markdown; board lanes link to an entry through `swim_lanes.store_entry_id` |
 | `lane_store_versions` | append-only history of every Publish / Republish / Restore of a `lane_store` entry; the newest row is the current version |
 | `tickets` | `assignee_id` is nullable and `ON DELETE SET NULL`, so removing a user releases their tickets rather than deleting the work |
+| `trashed_tickets` | deleted tickets, kept until deleted forever: the whole `tickets` row in `ticket_json` and its lane visits in `lane_visits_json` |
+| `ticket_lane_visits` | one row per stay in a lane, written by triggers, for time in lane |
+| `questions` | what agents asked the user, with the answer and when it was delivered |
 | `project_paths` | hidden / third-party classification, shared like the project |
 | `user_paths` | scan directories specific to each machine, never shared |
 | `user_settings` | individual settings for each user |
@@ -502,14 +554,15 @@ The app starts 3 agents at a time and queues the rest. On a slower Mac, lower **
 - If the database file is corrupt or can't be read, the app shows an error dialog naming the file and then quits. It never moves or deletes the file.
 - Set `PHASE999_USER_DATA=<dir>` to run the app against a different `userData` folder, for example a throwaway one for testing.
 
-[docs/storage-seam.md](docs/storage-seam.md) describes what `StateRepository` exposes and what its callers assume, for anyone replacing it with a server-backed store.
+[docs/storage-seam.md](docs/storage-seam.md) describes the storage interface that SQLite and the API both implement, and what its callers assume.
 
 ## Tech stack
 
 - [Electron](https://www.electronjs.org/) — desktop shell
 - [Vue 3](https://vuejs.org/) + [Pinia](https://pinia.vuejs.org/) + [vue-router](https://router.vuejs.org/) — UI, state and routing
 - [Vite](https://vitejs.dev/) — dev server and bundler
-- [node:sqlite](https://nodejs.org/api/sqlite.html) — SQLite built into Node, used from the main process
+- [node:sqlite](https://nodejs.org/api/sqlite.html) — SQLite built into Node, the default storage
+- [Go](https://go.dev/) + [PostgreSQL](https://www.postgresql.org/) — optional API server
 - [electron-builder](https://www.electron.build/) — macOS packaging
 
 ## Troubleshooting

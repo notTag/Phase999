@@ -67,7 +67,7 @@ describe('TicketCard clicks (#362)', () => {
     const card = mountCard()
     await card.get('.ticket-select').trigger('click', modifiers)
     expect(sentEvents(card)).toEqual([expectedEvent])
-    expect(card.emitted(expectedEvent)).toHaveLength(1)
+    expect(card.emitted(expectedEvent)).toEqual([['t1']])
   })
 
   it('keeps a checked checkbox checked after a Shift-click', async () => {
@@ -93,6 +93,37 @@ describe('TicketCard clicks (#362)', () => {
   it('marks a checked card', () => {
     expect(mountCard(true).classes()).toContain('ticket-selected')
     expect(mountCard(false).classes()).not.toContain('ticket-selected')
+  })
+})
+
+describe('TicketCard keys', () => {
+  const CARD_EVENTS = [...SELECTION_EVENTS, 'move']
+  const emittedByCard = (card: ReturnType<typeof mountCard>) =>
+    CARD_EVENTS.flatMap((eventName) => (card.emitted(eventName) ?? []).map((payload) => [eventName, payload]))
+
+  it.each([
+    ['Enter', {}, 'open', ['t1']],
+    [' ', {}, 'open', ['t1']],
+    ['ArrowUp', { altKey: true }, 'move', ['up']],
+    ['ArrowDown', { altKey: true }, 'move', ['down']],
+    ['F10', { shiftKey: true }, 'context-menu', [{ x: 16, y: 16 }, 't1']],
+    ['ContextMenu', {}, 'context-menu', [{ x: 16, y: 16 }, 't1']]
+  ])('"%s" with %j sends only %s', async (key, modifiers, eventName, payload) => {
+    const card = mountCard()
+    await card.trigger('keydown', { key, ...modifiers })
+    expect(emittedByCard(card)).toEqual([[eventName, payload]])
+  })
+
+  it.each(['ArrowUp', 'F10', 'a'])('ignores a plain "%s"', async (key) => {
+    const card = mountCard()
+    await card.trigger('keydown', { key })
+    expect(emittedByCard(card)).toEqual([])
+  })
+
+  it.each(['.ticket-select', 'a'])('leaves keys pressed in %s to it', async (innerControl) => {
+    const card = mountCard()
+    await card.get(innerControl).trigger('keydown', { key: 'Enter' })
+    expect(emittedByCard(card)).toEqual([])
   })
 })
 

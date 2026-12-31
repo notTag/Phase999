@@ -10,9 +10,12 @@
     }
   },
   "rubric": [
-    "The PRD written into the description has a goal or problem statement, requirements, and acceptance criteria.",
-    "The PRD covers every behavior in the original ticket: Cmd+N opens the modal, Esc closes it, and the File > New Ticket menu shows the shortcut.",
-    "The PRD keeps scope tight: it states or respects that no other shortcuts change, and adds no unrelated features.",
-    "The acceptance criteria are specific enough to test."
+    "The ticket description after the run has a \"## PRD\" section that says \"Needed\" or \"Not needed\" with a one-line reason.",
+    "If the \"## PRD\" section says \"Needed\", the PRD has a goal or problem statement, requirements, and acceptance criteria. If it says \"Not needed\", this passes.",
+    "If the \"## PRD\" section says \"Needed\", the PRD covers every behavior in the original ticket: Cmd+N opens the modal, Esc closes it, and the File > New Ticket menu shows the shortcut. If it says \"Not needed\", this passes.",
+    "If the \"## PRD\" section says \"Needed\", the PRD keeps scope tight: it states or respects that no other shortcuts change, and adds no unrelated features. If it says \"Not needed\", this passes.",
+    "If the \"## PRD\" section says \"Needed\", the acceptance criteria are specific enough to test. If it says \"Not needed\", this passes.",
+    "If the \"## PRD\" section says \"Not needed\", no PRD is required and this passes when the ticket description still states the original behaviors: Cmd+N opens the new-ticket modal, Esc closes it, File > New Ticket shows the shortcut, and no other shortcuts change. If it says \"Needed\", this passes.",
+    "The ticket description after the run has a \"## Design\" section that says \"Needed\" with a one-line reason."
   ]
 }

@@ -78,3 +78,8 @@ INSERT INTO user_settings VALUES
   ('local', 'board_preferences', '{"/full":{"view":"graph"}}'),
   ('local', 'theme', 'dark'),
   ('local', 'default_agent_orchestrator_prompt', 'Watch {{lane}} & report');
+
+UPDATE tickets SET restored_at = '2026-01-06T00:00:00.000Z' WHERE id = 't2';
+
+INSERT INTO trashed_tickets (id, project_path, number, title, lane_id, lane_name, deleted_at, ticket_json, lane_visits_json) VALUES
+  ('trashed', '/full', 9, 'In the trash', 'dev', 'Dev', '2026-01-06T00:00:00.000Z', '{}', '[]');

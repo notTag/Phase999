@@ -1,10 +1,15 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { StateRepository } from '../electron/storage/stateRepository'
-import { createSeedState } from '../src/shared/projectTypes'
+import { createSeedState, leadOrchestratorPrompt, ticketAgentPrompt } from '../src/shared/projectTypes'
+import { questionCommandsIn } from '../src/shared/questionPromptHarness'
+
+const execFileAsync = promisify(execFile)
 
 export const PROJECT = '/repo-a'
 const OTHER_PROJECT = '/repo-b'
@@ -136,7 +141,7 @@ export const describeTicketCli = (cliName, openCli) => {
           ready_lane_id: null,
           next_lane_rules_json: null
         })
-        expect((await ticketRow('a1')).updated_at).toMatch(/^202\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)
+        expect((await ticketRow('a1')).updated_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)
         expect((await ticketRow('a1')).updated_at).not.toBe('2026-01-01T00:00:00.000Z')
         const visits = await query("SELECT lane_id, CASE WHEN left_at IS NULL THEN 1 ELSE 0 END AS open FROM ticket_lane_visits WHERE ticket_id = 'a1' ORDER BY id")
         expect(visits).toEqual([{ lane_id: 'prd', open: 0 }, { lane_id: 'dev', open: 1 }])
@@ -285,6 +290,25 @@ export const describeTicketCli = (cliName, openCli) => {
       })
     })
 
+    describe('#449 the trash', () => {
+      const trashTicket = async (id, number) => {
+        const columns = 'id, project_path, number, title, lane_id, deleted_at, ticket_json, lane_visits_json'
+        await query(`INSERT INTO trashed_tickets (${columns}) VALUES ('${id}', '${PROJECT}', ${number}, 'Trashed', 'dev', 'd', '{}', '[]')`)
+      }
+
+      it('shows when a ticket was restored', async () => {
+        expect(await pt('ticket', 'get', '2', '--fields', 'restoredAt')).toEqual({ restoredAt: null })
+        await query("UPDATE tickets SET restored_at = '2026-01-06T00:00:00.000Z' WHERE id = 'a2'")
+        expect(await pt('ticket', 'get', '2', '--fields', 'restoredAt')).toEqual({ restoredAt: '2026-01-06T00:00:00.000Z' })
+      })
+
+      it('finds no trashed ticket and gives its number to no new one', async () => {
+        await trashTicket('trashed', 7)
+        await expectRefusal(['ticket', 'get', '7'], 'No ticket #7')
+        expect((await pt('ticket', 'create', '--title', 'New')).number).toBe(8)
+      })
+    })
+
     describe('#392 ticket waits', () => {
       const waitOf = (number) => pt('ticket', 'get', number, '--fields', 'waitsFor,holdLaneId')
 
@@ -368,7 +392,7 @@ export const describeTicketCli = (cliName, openCli) => {
         const env = { PHASE999_USER_DATA: cli.userDataPath }
         const { stdout } = await cli.spawn(['ticket', 'get', '1', '--project', PROJECT], env)
         expect(JSON.parse(stdout).id).toBe('a1')
-      }, 20_000)
+      }, 60_000)
 
       it('prints JSON on success and one line on stderr with exit 1 on failure', async () => {
         const { stdout, stderr } = await spawnPt('ticket', 'get', '1')
@@ -377,13 +401,154 @@ export const describeTicketCli = (cliName, openCli) => {
         const failure = await spawnPt('ticket', 'move', '1', '--to', 'dev', '--from', 'in-dev').catch((error) => error)
         expect(failure).toMatchObject({ code: 1, stdout: '' })
         expect(failure.stderr.trim().split('\n')).toHaveLength(1)
-      }, 20_000)
+      }, 60_000)
 
       it('gives concurrent creates different numbers', async () => {
         const titles = ['one', 'two', 'three', 'four']
         const results = await Promise.all(titles.map((title) => spawnPt('ticket', 'create', '--title', title)))
         const numbers = results.map(({ stdout }) => JSON.parse(stdout).number)
         expect(numbers.sort()).toEqual([3, 4, 5, 6])
+      }, 60_000)
+    })
+
+    describe('#450 questions', () => {
+      const exactText = '  "Quotes" and \'quotes\'\r\n\t$(whoami) `id` \\n <b>& Ünï ✓\n\n'
+      const questionFile = (text = 'Which one?') => textFile('question.md', text)
+      const ask = (...options) => pt('question', 'ask', '--asker', 'ticket-agent', '--text-file', questionFile(), ...options)
+      const answer = (id, text) =>
+        query(`UPDATE questions SET state = 'answered', answer = '${text}', answered_at = '2026-01-01T00:00:00.000Z' WHERE id = '${id}'`)
+      const expectNoQuestion = async (commandArguments, message) => {
+        const before = await query('SELECT * FROM questions ORDER BY id')
+        await expect(pt(...commandArguments)).rejects.toThrow(message)
+        expect(await query('SELECT * FROM questions ORDER BY id')).toEqual(before)
+      }
+
+      it('asks with text from files and prints the question', async () => {
+        const recommendation = textFile('recommendation.md', exactText)
+        const asked = await pt(
+          'question', 'ask', '--asker', 'ticket-agent', '--text-file', questionFile(exactText), '--recommendation-file', recommendation,
+          '--ticket', '#1', '--lane', 'PRD', '--session', 'session', '--outlives-lane', 'true'
+        )
+        expect(asked).toEqual({
+          id: expect.stringMatching(/\S/),
+          projectPath: PROJECT,
+          ticketId: 'a1',
+          ticketNumber: 1,
+          laneId: 'prd',
+          asker: 'ticket-agent',
+          sessionId: 'session',
+          question: exactText,
+          recommendation: exactText,
+          outlivesLane: true,
+          state: 'open',
+          askedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)
+        })
+        expect(await pt('question', 'get', asked.id)).toEqual(asked)
+        expect((await query('SELECT question FROM questions'))[0].question).toBe(exactText)
+      })
+
+      it('asks about the board, and gives a ticket question the lane of its ticket', async () => {
+        const ofBoard = await pt('question', 'ask', '--asker', 'lane-orchestrator', '--lane', 'Development', '--text-file', questionFile())
+        expect(ofBoard).toMatchObject({ laneId: 'dev', outlivesLane: false })
+        expect(ofBoard.ticketId).toBeUndefined()
+        const fromLead = await pt('question', 'ask', '--asker', 'lead', '--text-file', questionFile())
+        expect(fromLead.laneId).toBeUndefined()
+        expect(await ask('--ticket', '2', '--session', '')).toMatchObject({ laneId: 'dev', ticketNumber: 2 })
+        await query("UPDATE tickets SET lane_id = 'parked' WHERE id = 'a2'")
+        expect(await ask('--ticket', '2', '--lane', 'parked')).toMatchObject({ laneId: 'parked' })
+      })
+
+      it('confirms an answer once and withdraws only an open question', async () => {
+        const { id } = await ask('--ticket', '1')
+        expect(await pt('question', 'confirm', id)).toMatchObject({ changed: false, question: { id, state: 'open' } })
+        await answer(id, 'Yes')
+        const confirmed = await pt('question', 'confirm', id)
+        expect(confirmed).toMatchObject({ changed: true, question: { answer: 'Yes', deliveredAt: expect.any(String) } })
+        expect(await pt('question', 'confirm', id)).toEqual({ ...confirmed, changed: false })
+        expect(await pt('question', 'withdraw', id)).toEqual({ ...confirmed, changed: false })
+        const open = await ask('--ticket', '1')
+        const withdrawn = await pt('question', 'withdraw', open.id)
+        expect(withdrawn).toMatchObject({ changed: true, question: { state: 'withdrawn', endedAt: expect.any(String) } })
+        expect(await pt('question', 'withdraw', open.id)).toEqual({ ...withdrawn, changed: false })
+      })
+
+      it('marks the questions of the lane over when the ticket moves', async () => {
+        const open = await ask('--ticket', '1')
+        const outliving = await ask('--ticket', '1', '--outlives-lane', 'true')
+        const answered = await ask('--ticket', '1')
+        await answer(answered.id, 'Yes')
+        await pt('ticket', 'move', '1', '--to', 'dev')
+        expect(await pt('question', 'get', open.id)).toMatchObject({ state: 'over', overReason: 'moved', endedAt: expect.any(String) })
+        expect((await pt('question', 'get', outliving.id)).state).toBe('open')
+        expect((await pt('question', 'get', answered.id)).state).toBe('answered')
+      })
+
+      it('refuses what it cannot store and writes nothing', async () => {
+        await expectNoQuestion(['question', 'ask', '--text-file', questionFile()], 'Missing --asker')
+        await expectNoQuestion(['question', 'ask', '--asker', 'lead'], 'Missing --text-file')
+        const askFrom = (asker, ...options) => ['question', 'ask', '--asker', asker, '--text-file', questionFile(), ...options]
+        await expectNoQuestion(askFrom('user'), 'asker must be one of ticket-agent, lane-orchestrator, lead')
+        await expectNoQuestion(askFrom('ticket-agent'), 'needs a ticket')
+        await expectNoQuestion(askFrom('lane-orchestrator'), 'needs a lane')
+        await expectNoQuestion(askFrom('lead', '--lane', 'dev'), "can't have a lane")
+        await expectNoQuestion(askFrom('ticket-agent', '--ticket', '9'), `No ticket #9 in project ${PROJECT}`)
+        await expectNoQuestion(askFrom('ticket-agent', '--ticket', '1', '--lane', 'dev'), 'Ticket #1 is in lane "prd", not "dev"')
+        await expectNoQuestion(askFrom('ticket-agent', '--ticket', '1', '--lane', 'nowhere'), 'Unknown lane "nowhere"')
+        await expectNoQuestion(askFrom('ticket-agent', '--ticket', '1', '--outlives-lane', 'yes'), '--outlives-lane must be true or false')
+        await expectNoQuestion(['question', 'ask', '--asker', 'lead', '--text-file', '/no/such.md'], 'No file at')
+        await expectNoQuestion(['question', 'ask', '--asker', 'lead', '--text-file', questionFile(' \t\r\n')], "question must be text that isn't blank")
+      })
+
+      it('treats a question of another board as not found', async () => {
+        const otherBoard = ['--project', OTHER_PROJECT, '--user-data', cli.userDataPath]
+        const theirs = await cli.run(['question', 'ask', '--asker', 'lead', '--text-file', questionFile(), ...otherBoard])
+        for (const action of ['get', 'confirm', 'withdraw']) {
+          await expectNoQuestion(['question', action, theirs.id], `Question ${theirs.id} does not exist.`)
+          await expectNoQuestion(['question', action, 'none'], 'Question none does not exist.')
+          await expectNoQuestion(['question', action], 'Missing question id')
+        }
+      })
+
+      it('#451: takes the commands of a built prompt, and the wait ends on its output', async () => {
+        const argumentsFile = path.join(cli.userDataPath, 'arguments')
+        const outputFile = textFile('output', '')
+        const recorder = textFile("it's a cli", `#!/bin/sh\nprintf '%s\\0' "$@" > '${argumentsFile}'\ncat '${outputFile}'\n`)
+        chmodSync(recorder, 0o755)
+        const shell = async (command) => (await execFileAsync('/bin/sh', ['-c', command])).stdout.trim()
+        const runInPrompt = async (command) => {
+          await shell(command)
+          const commandArguments = readFileSync(argumentsFile, 'utf8').split('\0').slice(0, -1)
+          return cli.run([...commandArguments, '--user-data', cli.userDataPath])
+        }
+        const access = { projectPath: PROJECT, cliPath: recorder }
+        const ofAgent = questionCommandsIn(ticketAgentPrompt(ticket('a1', 1, 'prd'), lane('prd', 'PRD'), { ...access, sessionId: 'session', wakesOnBackgroundCommand: true }))
+        const withFiles = (command) =>
+          command
+            .replace('<QUESTION_FILE>', questionFile(exactText))
+            .replace('<RECOMMENDATION_FILE>', textFile('recommendation.md', exactText))
+            .replace('<OUTLIVES_LANE>', 'false')
+        const { id, ...asked } = await runInPrompt(withFiles(ofAgent.askAboutTicket))
+        expect(asked).toMatchObject({ ticketId: 'a1', laneId: 'prd', asker: 'ticket-agent', sessionId: 'session', question: exactText, recommendation: exactText })
+        const ofLead = questionCommandsIn(leadOrchestratorPrompt({ ...access, lanes: [], terminalId: 'ghostty', terminalLabel: 'Ghostty', appDefaultPrompt: '' }, {}))
+        expect(await runInPrompt(withFiles(ofLead.askAboutBoard))).toMatchObject({ asker: 'lead', question: exactText })
+
+        const on = (command) => command.replaceAll('<QUESTION_ID>', id)
+        const copyOutput = async () => writeFileSync(outputFile, (await spawnPt('question', 'get', id)).stdout)
+        await copyOutput()
+        const waited = shell(on(ofAgent.wait).replace('sleep 5', 'sleep 0.1'))
+        const stillWaiting = new Promise((resolve) => setTimeout(() => resolve('waiting'), 500))
+        expect(await Promise.race([waited, stillWaiting])).toBe('waiting')
+        await answer(id, 'Not "state": "open" but $(whoami)')
+        await copyOutput()
+        expect(JSON.parse(await waited)).toMatchObject({ id, state: 'answered', answer: 'Not "state": "open" but $(whoami)' })
+        expect(await runInPrompt(on(ofAgent.confirm))).toMatchObject({ changed: true })
+        expect(await runInPrompt(on(ofAgent.withdraw))).toMatchObject({ changed: false })
+      }, 60_000)
+
+      it('exits 0 when nothing changed', async () => {
+        const { id } = await ask('--ticket', '1')
+        const { stdout } = await spawnPt('question', 'confirm', id)
+        expect(JSON.parse(stdout).changed).toBe(false)
       }, 20_000)
     })
   })

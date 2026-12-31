@@ -28,7 +28,7 @@ const switchedTo = (state: Phase999State, workflowId: string): Phase999State => 
 describe('openOnDefaultWorkflow', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     mockEntityWrites()
   })
@@ -73,5 +73,17 @@ describe('openOnDefaultWorkflow', () => {
     await store.openAllOnDefaultWorkflow()
 
     expect(api.activateWorkflow).not.toHaveBeenCalled()
+  })
+
+  it('switches every other board to its default when the app starts', async () => {
+    const store = seedStore({ defaultWorkflowId: 'hotfix' })
+    const otherPath = '/code/other'
+    store.state.boards = { ...store.state.boards, [otherPath]: structuredClone(boardState({ defaultWorkflowId: 'hotfix' }).boards![PROJECT_PATH]) }
+    api.activateWorkflow.mockImplementation(async () => store.state)
+
+    store.markBoardOpened(PROJECT_PATH)
+    await store.openAllOnDefaultWorkflow()
+
+    expect(api.activateWorkflow.mock.calls).toEqual([[otherPath, 'hotfix']])
   })
 })

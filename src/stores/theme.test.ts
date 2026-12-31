@@ -41,13 +41,14 @@ const savedThemeIds = () => api.saveProjectState.mock.calls.map(([state]) => (st
 describe('useThemePersistence', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     cache.clear()
   })
 
   it('saves nothing before project state loads', async () => {
+    cache.set('phase999-theme', OTHER_THEME_ID)
     const { theme } = await boot({})
-    theme.setTheme(OTHER_THEME_ID)
+    theme.setTheme(DEFAULT_THEME_ID)
     await settle()
     expect(api.saveProjectState).not.toHaveBeenCalled()
   })

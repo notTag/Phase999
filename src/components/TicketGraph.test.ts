@@ -2,7 +2,7 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
-import { orchestratorPromptContext, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
+import type { SwimLane } from '@/shared/projectTypes'
 import TicketGraph from './TicketGraph.vue'
 
 const emptyBoard = { lanes: [], tickets: [] }
@@ -13,9 +13,7 @@ vi.mock('@/components/board/boardContext', () => ({
   useBoardContext: () => ({
     board: computed(() => emptyBoard),
     activeWorkflowLockedReason: lockedReason,
-    autoRunTerminal: () => ({ id: 'terminal', label: 'Terminal' }),
-    orchestratorContextFor: (terminal: { id: string; label: string }) =>
-      orchestratorPromptContext(emptyBoard as ProjectBoard, '/project', terminal, appDefaultPrompt, { databasePath: '/project.sqlite' })
+    appDefaultOrchestratorPromptFor: () => appDefaultPrompt
   })
 }))
 
@@ -87,7 +85,7 @@ describe('TicketGraph on a locked workflow', () => {
   it('removes an arrow only while unlocked', async () => {
     const graph = mountGraph()
     await removeArrowByKey(graph)
-    expect(graph.emitted('editLane')).toHaveLength(1)
+    expect(graph.emitted('editLane')).toStrictEqual([[lanes[0], { nextLaneId: undefined }]])
     graph.unmount()
 
     lockedReason.value = 'Dev is locked'
@@ -97,5 +95,61 @@ describe('TicketGraph on a locked workflow', () => {
     expect(lockedGraph.get('.graph-edge-delete').attributes()).toMatchObject({ disabled: '', title: 'Dev is locked' })
     expect(lockedGraph.get('.graph-add-lane').attributes('disabled')).toBeDefined()
     expect(lockedGraph.get('.graph-dot').attributes('title')).toBe('Dev is locked')
+  })
+})
+
+describe('TicketGraph pointer and keyboard edits', () => {
+  const build = laneWith({ nextLaneId: 'qa', graphPosition: { x: 100, y: 100 } })
+  const qa = laneWith({ id: 'qa', name: 'QA', graphPosition: { x: 400, y: 100 } })
+  const lanes = [build, qa]
+  const mountGraph = () =>
+    mount(TicketGraph, {
+      attachTo: document.body,
+      props: { projectName: 'Project', lanes, boardLanes: lanes, tickets: [], ticketOpen: false }
+    })
+  const firePointer = (type: string, clientX: number, clientY: number) =>
+    window.dispatchEvent(new PointerEvent(type, { clientX, clientY }))
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+  })
+
+  it('leaves the picked arrow alone when Delete is pressed in a text field', async () => {
+    const graph = mountGraph()
+    await graph.get('.graph-edge-hit').trigger('click')
+    const field = document.createElement('textarea')
+    document.body.append(field)
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
+    expect(graph.emitted('editLane')).toBeUndefined()
+    graph.unmount()
+  })
+
+  it.each([
+    ["another lane's dot", 'build', 'qa', [[build, { nextLaneId: 'qa' }]]],
+    ['its own dot', 'build', 'build', undefined],
+    ['empty canvas', 'build', undefined, undefined]
+  ])('sets the Next Lane by dragging a dot onto %s', async (_target, fromLaneId, toLaneId, edits) => {
+    const graph = mountGraph()
+    const dropTarget = toLaneId ? graph.get(`[data-dot-lane-id="${toLaneId}"]`).element : document.body
+    document.elementFromPoint = () => dropTarget
+    await graph.get(`.graph-dot-right[data-dot-lane-id="${fromLaneId}"]`).trigger('pointerdown', { button: 0 })
+    firePointer('pointerup', 400, 100)
+    expect(graph.emitted('editLane')).toEqual(edits)
+    graph.unmount()
+  })
+
+  it.each([
+    ['saves where a lane is dropped', [130, 145], [[build, { graphPosition: { x: 130, y: 145 } }]]],
+    ['keeps a dropped lane on the canvas', [-900, -900], [[build, { graphPosition: { x: 0, y: 29 } }]]],
+    ['treats a tiny move as a click', [102, 101], undefined]
+  ])('%s', async (_case, [clientX, clientY], edits) => {
+    document.elementFromPoint = () => null
+    const graph = mountGraph()
+    await graph.get('.graph-node').trigger('pointerdown', { button: 0, clientX: 100, clientY: 100 })
+    firePointer('pointermove', clientX, clientY)
+    firePointer('pointerup', clientX, clientY)
+    expect(graph.emitted('editLane')).toEqual(edits)
+    graph.unmount()
   })
 })

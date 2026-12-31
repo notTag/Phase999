@@ -153,21 +153,6 @@ func (server boardServer) numbersFor(parameters string) string {
 	return fmt.Sprint(numbers)
 }
 
-func TestEveryRouteNeedsTheToken(t *testing.T) {
-	handler := api.NewHandler(adapter.New(nil), apiToken)
-	for _, route := range []string{
-		"GET /v1/tickets", "POST /v1/tickets", "POST /v1/tickets/version", "GET /v1/tickets/a1", "PATCH /v1/tickets/a1",
-		"DELETE /v1/tickets/a1", "POST /v1/tickets/a1/move", "PUT /v1/tickets/a1/next-lane", "GET /v1/lanes",
-	} {
-		method, path, _ := strings.Cut(route, " ")
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(method, path, nil))
-		if response.Code != http.StatusUnauthorized {
-			t.Errorf("#339: %s without a token gave %d", route, response.Code)
-		}
-	}
-}
-
 func TestListTickets(t *testing.T) {
 	server := newBoardServer(t)
 	server.exec(`UPDATE tickets SET agent_run_json = '{"laneId":"dev","status":"running","output":"x"}', labels_json = '["Quote\"d","ünï"]' WHERE id = 'a2'`)

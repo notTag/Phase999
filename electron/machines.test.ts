@@ -94,7 +94,7 @@ describe('remote repo paths carried over from #167 lanes', () => {
 
   it('keeps both machines when two saves overlap (#341)', async () => {
     const settings = new Map<string, string>([[SETTING_REMOTE_REPO_PATHS, '{}']])
-    const afterOtherWork = () => new Promise((resolve) => setTimeout(resolve, 2))
+    const afterOtherWork = () => new Promise((resolve) => setImmediate(resolve))
     const store: SettingsStore = {
       readSetting: async (key) => {
         await afterOtherWork()

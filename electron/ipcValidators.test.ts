@@ -12,7 +12,7 @@ import {
   isTicketWorktreeRequest,
   patchRejection
 } from './ipcValidators.js'
-import { createSeedState, STORY_POINTS } from '../src/shared/projectTypes.js'
+import { createSeedState } from '../src/shared/projectTypes.js'
 import { cloneTicketOnBoard } from '../src/shared/board.js'
 import { boardWrites } from '../src/shared/boardWrites.js'
 
@@ -153,7 +153,7 @@ describe('nextLaneRules patches', () => {
 })
 
 describe('#438 storyPoints patches', () => {
-  it.each([...STORY_POINTS, null])('accepts %s', (storyPoints) => {
+  it.each([1, 2, 3, 5, 8, 13, null])('accepts %s', (storyPoints) => {
     expect(patchRejection(TICKET_PATCH_KEYS, { storyPoints })).toBeUndefined()
   })
 

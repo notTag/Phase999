@@ -12,16 +12,16 @@
 - Theme-dependent visuals checked in one theme or one size only (#307 icon garbled at small sizes, #322 → #327 row hover invisible in Theme+ and Gruvbox). Mitigation: #349, a contrast test over every theme for state tokens against the surfaces they sit on.
 - A name copied as text goes stale when the thing it names is renamed (#355: "In Dev Env" in saved lane prompts and prompt files; #327: nobody could tell which lane that was). Mitigation: name lanes with the prompt tokens plus the id. #368 covers the two agent prompts that still name the next lane as text.
 - A settings editor with its own copy of a value treats its own earlier save as an outside change (#356 review, also in the Lead Orchestrator and global rule editors). Overlapping saves bring back older text, and a failed save looks stored. Mitigation: #369, ignore updates while saves are pending, then sync to what is stored.
-- A window holding old state writes it back over newer data (#308: a window that has not refreshed writes to the wrong workflow; #348 and #361: a save put an agent's lane move back; #435 review: a stepper counted on from a number another window had changed). Mitigation: #361 stops internal reads from marking outside edits as seen, #313 refuses lane writes from a stale window.
+- A window holding old state writes it back over newer data (#308: a window that has not refreshed writes to the wrong workflow; #348 and #361: a save put an agent's lane move back; #435 review: a stepper counted on from a number another window had changed; #449 review: a save built before a restore would have trashed the ticket again). Mitigation: #361 stops internal reads from marking outside edits as seen, #313 refuses lane writes from a stale window.
 - Several writers share the main checkout (#352: the dev watcher restarted the app during a build; #353 review: a pull can change files during a build, and packages are not installed after a merge; #370: orchestrators' uncommitted notes blocked pulls and releases; #401: opening a lane's settings wrote empty prompt files that blocked a release). Mitigation: #375, build in a temporary worktree at the tagged commit. #370 moved orchestrator notes outside the repo. #401 writes a prompt file only when it has text, #424 adds `{{notes_folder}}` so the query log can move out of the repo too.
 - A save sends a whole object copied before an earlier save finished, so the later one undoes the earlier (#363 review: the window choice could erase a headless orchestrator record; same family as #356; #392 review: a check decided from the board as it was before the save queue ran, in three cases; #411 review: a second lane resize undid the first; #418 review: a checked ticket moved while the next one was checked; #425 review: a second quick Dismiss brought the first file back). Mitigation: for a check, copy the values it read into the conditional write and run checks one at a time, as `releaseFinishedWaits` does. For preferences, #377, build board preference saves from the current state inside the save queue.
 - An in-progress flag lives in one window's memory while the run it guards is saved for every window (#378 review: a second window could end runs still launching; #241: a headless run stays running when its window misses the result). Mitigation: save the state on the run, as #378 does with `launchedAt`. #381 covers the remaining launch and kill flags, #384 the resume flag (#372 review). The reverse also happens: the browser page kept showing "Waiting to start" after the server had dropped its queue (#403 review). The page now sends its waiting tickets again when it reconnects.
-- Code that relied on SQLite answering at once breaks when storage takes time (#341 review: saves before the first load, during a reload, after a lost answer and at quit). Mitigation: a new storage call needs a test with a slow, failed or lost answer, using the proxy in `electron/storage/apiStorage.api.test.ts`. No ticket needed: the pattern only exists on the API, and #341 fixed the known cases.
+- Code that relied on SQLite answering at once breaks when storage takes time (#341 review: saves before the first load, during a reload, after a lost answer and at quit; #450 review: a list read overtook a queued move; #449 review: a lost answer left the attachments of tickets deleted forever). Mitigation: a new storage call needs a test with a slow, failed or lost answer, using the proxy in `electron/storage/apiStorage.api.test.ts`. No ticket needed: the pattern only exists on the API, and #341 fixed the known cases.
 - A rule written again in Go drifts from the TypeScript one (#339 review: a blank append and a lane no longer on the board were refused; #338 review: rows SQLite accepts were refused; #340 review: `[] [...]` in stored lanes was read as an empty list). Mitigation: put each shared case in `scripts/ticket-cli-suite.mjs`, which runs against both CLIs. No ticket needed: CI runs it.
 - Killing a local `ssh` leaves the git command running on the machine (#383: the first fetch can overlap its retry; #389 review: a retry could accept a half-cloned repository). Mitigation: treat a cut-off remote command as still running. #408 clones into a temporary folder and renames it when done.
 - One action's message wipes another's, because the store has a single `error` and a single `notice` slot that every save and scan resets (#386 review: three cases). Mitigation: #399, keep an error until it is dismissed or the same action succeeds.
 - A lane hidden by the active workflow is missing from the board, so a lookup falls back to No status or an old copy (#396 review, both findings; #392 review: a wait in a hidden lane was cleared without starting its agent; #418 review: a start request was refused before the board had opened on its default workflow). Mitigation: #400, handle a hidden lane as its own case in the remaining lookups.
-- The same terminal tab is identified by different properties in different places (#275, #299, #378, #385 review: Ghostty tabs are listed by name but closed by title override). One place then calls a live tab gone. Mitigation: #387, one matching rule per terminal.
+- The same terminal tab is identified by different properties in different places (#275, #299, #378, #385 review: Ghostty tabs are listed by name but closed by title override; #442 review: a title that isn't listed means "unknown" outside Terminal, so a requested start never opens a missing orchestrator). One place then calls a live tab gone, or can't call a missing one gone. Mitigation: #387, one matching rule per terminal; #457 for the orchestrator.
 - A release rule trusts the tags in the local checkout, which can miss tags made on another machine (#391 review: the dialog said there was no tag; #390 review: a ticket got a later version than the one it shipped in). Mitigation: fetch the tags a check depends on first. Both are fixed; no ticket needed.
 - A check for "is it already running" looks at one way of starting only (#380 review: an orchestrator script could run in a tab and headless at once; the same gap exists for orchestrator agents). Full auto always opens a terminal, so a headless lane meets both. Mitigation: check the tab and the saved headless run together, as `isOrchestratorScriptRunning` does. #423 covers orchestrator agents.
 - A saved prompt holds a pasted copy of something the app generates, so an app fix does not reach it (#390: the ticket query; #355: lane names). Mitigation: use the prompt tokens (`{{ticket_state}}`, `{{database_path}}`, `{{project_path}}`). No ticket needed.
@@ -29,6 +29,47 @@
 - Auto Run refuses a busy lane without a word: `autoRunLane` returns `false` while the lane is launching, so every caller has to check first (#392 review: Run ended a wait without starting an agent; #403 review: ▶ Run took a ticket out of the start queue without starting it). Mitigation: #437, one refusal inside the launch that says why.
 - A run is told apart by a field that changes while it is still the same run, or read before its launch is saved (#410 review: `at` is rewritten when a run ends, and the run is saved before its tab opens). Mitigation: compare `startedAt` and `sessionId`, as `isSameRun` does, and wait for `launchedAt` before judging the tab. No ticket needed: #410 was the only new caller.
 - An argument added to one bridge is dropped by the other, and nothing complains: TypeScript accepts a function that takes fewer parameters, and store tests mock the API above both bridges (#436 review: the desktop app fetched origin for every queued ticket). Mitigation: `electron/preload.test.ts` compares the argument counts of both bridges. No ticket needed.
+- A held key acts on the control that focus lands on next (#425: a held Enter on Accept and Dismiss, #440 review: closing a lane's settings with a held Enter would have opened them again). Mitigation: `ignoreHeldKey` on any button that receives focus from code. #459 covers the Open Tab dialog's openers, which lack it.
+- A prompt asks for something the app or the agent's settings don't allow (#451 review: an hour of waiting in a run the app ends after 30 minutes, a look at every check for an orchestrator that never polls, a wait that ended with the process Resume replaces). Mitigation: build the sentence from the same constant or setting the app uses, as `HEADLESS_RUN_LIMIT_MINUTES` does, and test each combination. No ticket needed: the known cases are fixed.
+- Branches append to the end of the same log, and a merge folds their identical last lines into one, so an entry loses its last query and closing code fence (#448 review; 13 older blocks in `docs/dbQueryList.md` were never closed either). Mitigation: after merging `main`, check the end of the entry before yours. #424 lets the query log move out of the repo, which ends these merges. No new ticket needed.
+
+## #448 — README review finding (2026-12-31, never released)
+
+- Merging `main` cut the last query and the closing fence from #455's entry in `docs/dbQueryList.md`, so the next heading rendered as code. Fix: both lines are back.
+
+## #451 — Prompts for questions in the app review findings (2026-12-30, never released)
+
+- A headless agent was told to wait up to an hour, but the app ends its run after 30 minutes and records it as failed. Fix: two waits at most, and the prompt names the limit.
+- An orchestrator that a background command doesn't wake, with polling off, never looked for its answer. Fix: it waits inside its turn.
+- A confirm whose reply got lost made the agent ignore its own answer on the second try. Fix: the prompt says the first try worked.
+- A queued headless agent could start with the old lane's prompt if its ticket moved while undelivered answers were read. Fix: the lane is checked again after the read.
+- A resumed agent wasn't told that its wait had ended. Fix: the resume prompt says to run it again.
+- Vertical tab, form feed and U+0085 in an answer started a line outside the quote. Fix: they are quoted too.
+- Tests: `src/shared/questionPrompt.test.ts`, `src/stores/headlessStartQueue.test.ts`
+
+## #456 — Question stream test failed at random (2026-12-30, tests only)
+
+- `TestQuestionWritesReachOpenStreams` (#450) asked its first question before opening the stream. The server passes notifications on asynchronously, so a slow one reached the new stream as an extra event. No event was lost. Fix: the test opens the stream first and expects that event too.
+
+## #446 — Test audit review findings (2026-12-30, never released)
+
+- The new main process type check skipped itself and passed when run through a symlinked path, because it compared the unresolved entry path with its own. Fix: it resolves the real path first, like the other scripts.
+- The faster reset between API tests did not wait for a write still running on the server, so its rows could reach the next test, or the two could deadlock. Fix: it locks every table before deleting.
+- Tests: `electron/floatingPromises.test.ts` covers the rule. The symlinked run was checked by hand, and the lock was found by reading, not by a failing test.
+
+## #450 — Question storage review findings (2026-12-30, never released)
+
+- On the API, listing questions right after the app's own move could still show a question as open, because the read didn't wait for the queued move and the app ignores its own change events. Fix: `listQuestions` waits for earlier writes, like the other reads.
+- A question written with plain `sqlite3` and no id was accepted, and could then never be answered: SQLite allows NULL in a `TEXT PRIMARY KEY`. Fix: the id is `NOT NULL`.
+- Tests: `electron/storage/apiStorage.api.test.ts`, `electron/storage/questions.test.ts`
+
+## #442 — Start request prompt review findings (2026-12-30, never released)
+
+- An orchestrator could report a start that never came: a ticket that had left the lane drops off the list just like an accepted one. Fix: it reports a start only once the new run shows.
+- It checked the result once, after a minute, so a later refusal or an agent that died just after launch went unreported. Fix: it checks again after 5 and 15 minutes, and may ask once more for an agent that died within 3 minutes.
+- It kept using the lane's Full auto from when it opened, after the user had turned it off. Fix: it reads the lane's current setting.
+- Not fixed here: #457, a requested start opens no orchestrator in Ghostty, iTerm2 or Warp. #458, a Full auto ticket taken out of the start queue can be requested again.
+- Tests: `src/shared/orchestrator.test.ts`, `electron/storage/startRequests.test.ts`
 
 ## #418 — Start request review findings (2026-12-30, never released)
 
@@ -354,3 +395,21 @@
 - Cause: filling in a lane's default prompt paths also created the folder and both files. Adding a published workflow wrote both files into a separate folder even when a prompt was empty.
 - Fix: only the paths are saved. A separate folder gets only the prompts with text, and names chosen in the same write are reserved so two lanes never share one.
 - Tests: `electron/ipcHandlers.test.ts`
+
+## #440 — Lane prompt change marker review finding (2026-12-30, never released)
+
+- Closing a lane's settings with a held Enter would have opened them again: focus goes to that lane's ⚙ on close, and the next key repeat pressed it. Fix: ⚙ ignores a held key.
+- Tests: `src/components/board/lanePromptMarker.test.ts`
+
+## #402 — Questions view review findings (2026-12-30, never released)
+
+- Closing the view with Esc or a backdrop click while typing an answer left the count and the list out of date until the next outside change: the skipped reload was only made up for by a click or key press inside the view. Fix: it is also made up for when the view closes.
+- Reopen was offered for a question whose ticket was deleted, so its answer might never reach an agent. Fix: no Reopen without the ticket.
+- Go to tab could go missing for an orchestrator's question when an older tab lookup finished after a newer one. Fix: the older result is ignored.
+- Tests: `src/components/board/QuestionsModal.test.ts`
+
+## #449 — Ticket trash review findings (2026-12-31, never released)
+
+- A whole-state save built before a restore, but run after it, would have trashed the restored ticket again: the restore had already added it to the save baseline. Fix: a restore no longer changes the baseline.
+- With the API, when the answer to deleting forever was lost, the attachment folders stayed on disk and a retry could not remove them. Fix: the app sends the delete again and removes the folders of every id that has no ticket.
+- Tests: `electron/storage/trash.test.ts`, `electron/storage/apiStorage.api.test.ts`

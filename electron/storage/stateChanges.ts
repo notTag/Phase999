@@ -3,7 +3,7 @@ import {
   orderedIds,
   sameRow,
   UNASSIGNED_LANE_ID,
-  withoutLaneVisits,
+  withoutStoreOwnedFields,
   type Phase999State,
   type ProjectBoard,
   type ProjectRecord,
@@ -117,8 +117,8 @@ const laneChangesOf = (board: ProjectBoard, baselineBoard: ProjectBoard) => {
 }
 
 const ticketChangeOf = (ticket: Ticket, baselineTicket: Ticket | undefined) => {
-  const saved = withoutLaneVisits(ticket)
-  const editedFields = baselineTicket ? changedFields(saved, withoutLaneVisits(baselineTicket)) : saved
+  const saved = withoutStoreOwnedFields(ticket)
+  const editedFields = baselineTicket ? changedFields(saved, withoutStoreOwnedFields(baselineTicket)) : saved
   const changed = Object.keys(editedFields).filter((name) => name !== 'id')
   return { ticket: saved, changed }
 }

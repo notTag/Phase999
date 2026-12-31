@@ -1,12 +1,12 @@
 import type { ProjectRecord } from './projects.js'
-import { type SwimLane, type Ticket, withoutLaneVisits } from './tickets.js'
+import { type StoreOwnedTicketField, type SwimLane, type Ticket, withoutStoreOwnedFields } from './tickets.js'
 import { type ProjectBoard, createUnassignedLane, effectiveNextLaneId, UNASSIGNED_LANE_ID } from './board.js'
 
 // Per-entity patches cross IPC as JSON, which drops undefined keys, so an
 // explicit clear travels as null.
 export type Clearable<T> = { [K in keyof T]?: T[K] | null }
 
-export type TicketWritePatch = Clearable<Omit<Ticket, 'id' | 'number' | 'createdAt' | 'laneVisits'>>
+export type TicketWritePatch = Clearable<Omit<Ticket, 'id' | 'number' | 'createdAt' | StoreOwnedTicketField>>
 
 export type LaneWritePatch = Clearable<Omit<SwimLane, 'id'>>
 
@@ -18,7 +18,7 @@ export type BoardWrite =
   | { kind: 'lane:create'; lane: SwimLane }
   | { kind: 'lane:update'; laneId: string; patch: Partial<Omit<SwimLane, 'id'>> }
   | { kind: 'ticket:create'; ticket: Ticket }
-  | { kind: 'ticket:update'; id: string; patch: Partial<Omit<Ticket, 'id' | 'number' | 'createdAt' | 'laneVisits'>> }
+  | { kind: 'ticket:update'; id: string; patch: Partial<Omit<Ticket, 'id' | 'number' | 'createdAt' | StoreOwnedTicketField>> }
   | { kind: 'lane:reorder'; laneIds: string[] }
   | { kind: 'ticket:delete'; id: string }
   | { kind: 'lane:delete'; laneId: string }
@@ -87,11 +87,11 @@ export const boardWrites = (before: ProjectBoard, after: ProjectBoard): BoardWri
   for (const ticket of after.tickets) {
     const previous = beforeTicketById.get(ticket.id)
     if (!previous) {
-      ticketCreates.push({ kind: 'ticket:create', ticket: withoutLaneVisits(ticket) })
+      ticketCreates.push({ kind: 'ticket:create', ticket: withoutStoreOwnedFields(ticket) })
       continue
     }
     if (ticket === previous) continue
-    const savedFieldChanges = changedFields(withoutLaneVisits(ticket), withoutLaneVisits(previous))
+    const savedFieldChanges = changedFields(withoutStoreOwnedFields(ticket), withoutStoreOwnedFields(previous))
     const { id: _id, number: _number, createdAt: _createdAt, ...patch } = savedFieldChanges
     if (isEmptyPatch(patch)) continue
     ticketUpdates.push({ kind: 'ticket:update', id: ticket.id, patch: { ...patch, updatedAt: ticket.updatedAt } })

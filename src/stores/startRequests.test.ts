@@ -224,8 +224,8 @@ describe('#418 a refused request', () => {
     expect(reasonOf(1)).toBe('An agent is already running for #1 in In Development.')
   })
 
-  it('does not count a run whose agent is gone, or an unknown tab', async () => {
-    tabsAlive()
+  it.each(['gone', 'unknown'])('does not count a run from before the app started whose tab is %s', async (liveness) => {
+    api.terminalTabsAlive.mockImplementation(async (_terminal: string, titles: string[]) => titles.map(() => liveness))
     await request([requested(1, { agentRun: runIn('dev') })])
     expect(launchedNumbers()).toEqual([1])
   })
@@ -270,8 +270,8 @@ describe('#418 a request whose launch goes wrong', () => {
   it('saves why the machine cannot be used', async () => {
     await request([requested(1, { machine: 'pc' } as Partial<Ticket>)], { autoRunHost: 'pc' })
     expect(launchedNumbers()).toEqual([])
-    expect(reasonOf(1)).toBeTruthy()
-    expect(reasonOf(1)).toBe(stored(1).agentRun?.output)
+    expect(reasonOf(1)).toBe('Unknown machine: pc')
+    expect(stored(1).agentRun).toMatchObject({ status: 'failed', output: 'Unknown machine: pc' })
   })
 
   it('saves why the whole launch failed, and does not retry', async () => {

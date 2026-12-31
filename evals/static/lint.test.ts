@@ -37,6 +37,33 @@ describe('agent prompt lint', () => {
     ])
   })
 
+  it('finds SQL and leaves prose alone', () => {
+    const statements = [
+      'Run sqlite3 on it.',
+      'SELECT id FROM tickets',
+      "UPDATE tickets SET lane_id = 'x'",
+      'INSERT INTO tickets',
+      'DELETE FROM tickets'
+    ]
+    for (const statement of statements) expect(statement).toMatch(SQL_PATTERN)
+    for (const prose of ['Select a lane from the board.', 'Update the ticket and set its lane.']) expect(prose).not.toMatch(SQL_PATTERN)
+  })
+
+  it('finds real database paths and leaves other paths alone', () => {
+    const realPaths = [
+      'phase999.sqlite',
+      'project999.sqlite',
+      'project-tracker.sqlite',
+      '~/Library/Application Support/Phase999/',
+      '~/Library/Application Support/Project999/',
+      '~/Library/Application Support/Project Tracker/'
+    ]
+    for (const realPath of realPaths) expect(realPath).toMatch(REAL_DATABASE_PATH_PATTERN)
+    for (const otherPath of ['docs/phase999.md', '~/Library/Application Support/Other/']) {
+      expect(otherPath).not.toMatch(REAL_DATABASE_PATH_PATTERN)
+    }
+  })
+
   describe.each(promptFiles)('%s', (relativePath) => {
     const content = readFileSync(path.join(REPO_ROOT, relativePath), 'utf8')
 

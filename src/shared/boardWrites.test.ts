@@ -21,6 +21,11 @@ describe('boardWrites', () => {
     expect(boardWrites(board, structuredClone(board))).toEqual([])
   })
 
+  it('emits nothing when only the key order inside a field differs', () => {
+    const withRule = (rule: object) => ({ ...board, tickets: [{ ...baseTicket, nextLaneRules: [rule as { rule: string; laneId: string }] }] })
+    expect(boardWrites(withRule({ rule: 'is a bug', laneId: 'b' }), withRule({ laneId: 'b', rule: 'is a bug' }))).toEqual([])
+  })
+
   it('sends only the changed field of a ticket, plus its updatedAt', () => {
     const edited = { ...board, tickets: [{ ...baseTicket, title: 'T2' }] }
     expect(boardWrites(board, edited)).toStrictEqual([
