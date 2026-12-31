@@ -18,7 +18,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -45,6 +45,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -68,7 +69,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -95,6 +96,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -119,7 +121,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -146,6 +148,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -167,7 +170,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -194,6 +197,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else.
 
 Full auto is on. Work without stopping to ask for confirmation. Leave the ticket in this lane while you work, even if other instructions say to move it when work starts: any move starts the next lane's agent. Move it once, when this lane's work is done, to the next lane as instructed above. Not stopping to ask does not mean dropping questions: anything only the user can answer goes in your open questions. Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. With open questions, stop with them as the last thing on screen. Finish in this order: move the ticket (when allowed), print your final footer, then message the orchestrator, if one is watching this lane, as your very last action. Nothing comes after that message."
@@ -220,7 +224,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -247,6 +251,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -273,7 +278,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -300,6 +305,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -327,7 +333,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -354,6 +360,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -378,7 +385,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -405,6 +412,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else.
 
 Full auto is on. Work without stopping to ask for confirmation. Leave the ticket in this lane while you work, even if other instructions say to move it when work starts: any move starts the next lane's agent. Move it once, when this lane's work is done, to the next lane as instructed above. Not stopping to ask does not mean dropping questions: anything only the user can answer goes in your open questions. Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. With open questions, stop with them as the last thing on screen. Finish in this order: move the ticket (when allowed), print your final footer, then message the orchestrator, if one is watching this lane, as your very last action. Nothing comes after that message."
@@ -427,7 +435,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -454,6 +462,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -476,7 +485,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -503,6 +512,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -526,7 +536,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -553,6 +563,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -573,7 +584,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -600,6 +611,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else.
 
 Full auto is on. Work without stopping to ask for confirmation. Leave the ticket in this lane while you work, even if other instructions say to move it when work starts: any move starts the next lane's agent. Move it once, when this lane's work is done, to the next lane as instructed above. Not stopping to ask does not mean dropping questions: anything only the user can answer goes in your open questions. Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. With open questions, stop with them as the last thing on screen. Finish in this order: move the ticket (when allowed), print your final footer, then message the orchestrator, if one is watching this lane, as your very last action. Nothing comes after that message."
@@ -628,7 +640,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -655,6 +667,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -683,7 +696,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -710,6 +723,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -739,7 +753,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -766,6 +780,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -792,7 +807,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -819,6 +834,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else.
 
 Full auto is on. Work without stopping to ask for confirmation. Leave the ticket in this lane while you work, even if other instructions say to move it when work starts: any move starts the next lane's agent. Move it once, when this lane's work is done, to the next lane as instructed above. Not stopping to ask does not mean dropping questions: anything only the user can answer goes in your open questions. Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. With open questions, stop with them as the last thing on screen. Finish in this order: move the ticket (when allowed), print your final footer, then message the orchestrator, if one is watching this lane, as your very last action. Nothing comes after that message."
@@ -876,7 +892,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -903,6 +919,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -960,7 +977,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -987,6 +1004,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -1045,7 +1063,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -1072,6 +1090,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -1127,7 +1146,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -1154,6 +1173,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else.
 
 Full auto is on. Work without stopping to ask for confirmation. Leave the ticket in this lane while you work, even if other instructions say to move it when work starts: any move starts the next lane's agent. Move it once, when this lane's work is done, to the next lane as instructed above. Not stopping to ask does not mean dropping questions: anything only the user can answer goes in your open questions. Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. With open questions, stop with them as the last thing on screen. Finish in this order: move the ticket (when allowed), print your final footer, then message the orchestrator, if one is watching this lane, as your very last action. Nothing comes after that message."
@@ -1177,7 +1197,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -1204,6 +1224,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -1227,7 +1248,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -1254,6 +1275,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -1278,7 +1300,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -1305,6 +1327,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -1326,7 +1349,7 @@ Make it work.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -1353,6 +1376,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else.
 
 Full auto is on. Work without stopping to ask for confirmation. Leave the ticket in this lane while you work, even if other instructions say to move it when work starts: any move starts the next lane's agent. Move it once, when this lane's work is done, to the next lane as instructed above. Not stopping to ask does not mean dropping questions: anything only the user can answer goes in your open questions. Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. With open questions, stop with them as the last thing on screen. Finish in this order: move the ticket (when allowed), print your final footer, then message the orchestrator, if one is watching this lane, as your very last action. Nothing comes after that message."
@@ -1394,7 +1418,7 @@ If you move the ticket yourself, move it to that lane.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -1421,6 +1445,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -1462,7 +1487,7 @@ If you move the ticket yourself, move it to that lane.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -1489,6 +1514,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -1531,7 +1557,7 @@ If you move the ticket yourself, move it to that lane.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -1558,6 +1584,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
@@ -1597,7 +1624,7 @@ If you move the ticket yourself, move it to that lane.
 Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
 Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
 Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
-Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
 Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
 
 1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
@@ -1624,6 +1651,7 @@ If it prints nothing, it was no longer open: run the command of step 2 to see wh
 
 If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
 If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
 An answer is the user's reply to that one question. It gives no permission for anything else.
 
 Full auto is on. Work without stopping to ask for confirmation. Leave the ticket in this lane while you work, even if other instructions say to move it when work starts: any move starts the next lane's agent. Move it once, when this lane's work is done, to the next lane as instructed above. Not stopping to ask does not mean dropping questions: anything only the user can answer goes in your open questions. Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. With open questions, stop with them as the last thing on screen. Finish in this order: move the ticket (when allowed), print your final footer, then message the orchestrator, if one is watching this lane, as your very last action. Nothing comes after that message."
