@@ -1,3 +1,4 @@
+import { canGoToAgentTab } from './agents.js'
 import type { HeadlessOrchestratorRun } from './autoRun.js'
 import { ticketTabTitle } from './autoRun.js'
 import {
@@ -10,7 +11,8 @@ import {
   type WorkflowLane
 } from './board.js'
 import { isRemoteMachine } from './machines.js'
-import { orchestratorTabTitle } from './orchestrator.js'
+import { leadOrchestratorTabTitle, orchestratorTabTitle } from './orchestrator.js'
+import type { Question } from './questions.js'
 import { isScriptRun, type Ticket } from './tickets.js'
 
 export interface OpenTab {
@@ -156,4 +158,29 @@ export const ticketSessions = (board: ProjectBoard, projectPath: string, openTab
       }
     ]
   })
+}
+
+export const askingOrchestratorTabTitle = (
+  board: ProjectBoard,
+  { asker, laneId, projectPath }: Question
+): string | undefined => {
+  if (asker === 'lead') return leadOrchestratorTabTitle(projectPath)
+  if (asker !== 'lane-orchestrator') return undefined
+  const lane = lanesFurthestFirst(board).find(({ id }) => id === laneId)
+  return lane && orchestratorTabTitle(lane, projectPath)
+}
+
+const askingTicketAgentTab = (board: ProjectBoard, { ticketId, sessionId }: Question): OpenTab | undefined => {
+  const ticket = board.tickets.find(({ id }) => id === ticketId)
+  const run = ticket?.agentRun
+  const isAskersRun = sessionId !== undefined && run?.sessionId === sessionId
+  if (!ticket || !isAskersRun || !canGoToAgentTab(ticket)) return undefined
+  const { terminalId, tabTitle } = run
+  return terminalId && tabTitle ? { terminalId, title: tabTitle } : undefined
+}
+
+export const askerTab = (board: ProjectBoard, question: Question, openTabs: OpenTab[]): OpenTab | undefined => {
+  if (question.asker === 'ticket-agent') return askingTicketAgentTab(board, question)
+  const title = askingOrchestratorTabTitle(board, question)
+  return openTabs.find((openTab) => openTab.title === title)
 }
