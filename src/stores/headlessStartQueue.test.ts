@@ -87,7 +87,7 @@ const autoRunHeadless = async (store: Store, options: HeadlessOptions = {}) => {
   const lane = board.lanes.find(({ id }) => id === 'dev')!
   const entries = (tickets ?? board.tickets).map((ticket, index) => {
     const entry = buildHeadlessAutoRunEntry(ticket, lane, {}, useWorktrees)
-    const rebuiltFor = (current: Ticket) => buildHeadlessAutoRunEntry(current, lane, {}, useWorktrees, entry)
+    const rebuiltFor = async (current: Ticket) => buildHeadlessAutoRunEntry(current, lane, {}, useWorktrees, entry)
     return { ...entry, rebuiltFor, machine: index === 0 ? machine : undefined }
   })
   const launch = store.autoRunLaneHeadless(

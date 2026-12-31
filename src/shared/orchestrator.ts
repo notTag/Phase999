@@ -5,6 +5,7 @@ import { type Agent, type LaneMarkdownContext, type TicketTracker, agentShellCom
 import { DEFAULT_HOLD_LANE_ID } from './ticketWaits.js'
 import { plural } from './github.js'
 import { laneRunner } from './laneRunner.js'
+import { type AskingSession, questionSection } from './questionPrompt.js'
 import { RELEASE_LANE_ID } from './release.js'
 import { laneStartRefusal } from './startRequests.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
@@ -183,6 +184,7 @@ export interface OrchestratorPromptContext extends TicketTracker {
   ticketsRunScripts?: boolean
   variables?: BoardVariable[]
   launchedAt?: string
+  wakesOnBackgroundCommand?: boolean
 }
 
 const THIS_MAC = 'this Mac'
@@ -787,6 +789,16 @@ const startRequestSection = (context: OrchestratorPromptContext, lane: SwimLane)
   ].join('\n')
 }
 
+const orchestratorQuestionSection = (session: AskingSession, context: OrchestratorPromptContext): string => {
+  if (orchestratorIsRemote(context.placement)) return ''
+  return questionSection(session, context, context.wakesOnBackgroundCommand ? 'in-background' : 'at-each-check')
+}
+
+const contextForAgent = (context: OrchestratorPromptContext, { wakesOnBackgroundCommand }: Agent): OrchestratorPromptContext => ({
+  ...context,
+  wakesOnBackgroundCommand
+})
+
 export const orchestratorPrompt = (
   lane: SwimLane,
   entries: AutoRunLaunchEntry[],
@@ -799,7 +811,8 @@ export const orchestratorPrompt = (
   const prompt = [identity, filledPrompt].join('\n\n')
   const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts, context.variables)
   const promptWithFile = withAdditionalContext(prompt, filledOrchestratorFileContext)
-  const sections = [promptWithFile, ticketScriptsSection(context, lane), startQueueSection(context), startRequestSection(context, lane), filledStandingAnswersSection(context.standingAnswers, context.variables)]
+  const questions = orchestratorQuestionSection({ kind: 'lane-orchestrator', laneId: lane.id }, context)
+  const sections = [promptWithFile, ticketScriptsSection(context, lane), startQueueSection(context), startRequestSection(context, lane), questions, filledStandingAnswersSection(context.standingAnswers, context.variables)]
   return sections.filter(Boolean).join('\n\n')
 }
 
@@ -810,7 +823,7 @@ export const buildOrchestratorLaunch = (
   context: OrchestratorPromptContext,
   model?: string
 ): TerminalTab => {
-  const prompt = orchestratorPrompt(lane, entries, context)
+  const prompt = orchestratorPrompt(lane, entries, contextForAgent(context, agent))
   const title = orchestratorTabTitle(lane, context.projectPath)
   return { command: agentShellCommand(agent, prompt, { model, sessionName: title }), title }
 }
@@ -824,7 +837,7 @@ export const buildHeadlessOrchestratorLaunch = (
 ): HeadlessOrchestratorLaunch => ({
   agentId: choice.agent.id,
   model: choice.model,
-  prompt: orchestratorPrompt(lane, entries, context),
+  prompt: orchestratorPrompt(lane, entries, contextForAgent(context, choice.agent)),
   sessionName: orchestratorTabTitle(lane, context.projectPath),
   machine
 })
@@ -847,12 +860,17 @@ export const DEFAULT_LEAD_ORCHESTRATOR_PROMPT = [
 export const leadOrchestratorSavedPrompt = (board: Pick<ProjectBoard, 'leadOrchestratorPrompt'>): string =>
   nonBlankPrompt(board.leadOrchestratorPrompt) || DEFAULT_LEAD_ORCHESTRATOR_PROMPT
 
-const LEAD_SAFETY_RULES = [
+const LEAD_READ_ONLY_RULE = '- The ticket DB is read-only for you: never write it. Ask a lane orchestrator to act.'
+
+const LEAD_QUESTIONS_ONLY_RULE =
+  '- The ticket DB is read-only for you, except for the ask, confirm and withdraw commands under "Questions for the user": never write anything else to it. Ask a lane orchestrator to act.'
+
+const leadSafetyRules = (canAskQuestions: boolean): string => [
   'Rules from the app (these override the prompt above):',
   '- Never exit, and never close your own tab or session.',
   '- Never close any tab: the user may be typing in it. Ask its lane orchestrator instead.',
   '- Message only the sessions named in this context.',
-  '- The ticket DB is read-only for you: never write it. Ask a lane orchestrator to act.'
+  canAskQuestions ? LEAD_QUESTIONS_ONLY_RULE : LEAD_READ_ONLY_RULE
 ].join('\n')
 
 const HEADLESS_LEAD_NOTE =
@@ -944,7 +962,8 @@ export const leadOrchestratorPrompt = (context: OrchestratorPromptContext, board
   const poll = runsOnAnotherMachine ? { ...savedPoll, orchestratorPollActive: true } : savedPoll
   const pollStep = leadPollStep(poll)
   const standingAnswers = filledStandingAnswersSection(context.standingAnswers, variables)
-  const sections = [promptWithFile, leadBoardContext(context), pollStep, standingAnswers, LEAD_SAFETY_RULES]
+  const questions = orchestratorQuestionSection({ kind: 'lead' }, context)
+  const sections = [promptWithFile, leadBoardContext(context), pollStep, standingAnswers, questions, leadSafetyRules(questions !== '')]
   return sections.filter(Boolean).join('\n\n')
 }
 
@@ -953,7 +972,7 @@ export const buildLeadOrchestratorLaunch = (
   context: OrchestratorPromptContext,
   board: LeadOrchestratorBoard
 ): TerminalTab => {
-  const prompt = leadOrchestratorPrompt(context, board)
+  const prompt = leadOrchestratorPrompt(contextForAgent(context, choice.agent), board)
   const title = leadOrchestratorTabTitle(context.projectPath)
   return { command: agentShellCommand(choice.agent, prompt, { model: choice.model, sessionName: title }), title }
 }
@@ -966,7 +985,7 @@ export const buildHeadlessLeadOrchestratorLaunch = (
 ): HeadlessOrchestratorLaunch => ({
   agentId: choice.agent.id,
   model: choice.model,
-  prompt: leadOrchestratorPrompt(context, board),
+  prompt: leadOrchestratorPrompt(contextForAgent(context, choice.agent), board),
   sessionName: leadOrchestratorTabTitle(context.projectPath),
   machine
 })

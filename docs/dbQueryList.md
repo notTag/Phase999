@@ -11077,21 +11077,6 @@ SELECT path FROM projects WHERE path LIKE '%test-board%';
 SELECT id, name, substr(agent_prompt,1,60) FROM swim_lanes WHERE project_path='<scratch project>';
 ```
 
-## Ticket #451, Idea lane, 2026-12-30
-
-Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `cbaa7e98-3e26-49b8-bd74-ff05304d4063`. The lane move and the last check run after this entry was committed.
-```sql
-SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (402,417,418,442,450,451);
-SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
-SELECT description FROM tickets WHERE id='<ticket>';
-PRAGMA table_info(tickets);
-SELECT number, lane_id, waits_for_json, description FROM tickets WHERE project_path='<repo>' AND number IN (402,450);
-SELECT number, lane_id, branch_name, worktree_path, waits_for_json, machine, agent_run_json, labels_json, checklist_json FROM tickets WHERE id='<ticket>';
-.backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET description = replace(replace(description, '## Acceptance criteria\n', CAST(readfile('<scratchpad>/t451-findings.md') AS TEXT) || '## Acceptance criteria\n'), '## Open questions\n', '<branch and worktree>' || '## Open questions\n'), updated_at='<now>' WHERE id='<ticket>' AND description NOT LIKE '%## How it works today%' RETURNING number, typeof(description);
-SELECT description FROM tickets WHERE id='<ticket>';
-PRAGMA integrity_check;
-SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%question%' OR title LIKE '%answer%' OR description LIKE '%undelivered answer%');
 ## Ticket #452, Idea lane, 2026-12-30
 
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `de1abcfb-cf24-4ae5-bf85-353129bf7a5a`.
@@ -11108,17 +11093,6 @@ UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<
 PRAGMA integrity_check;
 ```
 
-## Ticket #451, Ticket Points lane, 2026-12-30
-
-Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `cbaa7e98-3e26-49b8-bd74-ff05304d4063`. The lane move and the last check run after this entry was committed.
-```sql
-SELECT * FROM tickets WHERE id='<ticket>';
-SELECT * FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
-SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
-SELECT position, id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
-SELECT number, lane_id, title, substr(description, instr(description, '## Estimate'), 900) FROM tickets WHERE project_path='<repo>' AND number IN (402,442,450) AND instr(description, '## Estimate') > 0;
-.backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET description = replace(replace(description, 'about 400,000, for', 'about 500,000, for'), '## Out of scope' || char(10), CAST(readfile('<scratchpad>/t451-check.md') AS TEXT) || '## Out of scope' || char(10)), updated_at='<now>' WHERE id='<ticket>' AND description NOT LIKE '%*Checked again in Ticket Points%' RETURNING number, typeof(description), substr(description, instr(description, '## Estimate'), 1700);
 ## Ticket #452, Ticket Points lane, 2026-12-30
 
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `de1abcfb-cf24-4ae5-bf85-353129bf7a5a`, `<lane>` = `8e949f73-f138-4fe9-a3a2-586eec8bc9e0`. The move runs after this entry was committed.
@@ -11314,27 +11288,6 @@ UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lan
 PRAGMA integrity_check;
 ```
 
-## Ticket #451, Product Requirements Document lane, 2026-12-30
-
-Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `cbaa7e98-3e26-49b8-bd74-ff05304d4063`. The statements from the backup on run after this entry was committed.
-```sql
-SELECT number, lane_id, title, id FROM tickets WHERE project_path='<repo>' AND number IN (402,417,418,442,450,451);
-SELECT description FROM tickets WHERE id='e337d0f7-8336-4f28-816b-b5a1cf0e4d85';
-SELECT description FROM tickets WHERE id='1f3d6a67-4ac1-4567-a3af-24a28ef3410f';
-.backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET description = replace(description, '## Design' || char(10), CAST(readfile('<scratchpad>/t451-prd.md') AS TEXT) || '## Design' || char(10)), move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND description NOT LIKE '%## PRD%' RETURNING number, typeof(description), move_to_lane_id, instr(description, '## PRD');
-PRAGMA integrity_check;
-SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-development';
-UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, move_to_lane_id;
-PRAGMA integrity_check;
-```
-Scratch database (deleted), to test the wait loop:
-```sql
-CREATE TABLE q(id TEXT, state TEXT, answer TEXT);
-INSERT INTO q VALUES('a','open',NULL);
-SELECT state FROM q WHERE id='a';
-UPDATE q SET state='answered';
-UPDATE q SET state='open';
 ## 2026-12-30 — ticket #446 Product Requirements Document lane (session 58b95e2f)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` and `<ticket>` as in the Idea lane entry above.
 ```sql
@@ -11674,4 +11627,63 @@ SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-dev';
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
+```
+
+
+## Ticket #451, Idea lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `cbaa7e98-3e26-49b8-bd74-ff05304d4063`. The lane move and the last check run after this entry was committed.
+```sql
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND number IN (402,417,418,442,450,451);
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT description FROM tickets WHERE id='<ticket>';
+PRAGMA table_info(tickets);
+SELECT number, lane_id, waits_for_json, description FROM tickets WHERE project_path='<repo>' AND number IN (402,450);
+SELECT number, lane_id, branch_name, worktree_path, waits_for_json, machine, agent_run_json, labels_json, checklist_json FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = replace(replace(description, '## Acceptance criteria\n', CAST(readfile('<scratchpad>/t451-findings.md') AS TEXT) || '## Acceptance criteria\n'), '## Open questions\n', '<branch and worktree>' || '## Open questions\n'), updated_at='<now>' WHERE id='<ticket>' AND description NOT LIKE '%## How it works today%' RETURNING number, typeof(description);
+SELECT description FROM tickets WHERE id='<ticket>';
+PRAGMA integrity_check;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%question%' OR title LIKE '%answer%' OR description LIKE '%undelivered answer%');
+UPDATE tickets SET lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at='<now>' WHERE id='<ticket>' AND lane_id='idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## Ticket #451, Ticket Points lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `cbaa7e98-3e26-49b8-bd74-ff05304d4063`. The lane move and the last check run after this entry was committed.
+```sql
+SELECT * FROM tickets WHERE id='<ticket>';
+SELECT * FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT position, id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, title, substr(description, instr(description, '## Estimate'), 900) FROM tickets WHERE project_path='<repo>' AND number IN (402,442,450) AND instr(description, '## Estimate') > 0;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = replace(replace(description, 'about 400,000, for', 'about 500,000, for'), '## Out of scope' || char(10), CAST(readfile('<scratchpad>/t451-check.md') AS TEXT) || '## Out of scope' || char(10)), updated_at='<now>' WHERE id='<ticket>' AND description NOT LIKE '%*Checked again in Ticket Points%' RETURNING number, typeof(description), substr(description, instr(description, '## Estimate'), 1700);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## Ticket #451, Product Requirements Document lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `cbaa7e98-3e26-49b8-bd74-ff05304d4063`. The statements from the backup on run after this entry was committed.
+```sql
+SELECT number, lane_id, title, id FROM tickets WHERE project_path='<repo>' AND number IN (402,417,418,442,450,451);
+SELECT description FROM tickets WHERE id='e337d0f7-8336-4f28-816b-b5a1cf0e4d85';
+SELECT description FROM tickets WHERE id='1f3d6a67-4ac1-4567-a3af-24a28ef3410f';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = replace(description, '## Design' || char(10), CAST(readfile('<scratchpad>/t451-prd.md') AS TEXT) || '## Design' || char(10)), move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND description NOT LIKE '%## PRD%' RETURNING number, typeof(description), move_to_lane_id, instr(description, '## PRD');
+PRAGMA integrity_check;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-development';
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id, move_to_lane_id;
+PRAGMA integrity_check;
+```
+Scratch database (deleted), to test the wait loop:
+```sql
+CREATE TABLE q(id TEXT, state TEXT, answer TEXT);
+INSERT INTO q VALUES('a','open',NULL);
+SELECT state FROM q WHERE id='a';
+UPDATE q SET state='answered';
+UPDATE q SET state='open';
 ```
