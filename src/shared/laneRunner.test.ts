@@ -40,6 +40,11 @@ describe('#380 laneLaunchPlan', () => {
     expect(laneLaunchPlan(lane(), 1)).toEqual({ tickets: 'agent', orchestrator: 'agent' })
     expect(scriptSectionsOf(laneLaunchPlan(lane(), 1))).toEqual([])
   })
+
+  it('names the sections that run a script', () => {
+    expect(scriptSectionsOf({ tickets: 'script', orchestrator: 'agent' })).toEqual(['agent'])
+    expect(scriptSectionsOf({ tickets: 'agent', orchestrator: 'script' })).toEqual(['orchestrator'])
+  })
 })
 
 describe('#380 agent work follows the choice', () => {
@@ -86,6 +91,15 @@ describe('#380 refused scripts', () => {
       /^In Dev: scripts run only on this Mac, and #42 is set to run on studio\./
     )
     expect(scriptMachineRefusal(lane(), orchestratorPlan, [ticket], machines)).toContain('the orchestrator is set to run on studio')
+  })
+
+  it.each([
+    ['on the ticket', ticket, lane({ autoRunHost: 'studio' })],
+    ['in lane settings', { ...ticket, machine: undefined }, lane({ autoRunHost: 'studio' })],
+    ['in Settings → Auto Run', { ...ticket, machine: undefined }, lane()]
+  ])('says to change the machine %s', (place, remoteTicket, scriptLane) => {
+    const plan = { tickets: 'script', orchestrator: 'none' } as const
+    expect(scriptMachineRefusal(scriptLane, plan, [remoteTicket], machines)).toContain(`Change its machine ${place}.`)
   })
 
   it('leaves remote agents alone', () => {
