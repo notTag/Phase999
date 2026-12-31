@@ -12292,3 +12292,18 @@ DELETE FROM user_settings WHERE key = 'theme';
 PRAGMA integrity_check;
 PRAGMA foreign_key_check;
 ```
+
+## 2026-12-31 — ticket #358, Idea lane (session ad1bf4cc)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = 63d74097-52ae-4d0f-b596-88515f34b823.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+.schema projects
+.schema trashed_tickets
+SELECT count(*) FROM projects WHERE archived=1;
+SELECT number,lane_id,title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%archiv%' OR title LIKE '%restore%' OR description LIKE '%archived project%');
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA busy_timeout=5000;
+UPDATE tickets SET description = CAST(readfile('<description file>') AS TEXT), lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id, typeof(description), length(description), branch_name, worktree_path;
+PRAGMA integrity_check;
+```
