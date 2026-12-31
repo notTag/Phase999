@@ -340,7 +340,7 @@ Lists what this board's agents asked, takes the user's answer and shows whether 
 - If someone else answered first, or the question ended meanwhile, the card says so and keeps the user's text with **Copy your text**. It stays under Open until the view closes, without counting. A failed save keeps the text too. A stored answer equal to the user's text counts as sent
 - Unsent text is kept per question until the app window closes
 - **Go to tab** (desktop only): a ticket agent's tab only while the ticket's latest run is the session that asked; a lane orchestrator's or the Lead's tab by its title, looked up when the view opens. A missing tab is reported on that question
-- **Reopen** puts a question that is over back under Open. It moves and starts nothing
+- **Reopen** puts a question that is over back under Open. It moves and starts nothing. Not offered once the ticket is deleted
 - The questions are read when a board opens, on outside changes, when the window gets focus, and after a ticket moved or was deleted in the app. While an answer is being typed the read waits, so the field never moves
 
 (`QuestionsModal.vue`, `QuestionCard.vue`, `useBoardQuestions.ts`, `src/stores/questions.ts`, `src/shared/questions.ts`, `src/shared/relativeAge.ts`, `askerTab` in `src/shared/openSessions.ts`)

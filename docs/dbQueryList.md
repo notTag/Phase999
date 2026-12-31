@@ -11604,3 +11604,27 @@ Live database. `<repo>` = the main checkout path, `<ticket>` = `1f3d6a67-4ac1-45
 ```sql
 SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=402;
 ```
+On test apps' copies and a throwaway Postgres 17 only, all deleted after. `<board>` = the throwaway board:
+```sql
+SELECT path FROM projects;
+SELECT id, name FROM swim_lanes WHERE project_path='<board>';
+INSERT INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position) VALUES … ;
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, agent_run_json) VALUES … ;
+INSERT INTO questions (id, project_path, ticket_id, ticket_number, lane_id, asker, session_id, question, recommendation, asked_at) VALUES … ;
+SELECT state, answer, delivered_at FROM questions WHERE id='<question>';
+SELECT group_concat(id||':'||state) FROM questions;
+UPDATE questions SET delivered_at='<now>' WHERE id='q1' AND state='answered' AND delivered_at IS NULL;
+UPDATE questions SET state='withdrawn', ended_at='<now>' WHERE id='<question>';
+UPDATE tickets SET lane_id='in-pr' WHERE id='t2';
+DELETE FROM tickets WHERE id='t4';
+DELETE FROM questions;
+INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<projects folder>' FROM users;
+```
+Last step of the lane, live database:
+```sql
+SELECT lane_id, agent_run_json, pull_request_url, move_to_lane_id FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-dev';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

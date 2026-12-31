@@ -26,6 +26,8 @@ const questions = useQuestionsStore()
 const nowMs = useLaneClock()
 
 const isOpen = computed(() => props.question.state === 'open')
+const isTicketDeleted = computed(() => props.question.ticketId !== undefined && props.ticketTitle === undefined)
+const canReopen = computed(() => props.question.state === 'over' && !isTicketDeleted.value)
 const isWaitingForAgent = computed(() => isUndelivered(props.question) && !props.isKeptInOpen)
 const draft = computed(() => questions.draftById[props.question.id] ?? '')
 const isSending = computed(() => Boolean(questions.sendingById[props.question.id]))
@@ -89,10 +91,10 @@ const goToTab = async () => {
 <template>
   <article class="question" tabindex="-1" :data-question-id="question.id">
     <div class="question-heading">
-      <button v-if="question.ticketId && ticketTitle !== undefined" type="button" class="question-ticket" @click="emit('openTicket', question.ticketId)">
+      <button v-if="question.ticketId && !isTicketDeleted" type="button" class="question-ticket" @click="emit('openTicket', question.ticketId)">
         #{{ question.ticketNumber }} {{ ticketTitle }}
       </button>
-      <span v-else class="question-ticket">{{ question.ticketId ? `#${question.ticketNumber} (deleted)` : 'Whole board' }}</span>
+      <span v-else class="question-ticket">{{ isTicketDeleted ? `#${question.ticketNumber} (deleted)` : 'Whole board' }}</span>
       <time class="question-age" :datetime="shownTime.at" :title="formatDateTime(shownTime.at)">{{ shownTime.prefix }}{{ relativeAge(shownTime.at, nowMs) }}</time>
       <span class="question-asker">{{ askedBy }}</span>
     </div>
@@ -120,14 +122,14 @@ const goToTab = async () => {
     <p v-if="missingTabNotice" class="field-error" role="alert">{{ missingTabNotice }}</p>
     <p v-if="copyResult && !copyResult.isCopied" class="field-error" role="alert">Couldn't copy. Select the text instead.</p>
 
-    <div v-if="isOpen || hasUnsentText || isWaitingForAgent || question.state === 'over'" class="question-footer">
+    <div v-if="isOpen || hasUnsentText || isWaitingForAgent || canReopen" class="question-footer">
       <p v-if="isOpen">A sent answer can't be changed. {{ SEND_SHORTCUT }} sends.</p>
       <button v-if="hasUnsentText" type="button" class="secondary" @click="copy(draft)">{{ isCopied(draft) ? 'Copied' : 'Copy your text' }}</button>
       <button v-if="isWaitingForAgent && question.answer !== undefined" type="button" class="secondary" @click="copy(question.answer)">
         {{ isCopied(question.answer) ? 'Copied' : 'Copy' }}
       </button>
       <button v-if="tab && (isOpen || isWaitingForAgent)" type="button" class="secondary" @click="goToTab">Go to tab</button>
-      <button v-if="question.state === 'over'" type="button" class="secondary" @click="emit('reopen')">Reopen</button>
+      <button v-if="canReopen" type="button" class="secondary" @click="emit('reopen')">Reopen</button>
       <button v-if="isOpen" type="button" class="secondary question-send" :aria-disabled="!canSend" @click="send">
         {{ isSending ? 'Sending…' : 'Send' }}
       </button>

@@ -182,6 +182,49 @@ describe('QuestionsModal (#402)', () => {
     expect((field('bb').element as HTMLTextAreaElement).value).toBe('Half a thou')
   })
 
+  it('catches up when the view closes while an answer is typed', async () => {
+    const questions = useQuestionsStore()
+    questions.shownProjectPath = PROJECT_PATH
+    await show()
+    await type('bb', 'Half a thou')
+    change('a', { state: 'withdrawn', endedAt: '2026-12-30T11:00:00.000Z' })
+    await questions.reloadShown()
+    expect(questions.questionsByProject[PROJECT_PATH][0].state).toBe('open')
+    modal.unmount()
+    await flushPromises()
+    expect(questions.questionsByProject[PROJECT_PATH][0].state).toBe('withdrawn')
+  })
+
+  it('does not offer to reopen a question whose ticket was deleted', async () => {
+    const over = { asker: 'ticket-agent', state: 'over', overReason: 'moved', endedAt: '2026-12-30T11:00:00.000Z' } as const
+    const [{ id: ticketId, number: ticketNumber }] = useProjectsStore().board(PROJECT_PATH).tickets
+    stored = [ask('a', { ...over, ticketId: 'gone', ticketNumber: 99 }), ask('bb', { ...over, ticketId, ticketNumber })]
+    await show()
+    const endedList = modal.get('.questions-ended')
+    ;(endedList.element as HTMLDetailsElement).open = true
+    await endedList.trigger('toggle')
+    expect(cardButton('a', 'Reopen')).toBeUndefined()
+    expect(cardButton('bb', 'Reopen')).toBeDefined()
+  })
+
+  it('keeps Go to tab when an older tab lookup finishes last', async () => {
+    vi.mocked(phase999Api.canFocusTerminalTab).mockReturnValue(true)
+    const laneId = useProjectsStore().board(PROJECT_PATH).lanes[0].id
+    const finishFirstLookup: (() => void)[] = []
+    vi.spyOn(phase999Api, 'terminalTabsAlive').mockImplementation(async (_terminalId, titles) => {
+      if (titles.length === 1) await new Promise<void>((resolve) => finishFirstLookup.push(resolve))
+      return titles.map(() => 'alive')
+    })
+    await show()
+    stored = [...stored, ask('dddd', { asker: 'lane-orchestrator', laneId })]
+    await useQuestionsStore().load(PROJECT_PATH)
+    await flushPromises()
+    expect(cardButton('dddd', 'Go to tab')).toBeDefined()
+    finishFirstLookup.forEach((finish) => finish())
+    await flushPromises()
+    expect(cardButton('dddd', 'Go to tab')).toBeDefined()
+  })
+
   it('keeps unsent text when the view closes', async () => {
     await show()
     await type('a', 'Later')

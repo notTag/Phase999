@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { phase999Api } from '@/services/phase999Api'
 import { askerTab, askingOrchestratorTabTitle, lanesFurthestFirst, type OpenTab } from '@/shared/openSessions'
 import type { Question } from '@/shared/projectTypes'
@@ -26,6 +26,7 @@ const closeButton = ref<HTMLButtonElement | null>(null)
 const statusLine = ref<HTMLElement | null>(null)
 const status = ref('Each answer goes to the agent that asked.')
 onMounted(() => closeButton.value?.focus())
+onUnmounted(() => store.catchUpOnSkippedReload())
 
 const questions = computed(() => store.questionsByProject[projectPath.value])
 const loadError = computed(() => store.loadErrorByProject[projectPath.value])
@@ -57,10 +58,12 @@ const orchestratorTitles = computed(() => {
 })
 watch(
   () => JSON.stringify(orchestratorTitles.value),
-  async () => {
+  async (_titles, _previousTitles, onCleanup) => {
     if (!canGoToTabs || orchestratorTitles.value.length === 0) return
+    let isOutdated = false
+    onCleanup(() => (isOutdated = true))
     const { openTabs } = await checkTabsAmong(orchestratorTitles.value)
-    openOrchestratorTabs.value = openTabs
+    if (!isOutdated) openOrchestratorTabs.value = openTabs
   },
   { immediate: true }
 )

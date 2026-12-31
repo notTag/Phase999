@@ -136,6 +136,10 @@ By the In Development agent, 2026-12-30:
 - **Unsent text shows wherever its question ends up after closing the view**: under Ended, or under Not delivered yet when someone else answered
 - **A deleted ticket's question ends as "Over: #N was deleted"**, since #450 stores that reason
 
+By the Merge Request Review agent, 2026-12-30:
+- **Reopen isn't offered once the ticket is deleted.** No agent can start on it any more, so an answer could stay undelivered for good
+- **A reopened question stays open on the ticket's later moves**, as #450 decided. The review raised it again and it was left as it is
+
 ## Design
 Mock: `Design/t402-questions-view.html`, 10 frames on the app's real CSS. Attached to the ticket as "Design 1". Stitch timed out with no screen. The mock's two "NEW CSS" blocks go in `src/styles/modal.css` (after the `.open-tab` rules) and `src/styles/base.css`. Where this section differs from the rest of the PRD, this section wins.
 
