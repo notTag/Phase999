@@ -11897,7 +11897,9 @@ Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>
 ```sql
 SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=455;
 SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
-SELECT id, lane_id, agent_run_json, github_pr_url FROM tickets WHERE project_path='<repo>' AND number=455;
+PRAGMA table_info(tickets);
+SELECT pull_request_url FROM tickets WHERE project_path='<repo>' AND number=455;
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=455;
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
