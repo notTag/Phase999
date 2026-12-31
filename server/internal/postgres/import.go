@@ -43,6 +43,7 @@ var tableNamesParentsFirst = []string{
 	"users",
 	"projects",
 	"questions",
+	"trashed_tickets",
 	"project_members",
 	"swim_lanes",
 	"tickets",

@@ -290,6 +290,25 @@ export const describeTicketCli = (cliName, openCli) => {
       })
     })
 
+    describe('#449 the trash', () => {
+      const trashTicket = async (id, number) => {
+        const columns = 'id, project_path, number, title, lane_id, deleted_at, ticket_json, lane_visits_json'
+        await query(`INSERT INTO trashed_tickets (${columns}) VALUES ('${id}', '${PROJECT}', ${number}, 'Trashed', 'dev', 'd', '{}', '[]')`)
+      }
+
+      it('shows when a ticket was restored', async () => {
+        expect(await pt('ticket', 'get', '2', '--fields', 'restoredAt')).toEqual({ restoredAt: null })
+        await query("UPDATE tickets SET restored_at = '2026-01-06T00:00:00.000Z' WHERE id = 'a2'")
+        expect(await pt('ticket', 'get', '2', '--fields', 'restoredAt')).toEqual({ restoredAt: '2026-01-06T00:00:00.000Z' })
+      })
+
+      it('finds no trashed ticket and gives its number to no new one', async () => {
+        await trashTicket('trashed', 7)
+        await expectRefusal(['ticket', 'get', '7'], 'No ticket #7')
+        expect((await pt('ticket', 'create', '--title', 'New')).number).toBe(8)
+      })
+    })
+
     describe('#392 ticket waits', () => {
       const waitOf = (number) => pt('ticket', 'get', number, '--fields', 'waitsFor,holdLaneId')
 

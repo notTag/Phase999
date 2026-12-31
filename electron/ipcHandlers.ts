@@ -900,12 +900,32 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const { id } = (payload ?? {}) as { id?: unknown }
       if (typeof id !== 'string') throw new Error('Invalid ticket delete payload.')
       await repository.deleteTicket(id)
-      // The row is already gone, so a cleanup failure must not report a failed delete.
-      try {
-        removeTicketImages(attachmentsRoot, id)
-      } catch (error) {
-        console.warn(`Could not remove attachments for ticket ${id}:`, error)
+    },
+
+    'trash:list': async (payload, { repository }) => {
+      const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
+      if (typeof projectPath !== 'string') throw new Error('Invalid trash list payload.')
+      return toPlainJson(await repository.listTrash(normalizePath(projectPath)))
+    },
+
+    'trash:restore': async (payload, { repository }) => {
+      const { projectPath, id } = (payload ?? {}) as { projectPath?: unknown; id?: unknown }
+      if (typeof projectPath !== 'string' || typeof id !== 'string') throw new Error('Invalid trash restore payload.')
+      return toPlainJson(await repository.restoreTicket(normalizePath(projectPath), id))
+    },
+
+    'trash:delete': async (payload, { repository }) => {
+      const { ids } = (payload ?? {}) as { ids?: unknown }
+      if (!isStringArray(ids)) throw new Error('Invalid trash delete payload.')
+      const deletedIds = await repository.deleteTrashedTickets(ids)
+      for (const id of deletedIds) {
+        try {
+          removeTicketImages(attachmentsRoot, id)
+        } catch (error) {
+          console.warn(`Could not remove attachments for ticket ${id}:`, error)
+        }
       }
+      return deletedIds
     },
 
     // Pasted, dropped or (on the web) browser-picked image data, which has bytes

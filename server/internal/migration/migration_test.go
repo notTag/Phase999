@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/notTag/Phase999/server/internal/adapter"
 	"github.com/notTag/Phase999/server/internal/postgres"
 	"github.com/notTag/Phase999/server/internal/testsupport"
 )
@@ -33,6 +35,15 @@ const boardRows = `
 	INSERT INTO lane_store VALUES ('entry', 'todo', '/p', 'Todo', '{}', '', '', 'a', 'a');
 	INSERT INTO lane_store_versions (rowid, id, entry_id, lane_json, published_by_project_path, published_at)
 	VALUES (3, 'z-first', 'entry', '{}', '/p', 'same'), (7, 'm-second', 'entry', '{}', '/p', 'same'), (9, 'a-third', 'entry', '{}', '/p', 'same')`
+
+const (
+	savedTicket = `'{"id":"trashed","project_path":"/p","number":7,"title":"Trashed ✓","lane_id":"todo","description":"","created_at":"c","lane_position":9007199254740993,"model":"","full_auto":0,"added_by_a_later_app":1}'`
+	savedVisits = `'[{"lane_id":"todo","entered_at":"e","left_at":null,"backfilled":1}]'`
+)
+
+func trashWith(ticketJSON, laneVisitsJSON string) string {
+	return "INSERT INTO trashed_tickets VALUES ('trashed', '/p', 7, 't', 'todo', 'Todo', 'd', " + ticketJSON + ", " + laneVisitsJSON + ")"
+}
 
 type fixture struct {
 	source      *sql.DB
@@ -106,7 +117,9 @@ func TestMigrationCopiesEverything(t *testing.T) {
 			('1', '/p', 'open', 1, 'todo', 'ticket-agent', 's', ' "q" $(x) ✓' || char(10), 'r', 1, 'open', NULL, NULL, 'a', NULL, NULL, NULL),
 			('2', '/p', 'open', 1, 'todo', 'lead', NULL, 'q', NULL, 0, 'answered', ' yes ', NULL, 'a', 'b', 'c', NULL),
 			('3', '/p', 'gone', 9, 'todo', 'ticket-agent', NULL, 'q', NULL, 0, 'over', NULL, 'deleted', 'a', NULL, NULL, 'd'),
-			('4', '/p', NULL, NULL, 'todo', 'lane-orchestrator', NULL, 'q', NULL, 0, 'withdrawn', NULL, NULL, 'a', NULL, NULL, 'd')`)
+			('4', '/p', NULL, NULL, 'todo', 'lane-orchestrator', NULL, 'q', NULL, 0, 'withdrawn', NULL, NULL, 'a', NULL, NULL, 'd');
+		UPDATE tickets SET restored_at = 'r' WHERE id = 'open';
+		INSERT INTO trashed_tickets VALUES ('trashed', '/p', 7, 'Trashed ✓', 'todo', 'Todo', 'd', `+savedTicket+`, `+savedVisits+`)`)
 	hashBefore := fileHash(t, fixture.sourcePath)
 	walHashBefore := fileHash(t, fixture.sourcePath+"-wal")
 
@@ -142,7 +155,9 @@ func TestMigrationCopiesEverything(t *testing.T) {
 				"3|gone|9|todo|ticket-agent|q|0|over|deleted|a|d",
 				"4|todo|lane-orchestrator|q|0|withdrawn|a|d",
 			}},
-		{"SELECT version::text FROM schema_meta", []string{"15"}},
+		{"SELECT concat_ws('|', id, project_path, number, title, lane_id, lane_name, deleted_at) FROM trashed_tickets", []string{"trashed|/p|7|Trashed ✓|todo|Todo|d"}},
+		{"SELECT id || '|' || restored_at FROM tickets WHERE restored_at IS NOT NULL", []string{"open|r"}},
+		{"SELECT version::text FROM schema_meta", []string{"16"}},
 		{"SELECT tgname::text FROM pg_trigger WHERE tgenabled <> 'O'", nil},
 	}
 	for _, expectation := range expectations {
@@ -164,6 +179,16 @@ func TestMigrationCopiesEverything(t *testing.T) {
 	if err := fixture.gateway.EnsureSchema(ctx); err != nil {
 		t.Errorf("#338: the server refuses the migrated database: %v", err)
 	}
+
+	project := adapter.Object{"project": json.RawMessage(`"/p"`)}
+	if _, err := adapter.New(fixture.gateway).RestoreTicket(ctx, "trashed", project); err != nil {
+		t.Fatalf("#449: %v", err)
+	}
+	restored := fixture.query(t, `SELECT concat_ws('|', number, title, tickets.lane_id, lane_position, entered_at, backfilled)
+		FROM tickets JOIN ticket_lane_visits ON ticket_id = tickets.id WHERE tickets.id = 'trashed'`)
+	if !slices.Equal(restored, []string{"7|Trashed ✓|todo|9007199254740993|e|1"}) {
+		t.Errorf("#449: the ticket restored after the migration is %q", restored)
+	}
 }
 
 func TestMigrationRefusesUnsoundSources(t *testing.T) {
@@ -174,13 +199,20 @@ func TestMigrationRefusesUnsoundSources(t *testing.T) {
 		messages   []string
 	}{
 		{"older version", "UPDATE schema_meta SET version = 14", []string{"[14]", openInApp}},
-		{"newer version", "UPDATE schema_meta SET version = 16", []string{"[16]", "server build that matches"}},
+		{"newer version", "UPDATE schema_meta SET version = 17", []string{"[17]", "server build that matches"}},
 		{"no version", "DROP TABLE schema_meta", []string{"no schema version"}},
 		{"orphaned lane visit", orphanVisit, []string{"ticket_lane_visits", openInApp}},
 		{"ticket of a deleted project", "PRAGMA foreign_keys = OFF; UPDATE tickets SET project_path = '/gone' WHERE id = 'open'", []string{`tickets row id="open"`, openInApp, deletesTheRow}},
 		{"unknown assignee", "PRAGMA foreign_keys = OFF; UPDATE tickets SET assignee_id = 'ghost' WHERE id = 'open'", []string{`tickets row id="open"`, "assignee_id", "does not repair"}},
 		{"old attachments folder", `UPDATE tickets SET images_json = '["/x/Project999/attachments/a.png"]' WHERE id = 'open'`, []string{`tickets ["open"]`, "attachments folder", openInApp, correctThePath}},
 		{"oldest attachments folder", `UPDATE tickets SET images_json = CAST('["/x/Project Tracker/attachments/a.png"]' AS BLOB) WHERE id = 'open'`, []string{"attachments folder"}},
+		{"#449 trashed ticket in an old attachments folder", trashWith(`'{"images_json":"[\"/x/Project999/attachments/a.png\"]"}'`, savedVisits), []string{`tickets ["trashed"]`, "attachments folder"}},
+		{"#449 trashed ticket that is not JSON", trashWith("'{broken'", savedVisits), []string{`trashed ticket "trashed"`, "tickets are not valid JSON"}},
+		{"#449 trashed ticket that is not a row", trashWith("'null'", savedVisits), []string{`trashed ticket "trashed"`, "tickets are not rows"}},
+		{"#449 trashed lane visits that are not JSON", trashWith(savedTicket, "'[{'"), []string{"ticket_lane_visits are not valid JSON"}},
+		{"#449 trashed lane visits that are not rows", trashWith(savedTicket, "'null'"), []string{"ticket_lane_visits are not rows"}},
+		{"#449 trashed ticket with a NUL character", trashWith(`'{"title":"a\u0000b"}'`, savedVisits), []string{"tickets.title", "NUL"}},
+		{"#449 trashed ticket with a fraction", trashWith(`'{"lane_position":1.5}'`, savedVisits), []string{"tickets.lane_position", "1.5"}},
 		{"unnumbered workflow", "UPDATE workflows SET display_number = NULL", []string{"display number", openInApp}},
 		{"unversioned store entry", "DELETE FROM lane_store_versions", []string{"lane store entries have no version", openInApp}},
 		{"unversioned workflow entry", "INSERT INTO workflow_store VALUES ('f', 'w', '/p', 'w', '[]', '{}', 'c', 'c')", []string{"workflow store entries have no version"}},

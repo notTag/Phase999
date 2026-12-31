@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { request as httpRequest, type ClientRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -216,6 +216,40 @@ describe('web server', () => {
       expect(await invoke('ticket:delete', { id: 't1' })).toBeUndefined()
       const state = (await invoke('project-state:get')) as Phase999State
       expect(state.boards?.[projectPath].tickets).toEqual([])
+    })
+  })
+
+  describe('#449 trash', () => {
+    const attach = async (ticketId: string) =>
+      (await invoke('ticket-images:save-bytes', {
+        ticketId,
+        bytes: Buffer.from('x').toString('base64'),
+        fileName: 'note.txt',
+        mimeType: 'text/plain'
+      })) as string
+
+    it('keeps attachments in the trash and removes them only with a ticket it deletes forever', async () => {
+      const ticketIds = ['t1', 't2', 't3']
+      const [firstFile, secondFile, thirdFile] = await Promise.all(ticketIds.map(attach))
+      for (const id of ticketIds) {
+        const ticket = { id, laneId: 'idea', title: id, description: '', createdAt: '2026-11-16T00:00:00.000Z' }
+        await invoke('ticket:create', { projectPath, ticket })
+        await invoke('ticket:delete', { id })
+      }
+      expect([firstFile, secondFile, thirdFile].map(existsSync)).toEqual([true, true, true])
+      expect(await invoke('trash:list', { projectPath })).toHaveLength(3)
+
+      expect(await invoke('trash:restore', { projectPath, id: 't1' })).toMatchObject({ ticket: { id: 't1', number: 1 } })
+      expect(await invoke('trash:restore', { projectPath, id: 't1' })).toBeNull()
+      expect(await invoke('trash:delete', { ids: ['t1', 't2', '../escape'] })).toEqual(['t2'])
+      expect([firstFile, secondFile, thirdFile].map(existsSync)).toEqual([true, false, true])
+      expect(await invoke('trash:list', { projectPath })).toMatchObject([{ id: 't3' }])
+    })
+
+    it('refuses malformed payloads', async () => {
+      await expect(invoke('trash:list', {})).rejects.toThrow('Invalid trash list payload')
+      await expect(invoke('trash:restore', { projectPath })).rejects.toThrow('Invalid trash restore payload')
+      await expect(invoke('trash:delete', { ids: 't1' })).rejects.toThrow('Invalid trash delete payload')
     })
   })
 

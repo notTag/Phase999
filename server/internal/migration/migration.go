@@ -32,7 +32,7 @@ func migrate(ctx context.Context, snapshot *snapshot, countSource countSourceRow
 		if err != nil {
 			return err
 		}
-		if err := snapshot.requireSoundRows(ctx); err != nil {
+		if err := snapshot.requireSoundRows(ctx, target.Tables()); err != nil {
 			return err
 		}
 		if err := target.Prepare(ctx); err != nil {

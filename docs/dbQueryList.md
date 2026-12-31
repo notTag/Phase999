@@ -11942,3 +11942,46 @@ UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND 
 PRAGMA integrity_check;
 ```
 
+## Ticket #449, In Development lane, 2026-12-31
+
+App and server, added by this ticket (`?` = bound value; Postgres uses the same statements with `$n`):
+```sql
+SELECT * FROM tickets WHERE id = ?;
+SELECT * FROM ticket_lane_visits WHERE ticket_id = ? ORDER BY entered_at, id;
+SELECT lanes_json FROM workflows WHERE project_path = ?;
+SELECT id, name FROM swim_lanes WHERE project_path = ?;
+INSERT OR REPLACE INTO trashed_tickets (id, project_path, number, title, lane_id, lane_name, deleted_at, ticket_json, lane_visits_json) VALUES (…);
+DELETE FROM tickets WHERE id = ?;
+SELECT id, number, title, lane_id, lane_name, deleted_at FROM trashed_tickets WHERE project_path = ? ORDER BY deleted_at DESC, number DESC;
+SELECT * FROM trashed_tickets WHERE project_path = ? AND id = ?;
+SELECT 1 FROM trashed_tickets WHERE id = ?;
+SELECT 1 FROM tickets WHERE project_path = ? AND number = ?;
+SELECT 1 FROM trashed_tickets WHERE project_path = ? AND number = ?;
+SELECT COALESCE(MAX(number), 0) + 1 AS next FROM (SELECT number FROM tickets WHERE project_path = ? UNION ALL SELECT number FROM trashed_tickets WHERE project_path = ?);
+PRAGMA table_info(tickets);
+PRAGMA table_info(ticket_lane_visits);
+INSERT INTO tickets (<saved columns>) VALUES (…);
+DELETE FROM ticket_lane_visits WHERE ticket_id = ?;
+INSERT INTO ticket_lane_visits (<saved columns>) VALUES (…);
+UPDATE tickets SET lane_id = 'unassigned' WHERE id = ?;
+UPDATE tickets SET restored_at = (SELECT entered_at FROM ticket_lane_visits WHERE ticket_id = tickets.id AND left_at IS NULL) WHERE id = ?;
+UPDATE tickets SET closed_at = ? WHERE id = ?;
+UPDATE questions SET ticket_number = ? WHERE ticket_id = ?;
+DELETE FROM trashed_tickets WHERE id = ?;
+UPDATE trashed_tickets SET ticket_json = json_set(ticket_json, '$.images_json', replace(ticket_json ->> '$.images_json', ?, ?)) WHERE CASE WHEN json_valid(ticket_json) THEN instr(ticket_json ->> '$.images_json', ?) > 0 END;
+```
+Server only:
+```sql
+SELECT id, project_path FROM trashed_tickets WHERE id = ANY($1) ORDER BY id FOR UPDATE;
+SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1;
+SELECT CAST(id AS TEXT), CAST(ticket_json AS TEXT), CAST(lane_visits_json AS TEXT) FROM trashed_tickets ORDER BY id;
+```
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `a663790b-6792-4243-92cd-1de3a2058dad`. The copy was upgraded, and every ticket in it trashed and restored, in the scratchpad. All but the first run after this entry was committed.
+```sql
+.backup '<scratchpad>/live/phase999.sqlite'
+SELECT id, lane_id, title FROM tickets WHERE project_path='<repo>' AND number=449;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

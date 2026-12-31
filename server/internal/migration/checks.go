@@ -123,7 +123,7 @@ func columnNames(tables []postgres.Table, tableName string) []string {
 	return nil
 }
 
-func (snapshot *snapshot) requireSoundRows(ctx context.Context) error {
+func (snapshot *snapshot) requireSoundRows(ctx context.Context, tables []postgres.Table) error {
 	problems, err := snapshot.foreignKeyProblems(ctx)
 	if err != nil {
 		return err
@@ -138,9 +138,13 @@ func (snapshot *snapshot) requireSoundRows(ctx context.Context) error {
 		}
 	}
 	ticketsInOldFolders, err := snapshot.strings(ctx, `
-		SELECT CAST(id AS TEXT) FROM tickets
-		WHERE instr(CAST(images_json AS TEXT), '/Project999/attachments/') > 0
-		   OR instr(CAST(images_json AS TEXT), '/Project Tracker/attachments/') > 0
+		SELECT id FROM (
+			SELECT CAST(id AS TEXT) AS id, CAST(images_json AS TEXT) AS images FROM tickets
+			UNION ALL
+			SELECT CAST(id AS TEXT), CASE WHEN json_valid(CAST(ticket_json AS TEXT)) THEN CAST(ticket_json AS TEXT) ->> '$.images_json' END
+			FROM trashed_tickets
+		)
+		WHERE instr(images, '/Project999/attachments/') > 0 OR instr(images, '/Project Tracker/attachments/') > 0
 		ORDER BY id`)
 	if err != nil {
 		return err
@@ -148,6 +152,11 @@ func (snapshot *snapshot) requireSoundRows(ctx context.Context) error {
 	if len(ticketsInOldFolders) > 0 {
 		problems = append(problems, fmt.Sprintf("tickets %q point at an old attachments folder. %s %s", ticketsInOldFolders, openInApp, correctThePath))
 	}
+	unrestorableTickets, err := snapshot.unrestorableTickets(ctx, tables)
+	if err != nil {
+		return err
+	}
+	problems = append(problems, unrestorableTickets...)
 	localUsers, err := snapshot.count(ctx, "SELECT count(*) FROM users WHERE CAST(id AS TEXT) = ?", postgres.LocalUserID)
 	if err != nil {
 		return err

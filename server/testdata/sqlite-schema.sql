@@ -126,7 +126,20 @@ CREATE TABLE tickets (
   story_points INTEGER,
   start_request_json TEXT,
   start_refusal_json TEXT,
+  restored_at TEXT,
   UNIQUE (project_path, number)
+);
+
+CREATE TABLE trashed_tickets (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_path TEXT NOT NULL REFERENCES projects(path) ON DELETE CASCADE,
+  number INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  lane_id TEXT NOT NULL,
+  lane_name TEXT,
+  deleted_at TEXT NOT NULL,
+  ticket_json TEXT NOT NULL,
+  lane_visits_json TEXT NOT NULL
 );
 
 CREATE TABLE project_paths (
@@ -250,6 +263,8 @@ CREATE INDEX questions_by_ticket ON questions (ticket_id);
 
 CREATE INDEX lane_store_versions_by_entry ON lane_store_versions (entry_id, published_at);
 
+CREATE INDEX trashed_tickets_by_board ON trashed_tickets (project_path, deleted_at);
+
 CREATE INDEX tickets_by_board ON tickets (project_path, lane_id);
 
 CREATE INDEX tickets_by_assignee ON tickets (assignee_id);
@@ -333,4 +348,4 @@ BEGIN
   WHERE project_path = NEW.project_path AND lane_id = NEW.id;
 END;
 
-INSERT INTO schema_meta (version) VALUES (15);
+INSERT INTO schema_meta (version) VALUES (16);

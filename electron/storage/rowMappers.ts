@@ -145,7 +145,8 @@ export const ticketFromRow = (row: Row): Ticket => ({
   storyPoints: isStoryPoints(row.story_points) ? row.story_points : undefined,
   startRequest: startRequestFromJson(row.start_request_json),
   startRefusal: startRefusalFromJson(row.start_refusal_json),
-  nextLaneRules: nextLaneRulesFromJson(row.next_lane_rules_json)
+  nextLaneRules: nextLaneRulesFromJson(row.next_lane_rules_json),
+  restoredAt: asText(row.restored_at)
 })
 
 export const questionFromRow = (row: Row): Question => ({

@@ -57,6 +57,7 @@ var ticketFields = []field{
 	{"startRefusal", startRefusalColumn, startRefusal},
 	{"nextLaneRules", "next_lane_rules_json", rules},
 	{"storyPoints", "story_points", storyPoints},
+	{"restoredAt", "restored_at", optionalText},
 	{"laneVisits", LaneVisitsColumn, laneVisits},
 }
 
@@ -98,7 +99,9 @@ var laneFields = []field{
 	{"nextLaneRules", "next_lane_rules_json", rules},
 }
 
-var readOnlyTicketFields = []string{"id", "number", "createdAt", "laneVisits"}
+var storeOwnedTicketFields = []string{"laneVisits", "restoredAt"}
+
+var readOnlyTicketFields = append([]string{"id", "number", "createdAt"}, storeOwnedTicketFields...)
 
 var LaneFieldNames = namesOf(laneFields)
 

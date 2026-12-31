@@ -2,7 +2,7 @@
 // edit by any member is immediately what every other member sees. Users attach
 // to that shared data two ways — membership (who can see a project) and
 // assignment (who is working a ticket) — never by owning a private copy.
-export const SCHEMA_VERSION = 15
+export const SCHEMA_VERSION = 16
 // First version with closing lanes; opening an older file seeds and backfills them once.
 export const CLOSING_LANES_SCHEMA_VERSION = 5
 export const CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 7
@@ -149,7 +149,20 @@ CREATE TABLE IF NOT EXISTS tickets (
   story_points INTEGER,
   start_request_json TEXT,
   start_refusal_json TEXT,
+  restored_at TEXT,
   UNIQUE (project_path, number)
+);
+
+CREATE TABLE IF NOT EXISTS trashed_tickets (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_path TEXT NOT NULL REFERENCES projects(path) ON DELETE CASCADE,
+  number INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  lane_id TEXT NOT NULL,
+  lane_name TEXT,
+  deleted_at TEXT NOT NULL,
+  ticket_json TEXT NOT NULL,
+  lane_visits_json TEXT NOT NULL
 );
 
 -- Classification of a project, shared like the project itself.
@@ -281,6 +294,7 @@ CREATE INDEX IF NOT EXISTS questions_by_board ON questions (project_path, asked_
 CREATE INDEX IF NOT EXISTS questions_by_ticket ON questions (ticket_id);
 
 CREATE INDEX IF NOT EXISTS lane_store_versions_by_entry ON lane_store_versions (entry_id, published_at);
+CREATE INDEX IF NOT EXISTS trashed_tickets_by_board ON trashed_tickets (project_path, deleted_at);
 CREATE INDEX IF NOT EXISTS tickets_by_board ON tickets (project_path, lane_id);
 CREATE INDEX IF NOT EXISTS tickets_by_assignee ON tickets (assignee_id);
 CREATE INDEX IF NOT EXISTS tickets_by_external_id ON tickets (external_id);
@@ -346,6 +360,7 @@ export const ADDED_COLUMNS = [
   { table: 'tickets', column: 'story_points', definition: 'INTEGER' },
   { table: 'tickets', column: 'start_request_json', definition: 'TEXT' },
   { table: 'tickets', column: 'start_refusal_json', definition: 'TEXT' },
+  { table: 'tickets', column: 'restored_at', definition: 'TEXT' },
   // NULL until the board's first workflow swap or create materializes "Default".
   { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' },
   { table: 'projects', column: 'default_workflow_id', definition: 'TEXT' },

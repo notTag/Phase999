@@ -166,6 +166,15 @@ func (transaction *transaction) LockQuestion(ctx context.Context, id string) (ad
 	return row, err
 }
 
+func (transaction *transaction) LockTrashedTickets(ctx context.Context, ids []string) ([]adapter.Row, error) {
+	rows, err := queryRows(ctx, transaction.tx,
+		"SELECT id, project_path FROM trashed_tickets WHERE id = ANY($1) ORDER BY id FOR UPDATE", ids)
+	for _, row := range rows {
+		transaction.changedProjects[row["project_path"].(string)] = true
+	}
+	return rows, err
+}
+
 func (transaction *transaction) LockTickets(ctx context.Context, projectPath string, numbers []int64) ([]adapter.Row, error) {
 	transaction.changedProjects[projectPath] = true
 	return queryRows(ctx, transaction.tx,
@@ -179,7 +188,10 @@ func (transaction *transaction) LockLane(ctx context.Context, projectPath, laneI
 
 func (transaction *transaction) NextTicketNumber(ctx context.Context, projectPath string) (int64, error) {
 	row, err := queryRow(ctx, transaction.tx,
-		"SELECT COALESCE(MAX(number), 0) + 1 AS next FROM tickets WHERE project_path = $1", projectPath)
+		`SELECT COALESCE(MAX(number), 0) + 1 AS next FROM (
+			SELECT number FROM tickets WHERE project_path = $1
+			UNION ALL SELECT number FROM trashed_tickets WHERE project_path = $1
+		) AS numbers`, projectPath)
 	if err != nil {
 		return 0, err
 	}

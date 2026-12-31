@@ -58,6 +58,7 @@ One transaction, in this order. The order was tried on a throwaway SQLite databa
 - **`closed_at`** when the lane is kept: the saved value, made to fit the lane as it is now, like `replaceLiveLanes` does. Live closing lane: the saved value, else `updated_at`, else `created_at`. Live lane that doesn't close: null. Lane not live: the saved value
 - **`updated_at`** stays as it was
 - **Assignee** with no `users` row: add one, as other ticket writes do
+- **Questions** (#450): the delete marks the ticket's open ones over, and a restore leaves them as they are. A new number is written to their `ticket_number` too
 - Any failure leaves the ticket in the trash, unchanged
 
 **Result**
@@ -108,17 +109,17 @@ A ticket whose lane was already gone at the delete returns to No status without 
 | `POST /v1/trash/{id}/restore` with `{"project": "…"}` | The result, or 404 when it isn't in that trash. The app turns 404 into `null` |
 | `POST /v1/trash/delete` with `{"ids": […]}` | `{"deletedIds": […]}` |
 
-- Restore locks the project like `CreateTicket` does, for the number, and the trash row, so two restores can't both win
-- Add `trashed_tickets` to `tablesOfOneProject` in `transactions.go`, or every delete tells all windows that everything changed
+- Restore runs like the other board changes (`changeBoard`): it locks the project and waits for every other writer, so two restores can't both win and no lane can go meanwhile
+- Add `trashed_tickets` and `ticket_lane_visits` to `tablesOfOneProject` in `transactions.go`, or every delete tells all windows that everything changed
 - Read numbers in `ticket_json` without going through a float
 
 ### 9. Schema and migration
-- Version 14 to 15, or the next free number if #450 merges first. Whichever merges second keeps the other's table, columns and upgrade step
+- Version 15 to 16: #450 merged first and took 15. Its table, triggers and upgrade step stay
 - SQLite: `SCHEMA_VERSION`, the new table, `restored_at` in `CREATE TABLE` and `ADDED_COLUMNS`
-- Postgres: `schema.sql`, `CurrentSchemaVersion`, and a step in `upgradeFromVersion`. A version 12 database has to run every step
+- Postgres: `trash.sql`, run by `createSchema` and by the upgrade step like `questions.sql`, and `CurrentSchemaVersion`. A version 12 database has to run every step
 - `trashed_tickets` goes into `tableNamesParentsFirst` in `import.go`, after `projects`
 - `requireSoundRows` checks trashed tickets for old attachment folders, reading `images_json` out of `ticket_json`
-- The migration refuses a trashed ticket Postgres could never restore, and names it: `ticket_json` or `lane_visits_json` that isn't valid JSON, or text with a NUL character. The column checks see only escaped text there
+- The migration refuses a trashed ticket Postgres could never restore, and names it: `ticket_json` or `lane_visits_json` that isn't valid JSON, text with a NUL character, or a value its column can't hold, such as a fraction in a whole number. The column checks see only escaped text there
 - Fixtures in `server/testdata/`, and the version numbers written into `migration_test.go` and `schema_test.go`
 
 ### 10. Docs
@@ -143,12 +144,16 @@ On both stores unless it says otherwise.
 - [ ] SQLite boards and Postgres databases from version 12 on upgrade and keep their data
 - [ ] Moving a SQLite board to the API keeps the trash, and a ticket trashed before the move can be restored after it
 - [ ] A trashed ticket is in no state read, API ticket list, metric or ticket CLI result
+- [ ] A ticket with questions keeps them through the trash, also when its number changes
 - [ ] Typecheck and tests pass
 
 ## Covers #357's list
 "Needed from #449" in #357's PRD, all four included: `restoredAt` set in the same transaction (3, 6), start request and refusal dropped (3), the No status visit starts at `restoredAt` (3), and the lane's name at the delete (1, 7).
 
 ## For #357
+- Calls, through `phase999Api` on both stores: `listTrash(projectPath)`, `restoreTicket(projectPath, id)`, `deleteTrashedTickets(ids)`. Types `TrashedTicket` and `RestoredTicket` are in `src/shared/trash.ts`
+- `goneLaneName` and `previousNumber` are left out of the result when they don't apply
+- A ticket's open questions are over (`deleted`) from the delete on, and stay over after a restore. The user can reopen them in the Questions view
 - After a restore, put the returned ticket in the store right away (`adoptTicketWrite`). The baseline already has it, so a whole-state save without it would trash it again
 - "Only in another workflow" isn't in the result: the returned ticket's lane is then not among the board's live lanes
 
@@ -171,3 +176,14 @@ On both stores unless it says otherwise.
 - `closed_at` follows the lane as it is now: the app already keeps that rule for tickets on the board, and the metrics count by it
 - No CLI commands for the trash: nothing asks for them yet
 - Design not needed: nothing is shown in the app
+
+By the In Development agent, 2026-12-31:
+- `listTrash` of an unknown board is an error on both stores, like `listQuestions`: a wrong path can't look like an empty trash
+- Trashing a ticket whose id is already in the trash replaces the older copy. Only outside SQL can cause it, and the delete would otherwise fail for good
+- The server filters a restored row by the table's real columns (`InsertSaved`), as the app does with `PRAGMA table_info`: a column added later needs no change here
+- The order of the ids that deleting forever returns isn't fixed
+
+## Checked
+2026-12-31, In Development, on SQLite and Postgres 17.12:
+- `electron/storage/trash.test.ts` runs the same cases on both stores
+- A copy of the live SQLite database went from version 15 to 16 with every table's rows kept. All 688 tickets were then trashed and restored: no column differed except `restored_at`, and all 2,100 lane visits were back

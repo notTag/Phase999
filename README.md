@@ -472,6 +472,7 @@ Projects, swim lanes and tickets are stored as shared rows, so every member sees
 | `lane_store` | published single lanes shared by every board (#146, #206): the lane without file paths or machine settings, plus its prompt markdown; board lanes link to an entry through `swim_lanes.store_entry_id` |
 | `lane_store_versions` | append-only history of every Publish / Republish / Restore of a `lane_store` entry; the newest row is the current version |
 | `tickets` | `assignee_id` is nullable and `ON DELETE SET NULL`, so removing a user releases their tickets rather than deleting the work |
+| `trashed_tickets` | deleted tickets, kept until deleted forever: the whole `tickets` row in `ticket_json` and its lane visits in `lane_visits_json` |
 | `project_paths` | hidden / third-party classification, shared like the project |
 | `user_paths` | scan directories specific to each machine, never shared |
 | `user_settings` | individual settings for each user |

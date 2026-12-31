@@ -420,7 +420,8 @@ describe('cloning a ticket', () => {
     images: ['/attachments/b/x.png'],
     laneVisits: [{ laneId: 'prd', enteredAt: '2026-01-01T00:00:00.000Z' }],
     startRequest: { id: 'request', laneId: 'prd' },
-    startRefusal: { id: 'earlier', laneId: 'prd', reason: 'No branch' }
+    startRefusal: { id: 'earlier', laneId: 'prd', reason: 'No branch' },
+    restoredAt: '2026-01-04T00:00:00.000Z'
   }
   const boardWithOriginal = (): ProjectBoard => ({ ...boardWithTickets(), tickets: [boardWithTickets().tickets[0], original] })
   const cloneOf = (board: ProjectBoard) => board.tickets.find((ticket) => ticket.id === 'clone')
@@ -462,7 +463,8 @@ describe('cloning a ticket', () => {
       'readyLaneId',
       'laneVisits',
       'startRequest',
-      'startRefusal'
+      'startRefusal',
+      'restoredAt'
     ] as const
     for (const field of resetFields) expect(clone?.[field]).toBeUndefined()
   })

@@ -11,6 +11,7 @@ const API_TESTS = [
   'electron/ipcHandlers.test.ts',
   'electron/lanePromptFolder.test.ts',
   'electron/storage/storage.test.ts',
+  'electron/storage/trash.test.ts',
   'electron/web/server.test.ts',
   ...API_ONLY_TESTS
 ]
