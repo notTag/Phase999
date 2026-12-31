@@ -12292,3 +12292,18 @@ DELETE FROM user_settings WHERE key = 'theme';
 PRAGMA integrity_check;
 PRAGMA foreign_key_check;
 ```
+
+## 2026-12-31 — ticket #359, Idea lane (session b590937c)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = ba5e0863-6935-4b22-971b-6f65654bd56a.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, title, substr(description, 1, 1500) FROM tickets WHERE project_path = '<repo>' AND (number IN (241, 249) OR title LIKE '%stop%' OR title LIKE '%cancel%' OR title LIKE '%background%');
+SELECT number, lane_id, title, closed_at, version FROM tickets WHERE project_path = '<repo>' AND number IN (281, 385, 378, 249, 427);
+SELECT json_extract(agent_run_json, '$.agentId') a, json_extract(agent_run_json, '$.mode') m, json_extract(agent_run_json, '$.sessionId') IS NOT NULL s, count(*) FROM tickets WHERE agent_run_json IS NOT NULL GROUP BY 1, 2, 3;
+SELECT labels_json, count(*) FROM tickets WHERE project_path = '<repo>' AND labels_json NOT IN ('', '[]') GROUP BY 1 ORDER BY 2 DESC LIMIT 8;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<description file>') AS TEXT), labels_json = '["feature","agents"]', updated_at = '<now>' WHERE id = '<ticket>' RETURNING number, lane_id, labels_json, typeof(description), length(description), branch_name, worktree_path;
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
