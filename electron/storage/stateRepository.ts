@@ -893,12 +893,10 @@ export class StateRepository {
   }
 
   restoreTicket(projectPath: string, id: string): RestoredTicket | null {
-    const restored = this.transaction(() => {
+    return this.transaction(() => {
       const [trashedRow] = this.select('SELECT * FROM trashed_tickets WHERE project_path = ? AND id = ?', [projectPath, id])
       return trashedRow ? this.restoreTrashedRow(projectPath, trashedRow) : null
     })
-    if (restored) this.patchBaseline((baseline) => withStoredTicket(baseline, projectPath, restored.ticket))
-    return restored
   }
 
   deleteTrashedTickets(ids: string[]): string[] {

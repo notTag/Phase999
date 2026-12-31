@@ -268,6 +268,18 @@ describe('#449 the ticket trash', () => {
     expect(await ticketRow('ticket-a')).toMatchObject({ restored_at: winner.ticket.restoredAt })
   })
 
+  it('keeps a restored ticket when a save from before the restore follows it', async () => {
+    const { repository, ticketRow, trashedIds } = await openBoard()
+    await repository.deleteTicket('ticket-a')
+    const stateBeforeRestore = await repository.getState()
+    const restoring = repository.restoreTicket(projectPath, 'ticket-a')
+    const saved = await repository.saveState(stateBeforeRestore)
+    await restoring
+    expect(await ticketRow('ticket-a')).toBeDefined()
+    expect(await trashedIds()).toEqual([])
+    expect(saved.boards![projectPath].tickets.map(({ id }) => id)).toContain('ticket-a')
+  })
+
   it('leaves the ticket in the trash when a restore fails', async () => {
     const { repository, sql, ticketRow, trashedIds } = await openBoard()
     await repository.deleteTicket('ticket-a')

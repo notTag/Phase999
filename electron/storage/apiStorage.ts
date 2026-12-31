@@ -228,20 +228,30 @@ export class ApiStorage implements StateStorage {
     return this.write(async () => {
       const restorePath = pathOf('trash', id, 'restore')
       const restoring = this.client.send<RestoredTicket>('POST', restorePath, { body: { project: projectPath } })
-      const restored = await restoring.catch((error: unknown) => {
+      return restoring.catch((error: unknown) => {
         if (isMissing(error)) return null
         throw error
       })
-      if (restored) this.patchBaseline((baseline) => withStoredTicket(baseline, projectPath, restored.ticket))
-      return restored
     })
   }
 
   deleteTrashedTickets(ids: string[]) {
     return this.write(async () => {
-      const { deletedIds } = await this.client.send<{ deletedIds: string[] }>('POST', '/v1/trash/delete', { body: { ids } })
-      return deletedIds
+      const deleteForever = () => this.client.send<{ deletedIds: string[] }>('POST', '/v1/trash/delete', { body: { ids } })
+      try {
+        const { deletedIds } = await deleteForever()
+        return deletedIds
+      } catch (error) {
+        if (!mayHaveSaved(error)) throw error
+        await deleteForever()
+        return this.idsWithoutTicket(ids)
+      }
     })
+  }
+
+  private async idsWithoutTicket(ids: string[]) {
+    const tickets = await Promise.all(ids.map((id) => this.client.getOrUndefined<Ticket>(pathOf('tickets', id))))
+    return ids.filter((_id, index) => tickets[index] === undefined)
   }
 
   async listQuestions(projectPath: string) {

@@ -12136,3 +12136,23 @@ SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## Ticket #449, Merge Request Review lane, 2026-12-31
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `a663790b-6792-4243-92cd-1de3a2058dad`. The ownership re-check, the backup and the update run after this entry was committed.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=449;
+SELECT typeof(description), typeof(title), typeof(images_json), typeof(agent_run_json), count(*) FROM tickets GROUP BY 1,2,3,4;
+PRAGMA user_version;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Test app copy (`bun run test-app --ticket 449`), deleted afterwards. One ticket was trashed, restored and deleted forever through the app's bridge:
+```sql
+SELECT version FROM schema_meta;
+SELECT count(*) FROM tickets;
+SELECT count(*) FROM trashed_tickets;
+PRAGMA integrity_check;
+PRAGMA foreign_key_check;
+```

@@ -97,7 +97,8 @@ A ticket whose lane was already gone at the delete returns to No status without 
 	- `listTrash(projectPath)`: `{ id, number, title, laneId, laneName, deletedAt }[]`, newest first. A null lane name reads as "No status"
 	- `restoreTicket(projectPath, id)`
 	- `deleteTrashedTickets(ids)`
-- Restore patches the baseline with `withStoredTicket`, as `createTicket` does
+- Restore leaves the baseline alone: a save built before the restore would otherwise trash the ticket again
+- When the answer to deleting forever is lost, the app sends the delete again and returns the ids that have no ticket, so their attachment folders are still removed
 - IPC `trash:list`, `trash:restore` and `trash:delete`, with their payloads checked, through every bridge file the ticket names. They have to work in the web build too
 - `moveLegacyAttachmentPaths` also rewrites `images_json` inside `ticket_json`. Change only that value, not the whole text: a description may mention the old path
 
@@ -154,7 +155,7 @@ On both stores unless it says otherwise.
 - Calls, through `phase999Api` on both stores: `listTrash(projectPath)`, `restoreTicket(projectPath, id)`, `deleteTrashedTickets(ids)`. Types `TrashedTicket` and `RestoredTicket` are in `src/shared/trash.ts`
 - `goneLaneName` and `previousNumber` are left out of the result when they don't apply
 - A ticket's open questions are over (`deleted`) from the delete on, and stay over after a restore. The user can reopen them in the Questions view
-- After a restore, put the returned ticket in the store right away (`adoptTicketWrite`). The baseline already has it, so a whole-state save without it would trash it again
+- After a restore, put the returned ticket in the store right away (`adoptTicketWrite`). A whole-state save sent before that leaves the ticket on the board: the restore doesn't add it to the baseline, so the save can't take it for deleted
 - "Only in another workflow" isn't in the result: the returned ticket's lane is then not among the board's live lanes
 
 ## Known limits
