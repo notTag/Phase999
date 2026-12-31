@@ -136,6 +136,12 @@ describe('ticketSessions', () => {
     ])
   })
 
+  it('marks only a script run as a script', () => {
+    const tickets = [ticket(1, { agentRun: terminalRun('a', { runner: 'script' }) }), ticket(2, { agentRun: terminalRun('b') })]
+    const sessions = ticketSessions(boardWith({ tickets }), PATH, [openTab('a'), openTab('b')])
+    expect(sessions.map(({ ticketNumber, owner }) => [ticketNumber, 'runsScript' in owner])).toEqual([[2, false], [1, true]])
+  })
+
   it('limits the list to one lane by id, without repeating the lane name', () => {
     const lanes = [lane('one', 'Same'), lane('two', 'Same')]
     const tickets = [

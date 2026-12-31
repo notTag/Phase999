@@ -61,6 +61,7 @@ describe('prompts on the API (#342)', () => {
     const prompt = ticketAgentPrompt(ticket, lane(), { projectPath: PROJECT, lanes, cliPath: CLI, remoteHost: 'vps' })
     expect(prompt).not.toContain('Ticket tracker:')
     expect(prompt).not.toContain(CLI)
+    expect(prompt).not.toContain(shellQuote(CLI))
   })
 
   it.each([
@@ -86,7 +87,8 @@ describe('prompts on the API (#342)', () => {
     const prompt = orchestratorPrompt(lane({ id: 'in-dev' }), [], context())
     expect(prompt).toContain("--lane 'in-dev' --fields 'number,id,title,")
     expect(prompt).toContain('add only those whose pullRequestState is merged')
-    expect(prompt).toContain('merged tickets whose agent never ran here')
+    expect(prompt).toContain('This lane also lists merged tickets whose agent never ran here.')
+    expect(orchestratorPrompt(lane(), [], context())).not.toContain('This lane also lists merged tickets')
   })
 
   it('reads script results with the CLI', () => {
@@ -139,6 +141,10 @@ describe('prompts on the API (#342)', () => {
     expect(lanePrompt).toContain('Ticket agents can write to the ticket tracker: no')
     const leadPrompt = leadOrchestratorPrompt(context(remote), { leadOrchestratorPrompt: PROMPT_WITH_PATHS })
     expect(leadPrompt).toContain('Read <ticket DB not reachable from vps>')
-    for (const prompt of [lanePrompt, leadPrompt]) expect(prompt).not.toContain(CLI)
+    for (const prompt of [lanePrompt, leadPrompt]) {
+      expect(prompt).not.toContain(NOTICE)
+      expect(prompt).not.toContain(CLI)
+      expect(prompt).not.toContain(shellQuote(CLI))
+    }
   })
 })

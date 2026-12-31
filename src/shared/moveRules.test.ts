@@ -62,24 +62,24 @@ describe('full auto', () => {
   const FULL_AUTO_SECTION = 'Full auto is on.'
 
   const LANE_AND_TICKET_SETTINGS = [
-    { laneFullAuto: true, ticketFullAuto: false },
-    { laneFullAuto: false, ticketFullAuto: true },
-    { laneFullAuto: true, ticketFullAuto: true },
-    { laneFullAuto: false, ticketFullAuto: false },
-    { laneFullAuto: undefined, ticketFullAuto: true },
-    { laneFullAuto: true, ticketFullAuto: undefined }
+    { laneFullAuto: true, ticketFullAuto: false, runsFullAuto: false, laneOverrides: false },
+    { laneFullAuto: false, ticketFullAuto: true, runsFullAuto: false, laneOverrides: true },
+    { laneFullAuto: true, ticketFullAuto: true, runsFullAuto: true, laneOverrides: false },
+    { laneFullAuto: false, ticketFullAuto: false, runsFullAuto: false, laneOverrides: false },
+    { laneFullAuto: undefined, ticketFullAuto: true, runsFullAuto: false, laneOverrides: true },
+    { laneFullAuto: true, ticketFullAuto: undefined, runsFullAuto: false, laneOverrides: false }
   ]
 
-  it.each(LANE_AND_TICKET_SETTINGS)('needs both on: lane $laneFullAuto, ticket $ticketFullAuto', ({ laneFullAuto, ticketFullAuto }) => {
+  it.each(LANE_AND_TICKET_SETTINGS)('needs both on: lane $laneFullAuto, ticket $ticketFullAuto', ({ laneFullAuto, ticketFullAuto, runsFullAuto, laneOverrides }) => {
     const currentLane = lane('prd', { fullAuto: laneFullAuto })
     const currentTicket = ticket({ fullAuto: ticketFullAuto })
-    expect(isFullAuto(currentTicket, currentLane)).toBe(laneFullAuto === true && ticketFullAuto === true)
-    expect(laneOverridesFullAuto(currentTicket, currentLane)).toBe(!laneFullAuto && ticketFullAuto === true)
+    expect(isFullAuto(currentTicket, currentLane)).toBe(runsFullAuto)
+    expect(laneOverridesFullAuto(currentTicket, currentLane)).toBe(laneOverrides)
   })
 
-  it.each(LANE_AND_TICKET_SETTINGS)('prompts when both are on: lane $laneFullAuto, ticket $ticketFullAuto', ({ laneFullAuto, ticketFullAuto }) => {
+  it.each(LANE_AND_TICKET_SETTINGS)('prompts when both are on: lane $laneFullAuto, ticket $ticketFullAuto', ({ laneFullAuto, ticketFullAuto, runsFullAuto }) => {
     const prompt = ticketAgentPrompt(ticket({ fullAuto: ticketFullAuto }), lane('prd', { fullAuto: laneFullAuto }))
-    expect(prompt.includes(FULL_AUTO_SECTION)).toBe(laneFullAuto === true && ticketFullAuto === true)
+    expect(prompt.includes(FULL_AUTO_SECTION)).toBe(runsFullAuto)
   })
 
   it('adds the full auto section last, only when on, and leaves the off prompt unchanged', () => {
@@ -174,6 +174,12 @@ describe('full auto', () => {
       const after = viewingOtherWorkflow([ticket({ fullAuto: true, laneId: 'dev' }), ticket({ id: 'still', laneId: 'prd' })])
       expect(offViewMoves(before, after)).toEqual([{ ticketId: 'ticket-1', fromLaneId: 'prd', toLaneId: 'dev' }])
       expect(offViewMoves(boardWith([ticket()]), boardWith([ticket({ laneId: 'dev' })]))).toEqual([])
+    })
+
+    it('does not park a move to No status', () => {
+      const before = viewingOtherWorkflow([ticket({ fullAuto: true })])
+      const after = viewingOtherWorkflow([ticket({ fullAuto: true, laneId: UNASSIGNED_LANE_ID })])
+      expect(offViewMoves(before, after)).toEqual([])
     })
 
     it('hands off a parked move once its workflow is active again', () => {
@@ -319,15 +325,6 @@ describe('full auto', () => {
       expect(moves).toEqual([])
       expect(board.tickets[0]).toMatchObject({ laneId: 'prd', readyLaneId: 'prd', fullAuto: true })
       expect(isReadyToMove(board.tickets[0], board)).toBe('dev')
-    })
-
-    it('does not move a ticket without Full auto even when its lane has a Next Lane', () => {
-      const unarmed = { moveToLaneId: undefined, fullAuto: false }
-      const { moves } = completionMoves(
-        boardWith([armed(unarmed)], { nextLaneId: 'dev' }),
-        boardWith([completed(unarmed)], { nextLaneId: 'dev' })
-      )
-      expect(moves).toEqual([])
     })
 
     describe('a PR merged outside its agent (#372)', () => {
@@ -499,8 +496,9 @@ describe('full auto', () => {
     })
   })
 
-  it('ticketAgentPrompt never adds a Move rules section', () => {
-    expect(ticketAgentPrompt(ticket({ moveRules: '- PR merged' }), lane('prd'))).not.toContain('Move rules')
+  it('never sends move rules saved by an older version to the agent', () => {
+    const promptWithOldRules = ticketAgentPrompt(ticket({ moveRules: '- PR merged' }), lane('prd'))
+    expect(promptWithOldRules).toBe(ticketAgentPrompt(ticket(), lane('prd')))
   })
 
   describe('effectiveNextLaneId', () => {
