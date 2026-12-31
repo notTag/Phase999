@@ -11873,3 +11873,21 @@ UPDATE tickets SET move_to_lane_id = 'in-development', updated_at = strftime('%Y
 UPDATE tickets SET lane_id = 'in-development', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #448 In Development lane (session 042413a1)
+Same database and placeholders as the Idea lane entry above.
+```sql
+SELECT id,lane_id,pull_request_url,move_to_lane_id FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr>', pull_request_state='open', description=rtrim(description, char(10)) || CAST(readfile('<scratchpad>/t448-dev.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id, typeof(description);
+PRAGMA integrity_check;
+```
+Scratch databases for the fresh clone check and the screenshot (made-up data, deleted afterwards):
+```sql
+SELECT id, name FROM users; SELECT path FROM projects; SELECT count(*) FROM swim_lanes; SELECT kind, path FROM user_paths; SELECT key, substr(value,1,80) FROM user_settings;
+DELETE FROM projects;
+INSERT INTO projects (...) VALUES (...); INSERT INTO project_members VALUES (...); INSERT INTO swim_lanes (...) VALUES (...); INSERT INTO tickets (...) VALUES (...);
+UPDATE ticket_lane_visits SET entered_at='<time>' WHERE ticket_id='<demo ticket>';
+PRAGMA integrity_check;
+```
