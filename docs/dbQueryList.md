@@ -11881,7 +11881,8 @@ Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>
 SELECT id, agent_file_path, agent_prompt FROM swim_lanes WHERE project_path='<repo>' AND id IN ('in-dev','in-development','prd');
 SELECT lane_id, updated_at FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr-url>', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+SELECT lane_id, updated_at, instr(description, '<last decision line>')>0 FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', description=replace(description, '<last decision line>', '<last decision line and a new one>'), updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id, typeof(description);
 PRAGMA integrity_check;
 ```
 The evals also read the live board (`swim_lanes` prompts, stray-row count on `tickets`):
