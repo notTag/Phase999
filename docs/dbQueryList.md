@@ -12306,3 +12306,21 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9' AND lane_id = 'idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #463, Ticket Points lane (session c185731f)
+```sql
+PRAGMA table_info(tickets);
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, story_points, lane_id, title FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL ORDER BY number DESC LIMIT 25;
+SELECT number, substr(description, <around 'token'>, 700) FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL AND description LIKE '%estimate%token%' ORDER BY number DESC LIMIT 4;
+SELECT lane_id, story_points, updated_at, full_auto, length(description) FROM tickets WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9';
+SELECT number, lane_id, story_points, substr(description, <around 'estimate'>, 900) FROM tickets WHERE project_path = '<repo>' AND number IN (403, 435, 436, 438, 357, 449, 410);
+SELECT number, title FROM tickets WHERE project_path = '<repo>' AND (<description mentions token estimates>) ORDER BY number DESC LIMIT 10;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9';
+SELECT updated_at FROM tickets WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9';
+UPDATE tickets SET description = CAST(readfile('<description file>') AS TEXT), story_points = 2, updated_at = '<now>' WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9' AND updated_at = '<updated_at read before>' RETURNING number, story_points, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
