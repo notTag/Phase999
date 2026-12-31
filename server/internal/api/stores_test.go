@@ -154,7 +154,7 @@ func TestLanesArePublishedAddedAndUpdated(t *testing.T) {
 	server.accepts("PATCH", "/v1/lanes/dev", `{"project":"/repo-a","name":"Moved"}`, &object{})
 	server.noContent("DELETE", "/v1/lanes/dev?project=/repo-b", "")
 	server.exec("INSERT INTO swim_lanes (project_path, id, name, agent_prompt, agent_file_path, position) VALUES ('/repo-b', 'other', ' Development/', '', '', 0)")
-	server.refusesPost(add, object{"project": "/repo-b", "versionId": oldVersion}, 409, "")
+	server.refusesPost(add, object{"project": "/repo-b", "versionId": oldVersion}, 409, `already uses the "Development" prompt folder`)
 	server.exec("UPDATE swim_lanes SET name = 'Other' WHERE id = 'other'")
 	prepared = server.prepare(add, object{"project": "/repo-b", "versionId": oldVersion})
 	server.post(add, object{"project": "/repo-b", "versionId": oldVersion, "revision": prepared["revision"], "written": prompts("agent <1>", "orc 1", "dev")})
@@ -232,7 +232,11 @@ func TestWorkflowsArePublishedAddedUpdatedAndRestored(t *testing.T) {
 	server.exec("UPDATE workflows SET locked = 1 WHERE id = $1", workflowID)
 	server.skips(update, current, "locked")
 	server.refusesPost(update, object{"project": "/repo-b", "force": true}, 409, "is locked")
-	server.accepts("GET", "/v1/workflow-store/updates", "", &updates)
+	var updatesWhileLocked map[string][]string
+	server.accepts("GET", "/v1/workflow-store/updates", "", &updatesWhileLocked)
+	if len(updatesWhileLocked) != 0 {
+		t.Errorf("#340: a locked workflow is offered an update: %v", updatesWhileLocked)
+	}
 	server.exec("UPDATE workflows SET locked = 0 WHERE id = $1", workflowID)
 	server.skips(update, object{"project": "/repo-b", "currentPrompts": prompts("edited", "", "prd", "ship")}, "edited")
 	server.exec("UPDATE swim_lanes SET agent_prompt = 'edited here' WHERE project_path = '/repo-b' AND id = 'ship'")

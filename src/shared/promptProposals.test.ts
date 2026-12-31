@@ -51,6 +51,9 @@ describe('reading a proposal file', () => {
   it.each([
     ['no header', '```diff\n@@\n-a\n+b\n```', 'no header'],
     ['a bad ticket', proposalText('@@\n-a\n+b').replace('ticket: 7', 'ticket: seven'), '"ticket"'],
+    ['an unclosed header', '---\nticket: 7\nlane: review\nprompt: agent\n', 'no header'],
+    ['a header line that is not a field', proposalText('@@\n-a\n+b').replace('lane: review', 'lane review'), 'Line 3 of the header'],
+    ['ticket zero', proposalText('@@\n-a\n+b').replace('ticket: 7', 'ticket: 0'), '"ticket"'],
     ['no lane', proposalText('@@\n-a\n+b').replace('lane: review\n', ''), '"lane"'],
     ['a bad prompt', proposalText('@@\n-a\n+b').replace('prompt: agent', 'prompt: lead'), '"prompt"'],
     ['a repeated field', proposalText('@@\n-a\n+b').replace('lane: review', 'lane: review\nlane: idea'), 'Line 4'],

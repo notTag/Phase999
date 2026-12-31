@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { MAIN_CHECKOUT_PORT, resolveDevPort } from './dev.mjs'
+import { resolveDevPort } from './dev.mjs'
 
 const mainCheckout = '/repo/electron-app'
 const mainPaths = { toplevel: mainCheckout, isMainCheckout: true }
@@ -14,7 +14,7 @@ const expectWorktreeRange = (port) => {
 
 describe('resolveDevPort', () => {
   it('gives the main checkout 5173', () => {
-    expect(resolveDevPort({}, mainPaths)).toEqual({ port: MAIN_CHECKOUT_PORT })
+    expect(resolveDevPort({}, mainPaths)).toEqual({ port: 5173 })
   })
 
   it('gives a worktree a stable port in 5200–5899', () => {
@@ -27,7 +27,7 @@ describe('resolveDevPort', () => {
   })
 
   it('falls back to 5173 when git cannot say which checkout this is', () => {
-    expect(resolveDevPort({}, null)).toEqual({ port: MAIN_CHECKOUT_PORT })
+    expect(resolveDevPort({}, null)).toEqual({ port: 5173 })
   })
 
   it('still honors the old port variable', () => {
@@ -41,12 +41,12 @@ describe('resolveDevPort', () => {
     expect(resolveDevPort(env, worktreePaths)).toEqual({ port: 5199 })
   })
 
-  it.each(['abc', '0', '70000', '51.5'])('rejects override %s', (value) => {
+  it.each(['abc', '0', '65536', '51.5'])('rejects override %s', (value) => {
     const resolved = resolveDevPort({ PHASE999_DEV_PORT: value }, mainPaths)
     expect(resolved.error).toContain('PHASE999_DEV_PORT')
   })
 
   it('ignores a bare PORT, which other tools export globally', () => {
-    expect(resolveDevPort({ PORT: '5199' }, mainPaths)).toEqual({ port: MAIN_CHECKOUT_PORT })
+    expect(resolveDevPort({ PORT: '5199' }, mainPaths)).toEqual({ port: 5173 })
   })
 })

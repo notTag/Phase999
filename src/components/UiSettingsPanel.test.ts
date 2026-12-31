@@ -54,6 +54,23 @@ describe('UiSettingsPanel', () => {
     localStorage.clear()
   })
 
+  it.each([
+    ['', 12],
+    ['999', 24],
+    ['-5', 0]
+  ])('turns "%s" typed as a radius into %i', async (typed, savedRadius) => {
+    selectedSettingsSection.value = 'ui'
+    uiDemoValues.buttonRadius = 12
+    const wrapper = mountPanel()
+    const radius = wrapper.get<HTMLInputElement>('[aria-label="Button radius value"]')
+    await radius.setValue(typed)
+    expect(uiDemoValues.buttonRadius).toBe(savedRadius)
+    expect(radius.element.value).toBe(String(savedRadius))
+    wrapper.unmount()
+    Object.assign(uiDemoValues, defaultUiDemoValues())
+    localStorage.clear()
+  })
+
   it('shows all three groups and the board selection when board slots are passed', () => {
     selectedSettingsSection.value = 'metrics'
     const wrapper = mountPanel({ display: '<p>display</p>', metrics: '<p class="metrics-slot">metrics</p>', autoRun: '<p>auto</p>' })

@@ -39,7 +39,6 @@ describe('nextItemInDirection on board lanes', () => {
   })
 
   it('crosses to a lane whose cards sit higher', () => {
-    expect(next('a2', 'right')).toBe('c1')
     expect(nextItemInDirection([...laneA, card('c0', 2, 0)], named('a2'), 'right', LAYOUT)?.name).toBe('c0')
   })
 

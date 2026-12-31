@@ -14,18 +14,19 @@ const updaterWithCheckResult = (checkResult: Promise<unknown>) => {
 }
 
 describe('startUpdateCheck', () => {
-  beforeEach(() => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-  })
+  const warn = vi.spyOn(console, 'warn')
+  beforeEach(() => void warn.mockReset().mockImplementation(() => undefined))
 
-  it('swallows a rejected check so launch is never blocked', async () => {
+  it('logs a rejected check without blocking the launch', async () => {
     const updater = updaterWithCheckResult(Promise.reject(new Error('getaddrinfo ENOTFOUND')))
     await expect(startUpdateCheck(updater)).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('getaddrinfo ENOTFOUND'))
   })
 
-  it('swallows an error event so no listener is left missing', () => {
+  it('logs an error event instead of rethrowing it', async () => {
     const updater = updaterWithCheckResult(Promise.resolve(null))
-    startUpdateCheck(updater)
+    await startUpdateCheck(updater)
     expect(() => updater.emit('error', new Error('code signature invalid'))).not.toThrow()
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('code signature invalid'))
   })
 })

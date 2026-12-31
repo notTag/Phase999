@@ -67,14 +67,17 @@ describe('launchProblemIn (#389)', () => {
     expect(problemOf(ticketWith({ laneVisits: [{ laneId: 'dev', enteredAt: at(0), leftAt: at(1) }] }))).toBeUndefined()
   })
 
-  it.each([undefined, runWith()])('needs Full auto and an open lane with agent work (run: %s)', (agentRun) => {
+  it.each([
+    { name: 'no run', agentRun: undefined, problem: 'no-agent-started' },
+    { name: 'a failed launch', agentRun: runWith(), problem: 'launch-failed' }
+  ])('needs Full auto and an open lane with agent work ($name)', ({ agentRun, problem }) => {
     const emptyFileLane = { ...devLane, agentPrompt: '', agentFilePath: 'agent.md' }
     expect(problemOf(ticketWith({ agentRun, fullAuto: false }))).toBeUndefined()
     expect(problemOf(ticketWith({ agentRun }), { ...devLane, fullAuto: false })).toBeUndefined()
     expect(problemOf(ticketWith({ agentRun }), { ...devLane, closesTicket: true })).toBeUndefined()
     expect(problemOf(ticketWith({ agentRun }), emptyFileLane)).toBeUndefined()
     expect(launchProblemIn(ticketWith({ agentRun }), undefined, false, LATER)).toBeUndefined()
-    expect(problemOf(ticketWith({ agentRun }), emptyFileLane, true)).toBeDefined()
+    expect(problemOf(ticketWith({ agentRun }), emptyFileLane, true)).toBe(problem)
   })
 
   it('never expects an agent in No status, where hand-offs start none', () => {

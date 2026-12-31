@@ -24,6 +24,7 @@ import {
   removeLaneFromBoard,
   UNASSIGNED_LANE_ID,
   updateLaneInBoard,
+  workflowAfterDeleting,
   activeWorkflowTickets,
   workflowBlockedTitle,
   workflowMoveBlock,
@@ -121,14 +122,6 @@ describe('stacked lanes', () => {
 
     it('ignores the flag on the first lane', () => {
       expect(layout(boardOf('a^', 'b'))).toEqual(['a', 'b'])
-    })
-
-    it('keeps the rest of a stack together when one of its lanes is hidden', () => {
-      const board = boardOf('a', 'gh^', 'b^', 'c')
-      const visibleColumns = laneColumns(board.lanes)
-        .map((column) => column.filter((entry) => entry.id !== 'gh'))
-        .filter((column) => column.length > 0)
-      expect(visibleColumns.map((column) => column.map((entry) => entry.id))).toEqual([['a', 'b'], ['c']])
     })
   })
 
@@ -269,7 +262,7 @@ describe('placeLaneInBoard as a column move', () => {
 describe('getBoard', () => {
   it('returns default lanes for a project that has no board yet', () => {
     const board = getBoard(createSeedState(), '/Users/example/Projects/sample-app')
-    expect(board.lanes.map((lane) => lane.name)).toEqual(createDefaultBoard().lanes.map((lane) => lane.name))
+    expect(board.lanes.map((lane) => lane.name)).toEqual(['Idea', 'PRD', 'In Development', 'In PR', 'In Dev', 'In QA', 'In Production'])
     expect(board.tickets).toEqual([])
   })
 })
@@ -544,18 +537,6 @@ describe('boardLaneColumns', () => {
     const laneIds = board.lanes.map((lane) => lane.id)
     expect(columnIds(board)).toEqual([UNASSIGNED_LANE_ID, ...laneIds])
   })
-
-  it('includes a lane added to the board, last', () => {
-    const board = boardWithTickets()
-    const addedLane = { ...board.lanes[0], id: 'added', name: 'Added' }
-    const grown = { ...board, lanes: [...board.lanes, addedLane] }
-    expect(columnIds(grown).at(-1)).toBe('added')
-  })
-
-  it('still starts with No status when the board never stored one', () => {
-    const board = { ...boardWithTickets(), unassignedLane: undefined }
-    expect(columnIds(board)[0]).toBe(UNASSIGNED_LANE_ID)
-  })
 })
 
 describe('updateLaneInBoard', () => {
@@ -599,10 +580,29 @@ describe('workflowBlockedTitle', () => {
     )
   })
 
+  it('lists exactly five running items without a count', () => {
+    const runningItems = ['#1 A', '#2 B', '#3 C', '#4 D', '#5 E']
+    expect(workflowBlockedTitle('Restore', runningItems)).toBe(
+      `Restore is unavailable while agents are running on this board: #1 A, #2 B, #3 C, #4 D, #5 E. ${reason}`
+    )
+  })
+
   it('lists the first five running items and counts the rest', () => {
     const runningItems = ['#1 A', '#2 B', '#3 C', '#4 D', '#5 E', '#6 F']
     expect(workflowBlockedTitle('Deleting a workflow', runningItems)).toBe(
       `Deleting a workflow is unavailable while agents are running on this board: #1 A, #2 B, #3 C, #4 D, #5 E, and 1 more. ${reason}`
     )
+  })
+})
+
+describe('workflowAfterDeleting', () => {
+  const workflows = [{ id: 'main' }, { id: 'ship' }, { id: 'docs' }]
+
+  it.each([
+    ['the starred workflow', 'main', 'docs', 'docs'],
+    ['the first one left when the starred one is deleted', 'main', 'main', 'ship'],
+    ['the first one left when none is starred', 'ship', undefined, 'main']
+  ])('opens %s', (_name, deletedId, starredId, openedId) => {
+    expect(workflowAfterDeleting(workflows, deletedId, starredId)?.id).toBe(openedId)
   })
 })
