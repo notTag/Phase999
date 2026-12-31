@@ -21,7 +21,7 @@ const boardWith = (workflows: WorkflowSummary[]): Phase999State => {
 describe('adding a workflow', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     mockEntityWrites()
   })

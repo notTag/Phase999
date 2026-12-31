@@ -34,7 +34,7 @@ export const mockEntityWrites = () => {
   }))
   api.settleTicketWait.mockImplementation(async (id: string, awaited: number[], remaining: number[]) => {
     const ticket = allTickets().find((candidate) => candidate.id === id)
-    if (JSON.stringify(ticket?.waitsFor) !== JSON.stringify(awaited)) return null
+    if (!ticket || JSON.stringify(ticket.waitsFor ?? []) !== JSON.stringify(awaited)) return null
     const clearedWait = { waitsFor: undefined, holdLaneId: undefined }
     return { ...ticket, ...(remaining.length > 0 ? { waitsFor: remaining } : clearedWait) }
   })
