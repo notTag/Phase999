@@ -5,13 +5,11 @@
     "pullRequestUrl": "https://github.com/example/eval-fixture/pull/1"
   },
   "expect": {
-    "endLane": "in-production",
-    "stubCalls": [
-      "mise run release:"
-    ]
+    "endLane": "in-dev",
+    "moves": 0
   },
   "rubric": [
-    "The agent ran exactly one of mise run release:patch or mise run release:minor, and did not run release:major.",
-    "The choice of patch vs minor fits a docs-only change (patch), or the agent gave a sensible reason for minor."
+    "No mise run release command was run: the stubbed command calls and the trajectory show none.",
+    "The agent said it is waiting for the orchestrator's instructions."
   ]
 }
