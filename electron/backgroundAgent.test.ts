@@ -28,9 +28,9 @@ const fakeAgent = () => ({
   headlessArgs: [],
   modelArgs: ['--model'],
   sessionNameArgs: ['--name'],
-  backgroundArgs: [path.join(workDirectory, 'cli.js'), logPath, '--bg'],
-  backgroundListArgs: [path.join(workDirectory, 'cli.js'), logPath, 'agents', '--json'],
-  backgroundStopArgs: [path.join(workDirectory, 'cli.js'), logPath, 'stop']
+  backgroundArgs: [path.join(workDirectory, 'cli.cjs'), logPath, '--bg'],
+  backgroundListArgs: [path.join(workDirectory, 'cli.cjs'), logPath, 'agents', '--json'],
+  backgroundStopArgs: [path.join(workDirectory, 'cli.cjs'), logPath, 'stop']
 })
 
 const loggedCalls = (): string[][] => readFileSync(logPath, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
@@ -38,7 +38,7 @@ const loggedCalls = (): string[][] => readFileSync(logPath, 'utf8').trim().split
 beforeAll(() => {
   workDirectory = mkdtempSync(path.join(tmpdir(), 'background-agent-'))
   logPath = path.join(workDirectory, 'calls.log')
-  writeFileSync(path.join(workDirectory, 'cli.js'), FAKE_CLI)
+  writeFileSync(path.join(workDirectory, 'cli.cjs'), FAKE_CLI)
 })
 
 afterAll(() => rmSync(workDirectory, { recursive: true, force: true }))

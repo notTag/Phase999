@@ -17,6 +17,9 @@ export const api = {
   claimStartRequest: vi.fn(),
   saveStartRefusal: vi.fn(),
   deleteTicket: vi.fn(),
+  listQuestions: vi.fn(),
+  answerQuestion: vi.fn(),
+  reopenQuestion: vi.fn(),
   createLane: vi.fn(),
   updateLane: vi.fn(),
   reorderLanes: vi.fn(),
@@ -44,6 +47,7 @@ export const api = {
   runLaneScript: vi.fn(),
   stopLaneScript: vi.fn(),
   scriptOutcomes: vi.fn(async (runs: ScriptRunRef[]): Promise<ScriptOutcome[]> => runs.map(() => 'gone')),
+  fetchProjectGithub: vi.fn(),
   fetchProjectGithubIssues: vi.fn(),
   fetchTicketPullRequest: vi.fn(),
   appStartedAt: vi.fn(async () => '2026-01-02T12:00:00.000Z'),
@@ -63,7 +67,8 @@ export const api = {
   publishWorkflow: vi.fn(),
   listWorkflowStore: vi.fn(),
   workflowSummaries: vi.fn(),
-  updateLeadOrchestratorSettings: vi.fn()
+  updateLeadOrchestratorSettings: vi.fn(),
+  readProjectReadme: vi.fn()
 }
 
 export const offlineError = new Error(

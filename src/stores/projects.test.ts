@@ -32,7 +32,7 @@ afterEach(flushLaunches)
 describe('markAgentRunSeen', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     mockEntityWrites()
   })
@@ -78,7 +78,7 @@ describe('markAgentRunSeen', () => {
 describe('saveSessionWindows (#363)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     mockEntityWrites()
   })
@@ -113,7 +113,7 @@ const laneOrder = (store: ReturnType<typeof useProjectsStore>) => store.board(PR
 describe('placeLane', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     mockEntityWrites()
   })
 
@@ -201,7 +201,7 @@ describe('placeLane', () => {
 describe('Move to on completion', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.autoRunLane.mockImplementation(openedInProject)
     api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     mockEntityWrites()
@@ -356,7 +356,7 @@ describe('Move to on completion', () => {
       const { store } = routedStore({ fullAuto: false })
       await runRemotely(store, 'NEXT LANE: idea')
       expect(storedTicket(store)).toMatchObject({ laneId: 'prd', moveToLaneId: 'idea' })
-      expect(storedTicket(store).fullAuto).toBeFalsy()
+      expect(storedTicket(store).fullAuto).toBe(false)
     })
   })
 
@@ -403,14 +403,47 @@ describe('Move to on completion', () => {
     expect(api.updateTicket).toHaveBeenCalledTimes(1)
     expect(api.updateTicket.mock.calls[0][1]).toMatchObject({ laneId: 'dev' })
     expect(api.saveProjectState).not.toHaveBeenCalled()
+  })
+
+  const withChecklistDone = (store: ReturnType<typeof useProjectsStore>): Phase999State => {
+    const fresh: Phase999State = JSON.parse(JSON.stringify(store.state))
+    getBoard(fresh, PROJECT_PATH).tickets[0].checklist = [{ text: 'a', done: true }]
+    return fresh
+  }
+
+  it('moves on a checklist an agent completed in the DB, picked up by a save', async () => {
+    const { store } = armedStore()
+    api.saveProjectState.mockResolvedValueOnce(withChecklistDone(store))
+
+    await store.saveBoardPreferences(PROJECT_PATH, store.boardPreferences(PROJECT_PATH))
     await flushLaunches()
+
+    expect(api.saveProjectState).toHaveBeenCalledTimes(2)
+    expect(storedTicket(store).laneId).toBe('dev')
+    expect(store.notice).toContain('#7')
+    expect(ticketLaunches()).toHaveLength(1)
+  })
+
+  it('keeps the ticket in its lane and says why when the move cannot be saved', async () => {
+    const { store } = armedStore()
+    const fresh = withChecklistDone(store)
+    api.refreshProjectState.mockResolvedValue(fresh)
+    api.updateTicket.mockRejectedValue(new Error('database is locked'))
+    api.getProjectState.mockResolvedValue(structuredClone(fresh))
+
+    await store.refresh()
+    await flushLaunches()
+
+    expect(storedTicket(store).laneId).toBe('prd')
+    expect(store.error).toBe('database is locked')
+    expect(api.autoRunLane).not.toHaveBeenCalled()
   })
 })
 
 describe('dropTickets', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     mockEntityWrites()
   })
 
@@ -507,7 +540,7 @@ describe('dropTickets', () => {
 describe('per-entity writes', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     mockEntityWrites()
   })
 
@@ -668,7 +701,7 @@ describe('per-entity writes', () => {
 describe('scan progress and cancel', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
   })
 
@@ -733,9 +766,91 @@ describe('scan progress and cancel', () => {
     expect(api.scanProjectDirectories).toHaveBeenCalledOnce()
   })
 
+  it('saves nothing when the first folder cannot be scanned', async () => {
+    const store = useProjectsStore()
+    api.scanProjectDirectories.mockResolvedValue({ snapshot: { projects: [] }, failures: [{ path: '/code', message: 'permission denied' }] })
+
+    expect(await store.scan('/code', { requireProjects: true })).toBe(false)
+
+    expect(store.error).toBe('Scan failed for /code: permission denied')
+    expect(api.saveProjectState).not.toHaveBeenCalled()
+  })
+
   it('cancel does nothing when no scan is running', async () => {
     await useProjectsStore().cancelScan()
     expect(api.cancelScan).not.toHaveBeenCalled()
+  })
+})
+
+describe('project cards', () => {
+  const path = '/code/demo'
+  const project: ProjectRecord = {
+    path, name: 'demo', status: 'active', priority: 'none', notes: '', source: 'first-party',
+    hasGit: true, hasPackageJson: true, hasReadme: true, lastScannedAt: '2026-01-01T00:00:00.000Z'
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.resetAllMocks()
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
+    const seed = createSeedState()
+    useProjectsStore().state = { ...seed, snapshot: { ...seed.snapshot, projects: [project] } }
+  })
+
+  it('keeps the hidden list and the status in step, whichever control hides the project', async () => {
+    const store = useProjectsStore()
+    const hiddenAndStatus = () => [store.state.hiddenPaths, store.projects[0].status]
+
+    await store.setStatus(path, 'hidden')
+    expect(hiddenAndStatus()).toEqual([[path], 'hidden'])
+    await store.setStatus(path, 'hidden')
+    expect(hiddenAndStatus()).toEqual([[path], 'hidden'])
+    await store.setStatus(path, 'paused')
+    expect(hiddenAndStatus()).toEqual([[], 'paused'])
+    await store.toggleHidden(path)
+    expect(hiddenAndStatus()).toEqual([[path], 'hidden'])
+    await store.toggleHidden(path)
+    expect(hiddenAndStatus()).toEqual([[], 'unknown'])
+  })
+
+  it('marks a project third-party and back', async () => {
+    const store = useProjectsStore()
+    await store.toggleThirdParty(path)
+    expect(store.state.thirdPartyPaths).toEqual([path])
+    await store.toggleThirdParty(path)
+    expect(store.state.thirdPartyPaths).toEqual([])
+  })
+
+  it('reads a README once, and again only after a failed read', async () => {
+    const store = useProjectsStore()
+    api.readProjectReadme.mockRejectedValueOnce(new Error('permission denied')).mockResolvedValue({ content: '# Demo', fileName: 'README.md' })
+
+    await store.loadReadme(path)
+    expect(store.readmes[path]).toEqual({ loading: false, content: null, fileName: null, error: 'permission denied' })
+    await store.loadReadme(path)
+    await store.loadReadme(path)
+
+    expect(store.readmes[path]).toEqual({ loading: false, content: '# Demo', fileName: 'README.md', error: null })
+    expect(api.readProjectReadme).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    [{ appLabel: 'Zed' }, false, 'Opening in Zed.'],
+    [{ appLabel: 'Zed', copiedCommand: 'claude' }, false, 'Opening in Zed. The agent command is on your clipboard — paste it to run.'],
+    [{ appLabel: 'Warp', ranCommand: 'claude' }, true, 'Running the agent command in Warp.'],
+    [{ appLabel: 'Zed', fallbackCommand: "cd '/code/demo'" }, false, "Zed could not be opened. Copied cd '/code/demo' to the clipboard."]
+  ])('says what Open In did: %j', async (result, hasRun, notice) => {
+    const store = useProjectsStore()
+    api.openProjectIn.mockResolvedValue({ ok: true, ...result })
+    expect(await store.openIn(path, 'zed')).toBe(hasRun)
+    expect(store.notice).toBe(notice)
+  })
+
+  it('shows why Open In failed', async () => {
+    const store = useProjectsStore()
+    api.openProjectIn.mockRejectedValue(new Error('Unknown target.'))
+    expect(await store.openIn(path, 'zed')).toBe(false)
+    expect([store.error, store.notice]).toEqual(['Unknown target.', null])
   })
 })
 
@@ -851,7 +966,7 @@ describe('createProject', () => {
 describe('load', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.terminalTabsAlive.mockResolvedValue([])
   })
 
@@ -924,7 +1039,7 @@ describe('Auto Run on a remote machine', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     api.listMachines.mockResolvedValue(MACHINE_SETTINGS)
     mockEntityWrites()
@@ -1082,7 +1197,8 @@ describe('Auto Run on a remote machine', () => {
     expect(launches[0].machine).toBe(MACHINE)
     expect(launches[0].command).toContain('Running on Hetzner box')
     expect(remotePaths).toEqual(REMOTE_PATHS)
-    expect(orchestrator).toBeDefined()
+    expect(orchestrator.title).toBe('AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94')
+    expect(orchestrator.command).toContain('#7')
     expect(store.notice).toBe('Full auto: #7 → In Development')
   })
 

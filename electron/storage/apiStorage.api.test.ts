@@ -4,20 +4,33 @@ import type { AddressInfo } from 'node:net'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { Phase999State } from '../../src/shared/projectTypes.js'
+import type { Phase999State, Question } from '../../src/shared/projectTypes.js'
+import { ApiClient, apiConnectionOf } from './apiClient.js'
 import type { ApiStorage } from './apiStorage.js'
 import type { WorkflowPromptFiles } from './stateRepository.js'
-import { openApiStorage, testServer } from './testing/backends.js'
-import { stateWithBoard } from './testing/boards.js'
+import { openApiStorage, prepareUserData, testServer } from './testing/backends.js'
+import { freshUserDataPath, stateWithBoard } from './testing/boards.js'
 
 type Intercept = (request: IncomingMessage, response: ServerResponse, forward: () => void) => void
 
 const forward: Intercept = (_request, _response, pass) => pass()
 
+const withinTenSeconds = { timeout: 10_000 }
+
+const requestLimits = () => {
+  let latestLimit = new AbortController()
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+    latestLimit = new AbortController()
+    return latestLimit.signal
+  })
+  return { runOut: () => latestLimit.abort(new DOMException('The operation timed out.', 'TimeoutError')) }
+}
+
 describe('the app on the API (#341)', () => {
   let proxy: Server | undefined
 
   afterEach(() => {
+    vi.restoreAllMocks()
     proxy?.closeAllConnections()
     proxy?.close()
     proxy = undefined
@@ -43,9 +56,9 @@ describe('the app on the API (#341)', () => {
     return { url, interception }
   }
 
-  const seededWindow = async (url?: string, timeoutMs?: number) => {
+  const seededWindow = async (url?: string) => {
     const onExternalChange = vi.fn()
-    const window = openApiStorage({ onExternalChange, timeoutMs }, url)
+    const window = openApiStorage({ onExternalChange }, url)
     const state = await window.saveState(stateWithBoard())
     const projectPath = state.snapshot.projects[0].path
     onExternalChange.mockClear()
@@ -74,7 +87,7 @@ describe('the app on the API (#341)', () => {
 
     await openApiStorage().updateTicket('ticket-a', { title: 'Theirs' })
 
-    await vi.waitFor(() => expect(onExternalChange).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(onExternalChange).toHaveBeenCalledOnce(), withinTenSeconds)
     expect(window.hasExternalChanges()).toBe(true)
     await window.getState()
     expect(window.hasExternalChanges()).toBe(false)
@@ -131,16 +144,60 @@ describe('the app on the API (#341)', () => {
     it('shows an outside request on the next refresh and keeps it through a stale save', async () => {
       const { window, state, projectPath } = await seededWindow()
       await openApiStorage().updateTicket('ticket-a', { startRequest: firstRequest })
-      await vi.waitFor(() => expect(window.hasExternalChanges()).toBe(true))
+      await vi.waitFor(() => expect(window.hasExternalChanges()).toBe(true), withinTenSeconds)
       await window.saveState(withTitle(state, projectPath, 'ticket-a', 'Renamed'))
       expect(await ticketIn(window, projectPath, 'ticket-a')).toMatchObject({ title: 'Renamed', startRequest: firstRequest })
+    })
+  })
+
+  describe('#450 questions', () => {
+    const askOver = async (projectPath: string, question = 'Which one?') => {
+      const userDataPath = freshUserDataPath()
+      prepareUserData(userDataPath)
+      const agent = new ApiClient(apiConnectionOf({ backend: 'api', url: testServer().url, cliPath: '' }, userDataPath))
+      const body = { project: projectPath, ticketId: 'ticket-a', asker: 'ticket-agent', question }
+      return agent.send<Question>('POST', '/v1/questions', { body })
+    }
+
+    it('keep one of two answers sent at once and give it to the other window', async () => {
+      const { window, projectPath } = await seededWindow()
+      const { id } = await askOver(projectPath)
+      const answers = await Promise.all([window, openApiStorage()].map((client, index) => client.answerQuestion(id, ` answer ${index}\n`)))
+      const [kept] = answers.filter((answer) => answer?.changed)
+      expect(answers.filter((answer) => answer?.changed)).toHaveLength(1)
+      expect(answers.map((answer) => answer?.question)).toEqual([kept!.question, kept!.question])
+      expect(await window.listQuestions(projectPath)).toEqual([kept!.question])
+    })
+
+    it('reach an open window, survive its save, and reopen after a move', async () => {
+      const { window, state, projectPath } = await seededWindow()
+      const text = ' "a" \'b\'\r\n$(id) `id` <b>&\u2028✓ '
+      const asked = await askOver(projectPath, text)
+      expect(asked.question).toBe(text)
+      await vi.waitFor(() => expect(window.hasExternalChanges()).toBe(true))
+      await window.saveState(withTitle(state, projectPath, 'ticket-a', 'Renamed'))
+      expect(await window.listQuestions(projectPath)).toEqual([asked])
+      expect(await window.reopenQuestion(asked.id)).toEqual({ changed: false, question: asked })
+      const move = window.updateTicket('ticket-a', { laneId: 'prd' })
+      expect(await window.listQuestions(projectPath)).toMatchObject([{ state: 'over', overReason: 'moved' }])
+      await move
+      expect(await window.answerQuestion(asked.id, 'Late')).toMatchObject({ changed: false, question: { state: 'over' } })
+      expect(await window.reopenQuestion(asked.id)).toEqual({ changed: true, question: asked })
+    })
+
+    it('are null once gone, and a blank answer is refused', async () => {
+      const { window, projectPath } = await seededWindow()
+      const { id } = await askOver(projectPath)
+      await expect(window.answerQuestion(id, ' \n')).rejects.toThrow("answer must be text that isn't blank")
+      expect(await window.answerQuestion('gone', 'x')).toBeNull()
+      expect(await window.reopenQuestion('gone')).toBeNull()
     })
   })
 
   it('keeps the change marked until it is read, so the poll can retry while the user types', async () => {
     const { window, projectPath } = await seededWindow()
     await openApiStorage().updateTicket('ticket-a', { title: 'Theirs' })
-    await vi.waitFor(() => expect(window.hasExternalChanges()).toBe(true))
+    await vi.waitFor(() => expect(window.hasExternalChanges()).toBe(true), withinTenSeconds)
     await window.scanDirectories()
     await window.peekState()
     expect(window.hasExternalChanges()).toBe(true)
@@ -156,7 +213,12 @@ describe('the app on the API (#341)', () => {
       if (request.url !== '/v1/state') return pass()
       const end = response.end.bind(response)
       response.end = ((...args: Parameters<typeof end>) => {
-        void openApiStorage().updateTicket('ticket-a', { title: 'Meanwhile' }).then(() => setTimeout(() => end(...args), 50))
+        const changeArrives = async () => {
+          await openApiStorage().updateTicket('ticket-a', { title: 'Meanwhile' })
+          await vi.waitFor(() => expect(window.hasExternalChanges()).toBe(true), withinTenSeconds)
+        }
+        const answer = () => void end(...args)
+        void changeArrives().then(answer, answer)
         return response
       }) as typeof response.end
       pass()
@@ -179,28 +241,32 @@ describe('the app on the API (#341)', () => {
     await testServer().stop()
     await vi.waitFor(async () => {
       await expect(window.scanDirectories()).rejects.toThrow('The server could not be reached')
-    })
+    }, withinTenSeconds)
     expect(window.hasExternalChanges()).toBe(false)
 
     await testServer().start()
     await openApiStorage().updateTicket('ticket-a', { title: 'While away' })
-    await vi.waitFor(() => expect(onExternalChange).toHaveBeenCalled(), { timeout: 10_000 })
+    await vi.waitFor(() => expect(onExternalChange).toHaveBeenCalled(), withinTenSeconds)
     expect(window.hasExternalChanges()).toBe(true)
     expect((await window.getState()).boards?.[projectPath].tickets[0].title).toBe('While away')
   })
 
   it('sends a timed-out save once, then reloads', async () => {
     const { url, interception } = await openProxy()
-    const { window, state, projectPath, onExternalChange } = await seededWindow(url, 1_000)
+    const { window, state, projectPath, onExternalChange } = await seededWindow(url)
+    const limits = requestLimits()
     let sentSaves = 0
     interception.intercept = (request, response, pass) => {
       if (!isStateSave(request)) return pass()
       sentSaves += 1
-      response.end = (() => response) as typeof response.end
+      response.end = (() => {
+        limits.runOut()
+        return response
+      }) as typeof response.end
       pass()
     }
     const renamed = withTitle(state, projectPath, 'ticket-a', 'Renamed')
-    await expect(window.saveState(renamed)).rejects.toThrow('The server did not answer within 1 seconds.')
+    await expect(window.saveState(renamed)).rejects.toThrow('The server did not answer within 30 seconds.')
     expect(sentSaves).toBe(1)
     expect(onExternalChange).toHaveBeenCalled()
     expect(window.hasExternalChanges()).toBe(true)
@@ -242,11 +308,18 @@ describe('the app on the API (#341)', () => {
   it('settles only after every write has been answered, even once closed', async () => {
     const { url, interception } = await openProxy()
     const { window, projectPath } = await seededWindow(url)
-    interception.intercept = (_request, _response, pass) => void setTimeout(pass, 100)
+    const heldWrites: (() => void)[] = []
+    interception.intercept = (_request, _response, pass) => void heldWrites.push(pass)
     void window.updateTicket('ticket-a', { title: 'First' })
     void window.updateTicket('ticket-a', { title: 'Last' })
-    const settled = window.settled()
+    const whenSettled = vi.fn()
+    const settled = window.settled().then(whenSettled)
     window.close()
+    for (const writeCount of [1, 2]) {
+      await vi.waitFor(() => expect(heldWrites).toHaveLength(writeCount), withinTenSeconds)
+      expect(whenSettled).not.toHaveBeenCalled()
+      heldWrites[writeCount - 1]()
+    }
     await settled
     expect((await ticketIn(openApiStorage(), projectPath, 'ticket-a')).title).toBe('Last')
   })
@@ -310,18 +383,27 @@ describe('the app on the API (#341)', () => {
   })
 
   const loseAnswersTo = (interception: { intercept: Intercept }, isLost: (request: IncomingMessage) => boolean) => {
+    const limits = requestLimits()
     interception.intercept = (request, response, pass) => {
       if (isLost(request)) {
         response.write = () => true
-        response.end = (() => response) as typeof response.end
+        response.end = (() => {
+          limits.runOut()
+          return response
+        }) as typeof response.end
       }
       pass()
     }
   }
 
+  const neverDeliver = (interception: { intercept: Intercept }, isUndelivered: (request: IncomingMessage) => boolean) => {
+    const limits = requestLimits()
+    interception.intercept = (request, _response, pass) => (isUndelivered(request) ? limits.runOut() : pass())
+  }
+
   it('keeps the files of a store write that was saved but whose answer was lost', async () => {
     const { url, interception } = await openProxy()
-    const { window, projectPath } = await seededWindow(url, 1_000)
+    const { window, projectPath } = await seededWindow(url)
     await window.publishLane(projectPath, 'prd', promptFiles())
     const [entry] = await window.listLaneStore()
     await window.deleteSwimLane(projectPath, 'prd')
@@ -335,15 +417,12 @@ describe('the app on the API (#341)', () => {
 
   it('puts the files back when a store write never reached the server', async () => {
     const { url, interception } = await openProxy()
-    const { window, projectPath } = await seededWindow(url, 1_000)
+    const { window, projectPath } = await seededWindow(url)
     await window.publishLane(projectPath, 'prd', promptFiles())
     const [entry] = await window.listLaneStore()
     await window.deleteSwimLane(projectPath, 'prd')
     let addCalls = 0
-    interception.intercept = (request, _response, pass) => {
-      const isSecondAdd = request.url?.endsWith('/add') && ++addCalls === 2
-      if (!isSecondAdd) pass()
-    }
+    neverDeliver(interception, (request) => Boolean(request.url?.endsWith('/add')) && ++addCalls === 2)
     const files = promptFiles()
     await expect(window.addLaneFromStore(projectPath, entry.id, files)).rejects.toThrow('did not answer')
     expect(files.keepWritten).not.toHaveBeenCalled()
@@ -354,10 +433,10 @@ describe('the app on the API (#341)', () => {
     ['does not keep', false]
   ])('%s the copied prompts of a clone whose answer was lost when it was saved: %s', async (_name, isSaved) => {
     const { url, interception } = await openProxy()
-    const { window, projectPath } = await seededWindow(url, 1_000)
+    const { window, projectPath } = await seededWindow(url)
     const isClone = (request: IncomingMessage) => request.method === 'POST' && request.url === '/v1/workflows'
     if (isSaved) loseAnswersTo(interception, isClone)
-    else interception.intercept = (request, _response, pass) => void (isClone(request) || pass())
+    else neverDeliver(interception, isClone)
     const copies = { prd: { agentFilePath: '/copy/agent.md', orchestratorFilePath: '/copy/orchestrator.md' } }
     const whenSaved = vi.fn()
     await expect(window.cloneWorkflow(projectPath, 'Copy', () => copies, whenSaved)).rejects.toThrow('did not answer')
@@ -372,7 +451,7 @@ describe('the app on the API (#341)', () => {
     const tickets = board.tickets.map((ticket) => ({ ...ticket, laneId: 'in-dev' }))
     await window.saveState({ ...state, boards: { [projectPath]: { ...board, lanes, tickets } } })
     await openApiStorage().moveReleasedTickets(projectPath, ['ticket-a'], '1.2.3')
-    await vi.waitFor(() => expect(window.hasExternalChanges()).toBe(true))
+    await vi.waitFor(() => expect(window.hasExternalChanges()).toBe(true), withinTenSeconds)
     expect(await ticketIn(window, projectPath, 'ticket-a')).toMatchObject({ laneId: 'in-production', version: '1.2.3' })
   })
 })

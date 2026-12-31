@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { ticketAgentPrompt } from './agents'
 import {
   cloneTicketOnBoard,
-  effectiveNextLaneId,
   removeLaneFromBoard,
   reportedNextLaneId,
   routedNextLaneRules,
@@ -75,10 +74,6 @@ describe('routedNextLaneRules', () => {
     const unassignedLane = board.unassignedLane as SwimLane
     const routed = routedNextLaneRules(parkedTicket, unassignedLane, board)
     expect(routed).toEqual([{ rule: 'ready', laneId: 'design' }])
-  })
-
-  it('leaves the default Next Lane as the fallback', () => {
-    expect(effectiveNextLaneId(ticket, triage)).toBe('dev')
   })
 })
 

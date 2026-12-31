@@ -99,6 +99,23 @@ describe('AutoRunConfirmModal start picks', () => {
 
     expect(picks).toMatchObject({ agentId: 'codex', model: 'gpt-5' })
   })
+
+  it("starts on the lane's agent when a lone ticket names one this app does not have", async () => {
+    boardDefaults.value = {}
+    const laneWithAgent = { ...lane, autoRunAgentId: 'codex' }
+    const strayTicket = { ...ticketWithoutMachine, agentId: 'deleted-agent' } as Ticket
+    const wrapper = mount(AutoRunConfirmModal, { props: { lane: laneWithAgent, tickets: [strayTicket] } })
+
+    expect((await emittedPicks(wrapper)).agentId).toBe('codex')
+  })
+
+  it('drops the picked models when the ticket agent changes', async () => {
+    boardDefaults.value = { agentId: 'claude-code', model: 'opus', orchestratorModel: 'sonnet' }
+    const wrapper = mount(AutoRunConfirmModal, { props: { lane, tickets: [ticketWithoutMachine] } })
+    await wrapper.get('.auto-run-column select').setValue('codex')
+
+    expect(await emittedPicks(wrapper)).toMatchObject({ agentId: 'codex', model: '', orchestratorModel: '' })
+  })
 })
 
 describe('AutoRunConfirmModal machine pick', () => {
@@ -123,6 +140,23 @@ describe('AutoRunConfirmModal machine pick', () => {
       (ticket) => launchOnMachine(launchEntryFor(ticket), machineOfRun(ticket)).launch.machine
     )
     expect(launchedMachines).toEqual([REMOTE_MACHINE, undefined])
+  })
+
+  it('blocks Run on a remote machine until this project has a path there', async () => {
+    const wrapper = mountWithRemoteMachine()
+    const machines = useMachinesStore()
+    const withPath = machines.settings
+    machines.settings = { ...withPath, remoteRepoPaths: {} }
+    const ticketMachineLabel = wrapper.findAll('label').find((label) => label.text().startsWith('Ticket agents run on'))!
+    await ticketMachineLabel.get('select').setValue(REMOTE_MACHINE)
+    const runButton = wrapper.findAll('button').find((button) => button.text() === 'Run')!
+
+    expect(runButton.attributes('disabled')).toBeDefined()
+    expect(wrapper.get('.auto-run-launch-checks').text()).toContain('Set the remote repo path for pc.')
+
+    machines.settings = withPath
+    await flushPromises()
+    expect(runButton.attributes('disabled')).toBeUndefined()
   })
 
   it('keeps the orchestrator column when headless, offering None plus agents that can run in the background', async () => {

@@ -134,6 +134,22 @@ describe('TitleTooltip', () => {
     expect(bubbleShowing()).toBe(false)
   })
 
+  it('keeps Escape to itself when it closes a bubble opened by keyboard focus', () => {
+    button.removeAttribute('disabled')
+    button.focus()
+    vi.spyOn(button, 'matches').mockReturnValue(true)
+    button.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    vi.advanceTimersByTime(400)
+    expect(bubbleShowing()).toBe(true)
+    const escape = new KeyboardEvent('keydown', { key: 'Escape' })
+    const stopPropagation = vi.spyOn(escape, 'stopPropagation')
+
+    window.dispatchEvent(escape)
+
+    expect(stopPropagation).toHaveBeenCalledOnce()
+    expect(bubbleShowing()).toBe(false)
+  })
+
   it('hides on pointerdown', () => {
     hoverAndWait()
 

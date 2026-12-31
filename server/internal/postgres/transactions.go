@@ -21,7 +21,7 @@ const (
 	changesChannel       = "phase999_changes"
 )
 
-var tablesOfOneProject = []string{"projects", "project_members", "swim_lanes", "tickets", "workflows"}
+var tablesOfOneProject = []string{"projects", "project_members", "swim_lanes", "tickets", "questions", "workflows"}
 
 type reader struct {
 	source querier

@@ -1,8 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { beforeBumpProblems, buildProblems, distEnvProblems, findReleaseToken, tokenProblem, withReleaseToken } from './check-release-env.mjs'
 
@@ -91,21 +91,16 @@ describe('#391 buildProblems', () => {
 })
 
 describe('#391 beforeBumpProblems', { timeout: 30_000 }, () => {
+  let template
   let root
   let app
 
   const gitIn = (directory, ...args) => execFileSync('git', args, { cwd: directory, encoding: 'utf8', stdio: 'pipe' }).trim()
   const git = (args) => gitIn(app, ...args)
   const commit = (directory, subject) => gitIn(directory, 'commit', '--allow-empty', '-m', subject)
-  const configureAuthor = (directory) => {
-    gitIn(directory, 'config', 'user.email', 'test@example.com')
-    gitIn(directory, 'config', 'user.name', 'Test')
-    gitIn(directory, 'config', 'commit.gpgsign', 'false')
-  }
   const commitOnOrigin = () => {
     const otherClone = path.join(root, 'other')
     gitIn(root, 'clone', 'origin.git', otherClone)
-    configureAuthor(otherClone)
     commit(otherClone, 'elsewhere')
     gitIn(otherClone, 'push')
   }
@@ -115,12 +110,11 @@ describe('#391 beforeBumpProblems', { timeout: 30_000 }, () => {
     return beforeBumpProblems({ version: '1.0.0', target, credentials, env: keychainEnv, git, request, ...context })
   }
 
-  beforeEach(() => {
-    root = mkdtempSync(path.join(tmpdir(), 't391-release-check-'))
-    app = path.join(root, 'app')
-    gitIn(root, 'init', '--bare', '-b', 'main', 'origin.git')
-    gitIn(root, 'init', '-b', 'main', 'app')
-    configureAuthor(app)
+  beforeAll(() => {
+    template = mkdtempSync(path.join(tmpdir(), 't391-release-template-'))
+    app = path.join(template, 'app')
+    gitIn(template, 'init', '--bare', '-b', 'main', 'origin.git')
+    gitIn(template, 'init', '-b', 'main', 'app')
     git(['remote', 'add', 'origin', '../origin.git'])
     const packageJson = {
       name: 'app',
@@ -132,6 +126,14 @@ describe('#391 beforeBumpProblems', { timeout: 30_000 }, () => {
     git(['add', '.'])
     commit(app, 'first')
     git(['push', '-u', 'origin', 'main'])
+  })
+
+  afterAll(() => rmSync(template, { recursive: true, force: true }))
+
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), 't391-release-check-'))
+    app = path.join(root, 'app')
+    cpSync(template, root, { recursive: true })
   })
 
   afterEach(() => rmSync(root, { recursive: true, force: true }))
@@ -205,7 +207,8 @@ describe('#391 beforeBumpProblems', { timeout: 30_000 }, () => {
       const signedOutGh = path.join(root, 'bin')
       mkdirSync(signedOutGh, { recursive: true })
       writeFileSync(path.join(signedOutGh, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
-      const env = { HOME: root, PATH: `${signedOutGh}:${process.env.PATH}`, ...keychainEnv, ...variables }
+      const { GIT_CONFIG_GLOBAL, PATH } = process.env
+      const env = { HOME: root, PATH: `${signedOutGh}:${PATH}`, GIT_CONFIG_GLOBAL, ...keychainEnv, ...variables }
       return spawnSync('npm', ['version', 'minor'], { cwd: app, env, encoding: 'utf8' })
     }
 
@@ -249,9 +252,20 @@ describe('distEnvProblems', () => {
     expect(distEnvProblems(env)).toEqual([expect.stringContaining('APPLE_APP_SPECIFIC_PASSWORD')])
   })
 
-  it('leaves process.env untouched', () => {
+  it.each([
+    ['no credentials', {}],
+    ['partial credentials, which electron-builder throws on', { APPLE_ID: 'dev@example.com' }]
+  ])('puts process.env back after %s', (_case, env) => {
     const before = process.env
-    distEnvProblems({})
+    distEnvProblems(env)
     expect(process.env).toBe(before)
+  })
+
+  it('stops a dist build from the command line, naming only the notarization problem (#446)', () => {
+    const script = path.resolve('scripts/check-release-env.mjs')
+    const { status, stderr } = spawnSync(process.execPath, [script, '--notarize-only'], { env: { PATH: process.env.PATH }, encoding: 'utf8' })
+    expect(status).toBe(1)
+    expect(stderr).toContain('Dist aborted before building:\n\nNo notarization credentials')
+    expect(stderr).not.toContain('No GitHub token')
   })
 })

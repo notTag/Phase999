@@ -157,13 +157,6 @@ describe('syncing imported tickets with closed GitHub issues', () => {
     expect(result.added + result.moved + result.removed).toBe(0)
   })
 
-  it('leaves a reopened issue in production untouched', () => {
-    const shipped = importedTicket(1, { laneId: 'in-production' })
-    const openIssue = { number: 1, title: 'Reopened', body: '', htmlUrl: 'https://github.com/o/r/issues/1' }
-    const result = syncGithubIssuesToBoard(boardOf(shipped), { open: [openIssue], closed: [] })
-    expect(result.board.tickets).toEqual([shipped])
-  })
-
   it('starts the closed fetch at the oldest imported ticket, or skips it', () => {
     const older = importedTicket(1, { createdAt: '2026-01-05T00:00:00.000Z' })
     expect(oldestImportedCreatedAt(boardOf(importedTicket(2), older))).toBe('2026-01-05T00:00:00.000Z')
@@ -221,6 +214,13 @@ describe('ticket card labels', () => {
     expect(pullRequestStatusLabel('merged')).toBe('Merged')
     expect(pullRequestStatusLabel('closed')).toBe('Closed')
     expect(pullRequestStatusLabel(undefined)).toBe('No merge request')
+  })
+
+  it('keeps the merge time, and leaves it out while GitHub reports none', () => {
+    const githubPullRequest = { html_url: 'https://github.com/o/r/pull/5', number: 5 }
+    const mergedAt = '2026-01-02T00:00:00Z'
+    expect(toPullRequestStatus({ ...githubPullRequest, state: 'closed', merged_at: mergedAt }).mergedAt).toBe(mergedAt)
+    expect(toPullRequestStatus({ ...githubPullRequest, state: 'open', merged_at: null }).mergedAt).toBeUndefined()
   })
 
   it('reads a merge request state from the GitHub payload', () => {

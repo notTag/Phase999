@@ -4,6 +4,7 @@ import { shellQuote, ticketAgentPrompt, TRACKER_DATABASE_PATH } from './agents'
 import { HEADLESS_AUTO_RUN_ID } from './autoRun'
 import { leadOrchestratorPrompt, orchestratorPrompt, type OrchestratorPromptContext } from './orchestrator'
 import { CURRENT_ORCHESTRATOR_DEFAULT_PROMPT } from './orchestratorDefaultPrompts'
+import { withoutQuestionSection } from './questionPromptHarness'
 import type { SwimLane, Ticket } from './tickets'
 
 const CLI = "/opt/phase 999/it's/server"
@@ -43,7 +44,7 @@ const context = (patch: Partial<OrchestratorPromptContext> = {}): OrchestratorPr
   ...patch
 })
 const remote = { placement: { orchestratorHost: 'vps', ticketHost: 'vps' } }
-const commandsIn = (prompt: string) => prompt.split('\n').filter((line) => line.startsWith(shellQuote(CLI)))
+const commandsIn = (prompt: string) => withoutQuestionSection(prompt).split('\n').filter((line) => line.startsWith(shellQuote(CLI)))
 const withoutNotice = (prompt: string) => prompt.replace(NOTICE, '')
 
 describe('prompts on the API (#342)', () => {
@@ -60,6 +61,7 @@ describe('prompts on the API (#342)', () => {
     const prompt = ticketAgentPrompt(ticket, lane(), { projectPath: PROJECT, lanes, cliPath: CLI, remoteHost: 'vps' })
     expect(prompt).not.toContain('Ticket tracker:')
     expect(prompt).not.toContain(CLI)
+    expect(prompt).not.toContain(shellQuote(CLI))
   })
 
   it.each([
@@ -70,7 +72,7 @@ describe('prompts on the API (#342)', () => {
     const prompt = orchestratorPrompt(lane(), [], context({ terminalId }))
     expect(prompt.startsWith(`Project: app\nProject id: ${PROJECT}\n${NOTICE}\n\n`)).toBe(true)
     const watch = `${shellQuote(CLI)} ticket list --project '/code/app' --watch-lane 'dev' --numbers '<FOLLOWED>' --fields`
-    const commands = prompt.split('\n').map((line) => line.trim()).filter((line) => line.startsWith(shellQuote(CLI)))
+    const commands = withoutQuestionSection(prompt).split('\n').map((line) => line.trim()).filter((line) => line.startsWith(shellQuote(CLI)))
     const startRequestCommands = [
       `${shellQuote(CLI)} ticket list --project '/code/app' --lane 'dev' --fields 'number,id,title,fullAuto,agentRun.laneId,waitsFor,holdLaneId,startRequest,startRefusal'`,
       `${shellQuote(CLI)} ticket update <N> --project '/code/app' --request-start 'dev'`
@@ -85,7 +87,8 @@ describe('prompts on the API (#342)', () => {
     const prompt = orchestratorPrompt(lane({ id: 'in-dev' }), [], context())
     expect(prompt).toContain("--lane 'in-dev' --fields 'number,id,title,")
     expect(prompt).toContain('add only those whose pullRequestState is merged')
-    expect(prompt).toContain('merged tickets whose agent never ran here')
+    expect(prompt).toContain('This lane also lists merged tickets whose agent never ran here.')
+    expect(orchestratorPrompt(lane(), [], context())).not.toContain('This lane also lists merged tickets')
   })
 
   it('reads script results with the CLI', () => {
@@ -138,6 +141,10 @@ describe('prompts on the API (#342)', () => {
     expect(lanePrompt).toContain('Ticket agents can write to the ticket tracker: no')
     const leadPrompt = leadOrchestratorPrompt(context(remote), { leadOrchestratorPrompt: PROMPT_WITH_PATHS })
     expect(leadPrompt).toContain('Read <ticket DB not reachable from vps>')
-    for (const prompt of [lanePrompt, leadPrompt]) expect(prompt).not.toContain(CLI)
+    for (const prompt of [lanePrompt, leadPrompt]) {
+      expect(prompt).not.toContain(NOTICE)
+      expect(prompt).not.toContain(CLI)
+      expect(prompt).not.toContain(shellQuote(CLI))
+    }
   })
 })

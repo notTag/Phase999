@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { constants, tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { SwimLane, Ticket } from '../src/shared/projectTypes.js'
 import {
@@ -118,7 +118,8 @@ describe('#380 the command a terminal tab runs', () => {
   })
 })
 
-describe('#380 headless scripts', () => {
+describe('#380 headless scripts', { timeout: 15_000 }, () => {
+  const withinTenSeconds = { timeout: 10_000 }
   const launch = (runId: string, scriptPath: string, environment = orchestratorScriptEnvironment(board(), ['a', 'b'])) =>
     runHeadlessScript({ runId, scriptPath, environment, directory: root, homeDirectory: root })
 
@@ -137,14 +138,41 @@ describe('#380 headless scripts', () => {
   it('stops the whole process group', async () => {
     const childPidPath = path.join(root, 'child.pid')
     const running = launch('stopped', writeScript(`sleep 60 & echo $! > '${path.basename(childPidPath)}'; wait`))
-    await expect.poll(() => existsSync(childPidPath) && readFileSync(childPidPath, 'utf8').trim()).toBeTruthy()
+    await expect.poll(() => existsSync(childPidPath) && readFileSync(childPidPath, 'utf8').trim(), withinTenSeconds).toBeTruthy()
     expect(headlessScriptOutcome('stopped')).toBe('running')
 
     const childPid = Number(readFileSync(childPidPath, 'utf8'))
     expect(await stopHeadlessScript('stopped')).toEqual({ outcome: 'killed' })
-    expect((await running).stopped).toBe(true)
-    await expect.poll(() => { try { return process.kill(childPid, 0) } catch { return false } }).toBe(false)
-  }, 15_000)
+    expect(await running).toMatchObject({ exitCode: 128 + constants.signals.SIGTERM, stopped: true })
+    await expect.poll(() => { try { return process.kill(childPid, 0) } catch { return false } }, withinTenSeconds).toBe(false)
+  })
+
+  it('finishes when the script ends, even if something it started keeps the output open', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    const running = launch('inherited', writeScript('sleep 60 & echo "child=$!"; exit 4'))
+    try {
+      await vi.waitUntil(() => vi.getTimerCount() > 0, withinTenSeconds)
+      await vi.runAllTimersAsync()
+      const { exitCode, output } = await running
+      process.kill(Number(output.replace('child=', '')))
+      expect(exitCode).toBe(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the end of a very long output and says the start was dropped', async () => {
+    const { output } = await launch('long', writeScript('echo first; head -c 1100000 /dev/zero | tr "\\0" x; echo last'))
+    expect(output).toMatch(/^\[earlier output dropped\]\nx+last$/)
+    expect(output.length).toBeLessThan(1_100_000)
+  })
+
+  it('rejects and forgets a run whose folder is gone', async () => {
+    const environment = orchestratorScriptEnvironment(board(), [])
+    const request = { runId: 'no-folder', scriptPath: writeScript('exit 0'), environment, homeDirectory: root }
+    await expect(runHeadlessScript({ ...request, directory: path.join(root, 'gone') })).rejects.toThrow('ENOENT')
+    expect(headlessScriptOutcome('no-folder')).toBe('gone')
+  })
 
   it('knows nothing about a run it never started', async () => {
     expect(headlessScriptOutcome('unknown')).toBe('gone')

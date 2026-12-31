@@ -9,6 +9,18 @@ import MessageBanners from './MessageBanners.vue'
 
 const [failedTicket] = getBoard(stateWithTicketIn('dev'), PROJECT_PATH).tickets
 
+describe('MessageBanners', () => {
+  it.each(['error', 'notice'] as const)('dismisses only the %s when its × is pressed', async (kind) => {
+    setActivePinia(createPinia())
+    const store = useProjectsStore()
+    store.error = 'It failed'
+    store.notice = 'It worked'
+    const banners = mount(MessageBanners)
+    await banners.get(`.message.${kind} .message-dismiss`).trigger('click')
+    expect([store.error, store.notice]).toEqual(kind === 'error' ? [null, 'It worked'] : ['It failed', null])
+  })
+})
+
 describe('MessageBanners failed starts (#403)', () => {
   it('adds each failure to one banner, and opens a new one after it was dismissed', async () => {
     setActivePinia(createPinia())

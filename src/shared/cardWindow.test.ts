@@ -22,6 +22,11 @@ describe('cardWindow', () => {
     expect(above).toEqual({ start: 90, end: 100, heightAbove: 8900, heightBelow: 0, pinnedSide: 'above' })
   })
 
+  it('ignores a pinned card that left the lane', () => {
+    const unpinned = cardWindow({ ...base, scrollTop: 2000 })
+    expect(cardWindow({ ...base, scrollTop: 2000, pinnedIndex: -1 })).toEqual(unpinned)
+  })
+
   it('leaves the window alone when the pinned card is already in it', () => {
     expect(cardWindow({ ...base, scrollTop: 2000, pinnedIndex: 20 }).pinnedSide).toBeUndefined()
   })

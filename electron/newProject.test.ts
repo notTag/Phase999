@@ -27,8 +27,18 @@ const setUp = () => {
 describe('resolveNewProjectTarget', () => {
   const scope: ScanScope = { scanDirectories: ['/code'], projectPaths: ['/code/app'], hiddenPaths: ['/code/secret'] }
 
-  it.each(['', 'a/b', 'a\\b', '..', '.', '.hidden', 'nul\0byte', 'x'.repeat(256)])('rejects the name %j', (name) => {
-    expect(() => resolveNewProjectTarget(name, '/code', scope)).toThrow()
+  it.each([
+    ['', 'Project name is required.'],
+    ['a/b', 'must be a single folder name'],
+    ['a\\b', 'must be a single folder name'],
+    ['nul\0byte', 'must be a single folder name'],
+    ['.', 'can\'t start with "."'],
+    ['..', 'can\'t start with "."'],
+    ['.hidden', 'can\'t start with "."'],
+    ['x'.repeat(256), 'longer than 255 bytes'],
+    ['é'.repeat(128), 'longer than 255 bytes']
+  ])('rejects the name %j', (name, reason) => {
+    expect(() => resolveNewProjectTarget(name, '/code', scope)).toThrow(reason)
   })
 
   it('rejects a parent outside every scan directory', () => {

@@ -60,7 +60,7 @@ describe('refreshPullRequest', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
   })
 
   it('saves a PR state change without stamping updatedAt', async () => {
@@ -176,7 +176,7 @@ describe('autoPullGithubIssues', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
     mockEntityWrites()
   })
@@ -353,21 +353,26 @@ describe('autoPullGithubIssues', () => {
 describe('refreshBoardPullRequests', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
   })
 
-  it('stops after the first request when GitHub is unreachable', async () => {
+  it.each([
+    ['stops after the first request when GitHub is unreachable', offlineError, 1],
+    ['stops after the first request during a GitHub outage', outageError, 1],
+    ['stops after the first request at the rate limit', new Error('GitHub rate limit exceeded'), 1],
+    ['skips only the ticket that failed otherwise', new Error('Not Found'), 3]
+  ])('%s', async (_name, error, requestCount) => {
     const store = storeWithProject(PROJECT_PATH, 'https://github.com/o/r')
     const { boards } = stateWithTicketIn('dev')
     const board = getBoard({ ...store.state, boards }, PROJECT_PATH)
     const [template] = board.tickets
     board.tickets = [1, 2, 3].map((number) => ({ ...template, id: `ticket-${number}`, number, branchName: `t${number}` }))
     store.state = { ...store.state, boards }
-    api.fetchTicketPullRequest.mockRejectedValueOnce(offlineError)
+    api.fetchTicketPullRequest.mockRejectedValueOnce(error)
 
     await store.refreshBoardPullRequests(PROJECT_PATH)
 
-    expect(api.fetchTicketPullRequest).toHaveBeenCalledTimes(1)
+    expect(api.fetchTicketPullRequest).toHaveBeenCalledTimes(requestCount)
     expect(store.error).toBeNull()
   })
 
@@ -404,18 +409,37 @@ describe('refreshBoardPullRequests', () => {
     expect(getBoard(store.state, PROJECT_PATH).tickets[0].pullRequestMergedAt).toBe(mergedAt)
     expect(api.fetchTicketPullRequest).toHaveBeenCalledTimes(1)
   })
+})
 
-  it('stops after the first request during a GitHub outage', async () => {
-    const store = storeWithProject(PROJECT_PATH, 'https://github.com/o/r')
-    const { boards } = stateWithTicketIn('dev')
-    const board = getBoard({ ...store.state, boards }, PROJECT_PATH)
-    const [template] = board.tickets
-    board.tickets = [1, 2, 3].map((number) => ({ ...template, id: `ticket-${number}`, number, branchName: `t${number}` }))
-    store.state = { ...store.state, boards }
-    api.fetchTicketPullRequest.mockRejectedValueOnce(outageError)
+describe('fetchGithub', () => {
+  const github = { defaultBranch: 'main', openIssues: 2, stars: 5, forks: 1, fetchedAt: '2026-01-05T00:00:00.000Z' }
 
-    await store.refreshBoardPullRequests(PROJECT_PATH)
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.resetAllMocks()
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
+  })
 
-    expect(api.fetchTicketPullRequest).toHaveBeenCalledTimes(1)
+  it('saves the GitHub data on its own project', async () => {
+    api.fetchProjectGithub.mockResolvedValue(github)
+    const store = storeWithProjects(projectRecord('/code/a', 'https://github.com/o/a', 'a'), projectRecord('/code/b', 'https://github.com/o/b', 'b'))
+
+    await store.fetchGithub('/code/b')
+
+    expect(api.fetchProjectGithub).toHaveBeenCalledExactlyOnceWith('https://github.com/o/b')
+    expect(store.projects.map((project) => project.github)).toEqual([undefined, github])
+    expect(store.notice).toBe('Updated GitHub data for b.')
+    expect(store.githubLoading['/code/b']).toBe(false)
+  })
+
+  it('shows why the fetch failed and saves nothing', async () => {
+    api.fetchProjectGithub.mockRejectedValue(new Error('GitHub rate limit exceeded'))
+    const store = storeWithProject('/code/a', 'https://github.com/o/a')
+
+    await store.fetchGithub('/code/a')
+
+    expect(store.error).toBe('GitHub rate limit exceeded')
+    expect(api.saveProjectState).not.toHaveBeenCalled()
+    expect(store.githubLoading['/code/a']).toBe(false)
   })
 })

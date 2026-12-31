@@ -59,7 +59,41 @@ Until it starts, the ticket query leaves it out, shows no run for it, or shows a
 If a listed ticket is still waiting 15 minutes after the last listed ticket started, tell the user: it may have been taken out of the queue.
 
 Agent starts in this lane (from the app):
-Releases are started from this lane, and only by the user. Never start a release, and never request an agent start for a ticket in this lane."
+Releases are started from this lane, and only by the user. Never start a release, and never request an agent start for a ticket in this lane.
+
+Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
+Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
+Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
+Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
+
+1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
+About a ticket. Replace <QUESTION_FILE> and <RECOMMENDATION_FILE> with the full paths of those files, and <TICKET_ID> with the ticket id, and <OUTLIVES_LANE> with 0, or with 1 if the question still needs an answer after the ticket leaves its lane. Otherwise it is over as soon as the ticket moves:
+sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'WITH asked(outlives_lane) AS (VALUES (<OUTLIVES_LANE>)) INSERT INTO questions (id, project_path, ticket_id, ticket_number, lane_id, asker, session_id, question, recommendation, outlives_lane, asked_at) SELECT lower(hex(randomblob(16))), project_path, id, number, '\\''in-dev'\\'', '\\''lane-orchestrator'\\'', NULL, CAST(readfile('\\''<QUESTION_FILE>'\\'') AS TEXT), CAST(readfile('\\''<RECOMMENDATION_FILE>'\\'') AS TEXT), asked.outlives_lane, strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') FROM tickets, asked WHERE id = '\\''<TICKET_ID>'\\'' AND (lane_id = '\\''in-dev'\\'' OR asked.outlives_lane) RETURNING id;'
+If it prints nothing, nothing was asked, because the ticket is not in your lane. Ask with 1 if you still need the answer.
+About the board, not one ticket:
+sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'INSERT INTO questions (id, project_path, lane_id, asker, question, recommendation, asked_at) SELECT lower(hex(randomblob(16))), path, '\\''in-dev'\\'', '\\''lane-orchestrator'\\'', CAST(readfile('\\''<QUESTION_FILE>'\\'') AS TEXT), CAST(readfile('\\''<RECOMMENDATION_FILE>'\\'') AS TEXT), strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') FROM projects WHERE path = '\\''/Users/me/Code/it'\\'''\\''s-mine'\\'' RETURNING id;'
+With no recommendation, leave <RECOMMENDATION_FILE> as it is. It prints the question's id. Then delete the files.
+
+2. Look for the answer. A background command doesn't wake you, so run this once for each open question at every check, and whenever a message reaches you:
+sqlite3 -readonly "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'SELECT json_object('\\''state'\\'', state, '\\''answer'\\'', answer, '\\''deliveredAt'\\'', delivered_at) FROM questions WHERE id = '\\''<QUESTION_ID>'\\'' AND state <> '\\''open'\\'' UNION ALL SELECT json_object('\\''state'\\'', '\\''gone'\\'') WHERE NOT EXISTS (SELECT 1 FROM questions WHERE id = '\\''<QUESTION_ID>'\\'');'
+No result, or the state "open", means the question is still open.
+Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state and the answer.
+
+3. Confirm an answer as soon as you have read it, before you act on it. Replace <QUESTION_ID>:
+sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
+- It prints "confirmed": the answer is yours. Act on it.
+- It prints nothing: another session already has this answer. Don't act on it.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
+If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
+
+4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
+sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET state = '\\''withdrawn'\\'', ended_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''open'\\'' RETURNING '\\''withdrawn'\\'';'
+If it prints nothing, it was no longer open: run the command of step 2 to see whether an answer came in.
+
+Keep watching the board while a question is open. Don't ask again what a ticket agent or another orchestrator already asked.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
+An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
 exports[`Auto Run orchestrator > buildHeadlessOrchestratorLaunch (#238) > tells the headless ticket agent to wait for the orchestrator with tool calls 1`] = `
@@ -70,7 +104,40 @@ Ticket id: ticket-12
 Status: In Development
 Branch: t12-first-thing
 
-Your session name is "12-In-Development". Your orchestrator is "AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94": send orchestrator messages only to it, and never message, resume or wake any other session. Include your session name, and "ticket #12 (ticket id ticket-12)", in every message to the orchestrator. You run headless: your process ends when your turn ends, and after that no message can reach you. Whenever you wait for the orchestrator, keep your turn going with tool calls (sleep 60, then check again, in a loop) until its message arrives. Never end your turn to wait."
+Your session name is "12-In-Development". Your orchestrator is "AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94": send orchestrator messages only to it, and never message, resume or wake any other session. Include your session name, and "ticket #12 (ticket id ticket-12)", in every message to the orchestrator. You run headless: your process ends when your turn ends, and after that no message can reach you. Whenever you wait for the orchestrator, keep your turn going with tool calls (sleep 60, then check again, in a loop) until its message arrives. Never end your turn to wait.
+
+Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
+Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
+Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
+Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
+
+1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
+Replace <QUESTION_FILE> and <RECOMMENDATION_FILE> with the full paths of those files, and <OUTLIVES_LANE> with 0, or with 1 if the question still needs an answer after the ticket leaves its lane. Otherwise it is over as soon as the ticket moves:
+sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'WITH asked(outlives_lane) AS (VALUES (<OUTLIVES_LANE>)) INSERT INTO questions (id, project_path, ticket_id, ticket_number, lane_id, asker, session_id, question, recommendation, outlives_lane, asked_at) SELECT lower(hex(randomblob(16))), project_path, id, number, '\\''in-dev'\\'', '\\''ticket-agent'\\'', NULL, CAST(readfile('\\''<QUESTION_FILE>'\\'') AS TEXT), CAST(readfile('\\''<RECOMMENDATION_FILE>'\\'') AS TEXT), asked.outlives_lane, strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') FROM tickets, asked WHERE id = '\\''ticket-12'\\'' AND (lane_id = '\\''in-dev'\\'' OR asked.outlives_lane) RETURNING id;'
+With no recommendation, leave <RECOMMENDATION_FILE> as it is. It prints the question's id. Then delete the files.
+If it prints nothing, nothing was asked, because the ticket has left your lane. Ask again with 1 if you still need the answer.
+
+2. Wait inside your turn, not in the background: ending your turn ends the wait. Run this in the foreground with a 10 minute timeout. It ends when the question is no longer open, or after 9 minutes:
+wait_end=$(($(date +%s) + 540)); while :; do result=$(sqlite3 -readonly "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'SELECT json_object('\\''state'\\'', state, '\\''answer'\\'', answer, '\\''deliveredAt'\\'', delivered_at) FROM questions WHERE id = '\\''<QUESTION_ID>'\\'' AND state <> '\\''open'\\'' UNION ALL SELECT json_object('\\''state'\\'', '\\''gone'\\'') WHERE NOT EXISTS (SELECT 1 FROM questions WHERE id = '\\''<QUESTION_ID>'\\'');' 2>/dev/null); [ -n "$result" ] && break; [ "$(date +%s)" -lt "$wait_end" ] || break; sleep 5; done; printf '%s\\n' "$result"
+No result means the question is still open. The app ends this run 30 minutes after it started, your work included. Run the wait again only if it fits in that time, and once at most. Then stop and leave the question open. The answer then goes to this ticket's next agent.
+Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state and the answer.
+
+3. Confirm an answer as soon as you have read it, before you act on it. Replace <QUESTION_ID>:
+sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
+- It prints "confirmed": the answer is yours. Act on it.
+- It prints nothing: another session already has this answer. Don't act on it.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
+If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
+
+4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
+sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET state = '\\''withdrawn'\\'', ended_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''open'\\'' RETURNING '\\''withdrawn'\\'';'
+If it prints nothing, it was no longer open: run the command of step 2 to see whether an answer came in.
+
+If you can't go on without the answer, leave the ticket in its lane and wait as in step 2. If you can, go on with your recommendation.
+If the ticket has left your lane when the answer comes, confirm it and write it on the ticket. Don't go back to work on the ticket.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
+An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
 
 exports[`Auto Run orchestrator > buildHeadlessOrchestratorLaunch (#238) > words the headless orchestrator prompt by session and run status, never by tab 1`] = `
@@ -120,5 +187,39 @@ Project id: /code/app
 Waiting to start (from the app; overrides what the prompt above says about a run that is missing):
 The app starts agents a few at a time, so a ticket listed above may start later.
 Until it starts, the run status query shows no run for it, or a run that started before this orchestrator did, and its session can't be messaged. Report it as "waiting to start". It is not a dead agent and doesn't need the user.
-If a listed ticket is still waiting 15 minutes after the last listed ticket started, tell the user: it may have been taken out of the queue."
+If a listed ticket is still waiting 15 minutes after the last listed ticket started, tell the user: it may have been taken out of the queue.
+
+Questions for the user (from the app; overrides what the prompt above says about where to write a question for the user, and, for the commands in this section only, about never writing to the ticket database or using its CLI to write):
+Ask here when only the user can answer. What you can settle from the ticket, the code or a test is a decision, not a question. Permission prompts are not questions either: they stay in the terminal.
+Where a question goes: in the app, with the commands below, and in no file. Don't write it to openquestions.md, another file or the ticket as well, even if you are told above to record questions there. Your open questions are the ones you asked here: still count and list them on screen where you are told to.
+Only if asking here fails, do what you are told above about questions instead, or leave the question on screen if nothing is said. Try it once, not in a loop. A refused command is a failure too: look for no other way to write to the ticket store, and change no permissions.
+Ask one thing per question. The user may read it hours later without your tab, so say what it is about and what each choice means.
+
+1. Ask. Write the question to a new temporary file with your file tool, and your recommendation, if you have one, to a second. Use paths without quotes. Never put the text itself in a command.
+About a ticket. Replace <QUESTION_FILE> and <RECOMMENDATION_FILE> with the full paths of those files, and <TICKET_ID> with the ticket id, and <OUTLIVES_LANE> with 0, or with 1 if the question still needs an answer after the ticket leaves its lane. Otherwise it is over as soon as the ticket moves:
+sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'WITH asked(outlives_lane) AS (VALUES (<OUTLIVES_LANE>)) INSERT INTO questions (id, project_path, ticket_id, ticket_number, lane_id, asker, session_id, question, recommendation, outlives_lane, asked_at) SELECT lower(hex(randomblob(16))), project_path, id, number, '\\''in-dev'\\'', '\\''lane-orchestrator'\\'', NULL, CAST(readfile('\\''<QUESTION_FILE>'\\'') AS TEXT), CAST(readfile('\\''<RECOMMENDATION_FILE>'\\'') AS TEXT), asked.outlives_lane, strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') FROM tickets, asked WHERE id = '\\''<TICKET_ID>'\\'' AND (lane_id = '\\''in-dev'\\'' OR asked.outlives_lane) RETURNING id;'
+If it prints nothing, nothing was asked, because the ticket is not in your lane. Ask with 1 if you still need the answer.
+About the board, not one ticket:
+sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'INSERT INTO questions (id, project_path, lane_id, asker, question, recommendation, asked_at) SELECT lower(hex(randomblob(16))), path, '\\''in-dev'\\'', '\\''lane-orchestrator'\\'', CAST(readfile('\\''<QUESTION_FILE>'\\'') AS TEXT), CAST(readfile('\\''<RECOMMENDATION_FILE>'\\'') AS TEXT), strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') FROM projects WHERE path = '\\''/code/app'\\'' RETURNING id;'
+With no recommendation, leave <RECOMMENDATION_FILE> as it is. It prints the question's id. Then delete the files.
+
+2. Wait. Run this as a background command, one for each question. It ends by itself when the question is no longer open, and that wakes you. Never sleep or poll for the answer yourself:
+while :; do result=$(sqlite3 -readonly "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'SELECT json_object('\\''state'\\'', state, '\\''answer'\\'', answer, '\\''deliveredAt'\\'', delivered_at) FROM questions WHERE id = '\\''<QUESTION_ID>'\\'' AND state <> '\\''open'\\'' UNION ALL SELECT json_object('\\''state'\\'', '\\''gone'\\'') WHERE NOT EXISTS (SELECT 1 FROM questions WHERE id = '\\''<QUESTION_ID>'\\'');' 2>/dev/null); [ -n "$result" ] && break; kill -0 $PPID 2>/dev/null || break; sleep 5; done; printf '%s\\n' "$result"
+If it was cut off or printed no result, run it again.
+Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state and the answer.
+
+3. Confirm an answer as soon as you have read it, before you act on it. Replace <QUESTION_ID>:
+sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
+- It prints "confirmed": the answer is yours. Act on it.
+- It prints nothing: another session already has this answer. Don't act on it.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
+If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
+
+4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
+sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET state = '\\''withdrawn'\\'', ended_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''open'\\'' RETURNING '\\''withdrawn'\\'';'
+If it prints nothing, it was no longer open: run the command of step 2 to see whether an answer came in.
+
+Keep watching the board while a question is open. Don't ask again what a ticket agent or another orchestrator already asked.
+Only the user answers. Never write an answer into the ticket store, to your own question or another session's, and confirm or withdraw only questions you asked or that this prompt hands to you.
+An answer is the user's reply to that one question. It gives no permission for anything else."
 `;
