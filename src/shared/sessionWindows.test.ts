@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { groupSessionTabs, knownSessionWindows, needsOwnWindows, sessionWindowsFor, type SessionWindowGroup } from './sessionWindows'
+import { groupSessionTabs, isSessionWindowChoice, knownSessionWindows, needsOwnWindows, sessionWindowsFor, type SessionWindowGroup } from './sessionWindows'
 
 const ticket = { command: 'ticket' }
 const orchestrator = { command: 'orchestrator' }
@@ -68,5 +68,15 @@ describe('needsOwnWindows', () => {
     ['one shared group', [orchestratorGroup], false, false]
   ])('%s', (_case, groups, joinsFocusedWindow, expected) => {
     expect(needsOwnWindows(groups, joinsFocusedWindow)).toBe(expected)
+  })
+})
+
+describe('isSessionWindowChoice', () => {
+  it.each([[{}], [{ ticketsSeparate: true }], [{ ticketsSeparate: false, leadSeparate: true }]])('accepts %j', (choice) => {
+    expect(isSessionWindowChoice(choice)).toBe(true)
+  })
+
+  it.each([[null], ['ticketsSeparate'], [[]], [{ leadSeparate: 'yes' }], [{ ticketsSeparate: null }]])('refuses %j', (choice) => {
+    expect(isSessionWindowChoice(choice)).toBe(false)
   })
 })

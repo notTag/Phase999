@@ -3,6 +3,7 @@ import type { TicketTracker } from '@/shared/agents'
 import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import type { ReportRequest } from '@/shared/metricsReport'
 import { toPlainJson } from '@/shared/plainJson'
+import type { PromptProposalFile } from '@/shared/promptProposals'
 import type { ReleaseRun } from '@/shared/release'
 import type {
   AgentRetryEvent,
@@ -22,6 +23,8 @@ import type {
   ProjectRecord,
   Phase999State,
   ProjectWritePatch,
+  Question,
+  QuestionChange,
   RemoteTarget,
   SavedMachine,
   ScanProgress,
@@ -37,7 +40,7 @@ import type {
   WorkflowStoreVersion,
   WorkflowSummary
 } from '@/shared/projectTypes'
-import type { QueuedTicket, StartQueueEntry, StartQueueEvent, StartReport } from '@/shared/startQueue'
+import type { LeavingTicket, QueuedTicket, StartQueueEntry, StartQueueEvent, StartReport } from '@/shared/startQueue'
 
 // JSON drops undefined keys, so a cleared field has to cross IPC as null.
 const withNullClears = <T extends object>(patch: T): Clearable<T> => {
@@ -102,6 +105,18 @@ export const phase999Api = {
     return bridge().deleteTicket(id)
   },
 
+  listQuestions(projectPath: string): Promise<Question[]> {
+    return bridge().listQuestions(projectPath)
+  },
+
+  answerQuestion(id: string, answer: string): Promise<QuestionChange | null> {
+    return bridge().answerQuestion(id, answer)
+  },
+
+  reopenQuestion(id: string): Promise<QuestionChange | null> {
+    return bridge().reopenQuestion(id)
+  },
+
   createLane(projectPath: string, lane: SwimLane): Promise<SwimLane> {
     return bridge().createLane(projectPath, toPlainJson(lane))
   },
@@ -120,6 +135,10 @@ export const phase999Api = {
 
   lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null> {
     return bridge().lanePromptFolderStatus(projectPath, laneId)
+  },
+
+  promptProposals(projectPath: string): Promise<PromptProposalFile[]> {
+    return bridge().promptProposals(projectPath)
   },
 
   trashLanePromptFolder(projectPath: string, laneName: string): Promise<void> {
@@ -360,7 +379,7 @@ export const phase999Api = {
     return bridge().joinStartQueue(entries)
   },
 
-  leaveStartQueue(ticket: QueuedTicket) {
+  leaveStartQueue(ticket: LeavingTicket) {
     return bridge().leaveStartQueue(ticket)
   },
 

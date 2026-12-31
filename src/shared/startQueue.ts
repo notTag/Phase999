@@ -9,8 +9,12 @@ export interface StartQueueEntry extends QueuedTicket {
   scriptRunId?: string
 }
 
+export interface LeavingTicket extends QueuedTicket {
+  isRunByHand?: boolean
+}
+
 export interface StartQueueEvent extends QueuedTicket {
-  kind: 'turn' | 'removed'
+  kind: 'turn' | 'removed' | 'run-by-hand'
 }
 
 export interface StartQueueJoin {

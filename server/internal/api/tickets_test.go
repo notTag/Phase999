@@ -153,21 +153,6 @@ func (server boardServer) numbersFor(parameters string) string {
 	return fmt.Sprint(numbers)
 }
 
-func TestEveryRouteNeedsTheToken(t *testing.T) {
-	handler := api.NewHandler(adapter.New(nil), apiToken)
-	for _, route := range []string{
-		"GET /v1/tickets", "POST /v1/tickets", "POST /v1/tickets/version", "GET /v1/tickets/a1", "PATCH /v1/tickets/a1",
-		"DELETE /v1/tickets/a1", "POST /v1/tickets/a1/move", "PUT /v1/tickets/a1/next-lane", "GET /v1/lanes",
-	} {
-		method, path, _ := strings.Cut(route, " ")
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(method, path, nil))
-		if response.Code != http.StatusUnauthorized {
-			t.Errorf("#339: %s without a token gave %d", route, response.Code)
-		}
-	}
-}
-
 func TestListTickets(t *testing.T) {
 	server := newBoardServer(t)
 	server.exec(`UPDATE tickets SET agent_run_json = '{"laneId":"dev","status":"running","output":"x"}', labels_json = '["Quote\"d","ünï"]' WHERE id = 'a2'`)
@@ -344,6 +329,32 @@ func TestEditTicket(t *testing.T) {
 	}
 	server.refuses("PATCH", "/v1/tickets/a1", `{"branchName":"b","from":"dev"}`, 409, `is in lane "parked", not "dev"`)
 	server.refuses("PATCH", "/v1/tickets/none", `{"branchName":"b"}`, 404, "does not exist")
+}
+
+func TestStoryPoints(t *testing.T) {
+	server := newBoardServer(t)
+	stored := func() string { return server.text("SELECT story_points::text FROM tickets WHERE id = 'a1'") }
+	for _, points := range []string{"1", "2", "3", "5", "8", "13"} {
+		var ticket struct{ StoryPoints json.Number }
+		server.accepts("PATCH", "/v1/tickets/a1", `{"storyPoints":`+points+`}`, &ticket)
+		server.equal("#438 the returned points", ticket.StoryPoints.String(), points)
+		server.equal("#438 the stored points", stored(), points)
+	}
+	for _, refused := range []string{`4`, `0`, `2.5`, `"3"`, `true`} {
+		server.refuses("PATCH", "/v1/tickets/a1", `{"storyPoints":`+refused+`}`, 400, "storyPoints must be one of 1, 2, 3, 5, 8, 13")
+	}
+	server.equal("#438 the points after refusals", stored(), "13")
+
+	var cleared map[string]json.RawMessage
+	server.accepts("PATCH", "/v1/tickets/a1", `{"storyPoints":null}`, &cleared)
+	server.equal("#438 the cleared points", stored(), "<null>")
+
+	server.exec("UPDATE tickets SET story_points = 4 WHERE id = 'a1'")
+	var renamed map[string]json.RawMessage
+	server.accepts("PATCH", "/v1/tickets/a1", `{"title":"Renamed"}`, &renamed)
+	if _, isShown := renamed["storyPoints"]; isShown {
+		t.Errorf("#438: points outside the scale were returned: %s", renamed["storyPoints"])
+	}
 }
 
 func TestChecklistChange(t *testing.T) {

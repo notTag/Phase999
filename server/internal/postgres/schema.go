@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	CurrentSchemaVersion = 14
+	CurrentSchemaVersion = 15
 	LocalUserID          = "local"
 
 	localUserName        = "Local"
@@ -27,6 +27,7 @@ ALTER TABLE swim_lanes
 var columnAdditions = []struct{ table, column, statement string }{
 	{"projects", "variables_json", `ALTER TABLE projects ADD COLUMN variables_json text COLLATE "C"`},
 	{"swim_lanes", "agent_runner", laneRunnerColumnsSQL},
+	{"tickets", "story_points", "ALTER TABLE tickets ADD COLUMN story_points bigint"},
 }
 
 const addTicketWaits = `
@@ -37,13 +38,17 @@ const addStartRequests = `
 	ALTER TABLE tickets ADD COLUMN start_request_json text COLLATE "C", ADD COLUMN start_refusal_json text COLLATE "C";
 	UPDATE schema_meta SET version = 14`
 
+//go:embed schema.sql
+var schemaSQL string
+
+//go:embed questions.sql
+var questionsSQL string
+
 var upgradeFromVersion = map[int64]string{
 	12: addTicketWaits,
 	13: addStartRequests,
+	14: questionsSQL + "UPDATE schema_meta SET version = 15",
 }
-
-//go:embed schema.sql
-var schemaSQL string
 
 func (gateway *Gateway) EnsureSchema(ctx context.Context) error {
 	return gateway.inTransaction(ctx, func(tx pgx.Tx) error {
@@ -99,7 +104,7 @@ func existingTables(ctx context.Context, tx pgx.Tx) (map[string]bool, error) {
 }
 
 func createSchema(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, schemaSQL); err != nil {
+	if _, err := tx.Exec(ctx, schemaSQL+questionsSQL); err != nil {
 		return fmt.Errorf("create the schema: %w", err)
 	}
 	if _, err := tx.Exec(ctx, "INSERT INTO schema_meta (version) VALUES ($1)", CurrentSchemaVersion); err != nil {

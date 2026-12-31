@@ -2,10 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 import { graphPanelStyle, ticketModalExpanded, ticketModalSectionsOpen, vEdgeResize } from '@/modalWidth'
 import ExpandToggle from '@/components/ExpandToggle.vue'
+import InfoTip from '@/components/InfoTip.vue'
 import GraphPanelResizeHandle from '@/components/GraphPanelResizeHandle.vue'
 import ModelField from '@/components/ModelField.vue'
 import TicketWaitFields from './TicketWaitFields.vue'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
+import { nextLaneRuleTip } from './nextLaneRuleTip'
 import FullAutoToggle from './FullAutoToggle.vue'
 import HeadlessOrchestratorStatus from './HeadlessOrchestratorStatus.vue'
 import MachineSelect from '@/components/machines/MachineSelect.vue'
@@ -51,6 +53,8 @@ import {
   runningAgentRuns,
   setChecklistItemDone,
   toggleModalField,
+  isStoryPoints,
+  STORY_POINTS,
   TICKET_MODAL_FIELDS,
   UNASSIGNED_LANE_ID,
   UNASSIGNED_LANE_NAME,
@@ -262,6 +266,11 @@ const TICKET_FULL_AUTO_EXPLANATION =
   "When an agent moves this ticket on, the next lane's agent starts on it. Only works in lanes that have Full auto on. A lane with it off holds the ticket without changing this setting."
 
 const editTicketLabels = (ticket: Ticket, value: string) => editTicket(ticket, { labels: parseLabels(value) })
+
+const editTicketStoryPoints = (ticket: Ticket, select: HTMLSelectElement) => {
+  const points = Number(select.value)
+  editTicket(ticket, { storyPoints: isStoryPoints(points) ? points : undefined })
+}
 
 const pullRequestRefreshing = ref(false)
 const pullRequestError = ref<string | null>(null)
@@ -707,6 +716,14 @@ defineExpose({
             </select>
           </label>
 
+          <label v-if="!hidesModalField('storyPoints')">
+            Story points
+            <select :value="ticket.storyPoints ?? ''" @change="editTicketStoryPoints(ticket, $event.target as HTMLSelectElement)">
+              <option value="">Not set</option>
+              <option v-for="points in STORY_POINTS" :key="points" :value="points">{{ points }}</option>
+            </select>
+          </label>
+
           <label v-if="!hidesModalField('description')">
             Description
             <textarea
@@ -927,6 +944,7 @@ defineExpose({
       </details>
 
       <details
+        v-if="showsTicketSection('agent')"
         class="modal-section"
         :open="ticketModalSectionsOpen.agent"
         @toggle="rememberTicketSectionOpen('agent', $event)"
@@ -970,22 +988,6 @@ defineExpose({
 
           <TicketWaitFields v-if="!hidesModalField('waitsFor')" :ticket="ticket" :save="saveTicketWait" />
 
-          <template v-if="!hidesModalField('nextLane')">
-            <p class="field-group-caption">When it's done</p>
-            <NextLaneRulesTable
-              :key="ticket.id"
-              :rules="ticket.nextLaneRules"
-              :lanes="nextLaneOptionsFor(ticket.laneId)"
-              @update:rules="editTicket(ticket, { nextLaneRules: $event, moveToLaneId: undefined })"
-            />
-            <p v-if="overridingLaneName !== undefined" class="field-hint next-lane-hint">
-              Full auto is off in <b>{{ overridingLaneName }}</b>: this ticket waits here when the work in this lane is finished.
-            </p>
-            <p v-else-if="openTicketNextLaneId && openTicketIsFullAuto" class="field-hint next-lane-hint">
-              Full auto is on: moves to <b>{{ laneName(openTicketNextLaneId) }}</b> when the work in this lane is finished.
-            </p>
-          </template>
-
           <div v-if="ticket.agentRun && !showsLaunchFailure && !hidesModalField('lastAgentRun')" class="ticket-agent-run">
             <p class="eyebrow">
               {{ lastRunLabel }} · {{ laneName(ticket.agentRun.laneId) }} · {{ formatDateTime(ticket.agentRun.at) }}
@@ -999,6 +1001,33 @@ defineExpose({
               No output
             </p>
           </div>
+        </div>
+      </details>
+
+      <details
+        v-if="showsTicketSection('nextLane')"
+        class="modal-section"
+        :open="ticketModalSectionsOpen.nextLane"
+        @toggle="rememberTicketSectionOpen('nextLane', $event)"
+      >
+        <summary class="eyebrow">
+          Next Lane rules
+          <InfoTip :text="nextLaneRuleTip()" />
+        </summary>
+        <div class="modal-section-body">
+          <NextLaneRulesTable
+            :key="ticket.id"
+            hides-caption
+            :rules="ticket.nextLaneRules"
+            :lanes="nextLaneOptionsFor(ticket.laneId)"
+            @update:rules="editTicket(ticket, { nextLaneRules: $event, moveToLaneId: undefined })"
+          />
+          <p v-if="overridingLaneName !== undefined" class="field-hint next-lane-hint">
+            Full auto is off in <b>{{ overridingLaneName }}</b>: this ticket waits here when the work in this lane is finished.
+          </p>
+          <p v-else-if="openTicketNextLaneId && openTicketIsFullAuto" class="field-hint next-lane-hint">
+            Full auto is on: moves to <b>{{ laneName(openTicketNextLaneId) }}</b> when the work in this lane is finished.
+          </p>
         </div>
       </details>
 

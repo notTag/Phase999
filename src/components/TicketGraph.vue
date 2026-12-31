@@ -22,7 +22,7 @@ import { useBoardContext } from '@/components/board/boardContext'
 
 type LaneGraphPatch = Partial<Pick<SwimLane, 'agentPrompt' | 'currentAgentOrchestratorPrompt' | 'orchestratorPrompt' | 'nextLaneId' | 'graphPosition'>>
 
-const { store, projectPath, board, activeWorkflowLockedReason, autoRunTerminal, orchestratorContextFor } = useBoardContext()
+const { store, projectPath, board, activeWorkflowLockedReason, appDefaultOrchestratorPromptFor } = useBoardContext()
 
 const props = defineProps<{ projectName: string; lanes: SwimLane[]; boardLanes: SwimLane[]; tickets: Ticket[]; ticketOpen: boolean }>()
 const emit = defineEmits<{ selection: []; editLane: [lane: SwimLane, patch: LaneGraphPatch]; addLane: [position: GraphPosition] }>()
@@ -290,7 +290,7 @@ interface LanePromptSection {
 const selectedLanePromptSections = computed((): LanePromptSection[] => {
   const lane = selectedLane.value
   if (!lane) return []
-  const { appDefaultPrompt } = orchestratorContextFor(autoRunTerminal(lane))
+  const appDefaultPrompt = appDefaultOrchestratorPromptFor(lane)
   const orchestratorPrompt = laneOrchestratorPrompt(lane, appDefaultPrompt)
   return [
     {

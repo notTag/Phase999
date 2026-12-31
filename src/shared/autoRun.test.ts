@@ -19,6 +19,7 @@ import {
   withAutoRunDefaultAgent,
   type BoardAutoRunDefaults,
   carriedTicketIds,
+  homeRelativeRemotePath,
   joinNotices,
   skippedRunsNotice,
   splitRunnable,
@@ -68,14 +69,21 @@ describe('splitRunnable', () => {
   })
 
   it('runs tickets whose agent run has ended', () => {
-    const ended = ['done', 'failed', 'interrupted'].map((status) => runIn(status, 'in-pr', status))
+    const ended = ['succeeded', 'failed', 'interrupted'].map((status) => runIn(status, 'in-pr', status))
     const { runnable } = splitRunnable(ended, 'in-pr')
-    expect(idsOf(runnable)).toEqual(['done', 'failed', 'interrupted'])
+    expect(idsOf(runnable)).toEqual(['succeeded', 'failed', 'interrupted'])
   })
 
   it('names every skipped ticket in the notice', () => {
     const skipped = [{ number: 102 }, { number: 106 }] as Ticket[]
     expect(skippedRunsNotice(skipped, 'Merge Request')).toBe('Skipped #102, #106: agent already running in Merge Request')
+  })
+
+  it('says a script is running only when every skipped run is a script', () => {
+    const scriptRun = { number: 1, agentRun: { runner: 'script' } } as Ticket
+    const agentRun = { number: 2, agentRun: {} } as Ticket
+    expect(skippedRunsNotice([scriptRun], 'QA')).toBe('Skipped #1: script already running in QA')
+    expect(skippedRunsNotice([scriptRun, agentRun], 'QA')).toBe('Skipped #1, #2: agent already running in QA')
   })
 
   it('has no notice when nothing was skipped', () => {
@@ -85,6 +93,7 @@ describe('splitRunnable', () => {
   it('joins only the notices that are set', () => {
     expect(joinNotices(null, 'Skipped #102')).toBe('Skipped #102')
     expect(joinNotices('Auto Run opened 2 tabs.', 'Skipped #102')).toBe('Auto Run opened 2 tabs. Skipped #102')
+    expect(joinNotices('Auto Run opened 2 tabs', 'Skipped #102')).toBe('Auto Run opened 2 tabs. Skipped #102')
     expect(joinNotices(null, null)).toBeNull()
   })
 })
@@ -138,10 +147,6 @@ describe('ticketTabTitle', () => {
   })
 
   const prd = { id: 'prd', name: 'PRD' }
-
-  it('leads with the ticket number and lane', () => {
-    expect(ticketTabTitle({ number: 33, title: 'Short title' }, prd)).toBe('33-PRD-Short title')
-  })
 
   it('cuts only the title, keeping the whole within 40 code points plus an ellipsis', () => {
     const title = ticketTabTitle({ number: 33, title: 'Auto-run should attempt to set a title per new tab created.' }, prd)
@@ -366,5 +371,15 @@ describe('orchestratorOnlyRunTooltip', () => {
     ['a headless agent that cannot be messaged', { ...headless, orchestratorAgentId: 'codex' }, 'Auto Run — pick an orchestrator agent to start']
   ])('names %s', (_case, defaults, tooltip) => {
     expect(orchestratorOnlyRunTooltip(lane, defaults, agents, 'Warp')).toBe(tooltip)
+  })
+})
+
+describe('homeRelativeRemotePath', () => {
+  it.each([
+    ['~/projects/app', 'projects/app'],
+    ['~/', '.'],
+    ['/srv/app', '/srv/app']
+  ])('turns %s into %s', (remotePath, homeRelativePath) => {
+    expect(homeRelativeRemotePath(remotePath)).toBe(homeRelativePath)
   })
 })

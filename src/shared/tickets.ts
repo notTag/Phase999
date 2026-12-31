@@ -84,6 +84,12 @@ export interface SwimLane {
   orchestratorScriptPath?: string
 }
 
+export const STORY_POINTS = [1, 2, 3, 5, 8, 13] as const
+
+export type StoryPoints = (typeof STORY_POINTS)[number]
+
+export const isStoryPoints = (value: unknown): value is StoryPoints => STORY_POINTS.some((points) => points === value)
+
 export interface ChecklistItem {
   text: string
   done: boolean
@@ -194,6 +200,7 @@ export interface Ticket {
   pullRequestMergedAt?: string
   // Who picked this ticket up. Absent means nobody has.
   assigneeId?: string
+  storyPoints?: StoryPoints
   checklist?: ChecklistItem[]
   // Which configured agent this ticket is earmarked for. Absent means none has
   // been chosen, which is every ticket until agents exist in state.

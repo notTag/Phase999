@@ -33,6 +33,7 @@ export type BoardFilterControl = (typeof BOARD_FILTER_CONTROLS)[number]['id']
 export const TICKET_MODAL_FIELDS = [
   { id: 'status', label: 'Status', section: 'details' },
   { id: 'assignee', label: 'Assignee', section: 'details' },
+  { id: 'storyPoints', label: 'Story points', section: 'details' },
   { id: 'description', label: 'Description', section: 'details' },
   { id: 'labels', label: 'Labels', section: 'details' },
   { id: 'version', label: 'Version', section: 'details' },
@@ -47,7 +48,7 @@ export const TICKET_MODAL_FIELDS = [
   { id: 'fullAuto', label: 'Full auto', section: 'header' },
   { id: 'machine', label: 'Machine', section: 'agent' },
   { id: 'waitsFor', label: 'Waits for', section: 'agent' },
-  { id: 'nextLane', label: 'Next Lane', section: 'agent' },
+  { id: 'nextLane', label: 'Next Lane', section: 'nextLane' },
   { id: 'lastAgentRun', label: 'Last agent run', section: 'agent' },
   { id: 'laneTimes', label: 'Time in lanes', section: 'time' }
 ] as const
@@ -114,6 +115,7 @@ export interface BoardPreferences {
   autoRunDefaults?: BoardAutoRunDefaults
   sessionWindows?: SessionWindowChoice
   headlessOrchestrators?: Record<string, HeadlessOrchestratorRun>
+  dismissedPromptProposals?: string[]
 }
 
 const ALL_CARD_FIELDS = TICKET_CARD_FIELDS.map((field) => field.id)
@@ -265,6 +267,21 @@ export const toggleLaneModalFieldInLane = (
   const hiddenLaneModalFieldsByLane = { ...preferences.hiddenLaneModalFieldsByLane, [laneId]: nextHiddenInLane }
   return { ...preferences, hiddenLaneModalFieldsByLane }
 }
+
+export const dismissPromptProposal = (
+  preferences: BoardPreferences,
+  dismissedKey: string,
+  existingKeys: string[]
+): BoardPreferences => {
+  const dismissedBefore = preferences.dismissedPromptProposals ?? []
+  const dismissedPromptProposals = existingKeys.filter((key) => key === dismissedKey || dismissedBefore.includes(key))
+  return { ...preferences, dismissedPromptProposals }
+}
+
+export const restorePromptProposals = (preferences: BoardPreferences, restoredKeys: string[]): BoardPreferences => ({
+  ...preferences,
+  dismissedPromptProposals: preferences.dismissedPromptProposals?.filter((key) => !restoredKeys.includes(key))
+})
 
 export const setLaneWidth = (
   preferences: BoardPreferences,

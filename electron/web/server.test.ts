@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { request as httpRequest } from 'node:http'
+import { request as httpRequest, type ClientRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSeedState, UNASSIGNED_LANE_ID, type Phase999State } from '../../src/shared/projectTypes.js'
+import { EXTERNAL_CHANGE_POLL_MS } from '../ipcHandlers.js'
 import { prepareUserData, usesApi } from '../storage/testing/backends.js'
 import { startWebServer, type RunningWebServer } from './server.js'
 
@@ -32,6 +33,8 @@ const send = (url: string, options: { method?: string; path: string; headers?: R
     outgoing.on('error', reject)
     outgoing.end(options.body)
   })
+
+const MAX_BODY_BYTES = 256 * 1024
 
 describe('web server', () => {
   let userDataPath: string
@@ -59,13 +62,22 @@ describe('web server', () => {
     boards: { [projectPath]: { lanes: [{ id: 'idea', name: 'Idea', agentPrompt: '', agentFilePath: '' }], tickets: [] } }
   })
 
+  const startServer = () =>
+    startWebServer({
+      userDataPath,
+      staticDirectory,
+      port: 0,
+      pickDirectory: async () => pickedDirectory,
+      maxBodyBytes: MAX_BODY_BYTES
+    })
+
   beforeEach(async () => {
     userDataPath = mkdtempSync(path.join(tmpdir(), 'phase999-web-test-'))
     staticDirectory = mkdtempSync(path.join(tmpdir(), 'phase999-web-static-'))
     writeFileSync(path.join(staticDirectory, 'index.html'), '<!doctype html><title>Phase999</title>')
     pickedDirectory = '/Users/example/Code'
     prepareUserData(userDataPath)
-    running = await startWebServer({ userDataPath, staticDirectory, port: 0, pickDirectory: async () => pickedDirectory })
+    running = await startServer()
     await invoke('project-state:get')
     await invoke('project-state:save', seededState())
   })
@@ -77,9 +89,10 @@ describe('web server', () => {
   })
 
   it('reports the ticket tracker it opened under its user data folder', async () => {
+    const notesRoot = path.join(userDataPath, 'orchestrator-notes')
     const expectedTracker = usesApi
-      ? { cliPath: path.join(userDataPath, 'ticket-cli') }
-      : { databasePath: path.join(userDataPath, 'phase999.sqlite') }
+      ? { cliPath: path.join(userDataPath, 'ticket-cli'), notesRoot }
+      : { databasePath: path.join(userDataPath, 'phase999.sqlite'), notesRoot }
     expect(await invoke('app:ticket-tracker')).toEqual(expectedTracker)
   })
 
@@ -91,8 +104,56 @@ describe('web server', () => {
   })
 
   it('refuses paths that climb out of the static directory', async () => {
-    const reply = await send(running.url, { path: '/..%2F..%2Fetc%2Fpasswd', headers: { Host: new URL(running.url).host } })
+    writeFileSync(path.join(userDataPath, 'secret.txt'), 'secret')
+    const secretFromStaticDirectory = path.relative(staticDirectory, path.join(userDataPath, 'secret.txt'))
+    const climbingPath = `/${encodeURIComponent(secretFromStaticDirectory)}`
+    const reply = await send(running.url, { path: climbingPath, headers: { Host: new URL(running.url).host } })
     expect(reply.status).toBe(404)
+  })
+
+  describe('the event stream (#446)', () => {
+    const openStreams: ClientRequest[] = []
+
+    afterEach(() => {
+      for (const stream of openStreams.splice(0)) stream.destroy()
+      vi.useRealTimers()
+    })
+
+    const listenAs = (clientId: string) =>
+      new Promise<{ received: () => string }>((resolve, reject) => {
+        const { host, port } = new URL(running.url)
+        const stream = httpRequest({ host: '127.0.0.1', port, path: `/api/events?client=${clientId}`, headers: { Host: host } }, (response) => {
+          let text = ''
+          response.on('error', () => undefined)
+          response.on('data', (chunk) => {
+            text += chunk
+            resolve({ received: () => text })
+          })
+        })
+        stream.on('error', reject)
+        openStreams.push(stream)
+        stream.end()
+      })
+
+    it.each(['/api/events', '/api/events?client=not-an-id'])('refuses %s, which names no client', async (eventsPath) => {
+      const reply = await send(running.url, { path: eventsPath, headers: { Host: new URL(running.url).host } })
+      expect(reply.status).toBe(400)
+    })
+
+    it('tells the other tab about a change, and not the tab that made it', async () => {
+      await running.close()
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+      running = await startServer()
+      const otherTab = randomUUID()
+      const ownStream = await listenAs(defaultClient)
+      const otherStream = await listenAs(otherTab)
+      for (const tab of [defaultClient, otherTab]) await invoke('project-state:get', undefined, tab)
+
+      await invoke('lane:update', { projectPath, laneId: 'idea', patch: { name: 'Renamed' } })
+      vi.advanceTimersByTime(EXTERNAL_CHANGE_POLL_MS)
+      await vi.waitFor(() => expect(otherStream.received()).toContain('event: external-change'), { timeout: 4_000 })
+      expect(ownStream.received()).not.toContain('external-change')
+    })
   })
 
   it('answers a malformed path without going down', async () => {
@@ -127,9 +188,10 @@ describe('web server', () => {
       await expect(invoke('project-state:save', seededState(), staleTab)).rejects.toThrow('Reload the page')
     })
 
-    it('answers an oversized body with its message instead of dropping the connection', async () => {
-      const hugeTitle = 'x'.repeat(141 * 1024 * 1024)
-      await expect(invoke('ticket:update', { id: 't1', patch: { title: hugeTitle } })).rejects.toThrow('Request body too large.')
+    it('accepts a body at the size limit and answers one byte more with its message', async () => {
+      const payloadOfBytes = (byteCount: number) => 'x'.repeat(byteCount - JSON.stringify('').length)
+      expect(await invoke('app:ticket-tracker', payloadOfBytes(MAX_BODY_BYTES))).toHaveProperty('notesRoot')
+      await expect(invoke('app:ticket-tracker', payloadOfBytes(MAX_BODY_BYTES + 1))).rejects.toThrow('Request body too large.')
     })
 
     it('normalizes the picked folder', async () => {

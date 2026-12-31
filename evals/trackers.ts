@@ -99,7 +99,7 @@ export const openSqliteTracker = ({ userDataPath, project, lanes, ticket }: Trac
   database.close()
 
   return {
-    promptTracker: { databasePath },
+    promptTracker: ticketTrackerOf({ backend: 'sqlite' }, userDataPath),
     readTicket: async (ticketId) => queryDatabase(databasePath, 'SELECT * FROM tickets WHERE id = ?', ticketId)[0],
     readMoves: async (ticketId) => {
       const rows = queryDatabase(databasePath, 'SELECT from_lane, to_lane FROM eval_moves WHERE ticket_id = ? ORDER BY rowid', ticketId)

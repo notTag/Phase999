@@ -28,6 +28,7 @@ import {
   stopHeadlessScript,
   ticketScriptEnvironment
 } from './laneScripts.js'
+import { readPromptProposals } from './promptProposals.js'
 import { loadFolderLanes, promptFolderStatus, trashPromptFolder, type FolderLanes, type TrashItem } from './lanePromptFolder.js'
 import { createGithubRequest } from './githubRequest.js'
 import { findTicketPullRequest } from './ticketPullRequest.js'
@@ -877,6 +878,24 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return toPlainJson(await repository.saveStartRefusal(id, refusal))
     },
 
+    'question:list': async (payload, { repository }) => {
+      const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
+      if (typeof projectPath !== 'string') throw new Error('Invalid question list payload.')
+      return toPlainJson(await repository.listQuestions(projectPath))
+    },
+
+    'question:answer': async (payload, { repository }) => {
+      const { id, answer } = (payload ?? {}) as { id?: unknown; answer?: unknown }
+      if (typeof id !== 'string' || typeof answer !== 'string') throw new Error('Invalid question answer payload.')
+      return toPlainJson(await repository.answerQuestion(id, answer))
+    },
+
+    'question:reopen': async (payload, { repository }) => {
+      const { id } = (payload ?? {}) as { id?: unknown }
+      if (typeof id !== 'string') throw new Error('Invalid question reopen payload.')
+      return toPlainJson(await repository.reopenQuestion(id))
+    },
+
     'ticket:delete': async (payload, { repository }) => {
       const { id } = (payload ?? {}) as { id?: unknown }
       if (typeof id !== 'string') throw new Error('Invalid ticket delete payload.')
@@ -992,6 +1011,12 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const lane = await repository.lane(normalized, laneId)
       if (!lane) return null
       return toPlainJson(promptFolderStatus(await loadFolderLanes(repository, normalized), normalized, lane.name, lane.id))
+    },
+
+    'lane:prompt-proposals': async (payload, { repository }) => {
+      const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
+      if (typeof projectPath !== 'string') throw new Error('Invalid prompt proposals payload.')
+      return readPromptProposals(await assertScannedProjectPath(repository, projectPath))
     },
 
     'lane:trash-prompt-folder': async (payload, { repository }) => {
@@ -1508,8 +1533,9 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'start-queue:leave': (payload) => {
+      const { isRunByHand } = (payload ?? {}) as { isRunByHand?: unknown }
       if (!isQueuedTicket(payload)) throw new Error('Invalid start queue ticket.')
-      return startQueue.leave(payload)
+      return startQueue.leave({ ...payload, isRunByHand: isRunByHand === true })
     },
 
     'start-queue:report': (payload, { repository }) => {
@@ -1715,11 +1741,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const listArgs = process.platform === 'darwin' ? tabTitlesOsascriptArgs(targetId) : undefined
       const listing = listArgs ? await run('osascript', listArgs).catch(() => undefined) : undefined
       const listingFailed = listArgs !== undefined && listing === undefined
-      if (requiresListing === true && listingFailed && (await isTerminalRunning(targetId))) {
+      const openTitles = listing === undefined ? undefined : listing.split('\n').filter(Boolean)
+      const canBeClosed = process.platform === 'darwin' && !openTitles?.length
+      const isTerminalClosed = canBeClosed && !(await isTerminalRunning(targetId))
+      if (requiresListing === true && listingFailed && !isTerminalClosed) {
         throw new Error('The terminal did not list its tabs.')
       }
-      const openTitles = listing === undefined ? undefined : listing.split('\n').filter(Boolean)
-      const titleLiveness = tabLiveness(openTitles, titles, missingTitleMeansGone(targetId))
+      const titleLiveness = tabLiveness(isTerminalClosed ? [] : openTitles, titles, isTerminalClosed || missingTitleMeansGone(targetId))
       return withExitMarkers(tabExitMarkerDirectory, titles.map(usableTabTitle), titleLiveness)
     },
 

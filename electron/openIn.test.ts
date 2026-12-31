@@ -112,6 +112,23 @@ describe('project:open-in launch and fallback', () => {
     expect(clipboard).toEqual(['ssh box cd ~/repo && claude'])
   })
 
+  it('machine: a terminal that fails leaves the ssh command to paste, not a local cd', async () => {
+    const { dependencies, clipboard } = fakeDependencies({
+      commandRunnerFor: () => async () => Promise.reject(new Error('osascript: not authorized'))
+    })
+    const payload = { projectPath: PROJECT, targetId: 'warp', command: 'claude', machine: 'box' }
+    const result = await openProjectIn(payload, dependencies)
+    expect(result).toEqual({ ok: true, appLabel: 'Warp', fallbackCommand: 'ssh box claude' })
+    expect(clipboard.at(-1)).toBe('ssh box claude')
+  })
+
+  it.each(['T'.repeat(201), 'T4\u001b]0;pwn\u0007', 7])('still runs the command when the title %j is unusable', async (title) => {
+    const runner = vi.fn(async () => undefined)
+    const { dependencies } = fakeDependencies({ commandRunnerFor: () => runner })
+    await openProjectIn({ projectPath: PROJECT, targetId: 'warp', command: 'claude', title }, dependencies)
+    expect(runner).toHaveBeenCalledWith(PROJECT, [{ command: 'claude', title: undefined }])
+  })
+
   it('machine: an unknown machine or a target that cannot run commands opens nothing', async () => {
     const runner = vi.fn(async () => undefined)
     const { dependencies } = fakeDependencies({ commandRunnerFor: (id) => (id === 'warp' ? runner : undefined) })

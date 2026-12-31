@@ -10,12 +10,12 @@
 import { execFile, type ChildProcess, type ExecFileException } from 'node:child_process'
 import path from 'node:path'
 
-import { agentModelWords, agentResumeWords, agentSessionNameWords, agentSessionWords, type Agent } from '../src/shared/projectTypes.js'
+import { agentModelWords, agentResumeWords, agentSessionNameWords, agentSessionWords, HEADLESS_RUN_LIMIT_MINUTES, type Agent } from '../src/shared/projectTypes.js'
 import { sshAgentArgs, type SshMachine } from './sshHosts.js'
 
 // ponytail: an agent run is one-shot prelim work, not a session. Half an hour
 // covers it; Kill on the ticket stops one sooner.
-const AGENT_RUN_TIMEOUT_MS = 30 * 60 * 1000
+const AGENT_RUN_TIMEOUT_MS = HEADLESS_RUN_LIMIT_MINUTES * 60 * 1000
 const AGENT_RUN_MAX_OUTPUT_BYTES = 10 * 1024 * 1024
 const SSH_CONNECTION_LOST_EXIT_CODE = 255
 const COMMAND_NOT_FOUND_EXIT_CODE = 127

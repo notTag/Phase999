@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch, type VNode } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch, type VNode } from 'vue'
 import { laneModalExpanded, laneModalSectionsOpen, lanePromptView, vEdgeResize } from '@/modalWidth'
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import ModelField from '@/components/ModelField.vue'
@@ -8,8 +8,10 @@ import RunnerSwitch from './RunnerSwitch.vue'
 import ScriptPathField from './ScriptPathField.vue'
 import OrchestratorPollStepper from './OrchestratorPollStepper.vue'
 import { contextFileError, markdownFileTip } from './markdownFileField'
+import PromptProposals from './PromptProposals.vue'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
 import LockIcon from '@/components/icons/LockIcon.vue'
+import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import { lockedControl, lockedText } from '@/components/lockedAttributes'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
 import TrashIcon from '@/components/icons/TrashIcon.vue'
@@ -76,7 +78,7 @@ const {
   editLane: saveLaneEdit,
   autoRunTerminal,
   autoRunAgent,
-  orchestratorContextFor,
+  appDefaultOrchestratorPromptFor,
   nextLaneOptionsFor
 } = useBoardContext()
 const { notePressTarget, closeIfPressStartedOnBackdrop } = useBackdropPress()
@@ -199,7 +201,7 @@ const globalRulesNote = (kind: LaneMarkdownKind) => {
   return `🌐 ${ruleCount} also ${verb} · switch to Rules to edit`
 }
 
-const appDefaultOrchestratorPrompt = computed(() => orchestratorContextFor(autoRunTerminal(props.lane)).appDefaultPrompt)
+const appDefaultOrchestratorPrompt = computed(() => appDefaultOrchestratorPromptFor(props.lane))
 
 const openLaneUsesAppDefault = computed(() => laneUsesAppDefaultPrompt(props.lane))
 
@@ -242,8 +244,26 @@ type HeldLaneEdit = { projectPath: string; workflowId: string; laneId: string; p
 const heldEdits = reactive<Partial<Record<LaneTextField, HeldLaneEdit>>>({})
 const hasHeldEdits = computed(() => Object.keys(heldEdits).length > 0)
 
+const savesInFlight: Record<LaneTextField, number> = {
+  agent: 0,
+  orchestrator: 0,
+  agentFile: 0,
+  orchestratorFile: 0,
+  agentScript: 0,
+  orchestratorScript: 0
+}
+const fieldsWithDelayedText = new Set<LaneTextField>()
+
 const showSavedTextUnlessTyping = (field: LaneTextField, savedText: string) => {
-  if (!heldEdits[field]) laneTextDraft.value[field] = savedText
+  if (heldEdits[field]) return
+  const newerTextIsBeingSaved = savesInFlight[field] > 0 && savedText !== laneTextDraft.value[field]
+  if (newerTextIsBeingSaved) fieldsWithDelayedText.add(field)
+  else laneTextDraft.value[field] = savedText
+}
+const showDelayedTextAfterLastSave = async (field: LaneTextField) => {
+  await nextTick()
+  if (savesInFlight[field] > 0 || !fieldsWithDelayedText.delete(field)) return
+  showSavedTextUnlessTyping(field, savedLaneText[field]())
 }
 for (const field of LANE_TEXT_FIELDS) {
   watch(savedLaneText[field], (savedText) => showSavedTextUnlessTyping(field, savedText), { immediate: true })
@@ -266,14 +286,6 @@ const laneTextPatch: Record<LaneTextField, (text: string) => LanePatch> = {
   orchestratorScript: (text) => ({ orchestratorScriptPath: text })
 }
 
-const savesInFlight: Record<LaneTextField, number> = {
-  agent: 0,
-  orchestrator: 0,
-  agentFile: 0,
-  orchestratorFile: 0,
-  agentScript: 0,
-  orchestratorScript: 0
-}
 const textBeforeTyping = (field: LaneTextField): string | undefined => {
   const held = heldEdits[field]
   if (held) return held.textBeforeTyping
@@ -300,9 +312,10 @@ const saveHeldEdit = async (field: LaneTextField, held: HeldLaneEdit) => {
   rememberValuesBeforeEdit(fieldsOf(held.patch))
   savesInFlight[field] += 1
   try {
-    await store.updateWorkflowLane(held.projectPath, held.workflowId, held.laneId, held.patch)
+    return await store.updateWorkflowLane(held.projectPath, held.workflowId, held.laneId, held.patch)
   } finally {
     savesInFlight[field] -= 1
+    void showDelayedTextAfterLastSave(field)
   }
 }
 
@@ -347,10 +360,6 @@ const laneStoreLink = computed(() => board.value.laneStoreLinks?.[props.lane.id]
 const getUpdateConfirm = useRowConfirm()
 
 const focusMountedButton = ({ el }: VNode) => el?.focus()
-
-const ignoreHeldKey = (event: KeyboardEvent) => {
-  if (event.repeat) event.preventDefault()
-}
 
 const confirmLaneUpdate = (event: MouseEvent, lane: SwimLane) => {
   const isDoubleClick = event.detail > 1
@@ -408,6 +417,25 @@ const saveRulesPrompt = (lane: SwimLane, kind: LaneMarkdownKind, text: string) =
   laneTextDraft.value[kind] = text
   holdLaneText(lane, kind, text)
   commitHeldEdits()
+}
+
+const saveProposedPrompt = async (kind: LaneMarkdownKind, text: string) => {
+  if (activeWorkflowLockedReason.value) return false
+  const { lane } = props
+  const laneKey = shownLaneKey.value
+  const textBeforeAccept = laneTextDraft.value[kind]
+  laneTextDraft.value[kind] = text
+  holdLaneText(lane, kind, text)
+  const proposedEdit = heldEdits[kind]!
+  delete heldEdits[kind]
+  const saved = Boolean(await saveHeldEdit(kind, proposedEdit))
+  if (saved || shownLaneKey.value !== laneKey) return saved
+  const showsUnsavedProposedText = laneTextDraft.value[kind] === text && savedLaneText[kind]() !== text
+  if (showsUnsavedProposedText) {
+    laneTextDraft.value[kind] = textBeforeAccept
+    if (textBeforeAccept !== savedLaneText[kind]()) holdLaneText(lane, kind, textBeforeAccept)
+  }
+  return saved
 }
 
 const restartPromptUndoFromCurrentText = (kind: LaneMarkdownKind) => {
@@ -582,6 +610,14 @@ defineExpose({
         :value="lane.name"
         v-bind="lockedText(activeWorkflowLockedReason)"
         @change="editLane(lane, { name: ($event.target as HTMLInputElement).value })"
+      />
+
+      <PromptProposals
+        :key="shownLaneKey"
+        :lane="lane"
+        :prompts="laneTextDraft"
+        :locked-reason="activeWorkflowLockedReason"
+        :save-prompt="saveProposedPrompt"
       />
 
       <div v-if="showsRunnerSection('agent', lane)" class="runner-section">

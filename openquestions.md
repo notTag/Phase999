@@ -113,3 +113,34 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 
 - May the three saved rules about this file (ticket agents, lane orchestrators, Lead) be changed to the wording in `docs/prd/t417-questions-only-for-the-user.md`?
 	- Recommended: yes. Nothing is saved until the user approves the wording
+
+## Ticket #416, In Development lane, 2026-12-30
+
+### Answered
+
+- Is it fine that the rule often picks "Needed" for a small ticket? "Not needed" came up in 4 of 9 eval runs
+	- Answer (user, relayed by the orchestrators): add "Edge cases the app's existing behaviour already settles are not open choices." and run the evals again before merging
+- Does the user approve the new wording of the saved PRD lane prompt?
+	- Answer (user, relayed by the orchestrators): yes, that one line. It is written after the merge, once `main` is pulled
+- With Full auto on, small tickets still mostly get "Needed": 5 of 6 eval runs, against 0 of 6 with it off. Merge PR #427 anyway, or change the rule again?
+	- Answer (user, relayed by the orchestrators): merge it as it is
+
+## Ticket #438, In Development lane, 2026-12-30
+
+### Answered
+
+- Should Ticket Points agents fill in the field themselves?
+	- Answer (user, relayed by the Lead Orchestrator): yes, through `--story-points` on both ticket CLIs. The new lane prompt line is in PR #425; the saved prompt is unchanged
+
+
+## Ticket #424, In Development lane, 2026-12-30
+
+### Open
+
+- May this board's saved rules be changed to the text under "Rules for this board" in `docs/prd/t424-ticket-agent-notes-folder.md`? Recommended: yes, once the release with the token is installed
+
+## Ticket #451, In Development lane, 2026-12-30
+
+### Open
+
+- May this board's two saved rules about question files get the sentence under "Saved rules of this board" in `docs/prd/t451-ask-questions-in-the-app.md`? Recommended: yes, once a release with #451 is installed

@@ -1,4 +1,4 @@
-import { createSeedState, CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, getBoard, type Phase999State, type Ticket } from '@/shared/projectTypes'
+import { createSeedState, CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, getBoard, type Phase999State, type StartRefusal, type Ticket } from '@/shared/projectTypes'
 import type { StartQueueEntry } from '@/shared/startQueue'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
@@ -37,6 +37,14 @@ export const mockEntityWrites = () => {
     if (JSON.stringify(ticket?.waitsFor) !== JSON.stringify(awaited)) return null
     const clearedWait = { waitsFor: undefined, holdLaneId: undefined }
     return { ...ticket, ...(remaining.length > 0 ? { waitsFor: remaining } : clearedWait) }
+  })
+  api.claimStartRequest.mockImplementation(async (id: string, requestId: string) => {
+    const ticket = allTickets().find((candidate) => candidate.id === id)
+    return ticket?.startRequest?.id === requestId ? { ...ticket, startRequest: undefined, startRefusal: undefined } : null
+  })
+  api.saveStartRefusal.mockImplementation(async (id: string, startRefusal: StartRefusal) => {
+    const ticket = allTickets().find((candidate) => candidate.id === id)
+    return !ticket || ticket.startRequest ? null : { ...ticket, startRefusal }
   })
   api.createLane.mockImplementation(async (_path: string, lane: unknown) => lane)
   api.updateLane.mockImplementation(async (_path: string, laneId: string, patch: object) => ({

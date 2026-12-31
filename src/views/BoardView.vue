@@ -23,6 +23,7 @@ import DisplaySettings from '@/components/board/DisplaySettings.vue'
 import LaneSettingsModal from '@/components/board/LaneSettingsModal.vue'
 import NewTicketModal, { type TicketDraft, type TicketDraftSave } from '@/components/board/NewTicketModal.vue'
 import OpenTabModal from '@/components/board/OpenTabModal.vue'
+import QuestionsModal from '@/components/board/QuestionsModal.vue'
 import ReleaseDialog from '@/components/board/ReleaseDialog.vue'
 import TicketModal from '@/components/board/TicketModal.vue'
 import LaneContextMenu from '@/components/board/LaneContextMenu.vue'
@@ -31,6 +32,7 @@ import WorkflowMoveDialog from '@/components/board/WorkflowMoveDialog.vue'
 import { useBoardContext } from '@/components/board/boardContext'
 import { useBoardFilters } from '@/components/board/useBoardFilters'
 import { useBoardContextMenus } from '@/components/board/useBoardContextMenus'
+import { useBoardQuestions } from '@/components/board/useBoardQuestions'
 import { usePullRequestRecheck } from '@/components/board/usePullRequestRecheck'
 import { useAgentFileLanes } from '@/components/board/useLaunchProblems'
 import { useTicketSelection } from '@/components/board/useTicketSelection'
@@ -45,9 +47,11 @@ import { autoRunKey } from '@/shared/launchProblem'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import { RELEASE_LANE_ID } from '@/shared/release'
 import { useMachinesStore } from '@/stores/machines'
+import { undeliveredTicketAgentAnswers } from '@/stores/questions'
 import { agentLaunchLabel, scriptLaunchOf, withRebuildAtTurn } from '@/stores/agentRuns'
 import { laneScriptRefusal } from '@/stores/laneScripts'
 import { alreadyWaitingNotice, isWaitingToStart } from '@/stores/startQueue'
+import { usePromptProposalsStore } from '@/stores/promptProposals'
 import { useReleaseStore } from '@/stores/release'
 import {
   autoRunUsesWorktrees,
@@ -91,6 +95,7 @@ import {
   type GraphPosition,
   type LaneLaunchPlan,
   type LaneScriptLaunch,
+  type Question,
   type SessionWindowChoice,
   type SwimLane,
   type Ticket,
@@ -160,6 +165,17 @@ watch(
   },
   { flush: 'post' }
 )
+const questionsOpen = ref(false)
+const { openCount: openQuestionTotal } = useBoardQuestions(projectPath, board)
+const closeQuestions = async () => {
+  questionsOpen.value = false
+  await nextTick()
+  titlebarComponent.value?.focusQuestions()
+}
+const openTicketOfQuestion = (ticketId: string) => {
+  questionsOpen.value = false
+  openTicketId.value = ticketId
+}
 const releaseLane = computed(() => laneColumns.value.find((lane) => lane.id === RELEASE_LANE_ID))
 const releaseLaneTicketCount = computed(
   () => board.value.tickets.filter((ticket) => ticket.laneId === RELEASE_LANE_ID).length
@@ -169,6 +185,7 @@ watch(
   ([path, loaded]) => {
     releaseDialogOpen.value = false
     openTabModalOpen.value = false
+    questionsOpen.value = false
     if (loaded) void releases.load(path).catch(() => undefined)
   },
   { immediate: true }
@@ -213,6 +230,23 @@ watch(laneDraftName, (name) => {
 
 const openTicket = computed(() => board.value.tickets.find((ticket) => ticket.id === openTicketId.value) ?? null)
 const openLane = computed(() => laneColumns.value.find((lane) => lane.id === openLaneId.value) ?? null)
+
+const promptProposals = usePromptProposalsStore()
+const readPromptProposals = () => {
+  if (store.loaded) void promptProposals.load(projectPath.value)
+}
+const readPromptProposalsUnlessLaneOpen = () => {
+  if (!openLane.value) readPromptProposals()
+}
+watch([projectPath, () => store.loaded, () => openLane.value?.id], readPromptProposals, { immediate: true })
+watch(
+  () => openLane.value?.id,
+  (laneId, closedLaneId) => {
+    if (!laneId && closedLaneId) lanesComponent.value?.focusLaneSettings(closedLaneId)
+  },
+  { flush: 'post' }
+)
+
 const openTicketNeighbours = computed(() => {
   const ticket = openTicket.value
   if (!ticket || ticketPendingDeletion.value || ticketPendingKill.value) return NO_NEIGHBOURS
@@ -236,6 +270,7 @@ const anyModalOpen = computed(
         autoRunConfirmRequest.value ||
         releaseDialogOpen.value ||
         openTabModalOpen.value ||
+        questionsOpen.value ||
         ticketPendingDeletion.value ||
         ticketPendingKill.value ||
         lanePendingDeletion.value ||
@@ -450,6 +485,7 @@ const closeModals = () => {
   autoRunConfirmRequest.value = null
   releaseDialogOpen.value = false
   openTabModalOpen.value = false
+  questionsOpen.value = false
   ticketPendingDeletion.value = null
   ticketPendingKill.value = null
   lanePendingDeletionId.value = null
@@ -511,6 +547,10 @@ const handleBoardKeydown = (event: KeyboardEvent) => {
     lanePendingDeletionId.value = null
     return claimEscape()
   }
+  if (questionsOpen.value) {
+    void closeQuestions()
+    return claimEscape()
+  }
   if (anyModalOpen.value) {
     closeModals()
     return claimEscape()
@@ -530,10 +570,12 @@ const handleBoardKeydown = (event: KeyboardEvent) => {
 onMounted(() => {
   if (!store.state.snapshot.scannedAt) void store.load()
   window.addEventListener('keydown', handleBoardKeydown)
+  window.addEventListener('focus', readPromptProposalsUnlessLaneOpen)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleBoardKeydown)
+  window.removeEventListener('focus', readPromptProposalsUnlessLaneOpen)
   ticketDraft.value?.images.forEach((stagedImage) => URL.revokeObjectURL(stagedImage.previewUrl))
 })
 
@@ -806,17 +848,19 @@ const launchHeadlessAutoRun = async (
   const orchestratorName = orchestratorChoice && orchestratorSessionName(orchestratorChoice.agent, lane, boardPath)
   const orchestratorHost = orchestratorChoice && remoteHostLabel(picks.orchestratorMachine)
   const agentFileContext = await store.readLaneMarkdownContext(boardPath, lane, 'agent')
-  const headlessEntryFor = (ticket: Ticket, queuedEntry?: HeadlessAutoRunEntry): HeadlessAutoRunEntry => {
+  const undeliveredAtLaunch = await undeliveredTicketAgentAnswers(boardPath)
+  const headlessEntryFor = (ticket: Ticket, undeliveredAnswers: Question[], queuedEntry?: HeadlessAutoRunEntry): HeadlessAutoRunEntry => {
     const machine = queuedEntry ? LOCAL_MACHINE : machineForRun(ticket, picks)
     const remoteHost = remoteHostLabel(machine)
     const ticketContext = store.promptContextFor(ticket, boardPath)
-    const ticketPromptContext = { ...ticketContext, agentFileContext, remoteHost, orchestratorHost, orchestratorName }
+    const ticketPromptContext = { ...ticketContext, agentFileContext, undeliveredAnswers, remoteHost, orchestratorHost, orchestratorName }
     const entry = buildHeadlessAutoRunEntry(ticket, lane, ticketPromptContext, useWorktrees, queuedEntry)
     return { ...entry, machine }
   }
   const entries = runnable.map((ticket) => {
-    const entry = headlessEntryFor(ticket)
-    return { ...entry, rebuiltFor: (ticketAtTurn: Ticket) => headlessEntryFor(ticketAtTurn, entry) }
+    const entry = headlessEntryFor(ticket, undeliveredAtLaunch)
+    const rebuiltFor = async (ticketAtTurn: Ticket) => headlessEntryFor(ticketAtTurn, await undeliveredTicketAgentAnswers(boardPath), entry)
+    return { ...entry, rebuiltFor }
   })
   const launchedContext = orchestratorChoice && (await headlessOrchestratorContext(lane, entries, picks))
   const ticketsRunScripts = scripts?.runsTickets ?? false
@@ -880,16 +924,18 @@ const launchTerminalAutoRun = async (
   const orchestratorName = startsOrchestratorAgent
     ? orchestratorSessionName(orchestratorChoice.agent, lane, boardPath)
     : undefined
-  const [agentFileContext, additionalContext, lanesWithAgentFileText] = await Promise.all([
+  const [agentFileContext, additionalContext, lanesWithAgentFileText, undeliveredAtLaunch] = await Promise.all([
     store.readLaneMarkdownContext(boardPath, lane, 'agent'),
     store.readLaneMarkdownContext(boardPath, lane, 'orchestrator'),
-    store.lanesWithAgentFileText(boardPath, generatedContext.lanes)
+    store.lanesWithAgentFileText(boardPath, generatedContext.lanes),
+    undeliveredTicketAgentAnswers(boardPath)
   ])
-  const agentLaunchFor = (ticket: Ticket, queuedEntry?: AutoRunLaunchEntry) => {
+  const agentLaunchFor = (ticket: Ticket, undeliveredAnswers: Question[], queuedEntry?: AutoRunLaunchEntry) => {
     const machine = queuedEntry ? LOCAL_MACHINE : machineForRun(ticket, picks)
     const ticketPromptContext = {
       ...store.promptContextFor(ticket, boardPath),
       agentFileContext,
+      undeliveredAnswers,
       remoteHost: remoteHostLabel(machine),
       orchestratorHost,
       orchestratorName
@@ -898,7 +944,7 @@ const launchTerminalAutoRun = async (
     return launchOnMachine(launch, machine)
   }
   const launches = runnable.map((ticket) =>
-    ticketsRunScripts ? buildScriptLaunch(ticket, lane) : withRebuildAtTurn(agentLaunchFor(ticket), agentLaunchFor)
+    ticketsRunScripts ? buildScriptLaunch(ticket, lane) : withRebuildAtTurn(boardPath, agentLaunchFor(ticket, undeliveredAtLaunch), agentLaunchFor)
   )
   const machineRefs = launches.map(({ launch }) => launch.machine ?? LOCAL_MACHINE)
   const remotePaths = machines.remotePathsFor(boardPath, [...machineRefs, orchestratorMachine])
@@ -947,11 +993,13 @@ const launchTerminalAutoRun = async (
     :project-title="projectName"
     :github-url="githubUrl"
     :pulling-issues="pullingIssues"
+    :open-question-count="openQuestionTotal"
     @new-ticket="startTicketDraft()"
     @new-lane="laneDraftName = ''"
     @toggle-settings="uiDemoPanelOpen = !uiDemoPanelOpen"
     @pull-issues="pullIssues"
     @open-tab="showOpenTabs()"
+    @questions="questionsOpen = true"
   />
 
   <UiSettingsPanel v-if="uiDemoPanelOpen">
@@ -1147,6 +1195,8 @@ const launchTerminalAutoRun = async (
   />
 
   <OpenTabModal v-if="openTabModalOpen" ref="openTabModalComponent" :lane-id="openTabLaneId" @close="openTabModalOpen = false" />
+
+  <QuestionsModal v-if="questionsOpen" @close="closeQuestions" @open-ticket="openTicketOfQuestion" />
 
   <LaneSettingsModal
     v-if="openLane"

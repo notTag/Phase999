@@ -13,6 +13,14 @@ describe('parseVerdicts', () => {
     ])
   })
 
+  it('matches reordered verdicts by their criterion', () => {
+    const verdicts = [
+      { criterion: 'no invented scope', pass: false, reason: 'adds CSV' },
+      { criterion: 'has acceptance criteria', pass: true, reason: 'listed' }
+    ]
+    expect(parseVerdicts(rubric, JSON.stringify({ verdicts }))).toEqual([verdicts[1], verdicts[0]])
+  })
+
   it('fails a criterion the judge skipped instead of passing it', () => {
     const output = '{"verdicts":[{"criterion":"a","pass":true,"reason":"ok"}]}'
     expect(parseVerdicts(rubric, output)[1]).toEqual({
@@ -47,5 +55,10 @@ describe('parseTrajectory', () => {
       steps: ['says: Checking worktrees.', '→ Bash: git worktree list', '→ Read: {"file_path":"/r/README.md"}'],
       finalMessage: 'Moved to in-pr.'
     })
+  })
+
+  it('cuts a long step to 400 characters', () => {
+    const event = { type: 'assistant', message: { content: [{ type: 'text', text: 'x'.repeat(401) }] } }
+    expect(parseTrajectory(JSON.stringify(event)).steps).toEqual([`says: ${'x'.repeat(400)}…`])
   })
 })

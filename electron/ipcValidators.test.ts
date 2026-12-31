@@ -152,6 +152,16 @@ describe('nextLaneRules patches', () => {
   })
 })
 
+describe('#438 storyPoints patches', () => {
+  it.each([1, 2, 3, 5, 8, 13, null])('accepts %s', (storyPoints) => {
+    expect(patchRejection(TICKET_PATCH_KEYS, { storyPoints })).toBeUndefined()
+  })
+
+  it.each([4, 0, 2.5, '3', true])('rejects %j', (storyPoints) => {
+    expect(patchRejection(TICKET_PATCH_KEYS, { storyPoints })).toBe('rejected key "storyPoints"')
+  })
+})
+
 describe('#441 start request patches', () => {
   const startRequest = { id: 'request', laneId: 'dev' }
 

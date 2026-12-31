@@ -418,6 +418,11 @@ button.secondary:not(:disabled):hover,
   line-height: normal;
 }
 
+.titlebar.is-collapsed .workflow-picker .filter-trigger strong { max-width: 6rem; }
+.questions-button { --questions-pole: black; display: inline-flex; align-items: center; gap: 6px; }
+[data-theme-type='dark'] .questions-button { --questions-pole: white; }
+.questions-count { min-width: 18px; border-radius: 999px; padding: 0 5px; color: var(--color-surface); background: color-mix(in srgb, var(--color-text) 75%, var(--questions-pole)); font-size: 0.75rem; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+
 .filter-popover {
   position: absolute;
   z-index: 10;
@@ -712,6 +717,7 @@ code {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   font-size: 0.75rem;
   font-weight: normal;
+  text-transform: none;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }

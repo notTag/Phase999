@@ -16,7 +16,7 @@ import {
   type WaitSettlement
 } from '@/shared/projectTypes'
 
-export interface SettledWait {
+export interface AdoptedTicket {
   ticket: Ticket
   moveHandoffs: ProjectHandoffs[]
 }
@@ -30,7 +30,7 @@ const settleWait = async (
   store: ProjectsStore,
   projectPath: string,
   { ticket, awaited, remaining }: Pick<WaitSettlement, 'ticket' | 'awaited' | 'remaining'>
-): Promise<SettledWait | null> => {
+): Promise<AdoptedTicket | null> => {
   try {
     return await store.settleTicketWait(projectPath, ticket.id, awaited, remaining)
   } catch (error) {
@@ -101,7 +101,8 @@ export function withoutHeldTickets(store: ProjectsStore, projectHandoffs: Projec
     )
     const unheldHandoffs = handoffs.filter((handoff) => {
       const heldTicket = heldTicketOf(handoff)
-      if (heldTicket && !releasedIds.has(heldTicket.id)) heldTickets.push(heldTicket)
+      if (heldTicket && handoff.startRequest) void store.refuseRequestedStart(projectPath, handoff, heldTicketsText([heldTicket]))
+      else if (heldTicket && !releasedIds.has(heldTicket.id)) heldTickets.push(heldTicket)
       return heldTicket === undefined
     })
     return { projectPath, handoffs: unheldHandoffs }

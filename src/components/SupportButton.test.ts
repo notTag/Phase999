@@ -2,7 +2,7 @@
 import { mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 
-import SupportButton, { SUPPORT_PAYMENT_LINK } from './SupportButton.vue'
+import SupportButton from './SupportButton.vue'
 
 it('#379 is named "Support" and opens the payment link', async () => {
   const openWindow = vi.spyOn(window, 'open').mockReturnValue(null)
@@ -14,5 +14,6 @@ it('#379 is named "Support" and opens the payment link', async () => {
 
   await button.trigger('click')
 
-  expect(openWindow).toHaveBeenCalledExactlyOnceWith(SUPPORT_PAYMENT_LINK, '_blank', 'noreferrer')
+  const paymentLink = 'https://buy.stripe.com/14A00j1dFcBv2FUdYcgjC02'
+  expect(openWindow).toHaveBeenCalledExactlyOnceWith(paymentLink, '_blank', 'noreferrer')
 })

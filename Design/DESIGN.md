@@ -299,6 +299,9 @@ These specifications govern appearance and interaction quality. Consult `feature
 - **Find bar**: floating raised pill-ish bar, input 220px, stable match count and compact navigation/dismiss controls.
 - **View switch**: two 40×32 icon buttons in a bordered 9px-radius track with an `accent` slider.
 - **Runner switch**: three 36×26 icon buttons (Agent, Script, None) in a bordered 8px-radius track at the right of a section heading; the chosen one has a tinted `accent` slider with a 1px `text` border. It sits beside the `<details>`, never inside its `<summary>`.
+- **Prompt proposal**: `surface` panel, 1px `textMuted` border, radius 8, above the lane's runner sections. Its text diff is monospace `font-size-sm`: a sign column, a 3px left bar and a light tint (removed `−` destructive, added `+` green), wrapped lines, no strikethrough.
+- **Question card** (Questions view): `surface` card, 1px `textMuted` border, radius 8, in a 720px modal built like Open Tab. Ticket and age on the first line, asker below, question at `font-size-base`; recommendation and answer are labelled blocks with a 3px left bar. A read-only answer field is dashed. Send is outlined and bold.
+- **Count pill** (Questions in the title strip): inverted text color, `font-size-sm`, 700, tabular digits; left out at zero.
 - **Stepper pill**: `−` · value · `+`; keep value width and hitboxes stable.
 - **Info tip ⓘ**: hover/focus bubble in the top layer, anchored to the icon.
 - **Graph node**: 180px, radius 12, 1px `textMuted` border, "Swim lane · N" caption; selected = accent ring; terminal lanes double border; edges with dots at both sides.

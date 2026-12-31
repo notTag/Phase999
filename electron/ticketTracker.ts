@@ -7,6 +7,7 @@ import { cliPortOf, type ApiBackendConfig, type BackendConfig } from './backendC
 import { DATABASE_FILE_NAME } from './storage/stateRepository.js'
 
 export const TICKET_CLI_FILE_NAME = 'ticket-cli'
+const NOTES_DIRECTORY_NAME = 'orchestrator-notes'
 
 const CLI_DEFAULT_PORT = '7338'
 const CLI_DEFAULT_USER_DATA = path.join(homedir(), 'Library', 'Application Support', 'Phase999')
@@ -39,7 +40,9 @@ const ticketCliPath = ({ url, cliPath }: ApiBackendConfig, userDataPath: string)
   return launcherPath
 }
 
-export const ticketTrackerOf = (backend: BackendConfig, userDataPath: string): TicketTracker =>
-  backend.backend === 'api'
-    ? { cliPath: ticketCliPath(backend, userDataPath) }
-    : { databasePath: path.join(userDataPath, DATABASE_FILE_NAME) }
+export const ticketTrackerOf = (backend: BackendConfig, userDataPath: string): TicketTracker => {
+  const notesRoot = path.join(userDataPath, NOTES_DIRECTORY_NAME)
+  return backend.backend === 'api'
+    ? { cliPath: ticketCliPath(backend, userDataPath), notesRoot }
+    : { databasePath: path.join(userDataPath, DATABASE_FILE_NAME), notesRoot }
+}

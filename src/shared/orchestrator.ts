@@ -1,11 +1,13 @@
 import type { SwimLane } from './tickets.js'
 import { type BoardVariable, type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } from './board.js'
 import { isFullAuto, laneHasAgentWork, promptRules, rulesToPrompt, withGlobalRules } from './moveRules.js'
-import { type Agent, type LaneMarkdownContext, type TicketTracker, agentShellCommand, filledMarkdownContext, filledStandingAnswersSection, fillTokens, fillVariables, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, trackerCliCommand, trackerCliNotice, trackerDatabaseReference, withAdditionalContext, withDatabasePathReplaced } from './agents.js'
+import { type Agent, type LaneMarkdownContext, type TicketTracker, agentShellCommand, filledMarkdownContext, filledStandingAnswersSection, fillTokens, fillVariables, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, NOTES_FOLDER_TOKENS, notesFolderMeaning, notesFolderReference, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, trackerCliCommand, trackerCliNotice, trackerDatabaseReference, withAdditionalContext, withDatabasePathReplaced } from './agents.js'
 import { DEFAULT_HOLD_LANE_ID } from './ticketWaits.js'
 import { plural } from './github.js'
 import { laneRunner } from './laneRunner.js'
+import { type AskingSession, questionSection } from './questionPrompt.js'
 import { RELEASE_LANE_ID } from './release.js'
+import { laneStartRefusal } from './startRequests.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
 import { type AutoRunLaunchEntry, type HeadlessOrchestratorLaunch, type TerminalTab, HEADLESS_AUTO_RUN_ID, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
 
@@ -182,6 +184,7 @@ export interface OrchestratorPromptContext extends TicketTracker {
   ticketsRunScripts?: boolean
   variables?: BoardVariable[]
   launchedAt?: string
+  wakesOnBackgroundCommand?: boolean
 }
 
 const THIS_MAC = 'this Mac'
@@ -236,6 +239,7 @@ export const orchestratorPromptContext = (
   terminalLabel: terminal.label,
   databasePath: tracker.databasePath,
   cliPath: tracker.cliPath,
+  notesRoot: tracker.notesRoot,
   appDefaultPrompt,
   globalRules: board.globalOrchestratorRules,
   standingAnswers: board.standingAnswers,
@@ -391,6 +395,7 @@ export const ORCHESTRATOR_PROMPT_TOKENS = {
   machine: '{{machine}}',
   projectPath: '{{project_path}}',
   projectName: '{{project_name}}',
+  ...NOTES_FOLDER_TOKENS,
   ticketState: '{{ticket_state}}',
   laneInstructions: '{{lane_instructions}}',
   ...NEXT_LANE_TOKENS
@@ -419,6 +424,7 @@ const ORCHESTRATOR_TOKEN_MEANINGS: Record<keyof typeof ORCHESTRATOR_PROMPT_TOKEN
   machine: 'where the orchestrator and ticket agents run, and what each can reach (facts only)',
   projectPath: "the board's project path, also its project id",
   projectName: "the board's project name",
+  notesFolder: notesFolderMeaning('orchestrator'),
   ticketState: "the Ticket state section: the read-only command that lists the watched tickets, or a note when the orchestrator's machine can't reach them",
   laneInstructions: "the lane's older Lane instructions section, empty when it has none",
   nextLane: "this lane's Next Lane name (none if unset)",
@@ -467,7 +473,7 @@ const CLI_FIELD_NAMES_NOTE =
   'Other steps may use the database names for these fields: laneId is lane_id, branchName is branch_name, pullRequestUrl is pull_request_url and agentRun.tabTitle is tab_title.'
 
 const cliTicketState = (cliPath: string, projectPath: string, laneId: string): string => {
-  const fields = 'number,id,title,laneId,branchName,pullRequestUrl,agentRun.tabTitle,version,waitsFor,holdLaneId,description'
+  const fields = 'number,id,title,laneId,branchName,pullRequestUrl,agentRun.tabTitle,version,waitsFor,holdLaneId,startRequest,startRefusal,description'
   const stateLines = ['Ticket state (read-only):', watchedTicketsCliQuery(cliPath, projectPath, laneId, fields), CLI_FIELD_NAMES_NOTE]
   const releaseLines = laneId === RELEASE_LANE_ID ? [MERGED_WITHOUT_RUN_NOTE] : []
   return [...stateLines, ...releaseLines, heldTicketsRule('waitsFor', 'holdLaneId')].join('\n')
@@ -475,7 +481,7 @@ const cliTicketState = (cliPath: string, projectPath: string, laneId: string): s
 
 const ticketStateWithWaits = (laneId: string, { projectPath, placement, databasePath, cliPath }: OrchestratorPromptContext): string => {
   if (cliPath && !orchestratorIsRemote(placement)) return cliTicketState(cliPath, projectPath, laneId)
-  const extraColumns = ['version', 'waits_for_json', 'hold_lane_id']
+  const extraColumns = ['version', 'waits_for_json', 'hold_lane_id', 'start_request_json', 'start_refusal_json']
   const ticketState = ticketStateSection(laneId, projectPath, quotedTrackerDatabasePath(databasePath), placement, extraColumns)
   return orchestratorIsRemote(placement) ? ticketState : [ticketState, heldTicketsRule('waits_for_json', 'hold_lane_id')].join('\n')
 }
@@ -549,6 +555,7 @@ const orchestratorPromptParts = (
     machine: placementFacts(context.placement, context.terminalLabel, context.cliPath),
     projectPath: context.projectPath,
     projectName: context.projectName || context.projectPath,
+    notesFolder: notesFolderReference(context.notesRoot, context.projectPath, orchestratorIsRemote(context.placement)),
     ticketState: ticketStateWithWaits(lane.id, context),
     laneInstructions: laneInstructionsSection(lane.orchestratorPrompt),
     ...nextLaneTokenValues(lane.nextLaneId, context.lanes)
@@ -672,6 +679,127 @@ const startQueueSection = ({ terminalId, launchedAt }: OrchestratorPromptContext
   ].join('\n')
 }
 
+interface StartRequestStore {
+  listCommand: string
+  listNotes: string[]
+  requestCommand: string
+  requestNotes: string[]
+  heldRule: string
+  fullAutoReason: string
+}
+
+const sqlStartRequestStore = (context: OrchestratorPromptContext, laneId: string): StartRequestStore => {
+  const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)
+  const quotedLaneId = sqlStringLiteral(laneId)
+  const runLaneId = "json_extract(agent_run_json, '$.laneId')"
+  const openWithoutRunHere = `(${runLaneId} IS NOT ${quotedLaneId} AND closed_at IS NULL)`
+  const hasRequestOrRefusal = 'start_request_json IS NOT NULL OR start_refusal_json IS NOT NULL'
+  const laneFullAuto = '(SELECT full_auto FROM swim_lanes WHERE project_path = tickets.project_path AND id = tickets.lane_id)'
+  const listSql = [
+    `SELECT number, id, title, full_auto, ${laneFullAuto} AS lane_full_auto, ${runLaneId} AS run_lane_id, waits_for_json, hold_lane_id, start_request_json, start_refusal_json`,
+    `FROM tickets WHERE project_path = ${sqlStringLiteral(context.projectPath)} AND lane_id = ${quotedLaneId}`,
+    `AND (${openWithoutRunHere} OR ${hasRequestOrRefusal});`
+  ].join(' ')
+  const requestSql = [
+    "UPDATE tickets SET start_request_json = json_object('id', lower(hex(randomblob(16))), 'laneId', lane_id),",
+    "start_refusal_json = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    `WHERE id = '<TICKET_ID>' AND lane_id = ${quotedLaneId} RETURNING number, start_request_json;`
+  ].join(' ')
+  return {
+    listCommand: `sqlite3 -readonly ${quotedDatabasePath} ${shellQuote(listSql)}`,
+    listNotes: [],
+    requestCommand: `sqlite3 ${quotedDatabasePath} ${shellQuote(requestSql)}`,
+    requestNotes: ['If it prints nothing, the ticket has left this lane and nothing was requested.'],
+    heldRule: heldTicketsRule('waits_for_json', 'hold_lane_id'),
+    fullAutoReason: '- Its full_auto and lane_full_auto are both 1 in the list.'
+  }
+}
+
+const cliStartRequestStore = (cliPath: string, projectPath: string, laneId: string): StartRequestStore => {
+  const fields = 'number,id,title,fullAuto,agentRun.laneId,waitsFor,holdLaneId,startRequest,startRefusal'
+  const laneFullAutoCommand = trackerCliCommand(cliPath, 'lanes list', projectPath, { lane: laneId, fields: 'id,fullAuto' })
+  return {
+    listCommand: trackerCliCommand(cliPath, 'ticket list', projectPath, { lane: laneId, fields }),
+    listNotes: [
+      `That command lists the whole lane. Ignore a ticket whose agentRun.laneId is ${laneId}, unless it has a startRequest or a startRefusal. It can't show whether a ticket is closed.`
+    ],
+    requestCommand: trackerCliCommand(cliPath, 'ticket update <N>', projectPath, { 'request-start': laneId }),
+    requestNotes: [],
+    heldRule: heldTicketsRule('waitsFor', 'holdLaneId'),
+    fullAutoReason: `- Its fullAuto is true, and so is the lane's. Check the lane first: ${laneFullAutoCommand}`
+  }
+}
+
+const START_REQUEST_HEADING =
+  'Agent start requests (from the app; overrides what the prompt above says about never writing to the ticket database or editing tickets, ignoring tickets that are not listed, and asking the user to start an agent):'
+
+const RELEASE_LANE_START_RULE = [
+  'Agent starts in this lane (from the app):',
+  'Releases are started from this lane, and only by the user. Never start a release, and never request an agent start for a ticket in this lane.'
+].join('\n')
+
+const startRequestReasons = (lane: SwimLane, fullAutoReason: string): string[] => [
+  '- You follow it.',
+  ...(lane.fullAuto ? [fullAutoReason] : []),
+  '- The user or the Lead orchestrator asked you to start it.'
+]
+
+const canRequestStarts = (lane: SwimLane, context: OrchestratorPromptContext): boolean => {
+  if (orchestratorIsRemote(context.placement)) return false
+  if (context.terminalId === HEADLESS_AUTO_RUN_ID || context.ticketsRunScripts) return false
+  const agentFileHasText = context.lanesWithAgentFileText?.includes(lane.id) ?? false
+  return laneStartRefusal(lane, agentFileHasText) === undefined
+}
+
+const startRequestSection = (context: OrchestratorPromptContext, lane: SwimLane): string => {
+  if (!canRequestStarts(lane, context)) return ''
+  if (lane.id === RELEASE_LANE_ID) return RELEASE_LANE_START_RULE
+  const store = context.cliPath
+    ? cliStartRequestStore(context.cliPath, context.projectPath, lane.id)
+    : sqlStartRequestStore(context, lane.id)
+  return [
+    START_REQUEST_HEADING,
+    `You can ask the app to start the agent of a ticket in your own lane (${lane.id}). This request is the only write this section allows; every other rule about writes above still holds.`,
+    'A request never starts a release. Only the user starts one, by hand: never start a release, and never request an agent start for a ticket in the lane releases are started from.',
+    'Tickets in this lane whose agent never ran here, and any with a request or a refusal (read-only):',
+    store.listCommand,
+    ...store.listNotes,
+    "Being in this list doesn't make a ticket followed: it joins your followed tickets once its agent starts here. Ignore a request or refusal that names another lane.",
+    '',
+    'Ask only when all of these are true:',
+    '- The ticket is in this lane.',
+    "- It has no agent: its agent never ran here, or you follow it and its tab is gone. An \"unknown\" agent is not gone.",
+    "- It isn't held, it isn't \"waiting to start\", and it has no request yet.",
+    'and at least one of these:',
+    ...startRequestReasons(lane, store.fullAutoReason),
+    'Leave any other ticket alone: it may be parked here on purpose.',
+    "Don't ask for a followed ticket whose agent stopped with open questions: report the questions. Don't ask for one that has waited over 15 minutes to start: tell the user, as above.",
+    store.heldRule,
+    '',
+    `Ask once per ticket. Replace only ${context.cliPath ? '<N> with the ticket number' : '<TICKET_ID> with the ticket id'}:`,
+    store.requestCommand,
+    ...store.requestNotes,
+    '',
+    "Then wait about a minute and run the list command above once more, even if you don't poll. What it shows for that ticket:",
+    "- Not listed any more: the app accepted, or the ticket left this lane. Say its agent started, and follow it, only once the ticket query shows its new run here.",
+    '- Listed with no request and no refusal: accepted, waiting to start. Report it as "waiting to start" and don\'t ask again. Check once more after 5 minutes and after 15, because the start can still be refused. If it still waits then, tell the user.',
+    '- A refusal that says an agent is already running, or is already starting or waiting to start: nothing needs the user. An agent that died within 3 minutes of its launch counts as running until those minutes are over: if its tab is still gone then, ask once more.',
+    "- Any other refusal: report its reason. Don't ask the user to start the agent, and don't ask the app again until the reason is gone.",
+    "- The request is still there: report that it waits for the app, which may be closed. Don't write it again."
+  ].join('\n')
+}
+
+const orchestratorQuestionSection = (session: AskingSession, context: OrchestratorPromptContext, poll: OrchestratorPollSettings): string => {
+  if (orchestratorIsRemote(context.placement)) return ''
+  if (context.wakesOnBackgroundCommand) return questionSection(session, context, 'in-background')
+  return questionSection(session, context, orchestratorPollActive(poll) ? 'at-each-check' : 'in-turn')
+}
+
+const contextForAgent = (context: OrchestratorPromptContext, { wakesOnBackgroundCommand }: Agent): OrchestratorPromptContext => ({
+  ...context,
+  wakesOnBackgroundCommand
+})
+
 export const orchestratorPrompt = (
   lane: SwimLane,
   entries: AutoRunLaunchEntry[],
@@ -684,7 +812,8 @@ export const orchestratorPrompt = (
   const prompt = [identity, filledPrompt].join('\n\n')
   const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts, context.variables)
   const promptWithFile = withAdditionalContext(prompt, filledOrchestratorFileContext)
-  const sections = [promptWithFile, ticketScriptsSection(context, lane), startQueueSection(context), filledStandingAnswersSection(context.standingAnswers, context.variables)]
+  const questions = orchestratorQuestionSection({ kind: 'lane-orchestrator', laneId: lane.id }, context, lane)
+  const sections = [promptWithFile, ticketScriptsSection(context, lane), startQueueSection(context), startRequestSection(context, lane), questions, filledStandingAnswersSection(context.standingAnswers, context.variables)]
   return sections.filter(Boolean).join('\n\n')
 }
 
@@ -695,7 +824,7 @@ export const buildOrchestratorLaunch = (
   context: OrchestratorPromptContext,
   model?: string
 ): TerminalTab => {
-  const prompt = orchestratorPrompt(lane, entries, context)
+  const prompt = orchestratorPrompt(lane, entries, contextForAgent(context, agent))
   const title = orchestratorTabTitle(lane, context.projectPath)
   return { command: agentShellCommand(agent, prompt, { model, sessionName: title }), title }
 }
@@ -709,7 +838,7 @@ export const buildHeadlessOrchestratorLaunch = (
 ): HeadlessOrchestratorLaunch => ({
   agentId: choice.agent.id,
   model: choice.model,
-  prompt: orchestratorPrompt(lane, entries, context),
+  prompt: orchestratorPrompt(lane, entries, contextForAgent(context, choice.agent)),
   sessionName: orchestratorTabTitle(lane, context.projectPath),
   machine
 })
@@ -732,12 +861,17 @@ export const DEFAULT_LEAD_ORCHESTRATOR_PROMPT = [
 export const leadOrchestratorSavedPrompt = (board: Pick<ProjectBoard, 'leadOrchestratorPrompt'>): string =>
   nonBlankPrompt(board.leadOrchestratorPrompt) || DEFAULT_LEAD_ORCHESTRATOR_PROMPT
 
-const LEAD_SAFETY_RULES = [
+const LEAD_READ_ONLY_RULE = '- The ticket DB is read-only for you: never write it. Ask a lane orchestrator to act.'
+
+const LEAD_QUESTIONS_ONLY_RULE =
+  '- The ticket DB is read-only for you, except for the ask, confirm and withdraw commands under "Questions for the user": never write anything else to it. Ask a lane orchestrator to act.'
+
+const leadSafetyRules = (canAskQuestions: boolean): string => [
   'Rules from the app (these override the prompt above):',
   '- Never exit, and never close your own tab or session.',
   '- Never close any tab: the user may be typing in it. Ask its lane orchestrator instead.',
   '- Message only the sessions named in this context.',
-  '- The ticket DB is read-only for you: never write it. Ask a lane orchestrator to act.'
+  canAskQuestions ? LEAD_QUESTIONS_ONLY_RULE : LEAD_READ_ONLY_RULE
 ].join('\n')
 
 const HEADLESS_LEAD_NOTE =
@@ -829,7 +963,8 @@ export const leadOrchestratorPrompt = (context: OrchestratorPromptContext, board
   const poll = runsOnAnotherMachine ? { ...savedPoll, orchestratorPollActive: true } : savedPoll
   const pollStep = leadPollStep(poll)
   const standingAnswers = filledStandingAnswersSection(context.standingAnswers, variables)
-  const sections = [promptWithFile, leadBoardContext(context), pollStep, standingAnswers, LEAD_SAFETY_RULES]
+  const questions = orchestratorQuestionSection({ kind: 'lead' }, context, poll)
+  const sections = [promptWithFile, leadBoardContext(context), pollStep, standingAnswers, questions, leadSafetyRules(questions !== '')]
   return sections.filter(Boolean).join('\n\n')
 }
 
@@ -838,7 +973,7 @@ export const buildLeadOrchestratorLaunch = (
   context: OrchestratorPromptContext,
   board: LeadOrchestratorBoard
 ): TerminalTab => {
-  const prompt = leadOrchestratorPrompt(context, board)
+  const prompt = leadOrchestratorPrompt(contextForAgent(context, choice.agent), board)
   const title = leadOrchestratorTabTitle(context.projectPath)
   return { command: agentShellCommand(choice.agent, prompt, { model: choice.model, sessionName: title }), title }
 }
@@ -851,7 +986,7 @@ export const buildHeadlessLeadOrchestratorLaunch = (
 ): HeadlessOrchestratorLaunch => ({
   agentId: choice.agent.id,
   model: choice.model,
-  prompt: leadOrchestratorPrompt(context, board),
+  prompt: leadOrchestratorPrompt(contextForAgent(context, choice.agent), board),
   sessionName: leadOrchestratorTabTitle(context.projectPath),
   machine
 })

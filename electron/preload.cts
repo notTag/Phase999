@@ -27,7 +27,7 @@ import type {
   TicketWritePatch
 } from '../src/shared/projectTypes.js'
 import type { IpcChannel, PageFindResult, Phase999Bridge } from '../src/shared/bridgeApi.js'
-import type { QueuedTicket, StartQueueEntry, StartQueueEvent, StartReport } from '../src/shared/startQueue.js'
+import type { LeavingTicket, QueuedTicket, StartQueueEntry, StartQueueEvent, StartReport } from '../src/shared/startQueue.js'
 import type { ReportRequest } from '../src/shared/metricsReport.js'
 import type { ApiKeyProvider } from '../src/shared/apiKeys.js'
 import type { ReleaseRun } from '../src/shared/release.js'
@@ -64,6 +64,9 @@ contextBridge.exposeInMainWorld('phase999', {
   claimStartRequest: (id: string, requestId: string) => invokePlain('ticket:claim-start-request', { id, requestId }),
   saveStartRefusal: (id: string, refusal: StartRefusal) => invokePlain('ticket:save-start-refusal', { id, refusal }),
   deleteTicket: (id: string) => invokePlain('ticket:delete', { id }),
+  listQuestions: (projectPath: string) => invokePlain('question:list', { projectPath }),
+  answerQuestion: (id: string, answer: string) => invokePlain('question:answer', { id, answer }),
+  reopenQuestion: (id: string) => invokePlain('question:reopen', { id }),
   // Electron-only channel: the web bridge picks files in the browser and sends their bytes.
   pickTicketImages: (ticketId: string) => ipcRenderer.invoke('ticket-images:pick', { ticketId }),
   saveTicketImageBytes: (ticketId: string, bytes: Uint8Array, fileName: string, mimeType: string) =>
@@ -81,6 +84,7 @@ contextBridge.exposeInMainWorld('phase999', {
   deleteLane: (projectPath: string, laneId: string) => invokePlain('lane:delete', { projectPath, laneId }),
   lanePromptFolderStatus: (projectPath: string, laneId: string) =>
     invokePlain('lane:prompt-folder-status', { projectPath, laneId }),
+  promptProposals: (projectPath: string) => invokePlain('lane:prompt-proposals', { projectPath }),
   trashLanePromptFolder: (projectPath: string, laneName: string) =>
     invokePlain('lane:trash-prompt-folder', { projectPath, laneName }),
   activateWorkflow: (projectPath: string, workflowId: string) =>
@@ -178,7 +182,7 @@ contextBridge.exposeInMainWorld('phase999', {
     }),
   fetchOrigin: (projectPath: string) => invokePlain('lane:fetch-origin', { projectPath }),
   joinStartQueue: (entries: StartQueueEntry[]) => invokePlain('start-queue:join', { entries }),
-  leaveStartQueue: (ticket: QueuedTicket) => invokePlain('start-queue:leave', ticket),
+  leaveStartQueue: (ticket: LeavingTicket) => invokePlain('start-queue:leave', ticket),
   reportStart: (ticket: QueuedTicket, outcome: StartReport) => invokePlain('start-queue:report', { ...ticket, outcome }),
   onStartQueueEvent: (callback: (event: StartQueueEvent) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, startEvent: StartQueueEvent) => callback(startEvent)

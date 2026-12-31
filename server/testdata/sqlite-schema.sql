@@ -123,6 +123,7 @@ CREATE TABLE tickets (
   machine TEXT NOT NULL DEFAULT '',
   waits_for_json TEXT,
   hold_lane_id TEXT,
+  story_points INTEGER,
   start_request_json TEXT,
   start_refusal_json TEXT,
   UNIQUE (project_path, number)
@@ -213,9 +214,39 @@ CREATE TABLE ticket_lane_visits (
   backfilled INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE questions (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_path TEXT NOT NULL REFERENCES projects(path) ON DELETE CASCADE,
+  ticket_id TEXT,
+  ticket_number INTEGER,
+  lane_id TEXT,
+  asker TEXT NOT NULL CHECK (asker IN ('ticket-agent', 'lane-orchestrator', 'lead')),
+  session_id TEXT,
+  question TEXT NOT NULL CHECK (trim(question, ' ' || char(9) || char(10) || char(13)) <> ''),
+  recommendation TEXT,
+  outlives_lane INTEGER NOT NULL DEFAULT 0 CHECK (outlives_lane IN (0, 1)),
+  state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'answered', 'over', 'withdrawn')),
+  answer TEXT CHECK (trim(answer, ' ' || char(9) || char(10) || char(13)) <> ''),
+  over_reason TEXT CHECK (over_reason IN ('moved', 'deleted')),
+  asked_at TEXT NOT NULL,
+  answered_at TEXT,
+  delivered_at TEXT,
+  ended_at TEXT,
+  CHECK ((ticket_id IS NULL) = (ticket_number IS NULL)),
+  CHECK ((answer IS NOT NULL) = (state = 'answered')),
+  CHECK ((answered_at IS NOT NULL) = (state = 'answered')),
+  CHECK (delivered_at IS NULL OR state = 'answered'),
+  CHECK ((over_reason IS NOT NULL) = (state = 'over')),
+  CHECK ((ended_at IS NOT NULL) = (state IN ('over', 'withdrawn')))
+);
+
 CREATE INDEX workflow_versions_by_entry ON workflow_store_versions (entry_id);
 
 CREATE INDEX ticket_lane_visits_by_ticket ON ticket_lane_visits (ticket_id, entered_at);
+
+CREATE INDEX questions_by_board ON questions (project_path, asked_at);
+
+CREATE INDEX questions_by_ticket ON questions (ticket_id);
 
 CREATE INDEX lane_store_versions_by_entry ON lane_store_versions (entry_id, published_at);
 
@@ -271,6 +302,21 @@ BEGIN
   INSERT INTO ticket_lane_visits (ticket_id, lane_id, entered_at) VALUES (NEW.id, NEW.lane_id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
 END;
 
+CREATE TRIGGER tickets_questions_over_on_move
+AFTER UPDATE OF lane_id ON tickets
+WHEN NEW.lane_id IS NOT OLD.lane_id
+BEGIN
+  UPDATE questions SET state = 'over', over_reason = 'moved', ended_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  WHERE ticket_id = OLD.id AND lane_id = OLD.lane_id AND state = 'open' AND outlives_lane = 0;
+END;
+
+CREATE TRIGGER tickets_questions_over_on_delete
+AFTER DELETE ON tickets
+BEGIN
+  UPDATE questions SET state = 'over', over_reason = 'deleted', ended_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  WHERE ticket_id = OLD.id AND state = 'open';
+END;
+
 CREATE TRIGGER swim_lanes_closed_at_on_flag
 AFTER UPDATE OF closes_ticket ON swim_lanes
 WHEN NEW.closes_ticket IS NOT OLD.closes_ticket
@@ -287,4 +333,4 @@ BEGIN
   WHERE project_path = NEW.project_path AND lane_id = NEW.id;
 END;
 
-INSERT INTO schema_meta (version) VALUES (14);
+INSERT INTO schema_meta (version) VALUES (15);

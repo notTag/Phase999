@@ -4,6 +4,8 @@ import { type BoardVariable, boardLaneById, effectiveNextLaneId, routedNextLaneR
 import { isFullAuto, standingAnswersSection, withGlobalRules } from './moveRules.js'
 import { effectiveHoldLaneId, isWaiting, ticketNumbersText } from './ticketWaits.js'
 import { TERMINAL_TARGETS } from './openInTargets.js'
+import { questionSection, undeliveredAnswersSection } from './questionPrompt.js'
+import type { Question } from './questions.js'
 
 // A coding agent a ticket can be handed to. `command` is the CLI that takes the
 // prompt as its last argument and runs in the project directory; `headlessArgs`
@@ -39,9 +41,12 @@ export interface Agent {
   backgroundArgs?: string[]
   backgroundStopArgs?: string[]
   backgroundListArgs?: string[]
+  wakesOnBackgroundCommand?: boolean
 }
 
 const SESSION_ID_TOKEN = '{sessionId}'
+
+export const HEADLESS_RUN_LIMIT_MINUTES = 30
 
 // acceptEdits lets a background run write its output files without a human to
 // approve them, while shell commands stay denied — the run can draft, not execute.
@@ -67,7 +72,8 @@ export const DEFAULT_AGENT: Agent = {
   resumeArgs: ['--resume', SESSION_ID_TOKEN],
   backgroundArgs: ['--bg', '--permission-mode', 'auto'],
   backgroundStopArgs: ['stop'],
-  backgroundListArgs: ['agents', '--json']
+  backgroundListArgs: ['agents', '--json'],
+  wakesOnBackgroundCommand: true
 }
 
 export const canRunInBackground = (agent: Agent): boolean =>
@@ -178,6 +184,7 @@ export const agentForTicket = (ticket: Ticket, agents: Agent[]): Agent => findAg
 export interface TicketTracker {
   databasePath?: string
   cliPath?: string
+  notesRoot?: string
 }
 
 export interface TicketPromptContext extends TicketTracker {
@@ -197,6 +204,8 @@ export interface TicketPromptContext extends TicketTracker {
   orchestratorName?: string
   headlessSessionName?: string
   orchestratorFailedToStart?: boolean
+  wakesOnBackgroundCommand?: boolean
+  undeliveredAnswers?: Question[]
 }
 
 const NO_ORCHESTRATOR_INSTRUCTION = 'No orchestrator is watching this ticket: send no messages to other sessions.'
@@ -241,6 +250,17 @@ const waitLine = (ticket: Ticket, lanes: SwimLane[]): string => {
   return `Waits for: ${awaitedNumbers}. ${heldFrom}, the app holds this ticket and starts its next agent itself once the wait is over. Finish this lane's work as usual, and don't wait in your tab.`
 }
 
+const ticketQuestionSection = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext): string => {
+  const session = { kind: 'ticket-agent', ticketId: ticket.id, ticketNumber: ticket.number, laneId: lane.id, sessionId: context.sessionId } as const
+  if (context.headlessSessionName) return questionSection(session, context, 'in-headless-run')
+  return questionSection(session, context, context.wakesOnBackgroundCommand ? 'in-background' : 'in-turn')
+}
+
+const ticketUndeliveredAnswers = (ticket: Ticket, { undeliveredAnswers = [], lanes = [] }: TicketPromptContext): string => {
+  const ticketAnswers = undeliveredAnswers.filter(({ ticketId }) => ticketId === ticket.id)
+  return undeliveredAnswersSection(ticketAnswers, (laneId) => lanes.find(({ id }) => id === laneId)?.name ?? laneId)
+}
+
 // Only fields that carry a value become lines, so a bare ticket stays a short
 // prompt instead of a column of "none"s.
 const ticketMetadataLines = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext): string => {
@@ -258,6 +278,7 @@ const ticketMetadataLines = (ticket: Ticket, lane: SwimLane, context: TicketProm
     ticket.branchName ? `Branch: ${ticket.branchName}` : '',
     ticket.worktreePath ? `Worktree: ${ticket.worktreePath}` : '',
     ticket.version ? `Version: ${ticket.version}` : '',
+    ticket.storyPoints ? `Story points: ${ticket.storyPoints}` : '',
     waitLine(ticket, context.lanes ?? []),
     ticket.pullRequestUrl ? `Pull request: ${ticket.pullRequestUrl}` : '',
     ticket.externalUrl ? `Source: ${ticket.externalUrl}` : '',
@@ -416,6 +437,26 @@ export const NEXT_LANE_TOKENS = {
 
 type NextLaneTokenValues = Record<keyof typeof NEXT_LANE_TOKENS, string>
 
+export const NOTES_FOLDER_TOKENS = {
+  notesFolder: '{{notes_folder}}'
+} as const
+
+const AGENT_PROMPT_TOKENS = { ...NEXT_LANE_TOKENS, ...NOTES_FOLDER_TOKENS } as const
+
+type AgentPromptTokenValues = Record<keyof typeof AGENT_PROMPT_TOKENS, string>
+
+const NOTES_FOLDER_ON_ANOTHER_MACHINE = "<notes folder is on another machine: don't write this file>"
+const NOTES_FOLDER_UNKNOWN = "<notes folder is not known: don't write this file>"
+
+export const notesFolderReference = (notesRoot: string | undefined, projectPath: string | undefined, runsOnAnotherMachine: boolean): string => {
+  if (runsOnAnotherMachine) return NOTES_FOLDER_ON_ANOTHER_MACHINE
+  if (!notesRoot || !projectPath) return NOTES_FOLDER_UNKNOWN
+  return `${notesRoot}${projectPath}`
+}
+
+export const notesFolderMeaning = (reader: string): string =>
+  `the project's notes folder, outside the repo (a message instead if the ${reader} runs on another machine). Put quotes around it`
+
 const NO_NEXT_LANE = 'none'
 
 export const nextLaneTokenValues = (nextLaneId: string | undefined, lanes: SwimLane[] | undefined): NextLaneTokenValues => {
@@ -424,14 +465,15 @@ export const nextLaneTokenValues = (nextLaneId: string | undefined, lanes: SwimL
   return { nextLane: nextLane?.name ?? nextLaneId, nextLaneId }
 }
 
-const AGENT_TOKEN_MEANINGS: NextLaneTokenValues = {
+const AGENT_TOKEN_MEANINGS: AgentPromptTokenValues = {
   nextLane: "the ticket's Next Lane name (none if unset)",
-  nextLaneId: "the ticket's Next Lane id (none if unset)"
+  nextLaneId: "the ticket's Next Lane id (none if unset)",
+  notesFolder: notesFolderMeaning('agent')
 }
 
 export const agentPromptTokenHelp = (): string => {
-  const tokenKeys = Object.keys(NEXT_LANE_TOKENS) as (keyof typeof NEXT_LANE_TOKENS)[]
-  const tokenLines = tokenKeys.map((key) => `${NEXT_LANE_TOKENS[key]}: ${AGENT_TOKEN_MEANINGS[key]}`)
+  const tokenKeys = Object.keys(AGENT_PROMPT_TOKENS) as (keyof typeof AGENT_PROMPT_TOKENS)[]
+  const tokenLines = tokenKeys.map((key) => `${AGENT_PROMPT_TOKENS[key]}: ${AGENT_TOKEN_MEANINGS[key]}`)
   return ['Variables:', ...tokenLines, 'Ticket details are added automatically.'].join('\n')
 }
 
@@ -483,13 +525,16 @@ export const filledMarkdownContext = <Key extends string>(
 export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext = {}): string => {
   const { variables } = context
   const nextLaneId = effectiveNextLaneId(ticket, lane)
-  const nextLaneValues = nextLaneTokenValues(nextLaneId, context.lanes)
+  const tokenValues: AgentPromptTokenValues = {
+    ...nextLaneTokenValues(nextLaneId, context.lanes),
+    notesFolder: notesFolderReference(context.notesRoot, context.projectPath, Boolean(context.remoteHost))
+  }
   const promptWithGlobalRules = withGlobalRules(context.globalAgentRules, lane.agentPrompt)
   const promptWithLiveDatabase = withDatabasePathReplaced(promptWithGlobalRules, trackerDatabaseReference(context))
-  const lanePrompt = fillTokens(promptWithLiveDatabase, NEXT_LANE_TOKENS, nextLaneValues, variables)
+  const lanePrompt = fillTokens(promptWithLiveDatabase, AGENT_PROMPT_TOKENS, tokenValues, variables)
   const agentFileContext = context.agentFileContext
   const isOldAgentCopy = agentFileContext !== undefined && isAppWrittenAgentCopy(agentFileContext.content, lane)
-  const filledAgentFileContext = filledMarkdownContext(agentFileContext, NEXT_LANE_TOKENS, nextLaneValues, variables)
+  const filledAgentFileContext = filledMarkdownContext(agentFileContext, AGENT_PROMPT_TOKENS, tokenValues, variables)
   const laneFileContext = isOldAgentCopy ? '' : additionalContextBlock(filledAgentFileContext)
   const remoteHost = context.remoteHost
   const isLocal = !remoteHost
@@ -500,10 +545,12 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const localFullAutoInstruction = context.headlessSessionName ? HEADLESS_FULL_AUTO_INSTRUCTION : FULL_AUTO_INSTRUCTION
   const fullAutoInstruction = isLocal ? localFullAutoInstruction : REMOTE_FULL_AUTO_INSTRUCTION
   const fullAuto = isFullAuto(ticket, lane) ? fullAutoInstruction : ''
-  const nextLaneRules = nextLaneRulesInstruction(ticket, lane, context, nextLaneValues.nextLane)
+  const nextLaneRules = nextLaneRulesInstruction(ticket, lane, context, tokenValues.nextLane)
   const sharesOrchestratorMachine = remoteHost === context.orchestratorHost
   const sessionIdentity = sharesOrchestratorMachine ? sessionIdentityInstruction(ticket, context) : ''
   const remoteNotice = placementNotice(remoteHost, context.orchestratorHost)
+  const undeliveredAnswers = isLocal ? ticketUndeliveredAnswers(ticket, context) : ''
+  const questions = isLocal ? ticketQuestionSection(ticket, lane, context) : ''
   const sections = [
     lanePrompt,
     laneFileContext,
@@ -511,8 +558,10 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
     trackerNotice,
     sessionIdentity,
     ticketDescription,
+    undeliveredAnswers,
     nextLaneRules,
     filledStandingAnswersSection(context.standingAnswers, variables),
+    questions,
     fullAuto,
     remoteNotice
   ]
@@ -691,7 +740,7 @@ export const agentShellCommand = (
 }
 
 export const RESUME_PROMPT =
-  'You were interrupted mid-task. Check `git status` and the ticket, then continue where you left off.'
+  'You were interrupted mid-task. Check `git status` and the ticket, then continue where you left off. Any wait for an answer from the user ended too: if you asked questions in the app, run the wait again for each one that was open.'
 
 // Throws rather than building a half-command: callers gate on canResume first.
 export const agentResumeCommand = (agent: Agent, run: Pick<TicketAgentRun, 'sessionId' | 'cwd'>, prompt: string): string => {

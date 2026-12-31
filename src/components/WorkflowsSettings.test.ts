@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
@@ -139,13 +139,6 @@ describe('WorkflowsSettings default workflow', () => {
     expect(otherToggle.find('.default-workflow-star.filled').exists()).toBe(false)
   })
 
-  it('shows no Default badge or Set as default button', () => {
-    const { settings } = mountSettings(releaseFlow.id)
-
-    expect(settings.find('.full-auto-badge').exists()).toBe(false)
-    expect(settings.text()).not.toContain('Set as default')
-  })
-
   it('stars every row hollow when no default is set', () => {
     const { settings } = mountSettings()
 
@@ -191,7 +184,7 @@ describe('WorkflowsSettings create and clone while agents run', () => {
     await tileNamed(settings, label).trigger('click')
     await settings.get('form.workflow-create input').setValue('Hotfix')
     await settings.get('form.workflow-create').trigger('submit')
-    await vi.waitFor(() => expect(settings.find('.new-workflow').exists()).toBe(true))
+    await flushPromises()
   }
 
   const tileNamed = (settings: ReturnType<typeof mountSettings>['settings'], label: string) =>
@@ -211,7 +204,7 @@ describe('WorkflowsSettings create and clone while agents run', () => {
   it.each([
     ['Clone', 'cloneWorkflow'],
     ['Create', 'createEmptyWorkflow']
-  ] as const)('%s adds the workflow and focuses its new row, no switch-later hint', async (label, action) => {
+  ] as const)('%s adds the workflow and focuses its new row', async (label, action) => {
     const mounted = mountWithAgentsRunning()
     const { settings } = mounted
     await addHotfixVia(settings, label)
@@ -221,7 +214,6 @@ describe('WorkflowsSettings create and clone while agents run', () => {
     expect(newRow.text()).toContain('Hotfix')
     expect(newRow.find('.new-workflow-pill').text()).toBe('New')
     expect(document.activeElement).toBe(newRow.element)
-    expect(settings.text()).not.toContain('Switch to it once agents finish')
   })
 
   it('keeps Switch enabled and switches while agents run', async () => {
@@ -266,7 +258,8 @@ describe('WorkflowsSettings republish choice', () => {
     expect(document.activeElement).toBe(optionNamed('Overwrite existing workflow?'))
 
     optionNamed(label).click()
-    await vi.waitFor(() => expect(publishWorkflow).toHaveBeenCalledWith(projectPath, releaseFlow.id, mode))
+    await flushPromises()
+    expect(publishWorkflow.mock.calls).toEqual([[projectPath, releaseFlow.id, mode]])
     expect(dialogOf()).toBeNull()
   })
 
@@ -349,6 +342,21 @@ describe('WorkflowsSettings delete and lock', () => {
       'dev flow is locked'
     ])
     expect(buttonNamed(settings, 'Delete Release Flow').element.disabled).toBe(false)
+  })
+
+  it.each([
+    ['Delete Release Flow', 'Confirm delete Release Flow', 'deleteWorkflow'],
+    ['Get update for Release Flow', 'Confirm get update for Release Flow', 'getWorkflowUpdate']
+  ] as const)('"%s" acts only once it is confirmed', async (askLabel, confirmLabel, action) => {
+    const { settings, store } = mountSettings(undefined, [devFlow, { ...releaseFlow, storeEntryId: 'entry', updatePending: true }])
+    const runAction = vi.spyOn(store, action).mockResolvedValue(undefined as never)
+    await buttonNamed(settings, askLabel).trigger('click')
+    expect(runAction).not.toHaveBeenCalled()
+    const confirm = buttonNamed(settings, confirmLabel)
+    expect(document.activeElement).toBe(confirm.element)
+    await confirm.trigger('click')
+    expect(runAction.mock.calls).toEqual([[projectPath, releaseFlow.id]])
+    expect(settings.find(`[aria-label="${confirmLabel}"]`).exists()).toBe(false)
   })
 
   it('closes an open rename and a pending delete when the row locks', async () => {
@@ -443,7 +451,8 @@ describe('WorkflowsSettings rename and history tiles', () => {
     expect(listHistory).toHaveBeenCalledWith('entry-dev')
     expect(settings.get('[aria-label="History of dev flow"]').attributes('aria-expanded')).toBe('true')
     expect(settings.find('[aria-label="dev flow publish history"]').exists()).toBe(true)
-    await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledOnce())
+    await flushPromises()
+    expect(scrollIntoView).toHaveBeenCalledOnce()
 
     await activate(settings, publishedRelease.id)
     expect(settings.find('.workflow-history-row').exists()).toBe(false)

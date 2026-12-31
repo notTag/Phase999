@@ -8,6 +8,7 @@ import TicketModal from './TicketModal.vue'
 import { formatDateTime } from './boardFormat'
 import { NO_NEIGHBOURS } from './neighbourIds'
 import { phase999Api } from '@/services/phase999Api'
+import { ticketModalSectionsOpen } from '@/modalWidth'
 
 const updateTicket = vi.fn(async () => undefined)
 const preferences = ref({ hiddenModalFields: [] as string[] })
@@ -68,7 +69,6 @@ describe('TicketModal Full auto', () => {
     const toggle = mountTicket(ticketWith(fullAuto)).get('.full-auto-toggle')
     const explanation = toggle.get(`#${toggle.attributes('aria-describedby')}`)
     expect(toggle.text()).toContain(label)
-    expect(toggle.text()).not.toMatch(/[●○]/)
     expect(toggle.attributes('title')).toContain(hoverState)
     expect(toggle.attributes('title')).toContain("When an agent moves this ticket on, the next lane's agent starts on it.")
     expect(explanation.text()).toBe(
@@ -100,14 +100,49 @@ describe('TicketModal Full auto', () => {
     expect(modal.get('.full-auto-toggle').classes()).not.toContain('is-overridden')
     expect(modal.find('.next-lane-hint').exists()).toBe(false)
   })
+})
 
-  it('is absent when the field is hidden', () => {
-    preferences.value = { hiddenModalFields: ['fullAuto'] }
-    expect(mountTicket(ticketWith(true)).find('.full-auto-toggle').exists()).toBe(false)
+describe('#438 TicketModal story points', () => {
+  const sizedTicket: Ticket = { ...ticketWith(false), storyPoints: 5 }
+  const pointsLabel = (modal: ReturnType<typeof mountTicket>) =>
+    modal.findAll('label').find((label) => label.text().startsWith('Story points'))
+  const pointsSelect = (modal: ReturnType<typeof mountTicket>) => pointsLabel(modal)!.get('select')
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    updateTicket.mockClear()
+    preferences.value = { hiddenModalFields: [] }
   })
 
-  it('no longer has the body checkbox', () => {
-    expect(mountTicket(ticketWith(true)).find('#ticket-full-auto-label').exists()).toBe(false)
+  it('offers Not set and the scale, right after Assignee', () => {
+    const modal = mountTicket(ticketWith(false))
+    const options = pointsSelect(modal).findAll('option').map((option) => option.text())
+    expect(options).toEqual(['Not set', '1', '2', '3', '5', '8', '13'])
+    expect((pointsSelect(modal).element as HTMLSelectElement).value).toBe('')
+    const labels = modal.findAll('label')
+    const pointsIndex = labels.findIndex((label) => label.text().startsWith('Story points'))
+    expect(labels[pointsIndex - 1].text()).toMatch(/^Assignee/)
+    expect(labels[pointsIndex + 1].text()).toMatch(/^Description/)
+  })
+
+  it('saves a picked value as a number and clears it with Not set', async () => {
+    const select = pointsSelect(mountTicket(sizedTicket))
+    expect((select.element as HTMLSelectElement).value).toBe('5')
+    await select.setValue('13')
+    expect(updateTicket).toHaveBeenLastCalledWith('/project', 't1', { storyPoints: 13 })
+    await select.setValue('')
+    expect(updateTicket).toHaveBeenLastCalledWith('/project', 't1', { storyPoints: undefined })
+  })
+
+  it('shows a value written from outside while open', async () => {
+    const modal = mountTicket(sizedTicket)
+    await modal.setProps({ ticket: { ...sizedTicket, storyPoints: 8 } })
+    expect((pointsSelect(modal).element as HTMLSelectElement).value).toBe('8')
+  })
+
+  it('is absent when the field is hidden', () => {
+    preferences.value = { hiddenModalFields: ['storyPoints'] }
+    expect(pointsLabel(mountTicket(sizedTicket))).toBeUndefined()
   })
 })
 
@@ -217,6 +252,52 @@ describe('TicketModal text fields while a refresh lands', () => {
   })
 })
 
+describe('TicketModal checked fields', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    updateTicket.mockClear()
+    preferences.value = { hiddenModalFields: [] }
+  })
+
+  it('saves a version without its "v" and refuses one it cannot read', async () => {
+    const modal = mountTicket(ticketWith(false))
+    const version = modal.get<HTMLInputElement>('input[placeholder="1.4.0"]')
+    await version.trigger('focus')
+    await version.setValue('not a version')
+    expect(modal.text()).toContain('Use MAJOR.MINOR.PATCH, like 1.4.0')
+    expect(updateTicket).not.toHaveBeenCalled()
+    await version.setValue('v1.4.0')
+    expect(modal.text()).not.toContain('Use MAJOR.MINOR.PATCH, like 1.4.0')
+    expect(version.element.value).toBe('1.4.0')
+    expect(updateTicket.mock.calls).toEqual([['/project', 't1', { version: '1.4.0' }]])
+  })
+
+  const LISTED_LINK = 'https://example.com/listed'
+  const addLink = async (typedLink: string) => {
+    const ticket = { ...ticketWith(false), externalLinks: [LISTED_LINK] } as Ticket
+    const updateBoard = vi.fn(async (_path: string, _change: (board: { tickets: Ticket[] }) => { tickets: Ticket[] }) => undefined)
+    storeStub.updateBoard = updateBoard
+    const modal = mountTicket(ticket)
+    const input = modal.get<HTMLInputElement>('.ticket-links-add input')
+    await input.setValue(typedLink)
+    await input.trigger('keyup', { key: 'Enter' })
+    const savedLinks = updateBoard.mock.calls.map(([, change]) => change({ tickets: [ticket] }).tickets[0].externalLinks)
+    delete storeStub.updateBoard
+    return { modal, input, savedLinks }
+  }
+
+  it.each([
+    ['adds a web link', 'https://example.com/new', '', [[LISTED_LINK, 'https://example.com/new']]],
+    ['clears a link already listed', LISTED_LINK, '', []],
+    ['keeps text that is not a web link, to be fixed', 'javascript:alert(1)', 'javascript:alert(1)', []]
+  ])('%s', async (_case, typedLink, textLeft, saved) => {
+    const { modal, input, savedLinks } = await addLink(typedLink)
+    expect(savedLinks).toEqual(saved)
+    expect(input.element.value).toBe(textLeft)
+    expect(modal.text().includes('Use an http(s) URL')).toBe(textLeft !== '')
+  })
+})
+
 describe('TicketModal run controls', () => {
   const interruptedRun = {
     laneId: 'build',
@@ -237,10 +318,6 @@ describe('TicketModal run controls', () => {
     preferences.value = { hiddenModalFields: [] }
   })
 
-  it('no longer shows the run command', () => {
-    expect(mountTicket(ticketWith(false)).find('.agent-command').exists()).toBe(false)
-  })
-
   it('shows only Cancel and Done in the footer when the ticket cannot resume', () => {
     expect(footerLabels(ticketWith(false))).toEqual(['Cancel', 'Done'])
   })
@@ -258,6 +335,27 @@ describe('TicketModal run controls', () => {
     expect(updateTicket.mock.calls).toEqual([['/project', 't1', { title: 'Edited' }]])
   })
 
+  it('puts back on Cancel only the fields edited here', async () => {
+    updateTicket.mockClear()
+    const modal = mountTicket(ticketWith(false))
+    await modal.get('.ticket-title-input').setValue('Edited')
+    const pointsSelect = modal.findAll('label').find((label) => label.text().startsWith('Story points'))!.get('select')
+    await pointsSelect.setValue('5')
+    await modal.setProps({ ticket: { ...ticketWith(false), title: 'Edited', storyPoints: 5, description: 'From an agent' } })
+    await modal.get('.ticket-title-input').setValue('Edited twice')
+    await modal.findAll('.modal-actions button').find((button) => button.text() === 'Cancel')!.trigger('click')
+    expect(modal.emitted('close')).toHaveLength(1)
+    expect(updateTicket.mock.calls.at(-1)).toStrictEqual(['/project', 't1', { title: 'Ticket', storyPoints: undefined }])
+  })
+
+  it('closes on Cancel without saving when nothing was edited', async () => {
+    updateTicket.mockClear()
+    const modal = mountTicket(ticketWith(false))
+    await modal.findAll('.modal-actions button').find((button) => button.text() === 'Cancel')!.trigger('click')
+    expect(modal.emitted('close')).toHaveLength(1)
+    expect(updateTicket).not.toHaveBeenCalled()
+  })
+
   it('closes on Done from the graph-view side panel', async () => {
     const panel = shallowMount(TicketModal, { props: { ticket: ticketWith(false), boardView: 'graph', neighbours: NO_NEIGHBOURS } })
     await panel.get('.ticket-done').trigger('click')
@@ -272,13 +370,6 @@ describe('TicketModal run controls', () => {
     expect(modal.get('.ticket-modal-header-group.is-actions').text()).toContain('Running…')
     expect(done.classes()).toContain('secondary')
     expect(done.attributes('disabled')).toBeUndefined()
-  })
-
-  it('asks the board to open Auto Run for this ticket on Run', async () => {
-    const modal = mountTicket(ticketWith(false))
-    const runButton = modal.findAll('.ticket-modal-header-group.is-actions > button').find((button) => button.text() === '▶ Run')
-    await runButton!.trigger('click')
-    expect(modal.emitted('autoRun')).toEqual([[ticketWith(false)]])
   })
 })
 
@@ -412,26 +503,74 @@ describe('TicketModal sections', () => {
     expect(summaries(withItem)).toContain('Action Item List 0/1')
   })
 
-  it('routes only through Next Lane rules: no Next Lane select and no Move rules', () => {
+  it('saves edited Next Lane rules and drops the single lane they replace', () => {
+    updateTicket.mockClear()
     const modal = mountTicket(ticketWith(false))
-    expect(modal.find('#ticket-next-lane-select').exists()).toBe(false)
-    expect(modal.text()).not.toContain('Move rules')
-    expect(modal.findComponent({ name: 'NextLaneRulesTable' }).exists()).toBe(true)
+    const editedRules = [{ rule: "it's a bug", laneId: 'qa' }]
+    modal.getComponent({ name: 'NextLaneRulesTable' }).vm.$emit('update:rules', editedRules)
+    expect(updateTicket.mock.calls).toStrictEqual([['/project', 't1', { nextLaneRules: editedRules, moveToLaneId: undefined }]])
   })
 
-  describe('When it\'s done hint', () => {
+  describe('Next Lane rules section (#447)', () => {
+    const AGENT_FIELDS = ['agent', 'model', 'machine', 'waitsFor', 'lastAgentRun']
+    const mountSections = () =>
+      shallowMount(TicketModal, {
+        props: { ticket: ticketWith(false), boardView: 'lanes', neighbours: NO_NEIGHBOURS },
+        global: { stubs: { NextLaneRulesTable: false } }
+      })
+    const sectionTitled = (modal: ReturnType<typeof mountSections>, title: string) =>
+      modal.findAll('details').find((section) => section.get('summary').text().startsWith(title))
+
+    afterEach(() => {
+      ticketModalSectionsOpen.nextLane = true
+    })
+
+    it('follows Agent completion, with the tip in its header', () => {
+      const modal = mountSections()
+      const titles = modal.findAll('summary').map((summary) => summary.text())
+      expect(titles.indexOf('Next Lane rules')).toBe(titles.indexOf('Agent completion') + 1)
+      const tip = sectionTitled(modal, 'Next Lane rules')!.get('summary').getComponent({ name: 'InfoTip' })
+      expect(tip.props('text')).toContain('One rule with no text = always go there.')
+    })
+
+    it('shows its title once', () => {
+      expect(mountSections().text().split('Next Lane rules')).toHaveLength(2)
+    })
+
+    it('is open by default and closes apart from Agent completion, for every ticket', async () => {
+      const modal = mountSections()
+      const section = sectionTitled(modal, 'Next Lane rules')!
+      const details = section.element as HTMLDetailsElement
+      expect(details.open).toBe(true)
+      details.open = false
+      await section.trigger('toggle')
+      const reopened = mountSections()
+      expect((sectionTitled(reopened, 'Next Lane rules')!.element as HTMLDetailsElement).open).toBe(false)
+      expect((sectionTitled(reopened, 'Agent completion')!.element as HTMLDetailsElement).open).toBe(true)
+    })
+
+    it('goes away with the Next Lane field', () => {
+      preferences.value = { hiddenModalFields: ['nextLane'] }
+      const modal = mountSections()
+      expect(sectionTitled(modal, 'Next Lane rules')).toBeUndefined()
+      expect(sectionTitled(modal, 'Agent completion')).toBeDefined()
+    })
+
+    it('stays when every Agent completion field is hidden and that section goes away', () => {
+      preferences.value = { hiddenModalFields: AGENT_FIELDS }
+      const modal = mountSections()
+      expect(sectionTitled(modal, 'Agent completion')).toBeUndefined()
+      expect(sectionTitled(modal, 'Next Lane rules')).toBeDefined()
+    })
+  })
+
+  describe('Full auto hint', () => {
     const routedWith = (fullAuto: boolean) =>
       ({ ...ticketWith(fullAuto), nextLaneRules: [{ rule: '', laneId: 'qa' }] }) as Ticket
     const hintOf = (ticket: Ticket) => mountTicket(ticket).find('.next-lane-hint')
 
     beforeEach(() => {
       buildLane.fullAuto = true
-    })
-
-    it('has no Move to Next Lane checkbox', () => {
-      const modal = mountTicket(routedWith(false))
-      expect(modal.text()).not.toContain('Move to Next Lane')
-      expect(modal.find('.checkbox-label input[type="checkbox"]').exists()).toBe(false)
     })
 
     it('says the ticket moves when the ticket\'s Full auto is on', () => {
