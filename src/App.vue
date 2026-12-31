@@ -8,6 +8,7 @@ import PageFind from '@/components/PageFind.vue'
 import TitleTooltip from '@/components/TitleTooltip.vue'
 import { phase999Api } from '@/services/phase999Api'
 import { useProjectsStore } from '@/stores/projects'
+import { useQuestionsStore } from '@/stores/questions'
 import { departedWaitingTickets, rejoinStartQueue } from '@/stores/startQueue'
 import { useThemePersistence, useThemeStore } from '@/stores/theme'
 
@@ -23,8 +24,13 @@ const userIsTyping = () => document.activeElement?.matches('input, textarea, sel
 const refreshUnlessTyping = () => {
   if (!userIsTyping()) void projectsStore.refresh()
 }
-const stopExternalChangeListener = phase999Api.onExternalChange(refreshUnlessTyping)
-window.addEventListener('focus', refreshUnlessTyping)
+const questionsStore = useQuestionsStore()
+const pullInOutsideWrites = () => {
+  refreshUnlessTyping()
+  void questionsStore.reloadShown()
+}
+const stopExternalChangeListener = phase999Api.onExternalChange(pullInOutsideWrites)
+window.addEventListener('focus', pullInOutsideWrites)
 
 // The first pass runs after load(); this catches tabs closed later.
 const AGENT_RUN_RECONCILE_MS = 60_000
@@ -65,7 +71,7 @@ onBeforeUnmount(() => {
   stopStartQueueListener()
   stopReconnectListener?.()
   clearInterval(reconcileTimer)
-  window.removeEventListener('focus', refreshUnlessTyping)
+  window.removeEventListener('focus', pullInOutsideWrites)
   clearTimeout(noticeTimer)
 })
 

@@ -57,6 +57,36 @@ describe('MetricsPanel', () => {
     expect(rowNames(wrapper)).toEqual(['gamma', 'Total'])
   })
 
+  const footerCells = (wrapper: ReturnType<typeof mountMetrics>) => wrapper.findAll('tfoot td').map((cell) => cell.text())
+
+  it('adds up every project in the Total row', async () => {
+    const wrapper = mountMetrics('dashboard', ['/code/alpha', '/code/beta'])
+    await flushPromises()
+    expect(footerCells(wrapper)).toEqual(['2', '4', '6', '8', '10', '12', '14', '16', '18', '2'])
+  })
+
+  it.each([
+    ['a repository that failed to load', { prs: { error: 'Bad credentials' } }, ['2', '4', '6', '8', '—', '2'], 'Bad credentials'],
+    ['a project without a repository', { prs: undefined }, ['2', '4', '6', '8', '5', '6', '7', '8', '9', '2'], 'No GitHub repo']
+  ])('shows %s as a dash and totals only what is known', async (_case, changes, totals, reason) => {
+    vi.mocked(phase999Api.getMetrics).mockResolvedValueOnce([metricsOf('/code/alpha'), { ...metricsOf('/code/beta'), ...changes }])
+    const wrapper = mountMetrics('dashboard', ['/code/alpha', '/code/beta'])
+    await flushPromises()
+    expect(wrapper.get('tbody .metrics-unavailable').attributes('title')).toBe(reason)
+    expect(footerCells(wrapper)).toEqual(totals)
+  })
+
+  it('shows why loading failed, until a reload works', async () => {
+    vi.mocked(phase999Api.getMetrics).mockRejectedValueOnce(new Error('Database is locked'))
+    const wrapper = mountMetrics('dashboard', ['/code/alpha'])
+    await flushPromises()
+    expect(wrapper.get('.metrics-error').text()).toBe('Database is locked')
+    await wrapper.get('[title="Pull fresh numbers"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.metrics-error').exists()).toBe(false)
+    expect(rowNames(wrapper)).toEqual(['alpha', 'Total'])
+  })
+
   it('drops a pending reload when it unmounts', async () => {
     const wrapper = mountMetrics('dashboard', ['/code/alpha'])
     await wrapper.setProps({ projectPaths: ['/code/beta'] })
@@ -81,5 +111,44 @@ describe('MetricsPanel', () => {
 
     expect(reportButton(board)).toBeDefined()
     expect(reportButton(dashboard)).toBeUndefined()
+  })
+
+  const openReportForm = async () => {
+    const board = mountMetrics('board', ['/code/alpha'])
+    await flushPromises()
+    await reportButton(board)!.trigger('click')
+    const [start, end] = board.findAll('input[type="date"]')
+    return { board, start, end }
+  }
+
+  it('asks for the picked file type and dates, then says where the report was saved', async () => {
+    const generateReport = vi.spyOn(phase999Api, 'generateMetricsReport').mockResolvedValue({ path: '/tmp/alpha.csv' })
+    const { board, start } = await openReportForm()
+    await board.get('input[value="csv"]').setValue(true)
+    await start.setValue('2026-01-02')
+    await board.get('form').trigger('submit')
+    await flushPromises()
+    expect(generateReport.mock.calls).toEqual([[{ projectPath: '/code/alpha', format: 'csv', start: '2026-01-02', end: undefined }]])
+    expect(board.text()).toContain('Saved to /tmp/alpha.csv')
+    expect(board.find('form').exists()).toBe(false)
+  })
+
+  it('refuses a start date after the end date', async () => {
+    const { board, start, end } = await openReportForm()
+    await start.setValue('2026-02-01')
+    await end.setValue('2026-01-01')
+    expect(board.text()).toContain('Start date is after end date.')
+    expect(board.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await end.setValue('2026-02-01')
+    expect(board.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('keeps the form open and says why when the report fails', async () => {
+    vi.spyOn(phase999Api, 'generateMetricsReport').mockRejectedValue(new Error('Disk full'))
+    const { board } = await openReportForm()
+    await board.get('form').trigger('submit')
+    await flushPromises()
+    expect(board.get('.metrics-error').text()).toBe('Disk full')
+    expect(board.find('form').exists()).toBe(true)
   })
 })

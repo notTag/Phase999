@@ -158,6 +158,14 @@ func (transaction *transaction) LockTicket(ctx context.Context, id string) (adap
 	return row, err
 }
 
+func (transaction *transaction) LockQuestion(ctx context.Context, id string) (adapter.Row, error) {
+	row, err := queryRow(ctx, transaction.tx, "SELECT * FROM questions WHERE id = $1 FOR UPDATE", id)
+	if row != nil {
+		transaction.changedProjects[row["project_path"].(string)] = true
+	}
+	return row, err
+}
+
 func (transaction *transaction) LockTickets(ctx context.Context, projectPath string, numbers []int64) ([]adapter.Row, error) {
 	transaction.changedProjects[projectPath] = true
 	return queryRows(ctx, transaction.tx,

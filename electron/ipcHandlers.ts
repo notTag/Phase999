@@ -878,6 +878,24 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return toPlainJson(await repository.saveStartRefusal(id, refusal))
     },
 
+    'question:list': async (payload, { repository }) => {
+      const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
+      if (typeof projectPath !== 'string') throw new Error('Invalid question list payload.')
+      return toPlainJson(await repository.listQuestions(projectPath))
+    },
+
+    'question:answer': async (payload, { repository }) => {
+      const { id, answer } = (payload ?? {}) as { id?: unknown; answer?: unknown }
+      if (typeof id !== 'string' || typeof answer !== 'string') throw new Error('Invalid question answer payload.')
+      return toPlainJson(await repository.answerQuestion(id, answer))
+    },
+
+    'question:reopen': async (payload, { repository }) => {
+      const { id } = (payload ?? {}) as { id?: unknown }
+      if (typeof id !== 'string') throw new Error('Invalid question reopen payload.')
+      return toPlainJson(await repository.reopenQuestion(id))
+    },
+
     'ticket:delete': async (payload, { repository }) => {
       const { id } = (payload ?? {}) as { id?: unknown }
       if (typeof id !== 'string') throw new Error('Invalid ticket delete payload.')

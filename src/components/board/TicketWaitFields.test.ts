@@ -93,6 +93,15 @@ describe('#392 TicketWaitFields', () => {
     expect(save).toHaveBeenLastCalledWith({ waitsFor: [1, 3] })
   })
 
+  it.each([
+    ['another lane', undefined, 'design', 'design'],
+    ['the default lane', 'design', 'in-development', undefined]
+  ])('saves %s picked as the hold lane of a waiting ticket', async (_case, holdLaneId, pickedLaneId, savedLaneId) => {
+    const fields = mountFields(ticket(2, 'design', { waitsFor: [1], holdLaneId }), [ticket(1, 'design')])
+    await fields.get('[data-field="hold-lane"]').setValue(pickedLaneId)
+    expect(save.mock.calls).toStrictEqual([[{ holdLaneId: savedLaneId }]])
+  })
+
   it('shows a refused save under the list instead of in the banner', async () => {
     save.mockImplementation(async () => {
       store.error = 'That makes a loop.'

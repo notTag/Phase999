@@ -118,6 +118,17 @@ describe('useBoardFilters', () => {
     expect(filters.filtersActive.value).toBe(false)
   })
 
+  it('clears every filter at once', () => {
+    const { filters } = setupFilters()
+    filters.filterQuery.value = 'fix'
+    filters.showOnlyMine.value = true
+    filters.filterLaneIds.value = ['todo']
+    expect(filters.filtersActive.value).toBe(true)
+    filters.clearFilters()
+    expect([filters.filterQuery.value, filters.showOnlyMine.value, filters.filterLaneIds.value]).toEqual(['', false, []])
+    expect(filters.filtersActive.value).toBe(false)
+  })
+
   it('resets the lane pick and only mine when the project changes', async () => {
     const { filters, projectPath } = setupFilters()
     filters.filterLaneIds.value = ['todo']
