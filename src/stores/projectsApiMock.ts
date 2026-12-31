@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 
 import type { TicketTracker } from '@/shared/agents'
 import { GITHUB_UNREACHABLE_MESSAGE, type MachineSettings, type ScanProgress, type ScriptOutcome, type ScriptRunRef, type TabLiveness } from '@/shared/projectTypes'
-import type { LeavingTicket, QueuedTicket, StartQueueEntry, StartQueueJoin, StartQueueLeave, StartReport } from '@/shared/startQueue'
+import type { LeavingTicket, QueuedTicket, StartQueueEntry, StartQueueJoin, StartQueueLeave, StartQueueList, StartReport } from '@/shared/startQueue'
 
 export const api = {
   getProjectState: vi.fn(),
@@ -33,6 +33,7 @@ export const api = {
   fetchOrigin: vi.fn(async (): Promise<{ passingFailure?: string }> => ({})),
   joinStartQueue: vi.fn(async (_entries: StartQueueEntry[]): Promise<StartQueueJoin> => ({ joined: [], startingCount: 0 })),
   leaveStartQueue: vi.fn(async (_ticket: LeavingTicket): Promise<StartQueueLeave> => 'absent'),
+  listStartQueue: vi.fn(async (): Promise<StartQueueList> => ({ limit: 3, starts: [] })),
   reportStart: vi.fn(async (_ticket: QueuedTicket, _outcome: StartReport) => undefined),
   openProjectIn: vi.fn(),
   listMachines: vi.fn(async (): Promise<MachineSettings> => ({ machines: [], sshConfigPath: '', configHosts: [], remoteRepoPaths: {} })),
