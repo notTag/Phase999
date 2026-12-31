@@ -12255,3 +12255,40 @@ The app's new query, in a lane orchestrator's prompt (read-only; adds `parked_af
 ```sql
 SELECT number, id, title, full_auto, <lane full auto> AS lane_full_auto, <run lane> AS run_lane_id, waits_for_json, hold_lane_id, start_request_json, start_refusal_json, (restored_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ticket_lane_visits WHERE ticket_id = tickets.id AND left_at IS NULL AND entered_at > restored_at) AND NOT coalesce(json_extract(agent_run_json, '$.startedAt') > restored_at, 0)) AS parked_after_restore FROM tickets WHERE project_path = '<repo>' AND lane_id = '<lane>' AND (<no run here and open> OR <request or refusal> OR <parked after restore>);
 ```
+
+## 2026-12-31 — ticket #357, Merge Request Review lane (session e4de3531)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = 67fcaaf2-4489-4bbe-9577-0ebc35b32001.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 357;
+SELECT number, lane_id, pull_request_url, branch_name FROM tickets WHERE project_path = '<repo>' AND (number = 357 OR title LIKE '%clock%' OR description LIKE '%server''s clock%');
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) SELECT '<uuid>', '<repo>', '<backlog>', COALESCE(MAX(number), 0) + 1, '<title>', CAST(readfile('<description file>') AS TEXT), '<now>' FROM tickets WHERE project_path = '<repo>' RETURNING number, title;
+SELECT lane_id, agent_run_json FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Test database with made-up tickets (a new SQLite file), deleted after:
+```sql
+INSERT OR IGNORE INTO user_paths SELECT id, 'scan', '<test projects>' FROM users;
+INSERT INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position, full_auto, auto_run_agent_id, auto_run_terminal_id, auto_run_worktrees, closes_ticket) VALUES (…);
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, …) VALUES (…);
+SELECT * FROM tickets WHERE id = 't1';
+SELECT lane_id, entered_at, left_at, backfilled FROM ticket_lane_visits WHERE ticket_id = 't1';
+SELECT group_concat(number) FROM trashed_tickets;
+SELECT group_concat(number) FROM tickets;
+UPDATE tickets SET images_json = '<paths>', external_links_json = '<links>' WHERE id = 't1';
+UPDATE tickets SET lane_id = '<lane>' WHERE id = '<test ticket>';
+DELETE FROM swim_lanes WHERE id = 'doomed';
+UPDATE swim_lanes SET auto_run_worktrees = 1 WHERE id = 'dev';
+UPDATE trashed_tickets SET lane_id = '<lane>', lane_name = '<name>', ticket_json = json_set(ticket_json, '$.lane_id', '<lane>', '$.full_auto', 1, '$.start_request_json', '<request>') WHERE id = '<test ticket>';
+UPDATE trashed_tickets SET deleted_at = '<later>' WHERE id = 't5';
+INSERT INTO workflows (id, project_path, name, position, lanes_json) SELECT 'hotfix', project_path, 'Hotfix', 9, '<one lane>' FROM workflows LIMIT 1;
+SELECT id, name FROM workflows;
+SELECT active_workflow_id FROM projects;
+SELECT key, value FROM user_settings;
+INSERT OR REPLACE INTO user_settings VALUES ('local', 'theme', '<theme>');
+DELETE FROM user_settings WHERE key = 'theme';
+PRAGMA integrity_check;
+PRAGMA foreign_key_check;
+```

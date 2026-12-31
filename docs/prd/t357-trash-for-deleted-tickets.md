@@ -202,3 +202,8 @@ If #449 merges without one of these, this ticket adds it. A new column then mean
 - No refusal is saved for a dropped start request: the restore already removed the request
 - Empty trash waits while a row is busy: deleting forever could overtake a restore that is still waiting for a save
 - The orchestrator's list adds parked tickets its agent ran on before the delete: it follows those, and a closed tab would otherwise be a reason to ask for a start
+
+By the Merge Request agent, 2026-12-31:
+- The dialog reads the trash again after Empty trash and after a failed action: a ticket can arrive meanwhile, and a restore can be saved while its answer gets lost
+- The restore result leaves out "use Run" while the ticket's agent is still running
+- With the ticket server, `restoredAt` has the server's clock and a run's `startedAt` the app's. If they differ by minutes, a run started right after a restore can still count as parked. Left as it is: `launchProblem.ts` compares the same two clocks today, and #462 covers both

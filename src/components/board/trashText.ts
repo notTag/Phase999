@@ -21,7 +21,9 @@ export const restoredText = ({ ticket, goneLaneName, previousNumber }: RestoredT
   const hiddenPlace = lane ? undefined : hiddenLanePlace(board, ticket.laneId)
   const laneName = lane?.name ?? hiddenPlace?.laneName ?? UNASSIGNED_LANE_NAME
   const numbers = previousNumber === undefined ? `#${ticket.number}` : `#${previousNumber} as #${ticket.number}`
-  const fullAutoWouldStart = lane !== undefined && !lane.closesTicket && isFullAuto(ticket, lane) && laneMayHaveAgentWork(lane)
+  const isAgentRunning = ticket.agentRun?.status === 'running'
+  const fullAutoWouldStart =
+    lane !== undefined && !lane.closesTicket && !isAgentRunning && isFullAuto(ticket, lane) && laneMayHaveAgentWork(lane)
   const sentences = [
     `Restored ${numbers} to ${laneName}.`,
     previousNumber !== undefined && `The number #${previousNumber} was taken.`,
@@ -32,8 +34,10 @@ export const restoredText = ({ ticket, goneLaneName, previousNumber }: RestoredT
   return sentences.filter(Boolean).join(' ')
 }
 
-export const goneFromTrashText = ({ number }: TrashedTicket): string =>
-  `#${number} is no longer in the trash. The list was reloaded.`
+export const goneFromTrashText = ({ number }: TrashedTicket, isReloaded: boolean): string => {
+  const gone = `#${number} is no longer in the trash.`
+  return isReloaded ? `${gone} The list was reloaded.` : gone
+}
 
 export const ALL_GONE_TEXT = 'Those tickets are no longer in the trash.'
 

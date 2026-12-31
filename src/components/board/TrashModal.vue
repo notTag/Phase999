@@ -29,6 +29,7 @@ const failure = ref<string>()
 const pendingDeletion = ref<PendingDeletion>()
 let confirmOpener: HTMLElement | undefined
 let isClosed = false
+const removedIds: string[] = []
 
 const restoreLabel = (id: string) => (rowActions.get(id) === 'restoring' ? 'Restoring…' : 'Restore')
 const deleteLabel = (id: string) => (rowActions.get(id) === 'deleting' ? 'Deleting…' : 'Delete forever')
@@ -50,12 +51,17 @@ const clearOutcome = () => {
   failure.value = undefined
 }
 
-const loadTrash = async () => {
+const loadTrash = async (): Promise<boolean> => {
+  const removedCountBefore = removedIds.length
   try {
-    tickets.value = await phase999Api.listTrash(trashPath)
+    const listed = await phase999Api.listTrash(trashPath)
+    const removedWhileLoading = removedIds.slice(removedCountBefore)
+    tickets.value = listed.filter(({ id }) => !removedWhileLoading.includes(id))
     loadError.value = undefined
+    return true
   } catch (error) {
     loadError.value = `Couldn't load the trash: ${ipcErrorMessage(error)}`
+    return false
   }
 }
 
@@ -68,28 +74,36 @@ const retryLoad = async () => {
 
 const rowOf = (id: string) => modalRoot.value?.querySelector<HTMLElement>(`[data-trashed-id="${id}"]`)
 
-const ticketsWithout = (removedIds: string[]) => (tickets.value ?? []).filter(({ id }) => !removedIds.includes(id))
+const isListed = (id: string) => (tickets.value ?? []).some((ticket) => ticket.id === id)
+
+const removeFromList = (ids: string[]) => {
+  removedIds.push(...ids)
+  tickets.value = (tickets.value ?? []).filter(({ id }) => !ids.includes(id))
+}
 
 const isFocusLost = () => document.activeElement === null || document.activeElement === document.body
 
-const changeListKeepingFocus = async (leavingId: string, changeList: () => unknown) => {
+const changeListKeepingFocus = async <Result>(leavingId: string, changeList: () => Result | Promise<Result>): Promise<Result> => {
   const idsBefore = (tickets.value ?? []).map(({ id }) => id)
   const position = idsBefore.indexOf(leavingId)
   const wasFocused = rowOf(leavingId)?.contains(document.activeElement) ?? false
-  await changeList()
+  const changed = await changeList()
   await nextTick()
-  if (isClosed || !(wasFocused || isFocusLost())) return
+  if (isClosed || rowOf(leavingId) || !(wasFocused || isFocusLost())) return changed
   const nearestIds = [...idsBefore.slice(position + 1), ...idsBefore.slice(0, position).reverse()]
   const nearestRow = nearestIds.map(rowOf).find(Boolean)
   const focusTarget = nearestRow ?? closeButton.value
   focusTarget?.focus()
+  return changed
 }
 
-const leaveList = (id: string) => changeListKeepingFocus(id, () => (tickets.value = ticketsWithout([id])))
+const leaveList = (id: string) => changeListKeepingFocus(id, () => removeFromList([id]))
+
+const reloadAfter = (ticket: TrashedTicket) => changeListKeepingFocus(ticket.id, loadTrash)
 
 const reportGone = async (ticket: TrashedTicket) => {
-  await changeListKeepingFocus(ticket.id, loadTrash)
-  announceResult(goneFromTrashText(ticket))
+  const isReloaded = await reloadAfter(ticket)
+  announceResult(goneFromTrashText(ticket, isReloaded))
 }
 
 const runOnRow = async (ticket: TrashedTicket, action: RowAction, verb: string, work: () => Promise<void>) => {
@@ -98,7 +112,9 @@ const runOnRow = async (ticket: TrashedTicket, action: RowAction, verb: string, 
   try {
     await work()
   } catch (error) {
-    announceFailure(`Couldn't ${verb} #${ticket.number}: ${ipcErrorMessage(error)}`)
+    const isReloaded = await reloadAfter(ticket)
+    if (isReloaded && !isListed(ticket.id)) announceResult(goneFromTrashText(ticket, isReloaded))
+    else announceFailure(`Couldn't ${verb} #${ticket.number}: ${ipcErrorMessage(error)}`)
   } finally {
     rowActions.delete(ticket.id)
   }
@@ -128,7 +144,8 @@ const emptyTrash = async (listedTickets: TrashedTicket[]) => {
   isEmptying.value = true
   try {
     const deletedIds = await phase999Api.deleteTrashedTickets(listedIds)
-    tickets.value = ticketsWithout(listedIds)
+    removeFromList(listedIds)
+    await loadTrash()
     announceResult(deletedIds.length > 0 ? deletedForeverText(deletedIds.length) : ALL_GONE_TEXT)
   } catch (error) {
     await loadTrash()

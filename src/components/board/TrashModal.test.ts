@@ -139,6 +139,43 @@ describe('TrashModal (#357)', () => {
     expect(focusedRow()).toBe('t1')
   })
 
+  it('does not claim a reload that failed', async () => {
+    await show()
+    inTrash = [trashed(1)]
+    vi.mocked(phase999Api.listTrash).mockRejectedValueOnce(new Error('no answer'))
+    await press(rowButton(3, 'Restore'))
+    expect(resultText()).toBe('#3 is no longer in the trash.')
+    expect(modal.get('[role="alert"]').text()).toBe("Couldn't load the trash: no answer")
+  })
+
+  it('keeps a restored ticket out of a list that was read before the restore', async () => {
+    await show()
+    inTrash = [trashed(2), trashed(1)]
+    const listBeforeRestore = [...inTrash]
+    let finishLoad = () => {}
+    vi.mocked(phase999Api.listTrash).mockImplementationOnce(
+      () => new Promise((resolve) => (finishLoad = () => resolve(listBeforeRestore)))
+    )
+    await press(rowButton(3, 'Restore'))
+    await press(rowButton(2, 'Restore'))
+    finishLoad()
+    await flushPromises()
+    expect(shownNumbers()).toEqual(['#1'])
+  })
+
+  it('drops the row when a restore was saved but its answer got lost', async () => {
+    await show()
+    vi.mocked(phase999Api.restoreTicket).mockImplementationOnce(async () => {
+      inTrash = [trashed(2), trashed(1)]
+      throw new Error('timed out')
+    })
+    await press(rowButton(3, 'Restore'))
+    expect(resultText()).toBe('#3 is no longer in the trash. The list was reloaded.')
+    expect(modal.find('[role="alert"]').exists()).toBe(false)
+    expect(shownNumbers()).toEqual(['#2', '#1'])
+    expect(focusedRow()).toBe('t2')
+  })
+
   it('deletes one ticket forever only after the confirm', async () => {
     await show()
     await press(rowButton(1, 'Delete forever'))
@@ -162,6 +199,7 @@ describe('TrashModal (#357)', () => {
     await confirm('Empty trash')
     expect(inTrash.map(({ id }) => id)).toEqual(['t4'])
     expect(resultText()).toBe('Deleted 3 tickets forever.')
+    expect(shownNumbers()).toEqual(['#4'])
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Close')
   })
 
@@ -214,5 +252,7 @@ describe('restoredText (#357)', () => {
   it('says the agent stays off only where Full auto would have started it', () => {
     expect(restoredText({ ticket: back({ fullAuto: true }) }, board)).toContain("Its agent doesn't start by itself: use Run.")
     expect(restoredText({ ticket: back({ fullAuto: true, laneId: 'idea' }) }, board)).toBe('Restored #3 to Idea.')
+    const agentRun = { at: '2026-12-30T09:00:00.000Z', laneId: 'dev', output: '', status: 'running' as const }
+    expect(restoredText({ ticket: back({ fullAuto: true, agentRun }) }, board)).toBe('Restored #3 to In Development.')
   })
 })

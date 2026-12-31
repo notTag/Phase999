@@ -729,7 +729,7 @@ const cliStartRequestStore = (cliPath: string, projectPath: string, laneId: stri
   return {
     listCommand: trackerCliCommand(cliPath, 'ticket list', projectPath, { lane: laneId, fields }),
     listNotes: [
-      `That command lists the whole lane. Ignore a ticket whose agentRun.laneId is ${laneId}, unless it has a startRequest or a startRefusal. It can't show whether a ticket is closed.`
+      `That command lists the whole lane. Ignore a ticket whose agentRun.laneId is ${laneId}, unless it has a startRequest or a startRefusal, or is a restored ticket as described below. It can't show whether a ticket is closed.`
     ],
     requestCommand: trackerCliCommand(cliPath, 'ticket update <N>', projectPath, { 'request-start': laneId }),
     requestNotes: [],

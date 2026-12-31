@@ -943,7 +943,9 @@ const savedPromptIn = (prompt: string) => withoutAppSections(prompt).replace(/^P
         const listed = database.prepare(listSql).all().map(({ id, parked_after_restore }) => [id, parked_after_restore])
         expect(listed).toEqual([['parked', 1], ['parked-after-run', 1], ['moved', 0], ['never-deleted', 0]])
         expect(startPrompt).toContain('Never ask for one unless the user or the Lead orchestrator asked you to start it.')
-        expect(promptFor(review, { cliPath: '/bin/pt', projectPath: '/code/app' })).toContain('Restored tickets: a ticket with a restoredAt')
+        const cliPrompt = promptFor(review, { cliPath: '/bin/pt', projectPath: '/code/app' })
+        expect(cliPrompt).toContain('Restored tickets: a ticket with a restoredAt')
+        expect(cliPrompt).toContain('a startRefusal, or is a restored ticket as described below')
       })
 
       it('says when to ask and what to do with the result', () => {

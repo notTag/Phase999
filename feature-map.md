@@ -352,8 +352,8 @@ Lists this project's deleted tickets, to restore or delete forever (#357). Opene
 - Newest deleted first. Each row: `#N`, title (two lines, full title on hover), the lane's name when it was deleted, and when that was. Read each time the trash opens
 - Empty: "The trash is empty." If it can't be read: the reason and **Try again**, never the empty text
 - **Restore** (no confirm) puts the ticket back at once. The line above the list says where it went, and, when they apply: its new number, the lane that is gone, the workflow to switch to, and that its agent doesn't start by itself
-- **Delete forever** and **Empty trash** ask first, with focus on Cancel. Attachments and lane history go too; branches and worktrees stay. Empty trash removes only the tickets that were listed
-- A busy row ignores presses, and Empty trash waits for busy rows. A ticket another window already took out: said, and the list is reloaded
+- **Delete forever** and **Empty trash** ask first, with focus on Cancel. Attachments and lane history go too; branches and worktrees stay. Empty trash removes only the tickets that were listed, then reads the trash again
+- A busy row ignores presses, and Empty trash waits for busy rows. A ticket another window already took out: said, and the list is reloaded. A failed action reloads it too, in case it was saved after all
 - After an action focus goes to the next row, else the one above, else ×. If the dialog closed first, the result shows as a notice
 - **Restored tickets are parked**: until one is moved, or an agent is started on it, Full auto starts nothing on it and doesn't move it on. Its Full auto setting stays. A finished checklist changes nothing when it comes back, a merged pull request only marks it ready to move, a wait that ends says "is ready to run", and starts queued, requested or due for a retry before the delete are dropped. Run, Start, Retry and new start requests work (`isParkedAfterRestore` and `fullAutoMayStart` in `src/shared/moveRules.ts`)
 
