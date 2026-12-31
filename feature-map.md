@@ -424,7 +424,7 @@ From left to right:
 - **Clear**: appears when any filter is set (any text in the box, spaces included) and resets the text, lane and assignee filters. Column toggles aren't touched.
 - The text box, Swim lane filter, Assigned to me and each column toggle can be hidden from Display → **Ticket Dashboard** (3.5). Hiding one with a filter set clears that filter. Hiding a column toggle hides only the button, not the column. With the text box hidden, ⌘⇧F does nothing.
 - **Right-click menu** on the text box, Swim lane filter, Assigned to me and every chip (or Shift+F10 / the ContextMenu key on it): one item, **Hide <control>** (chips read **Hide <lane> chip**). It hides that control exactly as unticking it in Display → Ticket Dashboard does; a picked lane chip is removed from the bar and its column stays. Header = control label, truncated with ellipsis. Opening it closes the Swim lane popover; after hiding, focus moves to the next control (else the previous). Same keyboard, close and viewport rules as the lane menu, and only one of the filter, lane and card menus is open at a time (`BoardFilters.vue`, `FloatingMenu.vue`). Hidden items come back only through Display.
-- **View switch**: a two-button slider for **Graph view** and **Swimlane view** (the default). Switching closes any open ticket.
+- **View switch**: a three-button slider for **Graph view**, **Swimlane view** (the default) and **Launch queue** (3.4a). Switching closes any open ticket. The view isn't remembered.
 - **Trash**: directly left of the view switch, on the same row as it. Opens the trash (3.1c). No count, and it can't be hidden.
 
 ### 3.4 Swimlane view
@@ -493,6 +493,18 @@ From left to right:
   - Without rules: shows when the ticket completed (3.8 Next Lane) in this lane while its own Full auto or the lane's is off (#396). Unticking an item clears it.
   - Never shown when the Next Lane doesn't resolve to another lane on the board, or after the ticket moves.
 - **waits for #N** badge (#392), after `auto` and `ready`, while the ticket waits for other tickets. Always shown, no Display toggle. Outlined before the hold lane; filled and reading **held · waits for #N** in the hold lane or a later one. The tooltip says what happens next (`waitExplanation` in `ticketWaits.ts`).
+
+### 3.4a Launch queue view (#463) — `src/components/board/LaunchQueue.vue`
+
+- Every ticket that is starting or waiting in the start queue (see Start queue in Auto Run), for all boards. Opens on a board without lanes too. The board's filters and hidden lanes don't change it.
+- **Summary** next to the heading: "2 of 3 starting · 4 waiting". With the limit lowered below what is starting: "3 starting, limit 2 · 4 waiting".
+- **Rows**: starting tickets first (▶), then the waiting ones with their place in line. Each shows number and title, the lane it was queued for, and the project.
+  - A row of the open board opens its ticket. Rows of other boards are plain text.
+  - **Don't start** on waiting rows does the same as on the card, also for a ticket another window queued. When its row goes away, focus moves to the next **Don't start**, else the previous one, else the heading.
+  - A ticket that can't be found reads "Ticket not found" and has no **Don't start**.
+- Empty: "No tickets are waiting to start."
+- Asks the main process once a second while it is open (channel `start-queue:list`), never two requests at once. A failed request keeps the last list and shows "Couldn't load the launch queue. Trying again."
+- Not listed: ▶ Run, Resume and agents on other machines, which skip the queue. The browser build lists only its own starts.
 
 ### 3.5 Display settings (⚙ Settings → Display)
 

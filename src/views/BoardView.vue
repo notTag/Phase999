@@ -27,10 +27,11 @@ import QuestionsModal from '@/components/board/QuestionsModal.vue'
 import ReleaseDialog from '@/components/board/ReleaseDialog.vue'
 import TrashModal from '@/components/board/TrashModal.vue'
 import TicketModal from '@/components/board/TicketModal.vue'
+import LaunchQueue from '@/components/board/LaunchQueue.vue'
 import LaneContextMenu from '@/components/board/LaneContextMenu.vue'
 import TicketContextMenu from '@/components/board/TicketContextMenu.vue'
 import WorkflowMoveDialog from '@/components/board/WorkflowMoveDialog.vue'
-import { useBoardContext } from '@/components/board/boardContext'
+import { useBoardContext, type BoardViewMode } from '@/components/board/boardContext'
 import { useBoardFilters } from '@/components/board/useBoardFilters'
 import { useBoardContextMenus } from '@/components/board/useBoardContextMenus'
 import { useBoardQuestions } from '@/components/board/useBoardQuestions'
@@ -205,7 +206,8 @@ watch(
 const githubUrl = computed(() => project.value?.githubUrl)
 const pullingIssues = computed(() => Boolean(store.githubLoading[projectPath.value]))
 
-const boardView = ref<'lanes' | 'graph'>('lanes')
+const boardView = ref<BoardViewMode>('lanes')
+const ticketModalView = computed(() => (boardView.value === 'graph' ? 'graph' : 'lanes'))
 
 const filtersComponent = ref<InstanceType<typeof BoardFilters> | null>(null)
 const lanesComponent = ref<InstanceType<typeof BoardLanes> | null>(null)
@@ -420,7 +422,7 @@ const confirmWorkflowMove = async (laneId: string) => {
   if (leftTheBoard) deselectTickets(movedIds)
 }
 
-const switchBoardView = (view: 'lanes' | 'graph') => {
+const switchBoardView = (view: BoardViewMode) => {
   boardView.value = view
   openTicketId.value = null
 }
@@ -1074,6 +1076,7 @@ const launchTerminalAutoRun = async (
       @edit-lane="editLane"
       @add-lane="startLaneDraftAt"
     />
+    <LaunchQueue v-else-if="boardView === 'queue'" @open-ticket="openTicketId = $event" />
     <section v-else-if="board.lanes.length === 0" class="board-empty">
       <p>No swim lanes yet.</p>
       <button v-bind="lockedControl(activeWorkflowLockedReason)" @click="laneDraftName = ''">Create swim lane</button>
@@ -1153,7 +1156,7 @@ const launchTerminalAutoRun = async (
     v-if="openTicket"
     ref="ticketModalComponent"
     :ticket="openTicket"
-    :board-view="boardView"
+    :board-view="ticketModalView"
     :initial-image-error="openTicketImageError"
     :neighbours="openTicketNeighbours"
     @close="closeModals"

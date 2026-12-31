@@ -1564,6 +1564,8 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       startQueue.report(repository, payload, outcome)
     },
 
+    'start-queue:list': () => startQueue.list(),
+
     'lane:script-refusal': async (payload, { repository }) => {
       const { projectPath, laneId, sections } = (payload ?? {}) as { projectPath?: unknown; laneId?: unknown; sections?: unknown }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
