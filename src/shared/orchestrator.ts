@@ -789,9 +789,10 @@ const startRequestSection = (context: OrchestratorPromptContext, lane: SwimLane)
   ].join('\n')
 }
 
-const orchestratorQuestionSection = (session: AskingSession, context: OrchestratorPromptContext): string => {
+const orchestratorQuestionSection = (session: AskingSession, context: OrchestratorPromptContext, poll: OrchestratorPollSettings): string => {
   if (orchestratorIsRemote(context.placement)) return ''
-  return questionSection(session, context, context.wakesOnBackgroundCommand ? 'in-background' : 'at-each-check')
+  if (context.wakesOnBackgroundCommand) return questionSection(session, context, 'in-background')
+  return questionSection(session, context, orchestratorPollActive(poll) ? 'at-each-check' : 'in-turn')
 }
 
 const contextForAgent = (context: OrchestratorPromptContext, { wakesOnBackgroundCommand }: Agent): OrchestratorPromptContext => ({
@@ -811,7 +812,7 @@ export const orchestratorPrompt = (
   const prompt = [identity, filledPrompt].join('\n\n')
   const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts, context.variables)
   const promptWithFile = withAdditionalContext(prompt, filledOrchestratorFileContext)
-  const questions = orchestratorQuestionSection({ kind: 'lane-orchestrator', laneId: lane.id }, context)
+  const questions = orchestratorQuestionSection({ kind: 'lane-orchestrator', laneId: lane.id }, context, lane)
   const sections = [promptWithFile, ticketScriptsSection(context, lane), startQueueSection(context), startRequestSection(context, lane), questions, filledStandingAnswersSection(context.standingAnswers, context.variables)]
   return sections.filter(Boolean).join('\n\n')
 }
@@ -962,7 +963,7 @@ export const leadOrchestratorPrompt = (context: OrchestratorPromptContext, board
   const poll = runsOnAnotherMachine ? { ...savedPoll, orchestratorPollActive: true } : savedPoll
   const pollStep = leadPollStep(poll)
   const standingAnswers = filledStandingAnswersSection(context.standingAnswers, variables)
-  const questions = orchestratorQuestionSection({ kind: 'lead' }, context)
+  const questions = orchestratorQuestionSection({ kind: 'lead' }, context, poll)
   const sections = [promptWithFile, leadBoardContext(context), pollStep, standingAnswers, questions, leadSafetyRules(questions !== '')]
   return sections.filter(Boolean).join('\n\n')
 }

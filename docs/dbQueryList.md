@@ -11788,3 +11788,27 @@ SELECT json_object('state', state, 'answer', answer, 'deliveredAt', delivered_at
 UPDATE questions SET delivered_at = <now> WHERE id = '<question>' AND state = 'answered' AND delivered_at IS NULL RETURNING 'confirmed';
 UPDATE questions SET state = 'withdrawn', ended_at = <now> WHERE id = '<question>' AND state = 'open' RETURNING 'withdrawn';
 ```
+
+## Ticket #451, Merge Request Review lane, 2026-12-30
+
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `cbaa7e98-3e26-49b8-bd74-ff05304d4063`. The second read of the run, the second backup, the lane move and the last check run after this entry was committed.
+```sql
+SELECT lane_id, agent_run_json, updated_at FROM tickets WHERE project_path='<repo>' AND number=451;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (title LIKE '%question%' OR title LIKE '%needs you%' OR title LIKE '%release warn%') ORDER BY number;
+.backup '<test app>/userdata/phase999.sqlite'
+SELECT count(*) FROM tickets;
+.backup '<scratchpad>/db-backup.sqlite'
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) SELECT '<uuid>', '<repo>', 'unassigned', COALESCE(MAX(number), 0) + 1, '<title of #460>', CAST(readfile('<scratchpad>/followup.md') AS TEXT), '<now>' FROM tickets WHERE project_path='<repo>' RETURNING number, title, typeof(description);
+PRAGMA integrity_check;
+SELECT lane_id, agent_run_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Test app's copied database (deleted). The agents also ran the ask, wait and confirm statements listed under the In Development lane:
+```sql
+SELECT id FROM swim_lanes WHERE project_path='<test board>';
+SELECT DISTINCT key FROM user_settings;
+SELECT count(*) FROM questions WHERE project_path='<test board>';
+SELECT id, ticket_number, state, asker, lane_id, session_id, question, answered_at, delivered_at FROM questions WHERE project_path='<test board>';
+SELECT id, json_extract(agent_run_json, '$.status'), json_extract(agent_run_json, '$.output') FROM tickets WHERE id IN ('<test ticket>', '<test ticket>');
+```

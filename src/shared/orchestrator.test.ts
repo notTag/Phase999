@@ -227,7 +227,7 @@ const savedPromptIn = (prompt: string) => withoutAppSections(prompt).replace(/^P
   })
 
   it('checks once and then waits for messages when polling is off', () => {
-      const prompt = leadOrchestratorPrompt(leadContext, { leadOrchestratorSettings: { orchestratorPollActive: false } })
+      const prompt = withoutQuestionSection(leadOrchestratorPrompt(leadContext, { leadOrchestratorSettings: { orchestratorPollActive: false } }))
 
       expect(prompt).not.toMatch(/sleep \d+/)
       expect(prompt).toContain('check the board once')

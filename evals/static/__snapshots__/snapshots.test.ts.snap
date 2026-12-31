@@ -36,7 +36,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -87,7 +87,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -139,7 +139,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -188,7 +188,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -242,7 +242,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -296,7 +296,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -351,7 +351,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -403,7 +403,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -453,7 +453,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -503,7 +503,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -554,7 +554,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -602,7 +602,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -658,7 +658,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -714,7 +714,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -771,7 +771,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -825,7 +825,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -910,7 +910,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -995,7 +995,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -1081,7 +1081,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -1164,7 +1164,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -1215,7 +1215,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -1266,7 +1266,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -1318,7 +1318,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -1367,7 +1367,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -1436,7 +1436,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -1505,7 +1505,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -1575,7 +1575,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -1642,7 +1642,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:

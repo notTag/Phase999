@@ -1,7 +1,7 @@
-import { quotedTrackerDatabasePath, shellQuote, sqlStringLiteral, trackerCliCommand, type TicketTracker } from './agents.js'
+import { HEADLESS_RUN_LIMIT_MINUTES, quotedTrackerDatabasePath, shellQuote, sqlStringLiteral, trackerCliCommand, type TicketTracker } from './agents.js'
 import type { Question } from './questions.js'
 
-export type QuestionWait = 'in-background' | 'in-turn' | 'at-each-check'
+export type QuestionWait = 'in-background' | 'in-turn' | 'in-headless-run' | 'at-each-check'
 
 export interface QuestionStoreAccess extends TicketTracker {
   projectPath?: string
@@ -134,7 +134,18 @@ const waitCommand = (commands: QuestionCommands, wait: QuestionWait): string => 
   return `wait_end=$(($(date +%s) + ${IN_TURN_WAIT_SECONDS})); ${waited}`
 }
 
-const waitLines = (commands: QuestionCommands, wait: QuestionWait): string[] => {
+const stopWaitingLine = (session: AskingSession, wait: QuestionWait): string => {
+  const stillOpen = 'No result means the question is still open'
+  const nextAgentGetsIt = "stop and leave the question open. The answer then goes to this ticket's next agent."
+  if (wait === 'in-headless-run') {
+    return `${stillOpen}. The app ends this run ${HEADLESS_RUN_LIMIT_MINUTES} minutes after it started, your work included. Run the wait again only if it fits in that time, and once at most. Then ${nextAgentGetsIt}`
+  }
+  const waitAgain = `${stillOpen}: run it again, for up to an hour altogether.`
+  if (session.kind === 'ticket-agent') return `${waitAgain} After that, ${nextAgentGetsIt}`
+  return `${waitAgain} After that, stop, leave the question open and say on screen that you only look for the answer again when a message reaches you.`
+}
+
+const waitLines = (session: AskingSession, commands: QuestionCommands, wait: QuestionWait): string[] => {
   const command = waitCommand(commands, wait)
   if (wait === 'in-background') {
     return [
@@ -153,7 +164,7 @@ const waitLines = (commands: QuestionCommands, wait: QuestionWait): string[] => 
   return [
     '2. Wait inside your turn, not in the background: ending your turn ends the wait. Run this in the foreground with a 10 minute timeout. It ends when the question is no longer open, or after 9 minutes:',
     command,
-    "No result means the question is still open: run it again, for up to an hour altogether. After that, stop and leave the question open. The answer then goes to this ticket's next agent."
+    stopWaitingLine(session, wait)
   ]
 }
 
@@ -190,7 +201,7 @@ const confirmLines = ({ confirm, confirmedResult, alreadyDeliveredResult }: Ques
   confirm,
   `- ${confirmedResult}: the answer is yours. Act on it.`,
   `- ${alreadyDeliveredResult}: another session already has this answer. Don't act on it.`,
-  '- An error: run it again before you act.',
+  '- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.',
   'If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.'
 ]
 
@@ -203,6 +214,7 @@ const withdrawLines = ({ withdraw, notWithdrawnResult }: QuestionCommands): stri
 const BLOCKING_WAIT: Record<QuestionWait, string> = {
   'in-background': 'end your turn with the wait running',
   'in-turn': 'wait as in step 2',
+  'in-headless-run': 'wait as in step 2',
   'at-each-check': 'look for the answer as in step 2'
 }
 
@@ -232,7 +244,7 @@ export const questionSection = (session: AskingSession, access: QuestionStoreAcc
     '',
     ...askLines(session, commands),
     '',
-    ...waitLines(commands, wait),
+    ...waitLines(session, commands, wait),
     `Replace ${QUESTION_ID} with the id from step 1. The result is JSON with the state and the answer.`,
     '',
     ...confirmLines(commands),

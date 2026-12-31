@@ -79,15 +79,19 @@ interface HeadlessOptions {
   waitsForTurns?: boolean
   scripts?: LaneScriptLaunch
   orchestrator?: typeof HEADLESS_ORCHESTRATOR
+  beforeRebuild?: (ticket: Ticket) => Promise<void>
 }
 
 const autoRunHeadless = async (store: Store, options: HeadlessOptions = {}) => {
-  const { tickets, machine, useWorktrees = true, waitsForTurns = true, scripts, orchestrator } = options
+  const { tickets, machine, useWorktrees = true, waitsForTurns = true, scripts, orchestrator, beforeRebuild } = options
   const board = store.board(PROJECT_PATH)
   const lane = board.lanes.find(({ id }) => id === 'dev')!
   const entries = (tickets ?? board.tickets).map((ticket, index) => {
     const entry = buildHeadlessAutoRunEntry(ticket, lane, {}, useWorktrees)
-    const rebuiltFor = async (current: Ticket) => buildHeadlessAutoRunEntry(current, lane, {}, useWorktrees, entry)
+    const rebuiltFor = async (current: Ticket) => {
+      await beforeRebuild?.(current)
+      return buildHeadlessAutoRunEntry(current, lane, {}, useWorktrees, entry)
+    }
     return { ...entry, rebuiltFor, machine: index === 0 ? machine : undefined }
   })
   const launch = store.autoRunLaneHeadless(
@@ -224,6 +228,16 @@ describe('headless Auto Run in the start queue (#436)', () => {
     const [joinOrder] = api.joinStartQueue.mock.invocationCallOrder
     expect(orchestratorOrder).toBeLessThan(joinOrder)
     expect(store.notice).toBe('Auto Run is starting 3 of 4 headless runs plus a headless orchestrator. 1 is waiting to start.')
+  })
+
+  it('never starts a ticket that moves while its undelivered answers are read (#451)', async () => {
+    const store = openStore(2)
+    const beforeRebuild = async ({ id, number }: Ticket) => {
+      if (number === 1) await store.updateTicket(PROJECT_PATH, id, { laneId: 'idea' })
+    }
+    await autoRunHeadless(store, { beforeRebuild, useWorktrees: false })
+    expect(startedNumbers(store)).toEqual([2])
+    expect([store.waitingToStart, store.launching]).toEqual([{}, {}])
   })
 
   it.each<[string, Partial<Ticket>]>([

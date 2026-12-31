@@ -84,7 +84,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -120,14 +120,14 @@ If it prints nothing, nothing was asked, because the ticket has left your lane. 
 
 2. Wait inside your turn, not in the background: ending your turn ends the wait. Run this in the foreground with a 10 minute timeout. It ends when the question is no longer open, or after 9 minutes:
 wait_end=$(($(date +%s) + 540)); while :; do result=$(sqlite3 -readonly "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'SELECT json_object('\\''state'\\'', state, '\\''answer'\\'', answer, '\\''deliveredAt'\\'', delivered_at) FROM questions WHERE id = '\\''<QUESTION_ID>'\\'' AND state <> '\\''open'\\'' UNION ALL SELECT json_object('\\''state'\\'', '\\''gone'\\'') WHERE NOT EXISTS (SELECT 1 FROM questions WHERE id = '\\''<QUESTION_ID>'\\'');' 2>/dev/null); [ -n "$result" ] && break; [ "$(date +%s)" -lt "$wait_end" ] || break; sleep 5; done; printf '%s\\n' "$result"
-No result means the question is still open: run it again, for up to an hour altogether. After that, stop and leave the question open. The answer then goes to this ticket's next agent.
+No result means the question is still open. The app ends this run 30 minutes after it started, your work included. Run the wait again only if it fits in that time, and once at most. Then stop and leave the question open. The answer then goes to this ticket's next agent.
 Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state and the answer.
 
 3. Confirm an answer as soon as you have read it, before you act on it. Replace <QUESTION_ID>:
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:
@@ -212,7 +212,7 @@ Replace <QUESTION_ID> with the id from step 1. The result is JSON with the state
 sqlite3 -cmd '.timeout 5000' "$HOME/Library/Application Support/Phase999/phase999.sqlite" 'UPDATE questions SET delivered_at = strftime('\\''%Y-%m-%dT%H:%M:%fZ'\\'', '\\''now'\\'') WHERE id = '\\''<QUESTION_ID>'\\'' AND state = '\\''answered'\\'' AND delivered_at IS NULL RETURNING '\\''confirmed'\\'';'
 - It prints "confirmed": the answer is yours. Act on it.
 - It prints nothing: another session already has this answer. Don't act on it.
-- An error: run it again before you act.
+- An error: run it again before you act. If the second try finds the answer already delivered, your first try went through: the answer is yours.
 If the state is over, withdrawn or gone, there is nothing to confirm: stop waiting for it.
 
 4. Withdraw a question that no longer needs an answer. If the user answers it in your tab, withdraw it and use that answer:

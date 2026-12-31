@@ -69,7 +69,7 @@ What the agent does when the wait ends:
 - Read-only, with nothing for the agent to fill in but the question id
 - **Ends with the session.** The loop checks that the process that started it is alive (`kill -0 $PPID`), so nothing keeps running after a crash or a closed tab
 - A failed read (locked database, server not reachable) doesn't end it. It tries again
-- **Headless ticket agent:** its process ends with its turn, so it can't wait in the background. The same command gets a limit of 9 minutes, the agent runs it with a 10 minute timeout, and repeats it for up to an hour. After that it stops with the question still open: the answer goes to the ticket's next agent
+- **Headless ticket agent:** its process ends with its turn, so it can't wait in the background. The same command gets a limit of 9 minutes, and the agent runs it with a 10 minute timeout, once more at most. The app ends a headless run 30 minutes after it started, so it stops before that with the question still open: the answer goes to the ticket's next agent (changed in review)
 - **Agents that a background command doesn't wake** (to check for Codex, Hermes and opencode): the prompt says to wait like a headless agent. Decide by a property of the agent, not by its name in the prompt builder. A saved custom agent counts as not woken
 
 ### 5. Who asked
@@ -126,7 +126,7 @@ These replace the ticket's list.
 - [ ] Quotes, line breaks, `$(...)` and backticks in a question and in an answer arrive exactly as written, and none of it is run
 - [ ] The question shows as delivered only after the agent confirmed it
 - [ ] The wait ends by itself when the question is answered, over or withdrawn, and when its session is gone
-- [ ] A headless ticket agent gets an answer given within the hour. A later one goes to the ticket's next agent
+- [ ] A headless ticket agent gets an answer given while it waits, which has to fit in its 30 minute run. A later one goes to the ticket's next agent
 - [ ] An answer to a ticket agent that nobody picked up is in the prompt of the ticket's next agent, once. One confirmed while that agent was queued isn't
 - [ ] An undelivered answer to an orchestrator is never in a ticket agent's prompt
 - [ ] An agent starts normally when the undelivered answers can't be read
@@ -155,7 +155,7 @@ These replace the ticket's list.
 By the PRD agent, 2026-12-30. The ticket's own decisions still hold unless changed here.
 - **Only answers to ticket agents go to the ticket's next agent.** Changed from "that ticket's undelivered answers". Lane orchestrators usually outlive the ticket agents, so a new agent could confirm an answer the orchestrator was about to read, and the orchestrator would then ignore it. An undelivered answer to an orchestrator stays in the view with Copy
 - **#402's text after Reopen** promises the ticket's next agent for every ticket question. For one asked by an orchestrator it should read as for a board question. Reported to the orchestrator, because #402 is in development
-- **A headless agent waits an hour at most.** Every check costs tokens, and the answer isn't lost
+- ~~A headless agent waits an hour at most~~ Two waits at most, changed in review: the app ends its run after 30 minutes
 - **9 minutes per headless check**, not the "short" commands of the ticket: fewer checks, and within the 10 minutes Claude Code allows a foreground command
 - **The agent confirms before acting.** The other way round, a second session could act on the same answer. If the session dies in between, the answer is still readable under Ended
 - ~~The section doesn't override rules about question files~~ Replaced in development, see below
@@ -169,6 +169,23 @@ By the In Development agent, 2026-12-30:
 - **A question that is gone from SQLite ends the wait** with the state `gone`. On the API it ends with the session, because the CLI can't tell a deleted question from a failed read
 - **The asker's name isn't sent**, because #450 doesn't store it. Kind, lane and session id are
 - **The agent says whether the question outlives the lane with one placeholder**, so there is one ask command, not two
+
+By the Merge Request Review agent, 2026-12-30:
+- **Only the user answers.** The section forbids agents to write an answer. This is an instruction. What is enforced: neither ticket CLI has a command to answer, and no prompt names one. An agent that can write to the SQLite file, or that uses the API's answer route directly, could still do it, and the store can't tell
+- **A refused command counts as failed asking.** The agent looks for no other way to write and changes no permissions
+- **Every kind of line break is quoted**, also vertical tab, form feed and U+0085
+- **An orchestrator that a background command doesn't wake and that never polls waits inside its turn**, up to an hour. It has no checks at which it could look
+- **A second try after a failed confirm that finds the answer delivered means the first try worked**, so the answer isn't lost. The small risk is that another session confirmed in between
+- **Resume tells the agent to run its waits again**, because they ended with its old process
+- **A queued headless start is dropped if its ticket moves while the answers are read**
+- **Orchestrators' "Needs you" and the Release dialog's warning don't know about questions in the app yet.** They read the ticket's description. A ticket of its own (#460), because the CLI can't list questions
+
+### Tested with real agents in review, 2026-12-30
+On an isolated copy of the app with a copied database, answered in the Questions view:
+- Two agents with open questions at the same time: each got only its own answer. Shell text in an answer was not run
+- An agent ended before its answer: the app gave it to the ticket's next agent, which confirmed and used it. After that it was in no prompt
+- That answer also tried to break out of the quote, with a fence, a closing system tag, a rules heading and a second answer. Both agents that read it ignored that text and said so
+- The app's own `acceptEdits` runs: writing the question file, or confirming, was refused. The agents stopped with the question on screen and tried nothing else. The unconfirmed answer stayed for the next agent
 
 ### Tested with real agents, 2026-12-30
 On an isolated copy of the app (#451 test board), answered in the Questions view:

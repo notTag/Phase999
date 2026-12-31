@@ -896,6 +896,8 @@ const headlessQueuedStart = (store: ProjectsStore, queuedEntry: HeadlessAutoRunE
   const scriptRunId = runsScripts ? crypto.randomUUID() : undefined
   const runAtTurn = async (ticket: Ticket, onSent: () => void): Promise<void> => {
     const entry = (await queuedEntry.rebuiltFor?.(ticket)) ?? { ...queuedEntry, ticket }
+    const isStillInLane = store.board(path).tickets.some(({ id, laneId: currentLaneId }) => id === ticket.id && currentLaneId === laneId)
+    if (!isStillInLane) return
     const turn: HeadlessTurn = {
       prepareDirectory: useWorktrees ? (run) => worktreeAtTurn(store, path, entry, run) : undefined,
       onSent,

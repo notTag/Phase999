@@ -46,6 +46,8 @@ export interface Agent {
 
 const SESSION_ID_TOKEN = '{sessionId}'
 
+export const HEADLESS_RUN_LIMIT_MINUTES = 30
+
 // acceptEdits lets a background run write its output files without a human to
 // approve them, while shell commands stay denied — the run can draft, not execute.
 export const DEFAULT_AGENT: Agent = {
@@ -250,8 +252,8 @@ const waitLine = (ticket: Ticket, lanes: SwimLane[]): string => {
 
 const ticketQuestionSection = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext): string => {
   const session = { kind: 'ticket-agent', ticketId: ticket.id, ticketNumber: ticket.number, laneId: lane.id, sessionId: context.sessionId } as const
-  const wakesFromBackground = context.wakesOnBackgroundCommand && !context.headlessSessionName
-  return questionSection(session, context, wakesFromBackground ? 'in-background' : 'in-turn')
+  if (context.headlessSessionName) return questionSection(session, context, 'in-headless-run')
+  return questionSection(session, context, context.wakesOnBackgroundCommand ? 'in-background' : 'in-turn')
 }
 
 const ticketUndeliveredAnswers = (ticket: Ticket, { undeliveredAnswers = [], lanes = [] }: TicketPromptContext): string => {
@@ -738,7 +740,7 @@ export const agentShellCommand = (
 }
 
 export const RESUME_PROMPT =
-  'You were interrupted mid-task. Check `git status` and the ticket, then continue where you left off.'
+  'You were interrupted mid-task. Check `git status` and the ticket, then continue where you left off. Any wait for an answer from the user ended too: if you asked questions in the app, run the wait again for each one that was open.'
 
 // Throws rather than building a half-command: callers gate on canResume first.
 export const agentResumeCommand = (agent: Agent, run: Pick<TicketAgentRun, 'sessionId' | 'cwd'>, prompt: string): string => {

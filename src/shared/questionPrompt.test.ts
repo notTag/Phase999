@@ -56,9 +56,17 @@ describe('#451 the question section', () => {
     expect(terminalPrompt()).toContain(BACKGROUND)
     expect(terminalPrompt(codex)).toContain(IN_TURN)
     expect(terminalPrompt({ ...DEFAULT_AGENT, wakesOnBackgroundCommand: undefined })).toContain(IN_TURN)
-    expect(buildHeadlessAutoRunEntry(ticket, lane(), {}, false).prompt).toContain(IN_TURN)
+    const headlessPrompt = buildHeadlessAutoRunEntry(ticket, lane(), {}, false).prompt
+    expect(headlessPrompt).toContain(IN_TURN)
+    expect(headlessPrompt).toContain('The app ends this run 30 minutes after it started')
+    expect(headlessPrompt).not.toContain('up to an hour')
     expect(buildOrchestratorLaunch(lane(), [], DEFAULT_AGENT, context()).command).toContain(BACKGROUND)
     expect(buildOrchestratorLaunch(lane(), [], codex, context()).command).toContain(EACH_CHECK)
+    const neverPolls = { orchestratorPollActive: false }
+    for (const prompt of [orchestratorPrompt(lane(neverPolls), [], context()), leadOrchestratorPrompt(context(), { leadOrchestratorSettings: neverPolls })]) {
+      expect(prompt).toContain(IN_TURN)
+      expect(prompt).not.toContain("this ticket's next agent")
+    }
     const headlessChoice = { agent: DEFAULT_AGENT }
     expect(buildHeadlessOrchestratorLaunch(lane(), [], headlessChoice, context(), 'local').prompt).toContain(BACKGROUND)
     expect(buildHeadlessLeadOrchestratorLaunch(headlessChoice, context(), {}, 'local').prompt).toContain(BACKGROUND)
