@@ -914,12 +914,36 @@ const savedPromptIn = (prompt: string) => withoutAppSections(prompt).replace(/^P
         const startPrompt = promptFor(review, { cliPath: '/bin/pt', projectPath: '/code/app' })
         expect(startPrompt).toContain("'/bin/pt' ticket update <N> --project '/code/app' --request-start 'in-pr'")
         expect(startPrompt).toContain(
-          "'/bin/pt' ticket list --project '/code/app' --lane 'in-pr' --fields 'number,id,title,fullAuto,agentRun.laneId,waitsFor,holdLaneId,startRequest,startRefusal'"
+          "'/bin/pt' ticket list --project '/code/app' --lane 'in-pr' --fields 'number,id,title,fullAuto,agentRun.laneId,agentRun.startedAt,waitsFor,holdLaneId,startRequest,startRefusal,restoredAt,laneVisits'"
         )
         expect(startPrompt).toContain('waitsFor,holdLaneId,startRequest,startRefusal,description')
         expect(startPrompt).not.toContain('start_request_json')
         expect(startPrompt).toContain('Replace only <N> with the ticket number:')
         expect(promptFor(review)).toContain('Replace only <TICKET_ID> with the ticket id:')
+      })
+
+      it('never asks for a parked ticket unless told to (#357)', () => {
+        const startedRun = (startedAt: string) => JSON.stringify({ laneId: 'in-pr', startedAt })
+        const database = new DatabaseSync(':memory:')
+        database.exec(`
+          CREATE TABLE swim_lanes (project_path, id, full_auto);
+          CREATE TABLE ticket_lane_visits (ticket_id, lane_id, entered_at, left_at);
+          CREATE TABLE tickets (id, number, title, project_path, lane_id, full_auto, closed_at, agent_run_json, waits_for_json, hold_lane_id, start_request_json, start_refusal_json, restored_at);
+          INSERT INTO ticket_lane_visits VALUES ('parked', 'in-pr', '1', NULL), ('parked-after-run', 'in-pr', '1', NULL), ('moved', 'in-pr', '3', NULL), ('ran', 'in-pr', '1', NULL), ('never-deleted', 'in-pr', '1', NULL);
+        `)
+        const addTicket = database.prepare("INSERT INTO tickets (id, project_path, lane_id, agent_run_json, restored_at) VALUES (?, '/code/app', 'in-pr', ?, ?)")
+        addTicket.run('parked', null, '2')
+        addTicket.run('parked-after-run', startedRun('1'), '2')
+        addTicket.run('moved', null, '2')
+        addTicket.run('ran', startedRun('3'), '2')
+        addTicket.run('never-deleted', null, null)
+        const startPrompt = promptFor(review, { projectPath: '/code/app' })
+        const quotedSql = startPrompt.split('\n').find((line) => line.includes('AS parked_after_restore'))!
+        const listSql = quotedSql.slice(quotedSql.indexOf("'SELECT") + 1, -1).split("'\\''").join("'")
+        const listed = database.prepare(listSql).all().map(({ id, parked_after_restore }) => [id, parked_after_restore])
+        expect(listed).toEqual([['parked', 1], ['parked-after-run', 1], ['moved', 0], ['never-deleted', 0]])
+        expect(startPrompt).toContain('Never ask for one unless the user or the Lead orchestrator asked you to start it.')
+        expect(promptFor(review, { cliPath: '/bin/pt', projectPath: '/code/app' })).toContain('Restored tickets: a ticket with a restoredAt')
       })
 
       it('says when to ask and what to do with the result', () => {

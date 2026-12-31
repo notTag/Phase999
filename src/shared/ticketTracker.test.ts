@@ -74,7 +74,7 @@ describe('prompts on the API (#342)', () => {
     const watch = `${shellQuote(CLI)} ticket list --project '/code/app' --watch-lane 'dev' --numbers '<FOLLOWED>' --fields`
     const commands = withoutQuestionSection(prompt).split('\n').map((line) => line.trim()).filter((line) => line.startsWith(shellQuote(CLI)))
     const startRequestCommands = [
-      `${shellQuote(CLI)} ticket list --project '/code/app' --lane 'dev' --fields 'number,id,title,fullAuto,agentRun.laneId,waitsFor,holdLaneId,startRequest,startRefusal'`,
+      `${shellQuote(CLI)} ticket list --project '/code/app' --lane 'dev' --fields 'number,id,title,fullAuto,agentRun.laneId,agentRun.startedAt,waitsFor,holdLaneId,startRequest,startRefusal,restoredAt,laneVisits'`,
       `${shellQuote(CLI)} ticket update <N> --project '/code/app' --request-start 'dev'`
     ]
     const expectedStartCommands = terminalId === HEADLESS_AUTO_RUN_ID ? [] : startRequestCommands

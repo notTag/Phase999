@@ -12229,3 +12229,29 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #357, In Development lane (session db2e787b)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = 67fcaaf2-4489-4bbe-9577-0ebc35b32001.
+```sql
+SELECT number, id, lane_id, title FROM tickets WHERE project_path = '<repo>' AND number IN (357, 449);
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Test databases with made-up tickets (a new SQLite file and a temporary Postgres), deleted after:
+```sql
+SELECT * FROM tickets ORDER BY id;
+SELECT ticket_id, lane_id, entered_at, left_at, backfilled FROM ticket_lane_visits ORDER BY id;
+SELECT id, number, lane_name FROM trashed_tickets;
+UPDATE trashed_tickets SET ticket_json = json_set(ticket_json, '$.checklist_json', '<all done>') WHERE id = 't1';
+UPDATE trashed_tickets SET ticket_json = json_set(ticket_json, '$.pull_request_state', 'merged', '$.pull_request_merged_at', '<later>', '$.pull_request_url', '<url>', '$.start_request_json', '<request>') WHERE id = 't5';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) SELECT 'taker', project_path, 'idea', 4, 'Took number 4', '', '<now>' FROM trashed_tickets WHERE id = 't4';
+UPDATE tickets SET lane_id = 'done', updated_at = '<now>' WHERE id = 't1';
+SELECT id, number, lane_id, agent_run_json, waits_for_json, restored_at FROM tickets;
+CREATE DATABASE phase999;
+```
+The app's new query, in a lane orchestrator's prompt (read-only; adds `parked_after_restore` to the start request list from #442):
+```sql
+SELECT number, id, title, full_auto, <lane full auto> AS lane_full_auto, <run lane> AS run_lane_id, waits_for_json, hold_lane_id, start_request_json, start_refusal_json, (restored_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ticket_lane_visits WHERE ticket_id = tickets.id AND left_at IS NULL AND entered_at > restored_at) AND NOT coalesce(json_extract(agent_run_json, '$.startedAt') > restored_at, 0)) AS parked_after_restore FROM tickets WHERE project_path = '<repo>' AND lane_id = '<lane>' AND (<no run here and open> OR <request or refusal> OR <parked after restore>);
+```

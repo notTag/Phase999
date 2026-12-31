@@ -28,6 +28,7 @@ export interface WaitingTicket extends QueuedTicket {
 export interface QueuedStart extends WaitingTicket {
   entry: StartQueueEntry
   lastRunStartedAt: string | undefined
+  restoredAt: string | undefined
   needsFullAuto: boolean
   onDropped?: (reason: string) => void
   start: (ticket: Ticket, onLaunched: () => void, onRunEnded: () => void) => Promise<boolean>
@@ -111,11 +112,14 @@ export async function rejoinStartQueue(store: ProjectsStore): Promise<void> {
 const ticketOnBoard = (store: ProjectsStore, { projectPath, ticketId, laneId }: WaitingTicket): Ticket | undefined =>
   store.board(projectPath).tickets.find((ticket) => ticket.id === ticketId && ticket.laneId === laneId)
 
+const wasRestoredWhileQueued = (store: ProjectsStore, queued: QueuedStart): boolean =>
+  ticketOnBoard(store, queued)?.restoredAt !== queued.restoredAt
+
 const startableTicket = (store: ProjectsStore, queued: QueuedStart): Ticket | undefined => {
   const board = store.board(queued.projectPath)
   const lane = boardLaneById(board, queued.laneId)
   const ticket = ticketOnBoard(store, queued)
-  if (!lane || !ticket || store.agentRunning[ticket.id]) return undefined
+  if (!lane || !ticket || store.agentRunning[ticket.id] || wasRestoredWhileQueued(store, queued)) return undefined
   const hasNewerRun = ticket.agentRun?.startedAt !== queued.lastRunStartedAt
   const hasLostFullAuto = queued.needsFullAuto && (lane.closesTicket || !isFullAuto(ticket, lane))
   const hasLostAgentWork = queued.onDropped !== undefined && laneStartRefusal(lane, true) !== undefined
@@ -147,7 +151,7 @@ const takeTurn = async (store: ProjectsStore, queued: QueuedStart): Promise<Star
   const ticket = startableTicket(store, queued)
   forget(store, queued)
   if (!ticket) {
-    queued.onDropped?.(dropReason(store, queued))
+    if (!wasRestoredWhileQueued(store, queued)) queued.onDropped?.(dropReason(store, queued))
     return 'ended'
   }
   store.launching[key] = true

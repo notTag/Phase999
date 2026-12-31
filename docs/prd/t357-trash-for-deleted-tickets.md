@@ -155,20 +155,20 @@ It has to be saved, not kept in the window: other windows and the next app start
 If #449 merges without one of these, this ticket adds it. A new column then means another schema version for the app and the server.
 
 ## Acceptance criteria
-- [ ] Delete, then restore from the trash: description, checklist, labels, links, branch, worktree, attachments and lane history match what was there before
-- [ ] The delete confirm says the ticket can be restored
-- [ ] The trash lists only this project's tickets, newest first, and says when it is empty or couldn't load
-- [ ] The trash and its contents survive an app restart
-- [ ] Restore works, and its notice says so, when the lane is gone, when the lane is only in another workflow, and when the number is taken
-- [ ] Delete forever and Empty trash ask first, and remove the rows and the attachment folders
-- [ ] No agent starts and the ticket doesn't move after restoring, with Full auto on, a ticket with: a finished checklist, a PR that merged meanwhile, a wait that ended meanwhile, an old start request, a failed launch due for a retry, a queued start
-- [ ] The same holds in a second window and after an app restart
-- [ ] Run, Start and Retry start a parked ticket's agent. After that, or after a move, Full auto works as normal
-- [ ] A lane orchestrator's prompt tells it not to request a start for a parked ticket unless the user or the Lead asks
-- [ ] No board, count, search, metric, release, wait list or ticket CLI shows a trashed ticket
-- [ ] It works in the desktop app and the web build, on SQLite and on the API
-- [ ] `feature-map.md` 3.8 and 5 are updated, and the trash has its own entry in section 3
-- [ ] Typecheck and tests pass
+- [x] Delete, then restore from the trash: description, checklist, labels, links, branch, worktree, attachments and lane history match what was there before
+- [x] The delete confirm says the ticket can be restored
+- [x] The trash lists only this project's tickets, newest first, and says when it is empty or couldn't load
+- [x] The trash and its contents survive an app restart
+- [x] Restore works, and its notice says so, when the lane is gone, when the lane is only in another workflow, and when the number is taken
+- [x] Delete forever and Empty trash ask first, and remove the rows and the attachment folders
+- [x] No agent starts and the ticket doesn't move after restoring, with Full auto on, a ticket with: a finished checklist, a PR that merged meanwhile, a wait that ended meanwhile, an old start request, a failed launch due for a retry, a queued start
+- [x] The same holds in a second window and after an app restart
+- [x] Run, Start and Retry start a parked ticket's agent. After that, or after a move, Full auto works as normal
+- [x] A lane orchestrator's prompt tells it not to request a start for a parked ticket unless the user or the Lead asks
+- [x] No board, count, search, metric, release, wait list or ticket CLI shows a trashed ticket
+- [x] It works in the desktop app and the web build, on SQLite and on the API
+- [x] `feature-map.md` 3.8 and 5 are updated, and the trash has its own entry in section 3
+- [x] Typecheck and tests pass
 
 ## Tests
 - Shared: the parked check (restored, then moved, then run), and each path in the table in section 6
@@ -195,3 +195,10 @@ If #449 merges without one of these, this ticket adds it. A new column then mean
 - No count on the Trash button: it would need loading with every board, and nothing in the trash needs attention
 - Restore results show in the dialog, not as a toast: a toast covers the dialog's buttons at narrow widths
 - The GitHub re-import stays as it is: it already happens today, and changing it is separate work
+- `restoredAt` and the rest of "Needed from #449" came with #449, so this ticket changes no schema
+- A lane visit that is open in another lane than the ticket's counts as a move: the app shows a move before the store has written the new visit
+- A held, parked ticket says "It was restored from the trash, so start it with Run", not the Full auto off text: Full auto is on, so that text would be wrong
+- A start queued before the delete is dropped by comparing `restoredAt`, not with the parked check: Start by hand on a parked ticket uses the same queue and has to work
+- No refusal is saved for a dropped start request: the restore already removed the request
+- Empty trash waits while a row is busy: deleting forever could overtake a restore that is still waiting for a save
+- The orchestrator's list adds parked tickets its agent ran on before the delete: it follows those, and a closed tab would otherwise be a reason to ask for a start

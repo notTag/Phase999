@@ -1,3 +1,4 @@
+import { isFullAuto, isParkedAfterRestore } from './moveRules.js'
 import type { SwimLane, Ticket } from './tickets.js'
 import { type ProjectBoard, boardLaneById, lanesOnlyInInactiveWorkflows, UNASSIGNED_LANE_ID } from './board.js'
 
@@ -139,8 +140,11 @@ export const waitExplanation = (ticket: Ticket, board: ProjectBoard): string => 
     return `Runs as usual in this lane. From ${holdLaneName} on, its agent waits until ${whenFinished}.`
   }
   const currentLane = boardLaneById(board, ticket.laneId)
-  if (ticket.fullAuto && currentLane?.fullAuto) return `Held in this lane. Its agent starts by itself when ${whenFinished}.`
-  return `Held in this lane until ${whenFinished}. Full auto is off, so start it with Run.`
+  const isOnFullAuto = currentLane !== undefined && isFullAuto(ticket, currentLane)
+  const isParked = isParkedAfterRestore(ticket)
+  if (isOnFullAuto && !isParked) return `Held in this lane. Its agent starts by itself when ${whenFinished}.`
+  const reasonForRun = isOnFullAuto ? 'It was restored from the trash' : 'Full auto is off'
+  return `Held in this lane until ${whenFinished}. ${reasonForRun}, so start it with Run.`
 }
 
 export const heldTicketsText = (tickets: Ticket[]): string =>

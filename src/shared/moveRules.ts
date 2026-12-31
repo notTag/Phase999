@@ -7,6 +7,20 @@ type FullAutoSetting = Pick<SwimLane, 'fullAuto'>
 
 export const isFullAuto = (ticket: Ticket, lane: FullAutoSetting): boolean => Boolean(ticket.fullAuto && lane.fullAuto)
 
+const startedAfter = (at: string | undefined, earlier: string): boolean =>
+  at !== undefined && Date.parse(at) > Date.parse(earlier)
+
+export const isParkedAfterRestore = ({ restoredAt, laneId, laneVisits, agentRun }: Ticket): boolean => {
+  if (!restoredAt) return false
+  const openVisit = laneVisits?.find((visit) => visit.leftAt === undefined)
+  const hasMovedSince = openVisit !== undefined && (openVisit.laneId !== laneId || startedAfter(openVisit.enteredAt, restoredAt))
+  const hasRunSince = startedAfter(agentRun?.startedAt, restoredAt)
+  return !hasMovedSince && !hasRunSince
+}
+
+export const fullAutoMayStart = (ticket: Ticket, lane: FullAutoSetting): boolean =>
+  isFullAuto(ticket, lane) && !isParkedAfterRestore(ticket)
+
 export const laneOverridesFullAuto = (ticket: Ticket, lane: FullAutoSetting): boolean =>
   Boolean(ticket.fullAuto) && !lane.fullAuto
 
@@ -127,7 +141,7 @@ export const fullAutoHandoffs = (previousBoard: ProjectBoard, nextBoard: Project
     const fromLane = boardLaneById(previousBoard, previousLaneId)
     const toLane = boardLaneById(nextBoard, ticket.laneId)
     if (!fromLane || !toLane) continue
-    if (!isFullAuto(ticket, toLane) || !laneMayHaveAgentWork(toLane)) continue
+    if (!fullAutoMayStart(ticket, toLane) || !laneMayHaveAgentWork(toLane)) continue
     handoffs.push({ ticket, fromLane, toLane })
   }
   return handoffs
@@ -164,7 +178,7 @@ export const resumeOffViewMoves = (
     const fromLane = boardLaneById(board, move.fromLaneId)
     const toLane = boardLaneById(board, move.toLaneId)
     if (!fromLane || !toLane) stillParked.push(move)
-    else if (isFullAuto(ticket, toLane) && laneMayHaveAgentWork(toLane)) handoffs.push({ ticket, fromLane, toLane })
+    else if (fullAutoMayStart(ticket, toLane) && laneMayHaveAgentWork(toLane)) handoffs.push({ ticket, fromLane, toLane })
   }
   return { handoffs, stillParked }
 }
@@ -240,7 +254,8 @@ export const completionMoves = (
     const previousTicket = previousTicketById.get(ticket.id)
     const gatePassesNow = moveGatePasses(ticket)
     const stayedInLane = previousTicket === undefined || previousTicket.laneId === ticket.laneId
-    const gateJustPassed = stayedInLane && gatePassesNow && !moveGatePasses(previousTicket)
+    const isBackFromTrash = previousTicket === undefined && ticket.restoredAt !== undefined
+    const gateJustPassed = stayedInLane && !isBackFromTrash && gatePassesNow && !moveGatePasses(previousTicket)
     const runLaneId = ticket.agentRun?.laneId ?? ticket.laneId
     const runCompleted = alsoCompletedIds.includes(ticket.id) && runLaneId === ticket.laneId
     const alreadyReady = ticket.readyLaneId === ticket.laneId
@@ -260,7 +275,7 @@ export const completionMoves = (
     const currentLane = boardLaneById(nextBoard, ticket.laneId)
     const hiddenByWorkflow = currentLane === undefined
     if (hiddenByWorkflow || !isJustCompleted(ticket)) return ticket
-    if (!isFullAuto(ticket, currentLane)) {
+    if (!fullAutoMayStart(ticket, currentLane)) {
       if (ticket.readyLaneId === ticket.laneId) return ticket
       return { ...ticket, readyLaneId: ticket.laneId, updatedAt: at }
     }
