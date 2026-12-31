@@ -11902,6 +11902,8 @@ SELECT pull_request_url FROM tickets WHERE project_path='<repo>' AND number=455;
 SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=455;
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
 
 ## 2026-12-30 — ticket #448 Idea lane (session 3335f3ad)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = `29489190-9016-4442-854e-36dd2228e724`.
@@ -11955,5 +11957,15 @@ SELECT id, name FROM users; SELECT path FROM projects; SELECT count(*) FROM swim
 DELETE FROM projects;
 INSERT INTO projects (...) VALUES (...); INSERT INTO project_members VALUES (...); INSERT INTO swim_lanes (...) VALUES (...); INSERT INTO tickets (...) VALUES (...);
 UPDATE ticket_lane_visits SET entered_at='<time>' WHERE ticket_id='<demo ticket>';
+PRAGMA integrity_check;
+```
+
+## 2026-12-31 — ticket #448 Merge Request Review lane (session 906b1794)
+Same database and placeholders as the Idea lane entry above.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=448;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT lane_id, agent_run_json FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
