@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import DefaultWorkflowStar from '@/components/DefaultWorkflowStar.vue'
+import { ignoreHeldKey } from '@/components/ignoreHeldKey'
+import { useDropdownMenu } from '@/components/useDropdownMenu'
 import { activeWorkflow, boardWorkflows, workflowNameProblem } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 
 const props = defineProps<{ projectPath: string }>()
+const emit = defineEmits<{ manage: [] }>()
 
 const store = useProjectsStore()
 const board = computed(() => store.board(props.projectPath))
 const workflows = computed(() => boardWorkflows(board.value))
 const active = computed(() => activeWorkflow(board.value))
 
-const open = ref(false)
-const rootRef = ref<HTMLElement | null>(null)
+const { menuRoot, menuTrigger, isMenuOpen, toggleMenu, closeMenuToTrigger, closeOnFocusOut } = useDropdownMenu()
 const nameInputRef = ref<HTMLInputElement | null>(null)
 // Null while the popover lists workflows; a string while naming a new one.
 const draftName = ref<string | null>(null)
@@ -22,20 +24,14 @@ const trimmedDraftName = computed(() => draftName.value?.trim() ?? '')
 const draftProblem = computed(() => workflowNameProblem(trimmedDraftName.value, workflows.value))
 const draftNameTaken = computed(() => Boolean(trimmedDraftName.value) && Boolean(draftProblem.value))
 
-const triggerTitle = computed(() => `Workflow: ${active.value.name}\nSwitch swim lane workflow`)
+const triggerTitle = computed(() => `${active.value.name}\nSwitch, clone or manage workflows`)
 
-const close = () => {
-  open.value = false
-  draftName.value = null
-}
-
-const toggle = () => {
-  if (open.value) close()
-  else open.value = true
-}
+watch(isMenuOpen, (isOpen) => {
+  if (!isOpen) draftName.value = null
+})
 
 const select = async (workflowId: string) => {
-  close()
+  closeMenuToTrigger()
   await store.switchWorkflow(props.projectPath, workflowId)
 }
 
@@ -48,41 +44,43 @@ const startDraft = async () => {
 const submitDraft = async () => {
   if (draftProblem.value) return
   const name = trimmedDraftName.value
-  close()
+  closeMenuToTrigger()
   await store.cloneWorkflow(props.projectPath, name)
 }
 
-const closeOnOutsideClick = (event: PointerEvent) => {
-  if (rootRef.value?.contains(event.target as Node)) return
-  close()
+const manage = () => {
+  closeMenuToTrigger()
+  emit('manage')
 }
-
-onMounted(() => window.addEventListener('pointerdown', closeOnOutsideClick))
-onBeforeUnmount(() => window.removeEventListener('pointerdown', closeOnOutsideClick))
 </script>
 
 <template>
-  <div ref="rootRef" class="workflow-picker filter-menu" @keydown.escape="close">
+  <div ref="menuRoot" class="workflow-picker filter-menu" @focusout="closeOnFocusOut">
     <button
+      ref="menuTrigger"
+      type="button"
       class="filter-trigger"
-      :class="{ active: open }"
       :title="triggerTitle"
+      :aria-label="`Workflow: ${active.name}`"
       aria-haspopup="true"
-      :aria-expanded="open"
-      @click="toggle"
+      :aria-expanded="isMenuOpen"
+      @keydown="ignoreHeldKey"
+      @click="toggleMenu"
     >
-      <span>Workflow</span>
       <strong>{{ active.name }}</strong>
+      <svg class="workflow-caret" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
     </button>
-    <div v-if="open" class="filter-popover workflow-menu" role="menu" aria-label="Workflows">
+    <div v-if="isMenuOpen" class="filter-popover workflow-menu" role="menu" aria-label="Workflows">
       <button
         v-for="workflow in workflows"
         :key="workflow.id"
         type="button"
         role="menuitemradio"
+        data-menu-item
         class="theme-option"
         :class="{ selected: workflow.id === active.id }"
         :aria-checked="workflow.id === active.id"
+        @keydown="ignoreHeldKey"
         @click="select(workflow.id)"
       >
         <span class="theme-name">
@@ -104,8 +102,11 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', closeOnOutsideCl
           Clone
         </button>
       </form>
-      <button v-else type="button" role="menuitem" class="theme-option" @click="startDraft">
+      <button v-else type="button" role="menuitem" data-menu-item class="theme-option" @keydown="ignoreHeldKey" @click="startDraft">
         <span class="theme-name">Clone workflow</span>
+      </button>
+      <button type="button" role="menuitem" data-menu-item class="theme-option" @keydown="ignoreHeldKey" @click="manage">
+        <span class="theme-name">Manage workflows</span>
       </button>
     </div>
   </div>
