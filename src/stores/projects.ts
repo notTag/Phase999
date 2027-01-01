@@ -6,7 +6,7 @@ import type { TicketTracker } from '@/shared/agents'
 import { projectFolderName } from '@/components/board/boardFormat'
 import * as laneScripts from '@/stores/laneScripts'
 import * as agentRuns from '@/stores/agentRuns'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import { visitsAfterMove } from '@/shared/laneTime'
 import { isProjectHidden } from '@/shared/projectFilters'
 import * as githubSync from '@/stores/githubSync'
@@ -639,7 +639,7 @@ export const useProjectsStore = defineStore('projects', {
         this.state = { ...this.state, boards: { ...this.state.boards, [projectPath]: board } }
         await this.refreshWorkflowSummaries(projectPath)
       } catch (error) {
-        this.error = error instanceof Error ? error.message : String(error)
+        this.error = errorMessage(error)
       }
     },
 
@@ -1021,7 +1021,7 @@ export const useProjectsStore = defineStore('projects', {
         this.ticketTracker = await phase999Api.getTicketTracker()
         return undefined
       } catch (error) {
-        return `${notStarted} not started: could not check where this app stores its tickets: ${ipcErrorMessage(error)}`
+        return `${notStarted} not started: could not check where this app stores its tickets: ${errorMessage(error)}`
       }
     },
 
@@ -1044,7 +1044,7 @@ export const useProjectsStore = defineStore('projects', {
         this.state = state
         this.loaded = true
       } catch (error) {
-        this.error = error instanceof Error ? error.message : String(error)
+        this.error = errorMessage(error)
       } finally {
         this.loading = false
       }
@@ -1070,7 +1070,7 @@ export const useProjectsStore = defineStore('projects', {
         await saveQueue
       } catch (error) {
         succeeded = false
-        this.error = error instanceof Error ? error.message : String(error)
+        this.error = errorMessage(error)
       }
       void this.startFullAutoHandoffs(handoffs)
       return succeeded
@@ -1094,7 +1094,7 @@ export const useProjectsStore = defineStore('projects', {
         }
       } catch (error) {
         await this.reloadAfterFailedWrite(undefined, ownLaneIds)
-        this.error = ipcErrorMessage(error)
+        this.error = errorMessage(error)
         return outsideHandoffs
       }
       this.notice = completionMovesNotice(moved) ?? this.notice
@@ -1320,7 +1320,7 @@ export const useProjectsStore = defineStore('projects', {
         handoffs = await write()
         return true
       } catch (error) {
-        this.error = ipcErrorMessage(error)
+        this.error = errorMessage(error)
         return false
       } finally {
         this.saving = false
@@ -1332,7 +1332,7 @@ export const useProjectsStore = defineStore('projects', {
       try {
         return await phase999Api.pickScanDirectory()
       } catch (error) {
-        this.error = error instanceof Error ? error.message : String(error)
+        this.error = errorMessage(error)
         return null
       }
     },
@@ -1438,7 +1438,7 @@ export const useProjectsStore = defineStore('projects', {
         return await applyResult(result)
       } catch (error) {
         if (this.scanCancelRequested) return markCancelled()
-        this.error = ipcErrorMessage(error)
+        this.error = errorMessage(error)
         return false
       } finally {
         unsubscribeProgress()
@@ -1533,7 +1533,7 @@ export const useProjectsStore = defineStore('projects', {
           : `Opening in ${result.appLabel}.`
         return false
       } catch (error) {
-        this.error = error instanceof Error ? error.message : String(error)
+        this.error = errorMessage(error)
         return false
       }
     },
@@ -1707,7 +1707,7 @@ export const useProjectsStore = defineStore('projects', {
           loading: false,
           content: null,
           fileName: null,
-          error: error instanceof Error ? error.message : String(error)
+          error: errorMessage(error)
         }
       }
     }

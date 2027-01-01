@@ -250,7 +250,7 @@ describe('closeSession', () => {
   })
 
   it('says why when the terminal cannot be asked', async () => {
-    api.findTerminalTab.mockRejectedValue(new Error("Error invoking remote method 'terminal:find-tab': Error: osascript timed out"))
+    api.findTerminalTab.mockRejectedValue(new Error('osascript timed out'))
     const { store, session, ticket } = setUp()
     expect(await closeSession(store, session)).toEqual({ closed: false, message: "Couldn't close this agent: osascript timed out" })
     expect(ticket().agentRun?.status).toBe('running')

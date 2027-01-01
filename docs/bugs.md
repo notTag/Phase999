@@ -2,7 +2,7 @@
 
 ## Found Patterns
 
-- Raw IPC error text reaches the user (#239, #263, #309, #383). Each catch block has to strip the `Error invoking remote method` prefix itself. Mitigation: #311, strip it once at the bridge.
+- Raw IPC error text reaches the user (#239, #263, #309, #383). Each catch block had to strip the `Error invoking remote method` prefix itself. Fixed in #311: `invoke` in `electron/preload.cts` strips it once for every call, and a test fails if a bridge method calls `ipcRenderer.invoke` directly.
 - Renderer and main apply different rules to the same action (#263, #309; #391: the terminal and the Release dialog looked for the token and the tag in different places). One offers something the other then refuses. Mitigation: #312, use main's running-agents check for the workflow actions that stay blocked.
 - A lane id alone does not name a workflow, because clones share lane ids (#308, both causes and the review finding below). A window that has not refreshed can write to the wrong workflow. Mitigation: #313, send the workflow id with every lane write and refuse stale ones.
 - Workflows on one board share prompt files (by lane name) and machine choices (by lane id), so a change made through one shows up in another (#308 clones, #321 review: both get around the workflow lock; #351: a leftover folder refused a whole workflow). Mitigation: #323, decide whether each belongs to the workflow or the board.
@@ -482,3 +482,10 @@
 - Adding a scan folder that could not be saved showed no error, because the scan that follows cleared it. Fix: the error is shown again after the scan.
 - Hiding a filter control, dismissing a prompt proposal and the "Updated GitHub data" notice waited for the save. Fix: they happen at once.
 - Tests: `src/stores/projects.test.ts`, `src/stores/githubSync.test.ts`, `src/stores/agentRuns.test.ts`, `src/views/DashboardView.test.ts`, `src/views/BoardView.test.ts`, and the `BoardFilters`, `DisplaySettings`, `PromptProposals`, `useLaneResize` and `useLaneHeightResize` tests in `src/components/board/`
+
+## #311 — Raw IPC error text in banners (2027-01-01)
+
+- Symptom: error banners showed `Error invoking remote method '<channel>': Error: …` before the message, for example when the projects failed to load, a folder could not be opened, or metrics failed.
+- Cause: Electron adds the prefix to every failed `ipcRenderer.invoke`, and each catch block had to remember to strip it. 12 did not.
+- Fix: every bridge call goes through `invoke` in `electron/preload.cts`, which strips the prefix. `ipcErrorMessage` is now `errorMessage` and only turns a caught value into text.
+- Tests: `electron/preload.test.ts`, `src/shared/errorMessage.test.ts`

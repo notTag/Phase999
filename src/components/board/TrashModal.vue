@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId } from 'vue'
 import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import { phase999Api } from '@/services/phase999Api'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import { plural, type TrashedTicket } from '@/shared/projectTypes'
 import { useBoardContext } from './boardContext'
 import { formatDateTime } from './boardFormat'
@@ -60,7 +60,7 @@ const loadTrash = async (): Promise<boolean> => {
     loadError.value = undefined
     return true
   } catch (error) {
-    loadError.value = `Couldn't load the trash: ${ipcErrorMessage(error)}`
+    loadError.value = `Couldn't load the trash: ${errorMessage(error)}`
     return false
   }
 }
@@ -114,7 +114,7 @@ const runOnRow = async (ticket: TrashedTicket, action: RowAction, verb: string, 
   } catch (error) {
     const isReloaded = await reloadAfter(ticket)
     if (isReloaded && !isListed(ticket.id)) announceResult(goneFromTrashText(ticket, isReloaded))
-    else announceFailure(`Couldn't ${verb} #${ticket.number}: ${ipcErrorMessage(error)}`)
+    else announceFailure(`Couldn't ${verb} #${ticket.number}: ${errorMessage(error)}`)
   } finally {
     rowActions.delete(ticket.id)
   }
@@ -151,7 +151,7 @@ const emptyTrash = async (listedTickets: TrashedTicket[]) => {
     await loadTrash()
     const remainingCount = (tickets.value ?? []).filter(({ id }) => listedIds.includes(id)).length
     if (remainingCount === 0) announceResult(deletedForeverText(listedIds.length))
-    else announceFailure(`Couldn't delete ${plural(remainingCount, 'ticket')}: ${ipcErrorMessage(error)}`)
+    else announceFailure(`Couldn't delete ${plural(remainingCount, 'ticket')}: ${errorMessage(error)}`)
   } finally {
     isEmptying.value = false
   }

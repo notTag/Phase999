@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 
+import { errorMessage } from '@/shared/errorMessage'
 import { type MachineOption, type MachineTestResult, type SavedMachine } from '@/shared/projectTypes'
 import { useMachinesStore } from '@/stores/machines'
 
@@ -18,15 +19,13 @@ const selectedRef = ref('')
 const testRunning = ref(false)
 const testOutput = ref<TestOutput>(EMPTY_OUTPUT)
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 const runAction = async (action: () => Promise<void>) => {
   actionError.value = null
   try {
     await action()
     return true
   } catch (error) {
-    actionError.value = messageOf(error)
+    actionError.value = errorMessage(error)
     return false
   }
 }
@@ -103,7 +102,7 @@ const testSelectedMachine = async () => {
   try {
     finishedOutput = outputOf(await machines.testMachine(testedRef))
   } catch (error) {
-    finishedOutput = outputOf({ ok: false, message: messageOf(error) })
+    finishedOutput = outputOf({ ok: false, message: errorMessage(error) })
   } finally {
     testRunning.value = false
   }

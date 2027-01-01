@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import InfoTip from '@/components/InfoTip.vue'
 import { formatDate, formatDateTime, projectFolderName } from '@/components/board/boardFormat'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import { useRowConfirm, type RowAction } from '@/components/rowConfirm'
 import { activeWorkflow, laneFolderName, workflowBlockedTitle, workflowLockedReason, type LaneStoreEntry, type LaneStoreVersion } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
@@ -106,7 +106,7 @@ const loadHistory = async (entryId: string) => {
     const versions = await store.laneStoreHistory(entryId)
     if (historyEntryId.value === entryId) history.value = versions
   } catch (failure) {
-    loadError.value = ipcErrorMessage(failure)
+    loadError.value = errorMessage(failure)
   }
 }
 
@@ -146,7 +146,7 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', cancelOnOutsideP
 onMounted(() => {
   window.addEventListener('pointerdown', cancelOnOutsidePointer)
   store.loadLaneStore().catch((failure: unknown) => {
-    loadError.value = ipcErrorMessage(failure)
+    loadError.value = errorMessage(failure)
   })
 })
 </script>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import { priorityOptions, statusOptions, type ProjectPriority, type ProjectStatus } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 
@@ -44,7 +44,7 @@ const create = async () => {
     creating.value = false
     emit('close')
   } catch (createError) {
-    error.value = ipcErrorMessage(createError)
+    error.value = errorMessage(createError)
     creating.value = false
   }
 }
