@@ -13252,3 +13252,15 @@ UPDATE tickets SET lane_id = 'in-pr', pull_request_url = '<pr>', updated_at = '<
 SELECT lane_id, pull_request_url, updated_at FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #470 · Merge Request Review (session d89a9db1)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `adfcf0f8-6ed0-4873-a532-52f42139872e`. The app checks ran on a copy made by `scripts/test-app.mjs`, deleted afterwards. The lane move and the checks around it run after the merge.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 470;
+SELECT json_extract(agent_run_json, '$.sessionId'), json_extract(agent_run_json, '$.startedAt'), lane_id, pull_request_url FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr'; SELECT changes();
+SELECT lane_id, updated_at FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```

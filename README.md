@@ -137,8 +137,8 @@ taken the server exits with a message instead of picking one.
   as the desktop app). Both can run at the same time; each browser tab and the
   desktop app see each other's writes within about 10 seconds.
 - Runs on Node 22, not Bun: `node:sqlite` doesn't load under Bun.
-- Add folder opens the macOS folder chooser from the server. It can open behind
-  the browser; the Dirs panel also takes a typed absolute path.
+- **+** → **Add Project Path** opens the macOS folder chooser from the server. It can open behind
+  the browser; the Dirs window also takes a typed absolute path.
 - ⌘F is the browser's own find. Auto-update, the application menu and the native
   title bar are desktop only.
 
