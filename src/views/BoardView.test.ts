@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useRoute } from 'vue-router'
 import AutoRunConfirmModal from '@/components/board/AutoRunConfirmModal.vue'
 import NewTicketModal from '@/components/board/NewTicketModal.vue'
 import TicketModal from '@/components/board/TicketModal.vue'
@@ -16,22 +17,24 @@ import { useProjectsStore } from '@/stores/projects'
 import { PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
 import BoardView from './BoardView.vue'
 
-vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { projectPath: encodeURIComponent('/code/app') }, query: {} }),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() })
-}))
+const push = vi.hoisted(() => vi.fn())
+vi.mock('vue-router', async () => {
+  const { reactive } = await import('vue')
+  const route = reactive({ params: { projectPath: encodeURIComponent('/code/app') }, query: {} })
+  return { useRoute: () => route, useRouter: () => ({ push, replace: vi.fn() }) }
+})
 
-const mountBoard = async () => {
+const mountBoard = async (stubs: Record<string, boolean> = {}) => {
   const board = mount(BoardView, {
     attachTo: document.body,
-    global: { stubs: { AutoRunConfirmModal: true, OpenTabModal: true, NewTicketModal: true, UiSettingsPanel: true, OpenInPicker: true, WorkflowPicker: true } }
+    global: { stubs: { AutoRunConfirmModal: true, OpenTabModal: true, NewTicketModal: true, UiSettingsPanel: true, OpenInPicker: true, WorkflowPicker: true, ...stubs } }
   })
   await flushPromises()
   return board
 }
 type Board = Awaited<ReturnType<typeof mountBoard>>
 const laneButton = (board: Board, laneId: string) => board.get(`[data-lane-id="${laneId}"] .lane-open-tab-button`)
-const headerButton = (board: Board) => board.findAll('button').find((button) => button.text().endsWith('Open Tab'))!
+const headerButton = (board: Board) => board.findAll('button').find((button) => button.text().endsWith('Active Sessions'))!
 
 let mounted: Board
 
@@ -83,7 +86,57 @@ describe('Trash (#357)', () => {
   })
 })
 
-describe('Lane Open Tab button', () => {
+describe('#470 board menus', () => {
+  const createButton = () => mounted.get<HTMLButtonElement>('button[aria-label="Create"]')
+  const workflowButton = () => mounted.get<HTMLButtonElement>('.workflow-picker .filter-trigger')
+  const menuItem = (label: string) => mounted.findAll<HTMLButtonElement>('[data-menu-item]').find((item) => item.text() === label)!
+  const openMenu = async (button: { trigger: (event: string) => Promise<void> }) => {
+    await button.trigger('click')
+    await flushPromises()
+  }
+  const lockWorkflow = () => {
+    const board = useProjectsStore().state.boards![PROJECT_PATH]
+    board.workflows = [{ id: 'default', name: 'Dev Flow', lanes: board.lanes, locked: true }]
+    board.activeWorkflowId = 'default'
+  }
+
+  it.each([
+    ['+', createButton],
+    ['workflow', workflowButton]
+  ])('closes only the %s menu on Escape and stays on the board', async (_name, button) => {
+    push.mockClear()
+    mounted = await mountBoard({ WorkflowPicker: false })
+    await openMenu(button())
+    expect(button().attributes('aria-expanded')).toBe('true')
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(button().attributes('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(button().element)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('creates a ticket from the + menu', async () => {
+    mounted = await mountBoard()
+    await openMenu(createButton())
+    await menuItem('Create Ticket').trigger('click')
+    expect(mounted.findComponent(NewTicketModal).exists()).toBe(true)
+    expect(mounted.find('.add-menu-popover').exists()).toBe(false)
+  })
+
+  it('disables only Create Lane on a locked workflow, and says why', async () => {
+    lockWorkflow()
+    mounted = await mountBoard()
+    await openMenu(createButton())
+    const createLane = menuItem('Create Lane')
+    expect(createLane.element.disabled).toBe(true)
+    expect(menuItem('Create Ticket').element.disabled).toBe(false)
+    const reason = mounted.get('.add-menu-reason')
+    expect(reason.text()).toBe(createLane.attributes('title'))
+    expect(reason.attributes('id')).toBe(createLane.attributes('aria-describedby'))
+  })
+})
+
+describe('Lane Active Sessions button', () => {
   it('sits directly left of Auto Run on every lane and names the lane', async () => {
     mounted = await mountBoard()
     const laneIds = mounted.findAll('.lane').map((lane) => lane.attributes('data-lane-id'))
@@ -91,7 +144,7 @@ describe('Lane Open Tab button', () => {
     for (const autoRunButton of mounted.findAll('.auto-run-button')) {
       expect(autoRunButton.element.previousElementSibling?.classList).toContain('lane-open-tab-button')
     }
-    expect(laneButton(mounted, 'dev').attributes('aria-label')).toBe('Open tabs in In Development')
+    expect(laneButton(mounted, 'dev').attributes('aria-label')).toBe('Active sessions in In Development')
     expect(laneButton(mounted, 'dev').attributes('title')).toBe("See and jump to this lane's running agent tabs")
   })
 
@@ -253,14 +306,131 @@ describe('Auto Run and the start queue (#403)', () => {
     expect(headlessLaunch.mock.calls[1].at(-1)).toBe(false)
   })
 
-  it('keeps a waiting ticket in the queue when ▶ Run finds its lane busy', async () => {
-    const { store, launch, leaveToRun } = await openBoard()
-    await runWaitingTicket()
-    store.autoRunning[autoRunKey(PROJECT_PATH, 'dev')] = true
-    await confirm()
-    expect(leaveToRun).not.toHaveBeenCalled()
-    expect(launch).not.toHaveBeenCalled()
-    expect(store.notice).toContain('#8 keeps its place in the start queue')
+  describe.each(['ghostty', HEADLESS_AUTO_RUN_ID])('#437 the claim on the lane, in %s', (terminalId) => {
+    const BUSY = 'In Development is still starting other agents, so nothing was started. Run it again in a moment.'
+    const runKey = autoRunKey(PROJECT_PATH, 'dev')
+    const clickLaneRun = () => mounted.get('[data-lane-id="dev"] .auto-run-button').trigger('click')
+    const checkTicket = (ticketId: string) =>
+      mounted.get(`[data-ticket-id="${ticketId}"]`).trigger('click', { metaKey: true })
+    const isChecked = (ticketId: string) =>
+      mounted.findAllComponents(TicketCard).find((card) => card.props('ticket').id === ticketId)!.props('selected')
+    const openClaimBoard = async () => {
+      const opened = await openBoard()
+      const endWait = vi.spyOn(opened.store, 'endWaitForRun').mockResolvedValue(true)
+      const startDeferred = vi.spyOn(opened.store, 'startDeferredHandoffs')
+      const launches = () => [...opened.launch.mock.calls, ...opened.headlessLaunch.mock.calls]
+      return { ...opened, endWait, startDeferred, launches }
+    }
+    const holdAgentFile = (store: ReturnType<typeof useProjectsStore>) => {
+      let release = () => {}
+      const held = new Promise<undefined>((resolve) => (release = () => resolve(undefined)))
+      vi.spyOn(store, 'readLaneMarkdownContext').mockReturnValue(held)
+      return release
+    }
+
+    it('refuses one ticket and keeps its wait, queue place and checkmark', async () => {
+      const { store, launches, leaveToRun, endWait } = await openClaimBoard()
+      const boardTickets = store.state.boards![PROJECT_PATH].tickets
+      boardTickets.push({ ...boardTickets[0], id: 'awaited', number: 9, laneId: 'prd' })
+      boardTickets.find(({ id }) => id === waitingTicket.id)!.waitsFor = [9]
+      await checkTicket(waitingTicket.id)
+      await runWaitingTicket()
+      store.autoRunning[runKey] = true
+      await confirm(terminalId)
+      expect(store.notice).toBe(BUSY)
+      expect([leaveToRun.mock.calls, endWait.mock.calls, launches()]).toEqual([[], [], []])
+      expect(isChecked(waitingTicket.id)).toBe(true)
+    })
+
+    it('refuses a whole lane, keeps the checkmark and still names skipped tickets', async () => {
+      const { store, launches } = await openClaimBoard()
+      await checkTicket('ticket-1')
+      await checkTicket(waitingTicket.id)
+      await clickLaneRun()
+      store.autoRunning[runKey] = true
+      await confirm(terminalId)
+      expect(store.notice?.startsWith(BUSY)).toBe(true)
+      expect(store.notice).toContain('#8')
+      expect(launches()).toEqual([])
+      expect(isChecked('ticket-1')).toBe(true)
+    })
+
+    it('refuses the orchestrator alone', async () => {
+      const { store, launches } = await openClaimBoard()
+      store.state.boards![PROJECT_PATH].tickets = []
+      await flushPromises()
+      await clickLaneRun()
+      store.autoRunning[runKey] = true
+      await confirm(terminalId)
+      expect(store.notice).toBe(BUSY)
+      expect(launches()).toEqual([])
+    })
+
+    it('refuses a second Run while the first reads prompt files, and launches the first', async () => {
+      const { store, launches } = await openClaimBoard()
+      const release = holdAgentFile(store)
+      await clickLaneRun()
+      await confirm(terminalId)
+      await runWaitingTicket()
+      await confirm(terminalId)
+      expect(store.notice).toBe(BUSY)
+      expect(launches()).toEqual([])
+      release()
+      await flushPromises()
+      expect(launches().map(([, , , , entries]) => entries.map(({ ticket }) => ticket.number))).toEqual([[7]])
+      expect(store.autoRunning[runKey]).toBe(false)
+    })
+
+    it('launches for the board it was pressed on when the user leaves it meanwhile', async () => {
+      const { store, launches } = await openClaimBoard()
+      const release = holdAgentFile(store)
+      await clickLaneRun()
+      await confirm(terminalId)
+      const { params } = useRoute()
+      params.projectPath = encodeURIComponent('/code/other')
+      await flushPromises()
+      release()
+      await flushPromises()
+      params.projectPath = encodeURIComponent(PROJECT_PATH)
+      expect(launches().map(([path, , , , entries]) => [path, entries[0].ticket.number])).toEqual([[PROJECT_PATH, 7]])
+      expect(store.autoRunning).toEqual({ [runKey]: false })
+    })
+
+    it('queues a Full auto handoff that arrives while Run reads prompt files, then starts it', async () => {
+      const { store, launch, headlessLaunch } = await openClaimBoard()
+      const release = holdAgentFile(store)
+      await clickLaneRun()
+      await confirm(terminalId)
+      vi.mocked(store.readLaneMarkdownContext).mockResolvedValue(undefined)
+      const toLane = store.board(PROJECT_PATH).lanes.find(({ id }) => id === 'dev')!
+      const boardTickets = store.state.boards![PROJECT_PATH].tickets
+      const ticket = { ...boardTickets[0], id: 'ticket-3', number: 9, fullAuto: true }
+      boardTickets.push(ticket)
+      await store.startFullAutoHandoffs([{ projectPath: PROJECT_PATH, handoffs: [{ ticket, toLane }] }])
+      expect(store.notice).toBe('Full auto queued #9: In Development Auto Run already running')
+      expect(launch).not.toHaveBeenCalled()
+      release()
+      await vi.waitFor(() => expect(launch.mock.calls.at(-1)?.[4][0].ticket.number).toBe(9))
+      const runLaunch = terminalId === HEADLESS_AUTO_RUN_ID ? headlessLaunch : launch
+      expect(runLaunch.mock.calls[0][4][0].ticket.number).toBe(7)
+    })
+
+    it.each(['queue', 'wait', 'prompt file'])('frees the lane when Run stops at the %s', async (stop) => {
+      const { store, launches, leaveToRun, endWait, startDeferred } = await openClaimBoard()
+      const boardTickets = store.state.boards![PROJECT_PATH].tickets
+      boardTickets.push({ ...boardTickets[0], id: 'awaited', number: 9, laneId: 'prd' })
+      boardTickets.find(({ id }) => id === waitingTicket.id)!.waitsFor = [9]
+      if (stop === 'queue') leaveToRun.mockResolvedValue(false)
+      if (stop === 'wait') endWait.mockResolvedValue(false)
+      if (stop === 'prompt file') vi.spyOn(store, 'readLaneMarkdownContext').mockRejectedValue(new Error('unreadable'))
+      await runWaitingTicket()
+      await confirm(terminalId)
+      expect(launches()).toEqual([])
+      expect(endWait).toHaveBeenCalledTimes(stop === 'queue' ? 0 : 1)
+      expect(store.autoRunning[runKey]).toBe(false)
+      expect(startDeferred).toHaveBeenCalledWith(runKey)
+      expect(store.error).toBe(stop === 'prompt file' ? 'unreadable' : null)
+    })
   })
 
   it('takes a single ticket out of the queue and runs it at once, only after the dialog is confirmed', async () => {

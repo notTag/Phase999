@@ -165,7 +165,7 @@ const openBoard = (cdp, projectDir) =>
   cdp.evaluate(
     inPage(`
       location.hash = '#/board/' + encodeURIComponent(arg.projectDir)
-      await waitFor(() => buttonByText('+ Ticket'), 30000, 'board')
+      await waitFor(() => document.querySelector('.titlebar [aria-label="Create"]'), 30000, 'board')
       return true
     `),
     { projectDir }
@@ -192,7 +192,9 @@ const timeSample = (cdp, title) =>
       let accessSeconds = Infinity
       const createStartedAt = performance.now()
       try {
-        buttonByText('+ Ticket').click()
+        document.querySelector('.titlebar [aria-label="Create"]').click()
+        const createTicket = await waitFor(() => buttonByText('Create Ticket'), timeout, 'create menu')
+        createTicket.click()
         const input = await waitFor(() => document.querySelector('.modal.ticket-modal input.ticket-title-input'), timeout, 'draft modal')
         input.value = arg.title
         input.dispatchEvent(new Event('input'))

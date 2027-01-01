@@ -38,7 +38,7 @@ describe('WorkflowPicker while agents run', () => {
     const { picker } = mountPickerWithAgentsRunning()
     const trigger = picker.get('button.filter-trigger')
     expect(trigger.attributes('disabled')).toBeUndefined()
-    expect(trigger.attributes('title')).toBe('Workflow: Dev Flow\nSwitch swim lane workflow')
+    expect(trigger.attributes('title')).toBe('Dev Flow\nSwitch, clone or manage workflows')
   })
 
   it('switches to the picked workflow', async () => {
@@ -57,6 +57,41 @@ describe('WorkflowPicker while agents run', () => {
     await picker.vm.$nextTick()
     expect(store.boardAgentsRunning(projectPath)).toBe(true)
     expect(picker.find('.workflow-menu').exists()).toBe(true)
+  })
+})
+
+describe('#470 WorkflowPicker menu', () => {
+  const openMenu = async () => {
+    const mounted = mountPickerWithAgentsRunning()
+    await mounted.picker.get('button.filter-trigger').trigger('click')
+    await mounted.picker.vm.$nextTick()
+    return mounted
+  }
+
+  it('names the active workflow for screen readers', async () => {
+    const { picker } = await openMenu()
+    expect(picker.get('button.filter-trigger').attributes('aria-label')).toBe('Workflow: Dev Flow')
+  })
+
+  it('opens workflow management and returns focus to the button', async () => {
+    const { picker } = await openMenu()
+    const manageOption = picker.findAll('[role="menuitem"]').find((option) => option.text() === 'Manage workflows')!
+    await manageOption.trigger('click')
+    expect(picker.emitted('manage')).toHaveLength(1)
+    expect(picker.find('.workflow-menu').exists()).toBe(false)
+    expect(document.activeElement).toBe(picker.get('button.filter-trigger').element)
+  })
+
+  it('closes from the clone field on Escape, drops the draft and returns focus', async () => {
+    const { picker } = await openMenu()
+    await picker.findAll('[role="menuitem"]').find((option) => option.text() === 'Clone workflow')!.trigger('click')
+    const nameInput = picker.get('[aria-label="Cloned workflow name"]')
+    await nameInput.setValue('Hotfix')
+    await nameInput.trigger('keydown', { key: 'Escape' })
+    expect(picker.find('.workflow-menu').exists()).toBe(false)
+    expect(document.activeElement).toBe(picker.get('button.filter-trigger').element)
+    await picker.get('button.filter-trigger').trigger('click')
+    expect(picker.find('form').exists()).toBe(false)
   })
 })
 

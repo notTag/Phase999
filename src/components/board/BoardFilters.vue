@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import WorkflowPicker from '@/components/WorkflowPicker.vue'
 import {
-  activeWorkflow,
   activeWorkflowTickets,
   GITHUB_IMPORT_LANE_ID,
   UNASSIGNED_LANE_ID,
@@ -46,7 +46,6 @@ const {
   laneTicketTotal
 } = useBoardContext()
 
-const activeWorkflowSummary = computed(() => activeWorkflow(board.value))
 const activeWorkflowTicketTotal = computed(() => activeWorkflowTickets(board.value).length)
 const filterQueryInput = ref<HTMLInputElement | null>(null)
 const trashButton = ref<HTMLButtonElement | null>(null)
@@ -228,9 +227,7 @@ defineExpose({
 
 <template>
   <section ref="filterBar" class="board-filters">
-    <button type="button" class="workflow-label" title="Browse, switch and create workflows" @click="emit('openWorkflows')">
-      {{ activeWorkflowSummary.name }}
-    </button>
+    <WorkflowPicker :key="projectPath" :project-path="projectPath" @manage="emit('openWorkflows')" />
     <input
       v-if="showsFilterControl('query')"
       ref="filterQueryInput"
