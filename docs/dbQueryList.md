@@ -13169,3 +13169,18 @@ CREATE TRIGGER t350_t BEFORE UPDATE ON tickets BEGIN SELECT RAISE(ABORT, 't350 r
 DROP TRIGGER t350_t;
 SELECT lane_id FROM tickets WHERE id = 't350-a';
 ```
+
+## 2027-01-01 — Ticket #311 · Idea (session bbda217d)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `088a4f3a-2daf-4885-a021-d4158b52b480`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND (description LIKE '%ipcErrorMessage%' OR title LIKE '%IPC%');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t311.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' AND updated_at = '2027-01-01T19:32:21.277Z'; SELECT changes();
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
