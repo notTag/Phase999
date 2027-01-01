@@ -5,6 +5,7 @@ import {
   UI_DEMO_CONTROLS,
   applyUiDemo,
   clampValue,
+  isControlShown,
   resetUiDemo,
   saveUiDemo,
   selectedSettingsSection,
@@ -71,7 +72,8 @@ const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[
 const slots = useSlots()
 const hasBoard = computed(() => Boolean(slots.display || slots.autoRun || slots.leadOrchestrator || slots.standingAnswers || slots.variables || slots.workflows))
 const hasDashboardMetrics = computed(() => Boolean(slots.metrics) && !hasBoard.value)
-const visibleControls = computed(() => UI_DEMO_CONTROLS.filter((control) => hasBoard.value || control.scope === 'app'))
+const controlsInScope = computed(() => UI_DEMO_CONTROLS.filter((control) => hasBoard.value || control.scope === 'app'))
+const visibleControls = computed(() => controlsInScope.value.filter((control) => isControlShown(control, uiDemoValues)))
 const isGroupVisible = (groupId: string) => {
   if (groupId === 'board') return hasBoard.value
   if (groupId === 'dashboard') return hasDashboardMetrics.value
@@ -361,7 +363,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
               </option>
             </select>
           </label>
-          <button class="secondary" @click="resetUiDemo(visibleControls)">Reset appearance</button>
+          <button class="secondary" @click="resetUiDemo(controlsInScope)">Reset appearance</button>
         </template>
       </div>
     </div>

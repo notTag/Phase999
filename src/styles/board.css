@@ -541,7 +541,10 @@ button.workflow-lock[aria-pressed='true'] {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding-block: calc(var(--ui-card-hover-grow, 5) * 1.2px);
+  --agent-glow-reach: 8px;
+  margin: calc(var(--agent-glow-reach) * -1);
+  padding: calc(var(--ui-card-hover-grow, 5) * 1.2px + var(--agent-glow-reach)) var(--agent-glow-reach);
+  scroll-padding-block: var(--agent-glow-reach);
 }
 
 .lane-heading {
@@ -670,11 +673,13 @@ button.workflow-lock[aria-pressed='true'] {
   outline: none;
 }
 
-.ticket-at-rest::before {
+.ticket-at-rest::before,
+.ticket-at-rest::after {
   transition: none;
 }
 
-.board:not(.board-ticket-dragging) .ticket:not(.ticket-carried, .ticket-at-rest):is(:hover, :focus-visible)::before {
+.board:not(.board-ticket-dragging) .ticket:not(.ticket-carried, .ticket-at-rest):is(:hover, :focus-visible)::before,
+.board:not(.board-ticket-dragging) .ticket:not(.ticket-carried, .ticket-at-rest):is(:hover, :focus-visible)::after {
   top: calc(var(--ui-card-hover-grow, 5) * -0.5%);
   bottom: calc(var(--ui-card-hover-grow, 5) * -0.5%);
 }
@@ -809,6 +814,56 @@ button.workflow-lock[aria-pressed='true'] {
   background: var(--agent-status-green);
   box-shadow: 0 0 6px var(--agent-status-green);
   animation: agent-status-pulse 1.4s ease-in-out infinite;
+}
+
+.ticket-agent-glow::before {
+  border-color: var(--agent-status-green);
+}
+
+.ticket-agent-glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px var(--agent-status-green), 0 0 7px 1px var(--agent-status-green);
+  pointer-events: none;
+  transition: top 180ms ease, bottom 180ms ease;
+  animation: agent-glow-pulse calc(60s / var(--ui-active-session-pulse-rate, 40)) ease-in-out infinite;
+}
+
+@keyframes agent-glow-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.ticket-agent-glow:focus-visible::before {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -3px;
+}
+
+.ticket-agent-glow .agent-status-running {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  animation: none;
+}
+
+.ticket-at-rest.ticket-agent-glow::after,
+.ticket-drag-stack .ticket-agent-glow::after {
+  animation: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-agent-glow::after {
+    animation: none;
+    transition: none;
+  }
 }
 
 .agent-status-done {
@@ -976,7 +1031,7 @@ button.launch-queue-ticket:focus-visible::after, .launch-queue-leave:focus-visib
 .lane-resize-handle {
   position: absolute;
   top: 0;
-  right: -6px;
+  right: -8px;
   width: 12px;
   height: 100%;
   cursor: col-resize;
@@ -986,10 +1041,10 @@ button.launch-queue-ticket:focus-visible::after, .launch-queue-leave:focus-visib
 .lane-resize-handle:active {
   background: linear-gradient(
     to right,
-    transparent 4px,
-    var(--color-accent) 4px,
-    var(--color-accent) 8px,
-    transparent 8px
+    transparent 2px,
+    var(--color-accent) 2px,
+    var(--color-accent) 6px,
+    transparent 6px
   );
 }
 
