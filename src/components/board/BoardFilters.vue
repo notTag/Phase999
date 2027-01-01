@@ -9,7 +9,7 @@ import {
   type SwimLane
 } from '@/shared/projectTypes'
 import { BOARD_FILTER_CONTROLS, toggleFilterControl, toggleLaneFilterChip } from '@/shared/preferences'
-import { useBoardContext } from './boardContext'
+import { useBoardContext, type BoardViewMode } from './boardContext'
 import { isContextMenuKey, keyboardMenuPoint } from './contextMenuTrigger'
 import FloatingMenu from './FloatingMenu.vue'
 import { hideThenFocusNeighbour, type MenuPoint } from './useFloatingMenu'
@@ -25,10 +25,10 @@ const props = defineProps<{
   laneFilterNarrows: boolean
   visibleTicketCount: number
   filtersActive: boolean
-  boardView: 'lanes' | 'graph'
+  boardView: BoardViewMode
   contextMenuBlocked?: boolean
 }>()
-const emit = defineEmits<{ clear: []; switchView: [view: 'lanes' | 'graph']; openWorkflows: []; openTrash: []; contextMenu: []; filterControlHidden: [control: BoardFilterControl] }>()
+const emit = defineEmits<{ clear: []; switchView: [view: BoardViewMode]; openWorkflows: []; openTrash: []; contextMenu: []; filterControlHidden: [control: BoardFilterControl] }>()
 const query = defineModel<string>('query', { required: true })
 const onlyMine = defineModel<boolean>('onlyMine', { required: true })
 const filterLaneIds = defineModel<string[]>('filterLaneIds', { required: true })
@@ -293,13 +293,16 @@ defineExpose({
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/></svg>
         Trash
       </button>
-      <div class="board-view-switch" role="group" aria-label="Ticket view" :class="{ 'is-graph': boardView === 'graph' }">
+      <div class="board-view-switch" role="group" aria-label="Ticket view" :class="`is-${boardView}`">
         <span class="view-switch-slider" aria-hidden="true" />
         <button title="Graph view" aria-label="Graph view" :aria-pressed="boardView === 'graph'" @click="emit('switchView', 'graph')">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 7L17 12L6 18"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="12" r="3"/><circle cx="5" cy="19" r="3"/></svg>
         </button>
         <button title="Swimlane view" aria-label="Swimlane view" :aria-pressed="boardView === 'lanes'" @click="emit('switchView', 'lanes')">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        </button>
+        <button title="Launch queue" aria-label="Launch queue" :aria-pressed="boardView === 'queue'" @click="emit('switchView', 'queue')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h7M3 18h7"/><path d="M14.5 11v8l6.5-4z" fill="currentColor"/></svg>
         </button>
       </div>
     </div>

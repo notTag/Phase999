@@ -187,6 +187,7 @@ contextBridge.exposeInMainWorld('phase999', {
   joinStartQueue: (entries: StartQueueEntry[]) => invokePlain('start-queue:join', { entries }),
   leaveStartQueue: (ticket: LeavingTicket) => invokePlain('start-queue:leave', ticket),
   reportStart: (ticket: QueuedTicket, outcome: StartReport) => invokePlain('start-queue:report', { ...ticket, outcome }),
+  listStartQueue: () => invokePlain('start-queue:list'),
   onStartQueueEvent: (callback: (event: StartQueueEvent) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, startEvent: StartQueueEvent) => callback(startEvent)
     ipcRenderer.on('start-queue:event', listener)

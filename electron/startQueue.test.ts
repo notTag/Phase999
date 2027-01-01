@@ -237,3 +237,43 @@ describe('start queue (#403)', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 })
+
+describe('start queue list (#463)', () => {
+  it('lists starts in join order with their state and the limit, without session details', () => {
+    const { queue, openWindow } = setUp(1)
+    openWindow().join(entries(2))
+    expect(queue.list()).toEqual({
+      limit: 1,
+      starts: [
+        { id: 1, ticketId: 't1', laneId: 'dev', isStarting: true },
+        { id: 2, ticketId: 't2', laneId: 'dev', isStarting: false }
+      ]
+    })
+  })
+
+  it('gives a ticket queued again after its launch an id of its own', () => {
+    const { queue, openWindow } = setUp(1)
+    const window = openWindow()
+    window.join(entries(1))
+    window.report(1, 'launched')
+    window.join(entries(1))
+    expect(queue.list().starts.map(({ id, isStarting }) => [id, isStarting])).toEqual([[1, true], [2, false]])
+  })
+
+  it('keeps the place of a postponed start', () => {
+    const { queue, openWindow } = setUp(1)
+    const window = openWindow()
+    window.join(entries(3))
+    window.report(1, 'postponed')
+    expect(queue.list().starts.map(({ ticketId, isStarting }) => [ticketId, isStarting])).toEqual([['t1', false], ['t2', true], ['t3', false]])
+  })
+
+  it('gives no turns, even when a slot is free', () => {
+    const { queue, settings, openWindow } = setUp(1)
+    const window = openWindow()
+    window.join(entries(2))
+    settings.limit = 2
+    expect(queue.list().limit).toBe(2)
+    expect(window.turns()).toEqual(['t1'])
+  })
+})

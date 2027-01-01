@@ -119,6 +119,20 @@ describe('TitleTooltip', () => {
     expect(button.getAttribute('aria-describedby')).toBe('error')
   })
 
+  it('hides on a keyboard click, so the next Escape closes what the click opened (#463)', () => {
+    button.removeAttribute('disabled')
+    button.focus()
+    vi.spyOn(button, 'matches').mockReturnValue(true)
+    button.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    vi.advanceTimersByTime(400)
+    button.click()
+    expect(bubbleShowing()).toBe(false)
+    const escape = new KeyboardEvent('keydown', { key: 'Escape' })
+    const stopPropagation = vi.spyOn(escape, 'stopPropagation')
+    window.dispatchEvent(escape)
+    expect(stopPropagation).not.toHaveBeenCalled()
+  })
+
   it('lets Escape through when the bubble is not on screen yet', () => {
     button.removeAttribute('disabled')
     button.focus()

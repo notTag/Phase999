@@ -1001,6 +1001,7 @@ span.ticket-image-thumb {
   transition: transform .18s ease;
 }
 .is-graph .view-switch-slider { transform: translateX(0); }
+.is-queue .view-switch-slider { transform: translateX(80px); }
 .ticket-graph { display: flex; min-height: 450px; flex: 1; min-width: 0; }
 .graph-scroll { flex: 1; min-width: 0; max-height: calc(100vh - 210px); overflow: auto; }
 .graph-canvas { position: relative; user-select: none; }
