@@ -119,7 +119,7 @@ const runLead = async () => {
 </script>
 
 <template>
-  <OpenTabDialog :lane-name="laneId && laneName(laneId)" @close="emit('close')">
+  <OpenTabDialog :title="laneId ? `Active Sessions: ${laneName(laneId)}` : 'Active Sessions'" @close="emit('close')">
     <section v-for="section in sections" :key="section.heading" class="open-tab-list">
       <h3 class="eyebrow">
         <span>{{ section.heading }}</span>

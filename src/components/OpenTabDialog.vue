@@ -5,23 +5,25 @@ export const CHECK_FAILED = "Couldn't check. Reopen this window to try again."
 </script>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, useId } from 'vue'
+import { onMounted, ref, useId } from 'vue'
 
-const props = defineProps<{ laneName?: string }>()
+defineProps<{ title: string }>()
 const emit = defineEmits<{ close: [] }>()
 
 const titleId = useId()
-const title = computed(() => (props.laneName ? `Open Tab: ${props.laneName}` : 'Open Tab'))
 const closeButton = ref<HTMLButtonElement | null>(null)
 
-onMounted(() => closeButton.value?.focus())
+const focusClose = () => closeButton.value?.focus()
+defineExpose({ focusClose })
+
+onMounted(focusClose)
 </script>
 
 <template>
   <div class="modal-backdrop" @click.self="emit('close')">
     <section class="modal open-tab-modal" role="dialog" aria-modal="true" :aria-labelledby="titleId">
       <header class="open-tab-header">
-        <h2 :id="titleId" :title="laneName && title">{{ title }}</h2>
+        <h2 :id="titleId" :title="title">{{ title }}</h2>
         <button
           ref="closeButton"
           type="button"

@@ -138,6 +138,10 @@ Both headers are crowded. Related actions sit in separate buttons, icons carry t
 - No "add" button in the Dirs modal: the ticket puts adding in **+**, and asks the modal only for what the section has
 - Settings → Appearance has an "Active session" choice (#466). Different thing, similar name. It stays, as the ticket sets the new button's name
 - Split: not needed, 2 points
+- In Development agent: `AddMenu.vue` takes a list of items instead of a slot, so both headers share the disabled reason, the ⓘ and the closing rules
+- In Development agent: the Dirs confirmation reuses `ConfirmDeleteModal.vue`, which already focuses **Cancel**
+- In Development agent: the scan progress text moved to `ScanProgress.vue`, as the header, the first-launch window and the Dirs modal all show it
+- In Development agent: `scripts/scale-test.mjs` clicked "+ Ticket" by its text, so it now opens **+** and picks Create Ticket. Its ticket creation time includes that extra click, so it isn't comparable with older reports to the millisecond
 
 ## Out of scope
 The ticket's list, plus:
