@@ -2,6 +2,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
+import { heldSaves } from '@/components/heldSaves.testHelper'
 import StandingAnswersSettings from './StandingAnswersSettings.vue'
 
 const openBoardPath = ref('/code/app')
@@ -103,5 +104,18 @@ describe('StandingAnswersSettings (#356)', () => {
     landings[1]()
     await flushPromises()
     expect(shownAnswers()).toEqual(['C: yes', 'D: yes'])
+  })
+
+  it('keeps an answer being typed when an earlier delete fails, and sends the delete again with it', async () => {
+    const saves = heldSaves(setStandingAnswers, 1)
+    await wrapper.get('[aria-label="Delete answer 1"]').trigger('click')
+    await typeInto('Standing answer 1', 'B: yes')
+
+    await saves[0].fail()
+    expect(shownAnswers()).toEqual(['B: yes'])
+
+    await wrapper.get('textarea[aria-label="Standing answer 1"]').trigger('change')
+    await flushPromises()
+    expect(answersByPath.value['/code/app']).toEqual(['B: yes'])
   })
 })

@@ -1038,7 +1038,7 @@ const launchTerminalAutoRun = async (
       <AutoRunDefaultsSettings />
     </template>
     <template #leadOrchestrator>
-      <LeadOrchestratorSettings />
+      <LeadOrchestratorSettings :key="projectPath" />
     </template>
     <template #standingAnswers>
       <StandingAnswersSettings :key="projectPath" />

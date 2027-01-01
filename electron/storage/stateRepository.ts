@@ -100,6 +100,8 @@ import {
   SCHEMA_SQL,
   SCHEMA_VERSION,
   TICKET_NEXT_LANE_RULES_SCHEMA_VERSION,
+  unconditionalNextLane,
+  USED_NEXT_LANES_CLEARED_SCHEMA_VERSION,
   SETTING_BOARD_PREFERENCES,
   SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT,
   USER_RENAMABLE_DEFAULT_WORKFLOW_SCHEMA_VERSION,
@@ -384,6 +386,7 @@ export class StateRepository {
       this.foldLaneOrchestratorDefaultsOnce()
       this.renameLegacyDefaultWorkflowOnce()
       this.moveTicketNextLaneIntoRulesOnce()
+      this.clearUsedNextLanesOnce()
       this.autoSaveActiveWorkflowsOnce()
       this.removeRowsOfDeletedProjects()
       this.backfillLaneStoreVersions()
@@ -628,6 +631,18 @@ export class StateRepository {
            move_to_lane_id = NULL
        WHERE coalesce(move_to_lane_id, '') <> ''
          AND coalesce(next_lane_rules_json, '[]') IN ('', '[]')`
+    )
+  }
+
+  private clearUsedNextLanesOnce() {
+    if (this.storedSchemaVersion() >= USED_NEXT_LANES_CLEARED_SCHEMA_VERSION) return
+    const ticketAlreadyLeft = (laneIdExpression: string) =>
+      `EXISTS (SELECT 1 FROM ticket_lane_visits
+               WHERE ticket_id = tickets.id AND left_at IS NOT NULL AND lane_id = ${laneIdExpression})`
+    this.run(`UPDATE tickets SET move_to_lane_id = NULL WHERE ${ticketAlreadyLeft('tickets.move_to_lane_id')}`)
+    this.run(
+      `UPDATE tickets SET next_lane_rules_json = NULL
+       WHERE ${ticketAlreadyLeft(unconditionalNextLane('tickets.next_lane_rules_json'))}`
     )
   }
 

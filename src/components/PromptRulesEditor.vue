@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { makeRuleGlobal, makeRuleLaneOnly, moveRule, onOneLine, promptRules, rulesToPrompt, type ScopedRules } from '@/shared/projectTypes'
 import { lockedControl, lockedText } from '@/components/lockedAttributes'
+import { useSavedCopy } from '@/components/useSavedCopy'
 import GlobeIcon from '@/components/icons/GlobeIcon.vue'
 
 type RuleGroup = 'global' | 'lane'
@@ -15,6 +16,7 @@ const props = withDefaults(defineProps<{
   prompt: string
   label: string
   globalRules?: string[]
+  saveGlobalRules?: (rules: string[]) => Promise<unknown>
   offersGlobalRules?: boolean
   lockedReason?: string
   noun?: string
@@ -29,15 +31,32 @@ const props = withDefaults(defineProps<{
   noun: 'rule',
   emptyText: 'No rules yet'
 })
-const emit = defineEmits<{ save: [prompt: string]; draft: [prompt: string]; saveGlobal: [rules: string[]]; ruleScopeMoved: [] }>()
+const emit = defineEmits<{ save: [prompt: string]; draft: [prompt: string]; ruleScopeMoved: [] }>()
 
 const laneRules = computed(() => promptRules(props.prompt))
-const savedGlobalRules = ref([...props.globalRules])
-watch(() => JSON.stringify(props.globalRules), () => { savedGlobalRules.value = [...props.globalRules] })
-const rulesOf = (group: RuleGroup) => (group === 'global' ? savedGlobalRules.value : laneRules.value)
+
+const cleanRule = (rule: string) => (props.singleLine ? onOneLine(rule) : rule.trim())
+const keptRules = (rules: string[]) => rules.map(cleanRule).filter(Boolean)
+const promptFromRules = (rules: string[]) => rulesToPrompt(keptRules(rules))
+
+const {
+  shown: shownGlobalRules,
+  typed: typedGlobalRules,
+  holdTyped: holdTypedGlobalRules,
+  save: saveGlobalRules,
+  finishTyping: finishTypingGlobalRules
+} = useSavedCopy({
+  readStored: () => props.globalRules,
+  writeStored: async (rules) => props.saveGlobalRules?.(rules),
+  asStored: keptRules
+})
+
+const rulesOf = (group: RuleGroup) => (group === 'global' ? shownGlobalRules.value : laneRules.value)
+const fieldTextOf = (row: RuleRow) =>
+  row.group === 'global' ? typedGlobalRules.value?.[row.groupIndex] ?? row.text : row.text
 const rowsOf = (group: RuleGroup): RuleRow[] => rulesOf(group).map((text, groupIndex) => ({ group, groupIndex, text }))
 const rows = computed(() => [...rowsOf('global'), ...rowsOf('lane')])
-const showsGroupLabels = computed(() => savedGlobalRules.value.length > 0)
+const showsGroupLabels = computed(() => shownGlobalRules.value.length > 0)
 
 const lockedReasonOf = (group: RuleGroup) => (group === 'lane' ? props.lockedReason : '')
 
@@ -54,20 +73,9 @@ const vFocusWhen = {
   }
 }
 
-const cleanRule = (rule: string) => (props.singleLine ? onOneLine(rule) : rule.trim())
-const keptRules = (rules: string[]) => rules.map(cleanRule).filter(Boolean)
-const promptFromRules = (rules: string[]) => rulesToPrompt(keptRules(rules))
-
-const unsavedGlobalEdit = ref<{ groupIndex: number; text: string } | null>(null)
-function saveGlobalRules(rules: string[]) {
-  unsavedGlobalEdit.value = null
-  const nextGlobalRules = keptRules(rules)
-  savedGlobalRules.value = nextGlobalRules
-  emit('saveGlobal', nextGlobalRules)
-}
 function saveGroup(group: RuleGroup, rules: string[]) {
   if (lockedReasonOf(group)) return
-  if (group === 'global') saveGlobalRules(rules)
+  if (group === 'global') void saveGlobalRules(rules)
   else emit('save', promptFromRules(rules))
 }
 function saveScopedRules({ globalRules, laneRules }: ScopedRules) {
@@ -83,16 +91,9 @@ function editRule(row: RuleRow, text: string) {
   saveGroup(row.group, rulesWithEdit(row, text))
 }
 function draftRuleEdit(row: RuleRow, text: string) {
-  if (row.group === 'global') unsavedGlobalEdit.value = { groupIndex: row.groupIndex, text }
+  if (row.group === 'global') holdTypedGlobalRules(rulesWithEdit(row, text))
   else emit('draft', promptFromRules(rulesWithEdit(row, text)))
 }
-onBeforeUnmount(() => {
-  const edit = unsavedGlobalEdit.value
-  if (!edit || savedGlobalRules.value[edit.groupIndex] === edit.text) return
-  const editedRules = [...savedGlobalRules.value]
-  editedRules[edit.groupIndex] = edit.text
-  saveGlobalRules(editedRules)
-})
 function draftNewRule(text: string) {
   emit('draft', promptFromRules([...laneRules.value, text]))
 }
@@ -105,7 +106,7 @@ function addRule(text: string) {
   if (text.trim()) saveGroup('lane', [...laneRules.value, text])
 }
 function toggleGlobal(row: RuleRow) {
-  const scopedRules = { globalRules: savedGlobalRules.value, laneRules: laneRules.value }
+  const scopedRules = { globalRules: shownGlobalRules.value, laneRules: laneRules.value }
   const toggle = row.group === 'global' ? makeRuleLaneOnly : makeRuleGlobal
   saveScopedRules(toggle(scopedRules, row.groupIndex))
   emit('ruleScopeMoved')
@@ -171,7 +172,7 @@ function commitOnEnter(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="prompt-rules">
+  <div class="prompt-rules" @focusout="finishTypingGlobalRules">
     <template v-for="(row, index) in rows" :key="`${row.group}:${row.groupIndex}:${row.text}`">
       <p v-if="showsGroupLabels && row.groupIndex === 0" class="rule-group-label">
         {{ row.group === 'global' ? 'Global · all lanes' : 'This lane' }}
@@ -198,7 +199,7 @@ function commitOnEnter(event: KeyboardEvent) {
         >☰</button>
         <textarea
           rows="1"
-          :value="row.text"
+          :value="fieldTextOf(row)"
           :aria-label="`${label} ${noun} ${index + 1}`"
           v-bind="lockedText(lockedReasonOf(row.group))"
           @keydown="commitOnEnter"

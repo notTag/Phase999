@@ -304,6 +304,24 @@ BEGIN
   UPDATE tickets SET lane_position = NULL, lane_position_lane_id = NULL WHERE id = NEW.id;
 END;
 
+CREATE TRIGGER tickets_next_lane_on_move
+AFTER UPDATE OF lane_id ON tickets
+WHEN NEW.lane_id IS NOT OLD.lane_id
+BEGIN
+  UPDATE tickets SET move_to_lane_id = NULL
+  WHERE id = NEW.id AND NEW.move_to_lane_id IS OLD.move_to_lane_id;
+  UPDATE tickets SET next_lane_rules_json = NULL
+  WHERE id = NEW.id AND CASE WHEN json_valid(NEW.next_lane_rules_json) THEN
+    CASE WHEN json_array_length(NEW.next_lane_rules_json) = 1 THEN
+      CASE WHEN trim(json_extract(NEW.next_lane_rules_json, '$[0].rule'), ' ' || char(9) || char(10) || char(13)) = '' THEN nullif(json_extract(NEW.next_lane_rules_json, '$[0].laneId'), '') END
+    END
+  END = CASE WHEN json_valid(OLD.next_lane_rules_json) THEN
+    CASE WHEN json_array_length(OLD.next_lane_rules_json) = 1 THEN
+      CASE WHEN trim(json_extract(OLD.next_lane_rules_json, '$[0].rule'), ' ' || char(9) || char(10) || char(13)) = '' THEN nullif(json_extract(OLD.next_lane_rules_json, '$[0].laneId'), '') END
+    END
+  END;
+END;
+
 CREATE TRIGGER tickets_lane_visit_on_insert
 AFTER INSERT ON tickets
 BEGIN
@@ -349,4 +367,4 @@ BEGIN
   WHERE project_path = NEW.project_path AND lane_id = NEW.id;
 END;
 
-INSERT INTO schema_meta (version) VALUES (16);
+INSERT INTO schema_meta (version) VALUES (17);
