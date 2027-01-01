@@ -51,8 +51,8 @@ export interface ProjectRecord {
   lastModifiedAt?: string
   lastScannedAt: string
   // Set when the user deletes the scan directory holding this project. The row
-  // and everything hanging off it (notes, board) are kept but never shown;
-  // adding the directory back clears the flag.
+  // and everything hanging off it (notes, board) are kept but only the Dirs panel lists it;
+  // adding the directory back or restoring the project clears the flag.
   archived?: boolean
 }
 
@@ -209,6 +209,14 @@ export const addScanDirectory = (state: Phase999State, directory: string): Phase
   const scanDirectories = [...new Set([...state.scanDirectories, directory])]
   const projects = state.snapshot.projects.map((project) =>
     project.archived && isInsideAny(project.path, [directory]) ? { ...project, archived: false } : project
+  )
+  return { ...state, scanDirectories, snapshot: { ...state.snapshot, projects } }
+}
+
+export const restoreProject = (state: Phase999State, projectPath: string): Phase999State => {
+  const scanDirectories = [...new Set([...state.scanDirectories, projectPath])]
+  const projects = state.snapshot.projects.map((project) =>
+    project.path === projectPath ? { ...project, archived: false } : project
   )
   return { ...state, scanDirectories, snapshot: { ...state.snapshot, projects } }
 }

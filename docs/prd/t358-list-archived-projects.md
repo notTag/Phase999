@@ -106,15 +106,15 @@ Name each new test with `#358`.
 - In the running app, with a throwaway database and folders: delete a directory with two projects, restore one, scan, and check its tickets and lanes. Close the window afterwards
 
 ## Acceptance criteria
-- [ ] Archived projects are listed, and the list is gone when there are none
-- [ ] Restoring one puts it back on the Dashboard with all its tickets, in the lanes they were in
-- [ ] The project and its tickets are still there after a scan following the restore
-- [ ] Restoring one of two projects from the same deleted directory leaves the other archived
-- [ ] A project whose folder is missing, or no longer has a project file, isn't restored, and its tickets are kept
-- [ ] Restoring a project leaves an archived project nested inside it archived
-- [ ] **Restore** can't be clicked during a scan, and a scan can't start during a restore
-- [ ] A restore can be cancelled during its check, and then changes nothing
-- [ ] `feature-map.md`: 2.2 says projects are soft deleted and describes the list, and the "Nothing lists archived projects" quirk is removed
+- [x] Archived projects are listed, and the list is gone when there are none
+- [x] Restoring one puts it back on the Dashboard with all its tickets, in the lanes they were in
+- [x] The project and its tickets are still there after a scan following the restore
+- [x] Restoring one of two projects from the same deleted directory leaves the other archived
+- [x] A project whose folder is missing, or no longer has a project file, isn't restored, and its tickets are kept
+- [x] Restoring a project leaves an archived project nested inside it archived
+- [x] **Restore** can't be clicked during a scan, and a scan can't start during a restore
+- [x] A restore can be cancelled during its check, and then changes nothing
+- [x] `feature-map.md`: 2.2 says projects are soft deleted and describes the list, and the "Nothing lists archived projects" quirk is removed
 
 ## Out of scope
 - Deleting an archived project for good
@@ -126,6 +126,7 @@ Name each new test with `#358`.
 ## Decisions
 - PRD needed: a wrong restore can delete tickets on the next scan, and the ticket left open what happens when a scan starts during a restore
 - A restore counts as a scan: that reuses the existing blocking, progress and Cancel instead of adding a second flag
+- `scan()` and `restoreProject()` share `runScan()`: the flags, progress, cancel check and cleanup were the same lines
 - No confirmation before Restore: it destroys nothing, and × undoes it
 - Dashboard filters aren't changed by a restore: the notice confirms it, and changing filters would be a surprise
 - Trashed tickets stay in the trash: the user deleted them one by one, separately from the project

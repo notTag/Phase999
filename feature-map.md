@@ -158,13 +158,19 @@ The board's Open Tab modal (3.1a) for several projects at once. Same window, row
 
 - Lists each scan directory as a code-formatted path with a **×** button.
 - **×** opens a dialog, "Would you like to delete this item?", with **Cancel** and **Delete**. Escape or clicking the backdrop cancels.
-- Despite the label, **Delete** only archives. Nothing is destroyed:
+- Despite the label, **Delete** only archives: projects are soft deleted. Nothing is destroyed:
   - the directory leaves the scan list
   - its projects stay in SQLite with `projects.archived = 1`, along with their notes, status, priority, Hidden and Third-party marks and ticket boards
-  - archived projects are hidden from every view and count, and rescans keep them
+  - archived projects are hidden from every other view and count, and rescans keep them
 - **Add** on the same folder, or a folder that contains it, restores those projects as they were.
 - Projects still covered by another scan directory are left alone. For example, a project under both `/a` and `/a/b` stays visible when only one of them is deleted.
 - When the list is empty the panel shows "No scan directories selected."
+- **Archived projects**, under a divider, lists them by name, then path, and is left out when there are none. Each row has **Restore**, the name, the number of tickets on its board (all workflows, without the trash) and the full path. Above 340px the list scrolls. This has nothing to do with the Archived status (2.5), a label on a project that stays on the Dashboard.
+- **Restore** (no confirm) brings back that one project as it was: its board, tickets, notes, status, priority, and Hidden and Third-party marks. Tickets in its trash stay there. Its own folder becomes a scan directory, so the next scan finds it. Other projects from the same deleted directory, and archived projects inside its folder, stay archived.
+  - It first scans only that folder. If the next scan wouldn't find the project, it stays archived with its tickets, and the error says why: the folder can't be read, or it has no project file (4.1)
+  - It counts as a scan: **Scan**, **Add**, **Add path**, **+ New project** and every **Restore** are disabled until it is saved, the pressed button reads "Restoring…", and the title strip shows the progress and **Cancel**. Cancel during the check changes nothing
+  - Notices: "Restored X. If you don't see it, clear the filters.", "Restored X. It's still hidden: use the Hidden filter to see it." and "Restore cancelled. X is still archived."
+  - Focus then goes to the next row, or to **Dirs** (the "⋯" menu when collapsed) when the list is gone. After a failure or Cancel it returns to the same **Restore**
 
 ### 2.3 Notices and errors
 
@@ -1137,4 +1143,3 @@ Things in the code worth knowing, or fixing:
 - **Background agent runs can't be cancelled.** They time out after 30 minutes.
 - **There's only one user ("Local").** The assignee features and per-user preferences are built for more users, but there's no screen for adding them.
 - **Custom agents can only be added by editing state directly.** There's no screen for it.
-- **Nothing lists archived projects.** The only way to restore them is to re-add their folder by its path.

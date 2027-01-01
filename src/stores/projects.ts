@@ -7,6 +7,7 @@ import { projectFolderName } from '@/components/board/boardFormat'
 import * as laneScripts from '@/stores/laneScripts'
 import * as agentRuns from '@/stores/agentRuns'
 import { ipcErrorMessage } from '@/shared/ipcError'
+import { isProjectHidden } from '@/shared/projectFilters'
 import * as githubSync from '@/stores/githubSync'
 import * as launchRetries from '@/stores/launchRetries'
 import type { FailedStartGroup } from '@/stores/startFailures'
@@ -51,6 +52,7 @@ import {
   placeLaneInBoard,
   removeLaneFromBoard,
   removeScanDirectory,
+  restoreProject,
   updateLaneInBoard,
   type BoardWrite,
   type LaneMarkdownKind,
@@ -73,7 +75,9 @@ import {
   type LaneStoreEntry,
   type LaneStoreVersion,
   type WorkflowStoreEntry,
+  type ScanFailure,
   type ScanProgress,
+  type ScanResult,
   type PublishMode,
   type RestoredTicket,
   type StartRefusal,
@@ -380,6 +384,32 @@ const unsavedChoicesMessage = ({ path, chosen, isListed, reason }: UnsavedChoice
   return `${problem} ${nextStep}${reasonParagraph}`
 }
 
+const compareNameThenPath = (first: ProjectRecord, second: ProjectRecord) =>
+  first.name.localeCompare(second.name) || first.path.localeCompare(second.path)
+
+const restoreRefusedMessage = ({ name, path }: ProjectRecord, failures: ScanFailure[]) => {
+  const folderFailure = failures.find((failure) => failure.path === path)
+  if (folderFailure) {
+    return `Couldn't restore ${name}. It stays archived with its tickets, because its folder can't be read: ${folderFailure.message}`
+  }
+  return `Couldn't restore ${name}. ${path} has no .git, package.json or other project file, so the next scan would remove it. Add one, then restore it again.`
+}
+
+const restoredNotice = (project: ProjectRecord, hiddenPaths: string[]) => {
+  const whereToFindIt = isProjectHidden(project, hiddenPaths)
+    ? "It's still hidden: use the Hidden filter to see it."
+    : "If you don't see it, clear the filters."
+  return `Restored ${project.name}. ${whereToFindIt}`
+}
+
+interface ScanRun {
+  scanDirectories: string[]
+  hiddenPaths: string[]
+  thirdPartyPaths: string[]
+  cancelledNotice: string
+  applyResult: (result: ScanResult) => Promise<boolean>
+}
+
 export const useProjectsStore = defineStore('projects', {
   state: (): ProjectsStoreState => ({
     state: createSeedState(),
@@ -407,9 +437,11 @@ export const useProjectsStore = defineStore('projects', {
   }),
 
   getters: {
-    // Archived projects stay in state so their rows survive saves, but no view
-    // ever lists them.
+    // Archived projects stay in state so their rows survive saves. Only the Dirs
+    // panel lists them, through archivedProjects.
     projects: (store) => store.state.snapshot.projects.filter((project) => !project.archived),
+    archivedProjects: (store) =>
+      store.state.snapshot.projects.filter((project) => project.archived).sort(compareNameThenPath),
     isFirstLaunch: (store) =>
       store.state.scanDirectories.length === 0 &&
       !store.state.snapshot.scannedAt &&
@@ -1313,6 +1345,53 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async scan(extraDirectory?: string, options?: { requireProjects?: boolean }) {
+      const scanDirectories = unique(extraDirectory ? [...this.state.scanDirectories, extraDirectory] : this.state.scanDirectories)
+      return this.runScan({
+        scanDirectories,
+        hiddenPaths: this.state.hiddenPaths,
+        thirdPartyPaths: this.state.thirdPartyPaths,
+        cancelledNotice: 'Scan cancelled.',
+        applyResult: async (result) => {
+          if (options?.requireProjects && result.snapshot.projects.length === 0 && result.failures.length > 0) {
+            this.error = `Scan failed for ${result.failures[0].path}: ${result.failures[0].message}`
+            return false
+          }
+          await this.save((currentState) => mergeScannedProjects(
+            { ...currentState, scanDirectories },
+            result.snapshot.projects,
+            result.failures
+          ))
+          this.notice =
+            result.failures.length > 0
+              ? `Scan finished with ${result.failures.length} issue${result.failures.length === 1 ? '' : 's'}.`
+              : `Scan found ${result.snapshot.projects.length} project${result.snapshot.projects.length === 1 ? '' : 's'}.`
+          return true
+        }
+      })
+    },
+
+    async restoreProject(path: string) {
+      const project = this.archivedProjects.find((archivedProject) => archivedProject.path === path)
+      if (!project) return false
+      return this.runScan({
+        scanDirectories: [path],
+        hiddenPaths: [],
+        thirdPartyPaths: [],
+        cancelledNotice: `Restore cancelled. ${project.name} is still archived.`,
+        applyResult: async (result) => {
+          const nextScanFindsProject = result.snapshot.projects.some((scannedProject) => scannedProject.path === path)
+          if (!nextScanFindsProject) {
+            this.error = restoreRefusedMessage(project, result.failures)
+            return false
+          }
+          const saved = await this.save((currentState) => restoreProject(currentState, path))
+          if (saved) this.notice = restoredNotice(project, this.state.hiddenPaths)
+          return saved
+        }
+      })
+    },
+
+    async runScan({ scanDirectories, hiddenPaths, thirdPartyPaths, cancelledNotice, applyResult }: ScanRun) {
       if (this.scanning) return false
       this.scanning = true
       this.scanCancelRequested = false
@@ -1321,36 +1400,18 @@ export const useProjectsStore = defineStore('projects', {
       const unsubscribeProgress = phase999Api.onScanProgress((progress) => {
         this.scanProgress = progress
       })
-      const markScanCancelled = () => {
+      const markCancelled = () => {
         this.error = null
-        this.notice = 'Scan cancelled.'
+        this.notice = cancelledNotice
         return false
       }
-      const scanDirectories = unique(extraDirectory ? [...this.state.scanDirectories, extraDirectory] : this.state.scanDirectories)
 
       try {
-        const result = await phase999Api.scanProjectDirectories(
-          scanDirectories,
-          this.state.hiddenPaths,
-          this.state.thirdPartyPaths
-        )
-        if (this.scanCancelRequested) return markScanCancelled()
-        if (options?.requireProjects && result.snapshot.projects.length === 0 && result.failures.length > 0) {
-          this.error = `Scan failed for ${result.failures[0].path}: ${result.failures[0].message}`
-          return false
-        }
-        await this.save((currentState) => mergeScannedProjects(
-          { ...currentState, scanDirectories },
-          result.snapshot.projects,
-          result.failures
-        ))
-        this.notice =
-          result.failures.length > 0
-            ? `Scan finished with ${result.failures.length} issue${result.failures.length === 1 ? '' : 's'}.`
-            : `Scan found ${result.snapshot.projects.length} project${result.snapshot.projects.length === 1 ? '' : 's'}.`
-        return true
+        const result = await phase999Api.scanProjectDirectories(scanDirectories, hiddenPaths, thirdPartyPaths)
+        if (this.scanCancelRequested) return markCancelled()
+        return await applyResult(result)
       } catch (error) {
-        if (this.scanCancelRequested) return markScanCancelled()
+        if (this.scanCancelRequested) return markCancelled()
         this.error = ipcErrorMessage(error)
         return false
       } finally {
@@ -1361,7 +1422,7 @@ export const useProjectsStore = defineStore('projects', {
       }
     },
 
-    // Cancel keeps nothing: scan() skips its save, so stored state is untouched.
+    // Cancel keeps nothing: runScan() skips the save, so stored state is untouched.
     async cancelScan() {
       if (!this.scanning) return
       this.scanCancelRequested = true

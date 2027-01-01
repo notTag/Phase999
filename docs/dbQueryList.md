@@ -12439,3 +12439,19 @@ INSERT INTO user_paths, projects, project_members, swim_lanes, tickets;
 UPDATE swim_lanes SET agent_script_path, orchestrator_runner; UPDATE tickets SET agent_run_json = NULL;
 SELECT from tickets, swim_lanes, workflows, projects, user_paths, sqlite_master;
 ```
+
+## 2026-12-31 — ticket #358, In Development lane (session 1ad9c029)
+Live database; `<repo>` = main checkout path. Restoring a project adds no query: it uses the existing whole-state save (`projects.archived`, `user_paths`).
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,hold_lane_id,branch_name,worktree_path,pull_request_url,full_auto FROM tickets WHERE id='63d74097-52ae-4d0f-b596-88515f34b823';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr url>', description=replace(description,'- [ ]','- [x]'), updated_at='<now>' WHERE id='63d74097-52ae-4d0f-b596-88515f34b823' AND lane_id='in-development' RETURNING number, lane_id, pull_request_url, typeof(description);
+PRAGMA integrity_check;
+-- isolated test app only, its own empty database with made-up projects and tickets
+INSERT INTO user_paths, project_paths, projects, project_members, tickets;
+UPDATE projects SET notes, status;
+SELECT path, archived, status, notes FROM projects; SELECT path FROM user_paths WHERE kind='scan'; SELECT project_path, number, lane_id FROM tickets;
+SELECT * FROM project_paths; SELECT kind, path FROM user_paths;
+DELETE FROM user_paths, project_paths, projects, tickets;
+```
