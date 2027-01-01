@@ -13246,3 +13246,22 @@ SELECT lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
 Test app started with `bun run test-app --ticket 311 --no-agents`, which backs up the live database and reads the ticket's space. No other queries on the copy.
+
+## 2027-01-01 — Ticket #472 · Idea (session 3432d87f)
+Live database. `<repo>` = the main checkout path, `<ticket>` = `7a539f34-6562-4d61-abff-342df62e2b37`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT name FROM sqlite_master WHERE type = 'table';
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND title LIKE '%workflow%';
+.schema workflows
+.schema workflow_store
+.schema workflow_store_versions
+SELECT description FROM tickets WHERE project_path = '<repo>' AND number IN (471, 412, 323);
+SELECT w.project_path, w.name, w.locked, w.synced_at, e.name entry, e.updated_at, e.updated_at > w.synced_at pending, p.active_workflow_id = w.id active FROM workflows w JOIN workflow_store e ON e.id = w.store_entry_id JOIN projects p ON p.path = w.project_path ORDER BY e.id;
+SELECT lane_id, updated_at, worktree_path, description FROM tickets WHERE project_path = '<repo>' AND number = 471;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t472-description.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>'; SELECT changes();
+SELECT lane_id, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
