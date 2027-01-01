@@ -392,7 +392,7 @@ defineExpose({
             v-if="showsOpenTab"
             class="icon-button lane-open-tab-button"
             title="See and jump to this lane's running agent tabs"
-            :aria-label="`Open tabs in ${lane.name}`"
+            :aria-label="`Active sessions in ${lane.name}`"
             @click="emit('openTab', lane.id)"
             @dblclick.stop
           >

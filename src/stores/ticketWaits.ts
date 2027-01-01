@@ -1,5 +1,4 @@
 import { errorMessage } from '@/shared/errorMessage'
-import { autoRunKey } from '@/shared/launchProblem'
 import type { ProjectHandoffs, ProjectsStore } from '@/stores/projects'
 import {
   boardLaneById,
@@ -113,10 +112,6 @@ export function withoutHeldTickets(store: ProjectsStore, projectHandoffs: Projec
 
 export async function endWaitForRun(store: ProjectsStore, projectPath: string, ticket: Ticket): Promise<boolean> {
   const heldLaneId = ticket.laneId
-  if (store.autoRunning[autoRunKey(projectPath, heldLaneId)]) {
-    store.notice = `This lane is still starting other agents, so #${ticket.number} didn't start and still waits. Run it again in a moment.`
-    return false
-  }
   const awaited = [...(ticket.waitsFor ?? [])]
   const settled = await settleWait(store, projectPath, { ticket, awaited, remaining: [] })
   if (settled?.ticket.laneId === heldLaneId) return true

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import DOMPurify from 'dompurify'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { moveFocusWithArrow } from '@/arrowNavigation'
 
+import AddMenu, { type AddMenuItem } from '@/components/AddMenu.vue'
 import CardMetrics from '@/components/CardMetrics.vue'
 import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import DashboardOpenTabModal from '@/components/DashboardOpenTabModal.vue'
@@ -13,6 +14,8 @@ import MessageBanners from '@/components/MessageBanners.vue'
 import NewProjectModal from '@/components/NewProjectModal.vue'
 import OpenInPicker from '@/components/OpenInPicker.vue'
 import ProjectToolbar from '@/components/ProjectToolbar.vue'
+import ScanDirectoriesModal from '@/components/ScanDirectoriesModal.vue'
+import ScanProgress from '@/components/ScanProgress.vue'
 import SupportButton from '@/components/SupportButton.vue'
 import ThemePicker from '@/components/ThemePicker.vue'
 import TitlebarOverflow, { TITLEBAR_OVERFLOW_MENU } from '@/components/TitlebarOverflow.vue'
@@ -42,7 +45,8 @@ const query = ref('')
 const selectedStatuses = ref<ProjectStatus[]>([])
 const selectedPriorities = ref<ProjectPriority[]>([])
 const activeMetric = ref<MetricFilter>(null)
-const showDirs = ref(false)
+const dirsModalOpen = ref(false)
+const dirsModalComponent = ref<InstanceType<typeof ScanDirectoriesModal> | null>(null)
 const newProjectOpen = ref(false)
 const newProjectBlockedReason = computed(() => {
   if (store.scanning) return 'Scanning…'
@@ -57,14 +61,17 @@ const openTabButton = ref<HTMLButtonElement | null>(null)
 const dirsButton = ref<HTMLButtonElement | null>(null)
 const overflowMenu = ref<InstanceType<typeof TitlebarOverflow> | null>(null)
 const focusOpenTab = () => (titlebarActionsCollapsed.value ? overflowMenu.value?.focus() : openTabButton.value?.focus())
-watch(
-  openTabModalOpen,
-  (isOpen) => {
-    if (!isOpen) focusOpenTab()
-  },
-  { flush: 'post' }
-)
-const directoryPendingRemoval = ref<string | null>(null)
+const focusDirs = () => (titlebarActionsCollapsed.value ? overflowMenu.value?.focus() : dirsButton.value?.focus())
+const focusOnClose = (modalOpen: Ref<boolean>, focusOpener: () => void) =>
+  watch(
+    modalOpen,
+    (isOpen) => {
+      if (!isOpen) focusOpener()
+    },
+    { flush: 'post' }
+  )
+focusOnClose(openTabModalOpen, focusOpenTab)
+focusOnClose(dirsModalOpen, focusDirs)
 const expandedProjectPath = ref<string | null>(null)
 const activeTabs = ref<Record<string, ProjectTab>>({})
 const sortField = ref<SortField>('priority')
@@ -102,13 +109,6 @@ const getProjectDisplayName = (project: ProjectRecord) => {
   const relativePath = project.path.slice(scanDirectory.length).replace(/^\//, '')
   return relativePath.includes('/') ? relativePath : project.name
 }
-
-const scanProgressLabel = computed(() => {
-  const progress = store.scanProgress
-  if (!progress) return 'Scanning...'
-  const folderWord = progress.directoriesSeen === 1 ? 'folder' : 'folders'
-  return `Scanned ${progress.directoriesSeen} ${folderWord}`
-})
 
 const filteredProjects = computed(() => {
   const filters: ProjectFilters = {
@@ -241,21 +241,20 @@ const toggleProjectFromKeyboard = (event: KeyboardEvent, project: ProjectRecord)
   void nextTick(() => card.focus({ preventScroll: true }))
 }
 
+type ConfirmingModal = { closeConfirmOnEscape: () => boolean }
+
+const closeModalOnEscape = (event: KeyboardEvent, modal: ConfirmingModal | null, modalOpen: Ref<boolean>) => {
+  if (event.key !== 'Escape') return
+  if (!modal?.closeConfirmOnEscape()) modalOpen.value = false
+  event.preventDefault()
+}
+
 const handleDashboardKeydown = (event: KeyboardEvent) => {
   if (newProjectOpen.value) return
-  if (openTabModalOpen.value) {
-    if (event.key !== 'Escape') return
-    if (!openTabModalComponent.value?.closeConfirmOnEscape()) openTabModalOpen.value = false
-    event.preventDefault()
-    return
-  }
-  if (!uiDemoPanelOpen.value && !directoryPendingRemoval.value) moveFocusWithArrow(event, projectCards(), 'grid')
+  if (openTabModalOpen.value) return closeModalOnEscape(event, openTabModalComponent.value, openTabModalOpen)
+  if (dirsModalOpen.value) return closeModalOnEscape(event, dirsModalComponent.value, dirsModalOpen)
+  if (!uiDemoPanelOpen.value) moveFocusWithArrow(event, projectCards(), 'grid')
   if (event.key !== 'Escape') return
-  if (directoryPendingRemoval.value) {
-    directoryPendingRemoval.value = null
-    event.preventDefault()
-    return
-  }
   if (uiDemoPanelOpen.value) {
     uiDemoPanelOpen.value = false
     event.preventDefault()
@@ -283,39 +282,6 @@ const startFirstScan = async () => {
   if (ok) onboardingSkipped.value = true
 }
 
-const removePendingDirectory = async () => {
-  const directory = directoryPendingRemoval.value
-  directoryPendingRemoval.value = null
-  if (directory) await store.removeScanDirectory(directory)
-}
-
-const ticketCountLabel = (projectPath: string) => {
-  const ticketCount = store.state.boards?.[projectPath]?.tickets.length ?? 0
-  return `${ticketCount} ${ticketCount === 1 ? 'ticket' : 'tickets'}`
-}
-
-const restoringPath = ref<string | null>(null)
-
-const focusDirs = () => (titlebarActionsCollapsed.value ? overflowMenu.value?.focus() : dirsButton.value?.focus())
-
-const focusAfterRestore = (rowIndex: number, wasRestored: boolean) => {
-  const focusWasTaken = document.activeElement !== document.body
-  if (focusWasTaken) return
-  const rows = [...document.querySelectorAll<HTMLElement>('.archived-row')]
-  const nearestRow = rows[Math.min(rowIndex, rows.length - 1)]
-  if (!nearestRow) return focusDirs()
-  const focusTarget = wasRestored ? nearestRow : nearestRow.querySelector('button')
-  focusTarget?.focus()
-}
-
-const restoreArchivedProject = async (projectPath: string, rowIndex: number) => {
-  restoringPath.value = projectPath
-  const wasRestored = await store.restoreProject(projectPath)
-  restoringPath.value = null
-  await nextTick()
-  focusAfterRestore(rowIndex, wasRestored)
-}
-
 const addAndScan = async (directory: string) => {
   const added = await store.addScanDirectory(directory)
   const addError = added ? null : store.error
@@ -328,18 +294,20 @@ const addScanDirectory = async () => {
   if (selected) await addAndScan(selected)
 }
 
-// Web build only: the server's macOS folder chooser can open behind the
-// browser, so a typed absolute path works too.
-const isWebBuild = import.meta.env.MODE === 'web'
-const typedScanDirectory = ref('')
-const typedScanDirectoryIsAbsolute = computed(() => typedScanDirectory.value.trim().startsWith('/'))
-
-const addTypedScanDirectory = async () => {
-  if (!typedScanDirectoryIsAbsolute.value) return
-  const directory = typedScanDirectory.value.trim()
-  typedScanDirectory.value = ''
-  await addAndScan(directory)
-}
+const addItems = computed<AddMenuItem[]>(() => [
+  {
+    label: 'Create Project',
+    title: 'Create a folder + git repo in a scan directory',
+    disabledReason: newProjectBlockedReason.value,
+    run: () => (newProjectOpen.value = true)
+  },
+  {
+    label: 'Add Project Path',
+    info: 'Pick a folder on your Mac. Phase999 scans it and lists every git project inside.',
+    disabledReason: store.scanning ? 'Scanning…' : null,
+    run: () => void addScanDirectory()
+  }
+])
 
 const rescan = () => {
   void store.scan()
@@ -490,17 +458,10 @@ const renderMarkdown = (markdown: string | null) => {
     <span class="titlebar-title">Phase999</span>
     <div class="titlebar-actions">
       <OfflineBadge />
+      <AddMenu name="Add" :items="addItems" />
       <Teleport :to="TITLEBAR_OVERFLOW_MENU" :disabled="!titlebarActionsCollapsed" defer>
         <OpenInPicker />
         <ThemePicker />
-        <button
-          class="secondary"
-          :disabled="Boolean(newProjectBlockedReason)"
-          :title="newProjectBlockedReason ?? 'Create a folder + git repo in a scan directory'"
-          @click="newProjectOpen = true"
-        >
-          + New project
-        </button>
         <button
           v-if="showsOpenTab"
           ref="openTabButton"
@@ -509,25 +470,22 @@ const renderMarkdown = (markdown: string | null) => {
           title="See and jump to running agent tabs in the projects shown"
           @click="openTabModalOpen = true"
         >
-          <span class="open-tab-glyph" aria-hidden="true">&gt;_</span> Open Tab
+          <span class="open-tab-glyph" aria-hidden="true">&gt;_</span> Active Sessions
         </button>
-        <button class="secondary" :disabled="store.scanning" @click="addScanDirectory">Add</button>
-        <button ref="dirsButton" class="secondary" @keydown="ignoreHeldKey" @click="showDirs = !showDirs">Dirs</button>
+        <button ref="dirsButton" class="secondary" @keydown="ignoreHeldKey" @click="dirsModalOpen = true">Dirs</button>
         <SupportButton />
       </Teleport>
-      <span v-if="store.scanning" class="scan-progress" :title="store.scanProgress?.currentPath">
-        <span>{{ scanProgressLabel }}</span>
-        <span v-if="store.scanProgress" class="scan-progress-path">{{ store.scanProgress.currentPath }}</span>
-      </span>
+      <ScanProgress v-if="store.scanning" />
       <button v-if="store.scanning" class="secondary" @click="store.cancelScan()">Cancel</button>
       <button
+        class="secondary"
         :disabled="store.scanning || store.state.scanDirectories.length === 0"
         title="A '.git' must be present in order for the project to appear."
         @click="rescan"
       >
         {{ store.scanning ? 'Scanning...' : 'Scan' }}
       </button>
-      <button class="secondary" title="Settings" @click="uiDemoPanelOpen = !uiDemoPanelOpen">⚙ Settings</button>
+      <button class="secondary titlebar-icon-button" title="Settings" aria-label="Settings" @click="uiDemoPanelOpen = !uiDemoPanelOpen">⚙</button>
       <TitlebarOverflow ref="overflowMenu" v-model:collapsed="titlebarActionsCollapsed" />
     </div>
   </header>
@@ -539,57 +497,6 @@ const renderMarkdown = (markdown: string | null) => {
   </UiSettingsPanel>
 
   <main class="app-shell">
-    <section v-if="showDirs" class="scan-paths">
-      <h2>Scan directories</h2>
-      <div v-if="store.state.scanDirectories.length" class="path-list">
-        <span v-for="directory in store.state.scanDirectories" :key="directory" class="path-row">
-          <button
-            type="button"
-            class="path-remove"
-            :title="`Remove ${directory}`"
-            :aria-label="`Remove ${directory}`"
-            @click="directoryPendingRemoval = directory"
-          >
-            ×
-          </button>
-          <code>{{ directory }}</code>
-        </span>
-      </div>
-      <p v-else>No scan directories selected.</p>
-      <form v-if="isWebBuild" class="path-add" @submit.prevent="addTypedScanDirectory">
-        <input v-model="typedScanDirectory" placeholder="/Users/you/Code" aria-label="Absolute folder path" />
-        <button type="submit" class="secondary" :disabled="store.scanning || !typedScanDirectoryIsAbsolute">Add path</button>
-      </form>
-      <section v-if="store.archivedProjects.length" class="archived-projects" aria-labelledby="archived-projects-heading">
-        <h2 id="archived-projects-heading">Archived projects</h2>
-        <p>From scan directories you deleted. Their tickets and notes are kept.</p>
-        <ul class="archived-list">
-          <li
-            v-for="(project, rowIndex) in store.archivedProjects"
-            :key="project.path"
-            class="archived-row"
-            tabindex="-1"
-          >
-            <button
-              type="button"
-              class="secondary"
-              :disabled="store.scanning"
-              :title="store.scanning ? 'Scanning…' : undefined"
-              :aria-label="`Restore ${project.name}`"
-              @keydown="ignoreHeldKey"
-              @click="restoreArchivedProject(project.path, rowIndex)"
-            >
-              {{ restoringPath === project.path ? 'Restoring…' : 'Restore' }}
-            </button>
-            <span class="archived-row-text">
-              <span class="archived-row-name">{{ project.name }}</span> <span class="archived-row-count">{{ ticketCountLabel(project.path) }}</span>
-              <code>{{ project.path }}</code>
-            </span>
-          </li>
-        </ul>
-      </section>
-    </section>
-
     <MessageBanners />
 
     <NewProjectModal v-if="newProjectOpen" @close="newProjectOpen = false" />
@@ -599,6 +506,13 @@ const renderMarkdown = (markdown: string | null) => {
       ref="openTabModalComponent"
       :projects="openTabProjects"
       @close="openTabModalOpen = false"
+    />
+
+    <ScanDirectoriesModal
+      v-if="dirsModalOpen"
+      ref="dirsModalComponent"
+      @add-directory="addAndScan"
+      @close="dirsModalOpen = false"
     />
 
     <section class="metrics">
@@ -843,27 +757,12 @@ const renderMarkdown = (markdown: string | null) => {
           <button class="secondary" @click="pickOnboardingPath">Browse</button>
         </div>
         <div class="modal-actions">
-          <span v-if="store.scanning" class="scan-progress" :title="store.scanProgress?.currentPath">
-            <span>{{ scanProgressLabel }}</span>
-            <span v-if="store.scanProgress" class="scan-progress-path">{{ store.scanProgress.currentPath }}</span>
-          </span>
+          <ScanProgress v-if="store.scanning" />
           <button v-if="store.scanning" class="secondary" @click="store.cancelScan()">Cancel</button>
           <button v-else class="secondary" @click="skipOnboarding">Skip</button>
           <button :disabled="!onboardingPath || store.scanning" @click="startFirstScan">
             {{ store.scanning ? 'Scanning...' : 'Scan Folder' }}
           </button>
-        </div>
-      </section>
-    </div>
-
-    <div v-if="directoryPendingRemoval" class="modal-backdrop" @click.self="directoryPendingRemoval = null">
-      <section class="modal">
-        <p class="eyebrow">Remove scan directory</p>
-        <h2>Would you like to delete this item?</h2>
-        <code>{{ directoryPendingRemoval }}</code>
-        <div class="modal-actions">
-          <button class="secondary" @click="directoryPendingRemoval = null">Cancel</button>
-          <button class="secondary danger" @click="removePendingDirectory">Delete</button>
         </div>
       </section>
     </div>

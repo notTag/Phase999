@@ -147,6 +147,7 @@ export const IPC_CHANNELS = [
   'agent:kill-ticket-run',
   'agent:stop-headless-run',
   'agent:sessions-alive',
+  'agent:orchestrator-alive',
   'agent:running-background',
   'app:started-at',
   'app:ticket-tracker',
@@ -346,6 +347,7 @@ export interface Phase999Bridge {
   killTicketAgentRun(path: string, sessionId: string, remote?: RemoteTarget): Promise<AgentSessionKill>
   stopHeadlessAgentRun(runId: string): Promise<AgentSessionKill>
   agentSessionsAlive(sessionIds: string[]): Promise<TabLiveness[]>
+  orchestratorAlive(title: string, agentId: string, isOnOtherMachine: boolean): Promise<TabLiveness>
   runningBackgroundAgents(path: string, agentId: string, remote?: RemoteTarget): Promise<string[]>
   onAgentRetry(callback: (notice: AgentRetryEvent) => void): () => void
   appStartedAt(): Promise<string>

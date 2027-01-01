@@ -49,7 +49,7 @@ const mountDashboard = async (stubs: Record<string, boolean> = {}) => {
 }
 type Dashboard = Awaited<ReturnType<typeof mountDashboard>>
 const openTabButton = (dashboard: Dashboard) =>
-  dashboard.findAll('button').find((button) => button.text().endsWith('Open Tab'))
+  dashboard.findAll('button').find((button) => button.text().endsWith('Active Sessions'))
 const openModal = async (dashboard: Dashboard) => {
   await openTabButton(dashboard)!.trigger('click')
   return dashboard.getComponent(DashboardOpenTabModal)
@@ -80,7 +80,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('Dashboard Open Tab', () => {
+describe('Dashboard Active Sessions', () => {
   it('passes the filtered projects in sort order, even with a card expanded', async () => {
     mounted = await mountDashboard()
     await mounted.findAll('.project-card')[1].trigger('click')
@@ -210,7 +210,8 @@ describe('Dashboard scan folders', () => {
   const addFolder = async () => {
     vi.spyOn(useProjectsStore(), 'pickDirectory').mockResolvedValue('/new')
     mounted = await mountDashboard()
-    await mounted.findAll('button').find((button) => button.text() === 'Add')!.trigger('click')
+    await mounted.get('button[aria-label="Add"]').trigger('click')
+    await mounted.findAll('button').find((button) => button.text() === 'Add Project Path')!.trigger('click')
     await flushPromises()
   }
 
@@ -273,7 +274,7 @@ describe('#358 Dashboard archived projects', () => {
 
   it('is left out when nothing is archived', async () => {
     await mountWithDirs()
-    expect(mounted.find('.scan-paths').exists()).toBe(true)
+    expect(mounted.find('.scan-directories-modal').exists()).toBe(true)
     expect(mounted.find('.archived-projects').exists()).toBe(false)
   })
 
@@ -296,7 +297,7 @@ describe('#358 Dashboard archived projects', () => {
     expect(restoreButton('old-web').attributes('title')).toBe('Scanning…')
   })
 
-  it('moves focus to the next row, then to Dirs when the list is gone', async () => {
+  it('moves focus to the next row, then to the × of the modal when the list is gone', async () => {
     const store = archive('old-api', 'old-web')
     vi.spyOn(store, 'restoreProject').mockImplementation(async (path) => {
       unarchive(path)
@@ -310,7 +311,7 @@ describe('#358 Dashboard archived projects', () => {
 
     await clickRestore('old-web')
     expect(mounted.find('.archived-projects').exists()).toBe(false)
-    expect(document.activeElement?.textContent).toBe('Dirs')
+    expect(document.activeElement).toBe(mounted.get('[aria-label="Close"]').element)
   })
 
   it('returns focus to the same Restore after a failure', async () => {
@@ -368,5 +369,123 @@ describe('#374 first-launch modal', () => {
     useProjectsStore().loaded = false
     mounted = await mountDashboard()
     expect(firstLaunchModal().exists()).toBe(false)
+  })
+})
+
+describe('#470 Dirs modal', () => {
+  const dirsButton = () => mounted.findAll('button').find((button) => button.text() === 'Dirs')!
+  const removeButton = (directory: string) => mounted.get<HTMLButtonElement>(`button[aria-label="Remove ${directory}"]`)
+  const dialogIsOpen = () => mounted.find('.scan-directories-modal').exists()
+  const confirmIsOpen = () => mounted.find('[role="alertdialog"]').exists()
+  const openDirs = async (...directories: string[]) => {
+    useProjectsStore().state.scanDirectories = directories
+    mounted = await mountDashboard()
+    await dirsButton().trigger('click')
+  }
+  const removeDirectories = () =>
+    vi.spyOn(useProjectsStore(), 'removeScanDirectory').mockImplementation(async (directory) => {
+      const { state } = useProjectsStore()
+      state.scanDirectories = state.scanDirectories.filter((entry) => entry !== directory)
+    })
+  const confirmRemoval = async (directory: string) => {
+    await removeButton(directory).trigger('click')
+    await mounted.get('[role="alertdialog"] .danger').trigger('click')
+    await flushPromises()
+  }
+
+  it('closes the confirmation, then the modal, then Settings on Escape', async () => {
+    await openDirs('/a', '/b')
+    uiDemoPanelOpen.value = true
+    await removeButton('/a').trigger('click')
+    expect(document.activeElement?.textContent).toBe('Cancel')
+    await pressKey('Escape')
+    expect([confirmIsOpen(), dialogIsOpen()]).toEqual([false, true])
+    expect(document.activeElement).toBe(removeButton('/a').element)
+    await pressKey('Escape')
+    expect([dialogIsOpen(), uiDemoPanelOpen.value]).toEqual([false, true])
+    expect(document.activeElement).toBe(dirsButton().element)
+    await pressKey('Escape')
+    expect(uiDemoPanelOpen.value).toBe(false)
+  })
+
+  it('removes only the confirmed directory and moves focus to the next one, then to the modal ×', async () => {
+    const removeScanDirectory = removeDirectories()
+    await openDirs('/a', '/b')
+    await confirmRemoval('/a')
+    expect(removeScanDirectory.mock.calls).toEqual([['/a']])
+    expect(document.activeElement).toBe(removeButton('/b').element)
+    await confirmRemoval('/b')
+    expect(mounted.text()).toContain('No scan directories selected.')
+    expect(document.activeElement).toBe(mounted.get('[aria-label="Close"]').element)
+  })
+
+  it('closes on a click outside and leaves the cards alone on arrow keys', async () => {
+    await openDirs('/a')
+    const focusedBefore = document.activeElement
+    await pressKey('ArrowDown')
+    expect(document.activeElement).toBe(focusedBefore)
+    await mounted.get('.scan-directories-modal').trigger('pointerdown')
+    await mounted.get('.scan-directories-modal').trigger('click')
+    expect(dialogIsOpen()).toBe(false)
+  })
+
+  it('shows the progress of a scan and cancels it', async () => {
+    const store = useProjectsStore()
+    const cancelScan = vi.spyOn(store, 'cancelScan').mockResolvedValue(undefined as never)
+    await openDirs('/a')
+    expect(mounted.find('.scan-directories-progress').exists()).toBe(false)
+    store.scanning = true
+    store.scanProgress = { directoriesSeen: 1, currentPath: '/a/app' } as never
+    await flushPromises()
+    const progress = mounted.get('.scan-directories-progress')
+    expect(progress.text()).toContain('Scanned 1 folder')
+    await progress.get('button').trigger('click')
+    expect(cancelScan).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves focus alone when a restore ends after the modal closed', async () => {
+    const store = useProjectsStore()
+    store.state.snapshot.projects = [...projects, projectNamed('old-web', { archived: true })]
+    let finishRestore = (_restored: boolean) => {}
+    vi.spyOn(store, 'restoreProject').mockReturnValue(new Promise((resolve) => (finishRestore = resolve)))
+    await openDirs('/a')
+    await mounted.get('button[aria-label="Restore old-web"]').trigger('click')
+    await pressKey('Escape')
+    finishRestore(true)
+    await flushPromises()
+    expect(document.activeElement).toBe(dirsButton().element)
+  })
+})
+
+describe('#470 Dashboard + menu', () => {
+  const openAddMenu = async () => {
+    mounted = await mountDashboard()
+    await mounted.get('button[aria-label="Add"]').trigger('click')
+    await flushPromises()
+  }
+  const reasons = () => mounted.findAll('.add-menu-reason').map((reason) => reason.text())
+
+  it.each([
+    ['with no scan directory', [], false, ['Add a scan directory first']],
+    ['while scanning', ['/code'], true, ['Scanning…', 'Scanning…']],
+    ['otherwise', ['/code'], false, []]
+  ])('shows why items are disabled %s', async (_when, scanDirectories, scanning, expectedReasons) => {
+    const store = useProjectsStore()
+    store.state.scanDirectories = scanDirectories
+    store.scanning = scanning
+    await openAddMenu()
+    expect(reasons()).toEqual(expectedReasons)
+    expect(mounted.findAll('[data-menu-item][disabled]')).toHaveLength(expectedReasons.length)
+  })
+
+  it('closes only the menu on Escape while an expanded card and Settings stay open', async () => {
+    await openAddMenu()
+    await mounted.findAll('.project-card')[0].trigger('click')
+    uiDemoPanelOpen.value = true
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(mounted.find('.add-menu-popover').exists()).toBe(false)
+    expect(mounted.find('.project-card.expanded').exists()).toBe(true)
+    expect(uiDemoPanelOpen.value).toBe(true)
   })
 })

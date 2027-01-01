@@ -1524,6 +1524,10 @@ export const useProjectsStore = defineStore('projects', {
       }
     },
 
+    withClaimedLane(projectPath: string, laneId: string, launch: () => Promise<boolean>): Promise<boolean> {
+      return agentRuns.withClaimedLane(this, projectPath, laneId, launch)
+    },
+
     autoRunLane(
       path: string,
       laneId: string,
