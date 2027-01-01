@@ -282,3 +282,25 @@ describe('BoardFilters swim lane popover', () => {
     wrapper.unmount()
   })
 })
+
+describe('View switch (#463)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.spyOn(useModelsStore(), 'loadOnce').mockResolvedValue(undefined)
+  })
+
+  it.each([
+    ['graph', 'Graph view'],
+    ['lanes', 'Swimlane view'],
+    ['queue', 'Launch queue']
+  ] as const)('presses only the button of the %s view and switches to it', async (boardView, label) => {
+    const wrapper = mountFilters({})
+    await wrapper.setProps({ boardView })
+    const buttons = wrapper.findAll('.board-view-switch button')
+    expect(buttons.map((button) => button.attributes('aria-label'))).toEqual(['Graph view', 'Swimlane view', 'Launch queue'])
+    const pressed = buttons.filter((button) => button.attributes('aria-pressed') === 'true')
+    expect(pressed.map((button) => button.attributes('title'))).toEqual([label])
+    await pressed[0].trigger('click')
+    expect(wrapper.emitted('switchView')).toEqual([[boardView]])
+  })
+})

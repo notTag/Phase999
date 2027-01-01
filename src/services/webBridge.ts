@@ -204,6 +204,7 @@ export const webBridge = {
       reconnectListeners.delete(callback)
     }
   },
+  listStartQueue: () => invoke('start-queue:list'),
   onStartQueueEvent: (callback) => subscribe('start-queue', (event) => callback(event as StartQueueEvent)),
   laneScriptRefusal: (projectPath, laneId, sections) => invoke('lane:script-refusal', { projectPath, laneId, sections }),
   runLaneScript: (projectPath, request) => invoke('script:run', { projectPath, ...request }),

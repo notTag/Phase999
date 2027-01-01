@@ -1877,6 +1877,20 @@ describe('start queue handlers (#403)', () => {
     for (const ticketId of ['t2', 't3', 't5']) await handlers['start-queue:report']({ ...entry(ticketId), outcome: 'ended' }, caller)
   })
 
+  it('lists the queue without session ids (#463)', async () => {
+    const { repository, handlers } = await setUp([reviewLane], { agentStartLimit: () => 1 })
+    const caller = { repository, onStartQueueEvent: () => undefined, onPageGone: () => () => undefined } as unknown as CallContext
+    await handlers['start-queue:join']({ entries: [entry('t1'), entry('t2')] }, caller)
+    expect(await handlers['start-queue:list'](undefined, caller)).toEqual({
+      limit: 1,
+      starts: [
+        { id: 1, ticketId: 't1', laneId: 'review', isStarting: true },
+        { id: 2, ticketId: 't2', laneId: 'review', isStarting: false }
+      ]
+    })
+    for (const ticketId of ['t1', 't2']) await handlers['start-queue:report']({ ...entry(ticketId), outcome: 'ended' }, caller)
+  })
+
   it('starts waiting tickets when the saved limit is raised (#435)', async () => {
     let savedLimit = 1
     let announceChange: () => void = () => undefined
