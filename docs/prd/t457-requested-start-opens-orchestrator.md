@@ -107,14 +107,14 @@ The texts stay as they are:
 - The memory of just opened tabs is lost when the app restarts
 
 ## Acceptance criteria
-- [ ] In each of the four terminals, a requested start with no orchestrator open opens exactly one
-- [ ] In each of the four terminals, a requested start with the orchestrator open opens none and hands the ticket over, also when its tab was retitled
-- [ ] An orchestrator for the same lane name on another board doesn't count as open
-- [ ] Two requests in quick succession open one orchestrator
-- [ ] An agent without a session name, an orchestrator on another machine and an unreadable process list never read as "none open" because of the process check
-- [ ] Tests cover the process match, and a real `ps` run with `LC_ALL=C` in the app's environment that still prints `·`
-- [ ] Ordinary Auto Run and Full auto moves behave as before
-- [ ] `feature-map.md` describes the new check
+- [x] In each of the four terminals, a requested start with no orchestrator open opens exactly one
+- [x] In each of the four terminals, a requested start with the orchestrator open opens none and hands the ticket over, also when its tab was retitled
+- [x] An orchestrator for the same lane name on another board doesn't count as open
+- [x] Two requests in quick succession open one orchestrator
+- [x] An agent without a session name, an orchestrator on another machine and an unreadable process list never read as "none open" because of the process check
+- [x] Tests cover the process match, and a real `ps` run with `LC_ALL=C` in the app's environment that still prints `·`
+- [x] Ordinary Auto Run and Full auto moves behave as before
+- [x] `feature-map.md` describes the new check
 
 ## Out of scope
 - One tab-matching rule per terminal: #387
@@ -127,6 +127,10 @@ The texts stay as they are:
 - Agents without a session name keep today's behavior and notice, as the ticket's default says
 - No question for the user: the ticket states the wanted behavior, and the rest follows from it or from the code
 - The ticket says the process list shows each orchestrator's full title. This lane didn't check that again, so confirm it in the live check
+- In Development: the full title showed in the process list for test orchestrators opened in all four terminals. The user's own running orchestrators were not read again
+- In Development: orchestrator tabs are remembered apart from script tabs, so a lane switched between a script and an agent can't mix up the two
+- In Development: a process line with any agent's own first name flag decides for itself. So a ticket agent that quotes the command reads as "none", also when another agent uses the same flag
+- In Development: a Terminal tab left open after its orchestrator ended still counts as open, because the title check answers first. That is as before
 
 ## Open questions
 None.

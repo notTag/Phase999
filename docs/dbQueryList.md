@@ -13295,3 +13295,14 @@ UPDATE tickets SET move_to_lane_id = 'in-development', updated_at = '<now>' WHER
 UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
 SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
 ```
+
+## 2027-01-01 — Ticket #457 · In Development (session d6de5467)
+Live database. `<repo>` is the main checkout path, `<ticket>` is `484ae3b4-2a30-4b82-8844-40cf93266112`. The live check used a temporary database.
+```sql
+SELECT lane_id, move_to_lane_id, updated_at FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
