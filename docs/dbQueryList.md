@@ -13276,3 +13276,14 @@ SELECT lane_id, story_points, typeof(story_points), typeof(description), length(
 UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0'; SELECT changes();
 SELECT lane_id FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #437 · Product Requirements Document (session 7739389a)
+Live database, same `<repo>` and `<ticket>` as above.
+```sql
+SELECT lane_id, move_to_lane_id, branch_name, worktree_path, length(description) FROM tickets WHERE id = '<ticket>'; SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/t437-prd.md') AS TEXT), move_to_lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' AND description NOT LIKE '%## PRD%'; SELECT changes();
+SELECT lane_id, move_to_lane_id, typeof(description), length(description), substr(description, -300) FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
+UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
+```
