@@ -13279,3 +13279,12 @@ UPDATE tickets SET description = replace(replace(description, '<old criterion 3 
 SELECT changes(), instr(description, '<new text>') > 0, instr(description, '<old text>'), lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+After #472 added the automatic clone of a locked workflow, same `<repo>` and `<ticket>`:
+```sql
+SELECT lane_id, description FROM tickets WHERE project_path = '<repo>' AND number = 472;
+SELECT description FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = replace(description, '<old text>', '<new text>'), updated_at = strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now') WHERE id = '<ticket>' AND lane_id = 'idea'; -- four nested replaces: criteria 3, 10 and 11, the clone decision, the #472 section
+SELECT changes(), instr(description, '<new text>') > 0, lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
