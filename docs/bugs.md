@@ -33,6 +33,14 @@
 - A prompt asks for something the app or the agent's settings don't allow (#451 review: an hour of waiting in a run the app ends after 30 minutes, a look at every check for an orchestrator that never polls, a wait that ended with the process Resume replaces). Mitigation: build the sentence from the same constant or setting the app uses, as `HEADLESS_RUN_LIMIT_MINUTES` does, and test each combination. No ticket needed: the known cases are fixed.
 - Branches append to the end of the same log, and a merge folds their identical last lines into one, so an entry loses its last query and closing code fence (#448 review; 13 older blocks in `docs/dbQueryList.md` were never closed either). Mitigation: after merging `main`, check the end of the entry before yours. #424 lets the query log move out of the repo, which ends these merges. No new ticket needed.
 
+## #349 — Theme tokens had no contrast check across themes (2026-12-31)
+
+- A state color could be invisible in some themes and ship, because colors were checked in one theme (#322 → #327: row hover at contrast 1.00 in Theme+ and Gruvbox). Fix: a test measures row hover, hover, selection and text on accent in every theme of the package, and fails on a new or worse failure.
+- Row hover in Dark High Contrast was 1.31, just under the 1.32 floor. Fix: dark `--color-row-hover` goes from 13% to 14%.
+- Review finding: the test first left out `--color-surface-overlay`, the background of Settings and the menus, where hover is at 1.00 in Gruvbox and Theme+. Fix: hover, row hover and selection are measured there too.
+- Not fixed here: #464, the 23 theme and token pairs that were already below their floor. The test lists them.
+- Tests: `src/styles/themeContrast.test.ts`
+
 ## #343 — test-app options review findings (2026-12-31, never released)
 
 - The docs said `--no-agents` stops anything from starting an agent, but the Lead orchestrator and Resume don't look at a lane's runner, so both still open a real agent when used by hand. Fix: the docs name them.
