@@ -63,7 +63,7 @@ export const sessionLiveness = async (host: ProcessHost, wordRunsBySession: stri
   })
 }
 
-type NamedAgent = Pick<Agent, 'command' | 'sessionNameArgs'>
+type NamedAgent = Pick<Agent, 'command' | 'sessionNameArgs' | 'sessionArgs' | 'resumeArgs'>
 
 const wordsOf = (text: string) => text.trim().split(/\s+/)
 
@@ -78,15 +78,18 @@ const fileNameOf = (word: string) => path.posix.basename(word)
 
 const programNameOf = ({ command }: NamedAgent) => fileNameOf(wordsOf(command)[0])
 
-const startsSessionNamed = (argumentWords: string[], titleWords: string[], { sessionNameArgs }: NamedAgent): boolean => {
-  if (!sessionNameArgs?.length) return false
-  const titleFlagStart = firstRunStart(argumentWords, [...sessionNameArgs, ...titleWords])
-  if (titleFlagStart === -1) return false
-  const firstNameFlagStart = firstRunStart(argumentWords, sessionNameArgs)
-  return isOptionList(argumentWords.slice(firstNameFlagStart, titleFlagStart))
-}
-
 type NameClaim = 'own' | 'quoted' | 'none'
+
+const argumentsClaimOf = (argumentWords: string[], titleWords: string[], agent: NamedAgent): NameClaim => {
+  const { sessionNameArgs, sessionArgs = [], resumeArgs = [] } = agent
+  if (!sessionNameArgs?.length) return 'none'
+  const titleFlagStart = firstRunStart(argumentWords, [...sessionNameArgs, ...titleWords])
+  if (titleFlagStart === -1) return 'none'
+  const wordsBeforeName = argumentWords.slice(0, titleFlagStart)
+  const ticketAgentFlags = [sessionArgs[0], resumeArgs[0]]
+  if (wordsBeforeName.some((word) => ticketAgentFlags.includes(word))) return 'none'
+  return isOptionList(wordsBeforeName) ? 'own' : 'quoted'
+}
 
 const nameClaimOf = (processLine: string, title: string, agents: NamedAgent[]): NameClaim => {
   const [, ...processWords] = wordsOf(processLine)
@@ -106,7 +109,8 @@ const nameClaimOf = (processLine: string, title: string, agents: NamedAgent[]): 
   const programName = fileNameOf(commandWords[programIndex])
   const argumentWords = commandWords.slice(programIndex + 1)
   const programAgents = agents.filter((agent) => programNameOf(agent) === programName)
-  return programAgents.some((agent) => startsSessionNamed(argumentWords, titleWords, agent)) ? 'own' : 'none'
+  const claims = programAgents.map((agent) => argumentsClaimOf(argumentWords, titleWords, agent))
+  return claims.find((claim) => claim === 'own') ?? claims.find((claim) => claim === 'quoted') ?? 'none'
 }
 
 const INVISIBLE_CHARACTER_PS_ESCAPES = /\p{Cf}/u

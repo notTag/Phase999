@@ -486,11 +486,14 @@ interface OrchestratorPlace {
   isOnOtherMachine: boolean
 }
 
-const headlessOrchestratorLiveness = (path: string, run: HeadlessOrchestratorRun | undefined): Promise<TabLiveness> =>
-  isOrchestratorAlive(path, run).then(
-    (isAlive) => (isAlive ? 'alive' : 'gone'),
-    () => 'unknown'
-  )
+const headlessOrchestratorLiveness = async (path: string, run: HeadlessOrchestratorRun | undefined): Promise<TabLiveness> => {
+  if (!run || isScriptRun(run)) return 'gone'
+  try {
+    return (await isOrchestratorAlive(path, run)) ? 'alive' : 'gone'
+  } catch {
+    return 'unknown'
+  }
+}
 
 const sessionOrchestratorLiveness = async (
   terminalId: string,

@@ -457,6 +457,19 @@ describe('#457 the orchestrator of a requested start', () => {
     expect(store.notice).toContain(note)
   })
 
+  it('does not take a headless script for the orchestrator', async () => {
+    api.terminalTabsAlive.mockResolvedValue(['unknown'])
+    api.orchestratorAlive.mockResolvedValue('gone')
+    api.scriptOutcomes.mockResolvedValue(['running'])
+    const startedAt = new Date().toISOString()
+    const scriptRun = { agentId: '', sessionName: 'script', startedAt, at: startedAt, status: 'running' as const, output: '', runner: 'script' as const, runId: '9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f' }
+    const store = useProjectsStore()
+    const boardPreferences = { [PROJECT_PATH]: { ...store.boardPreferences(PROJECT_PATH), headlessOrchestrators: { dev: scriptRun } } }
+    store.state = { ...stateWith([ticket(1)]), boardPreferences }
+    await refreshTo({ ...stateWith([requested(1)]), boardPreferences })
+    expect(orchestratorLaunches()).toHaveLength(1)
+  })
+
   it('leaves a Full auto move to the title check', async () => {
     api.terminalTabsAlive.mockResolvedValue(['unknown'])
     const store = useProjectsStore()

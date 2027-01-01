@@ -161,7 +161,7 @@ describe('sessionLiveness (#378)', () => {
 
 describe('orchestratorLiveness (#457)', () => {
   const TITLE = 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · my app#00f76c'
-  const CLAUDE = { command: 'claude', sessionNameArgs: ['--name'] }
+  const CLAUDE = { command: 'claude', sessionNameArgs: ['--name'], sessionArgs: ['--session-id', '{sessionId}'], resumeArgs: ['--resume', '{sessionId}'] }
   const CODEX = { command: 'codex' }
   const box: SshMachine = { label: 'box', sshArgs: ['box'] }
 
@@ -189,7 +189,8 @@ describe('orchestratorLiveness (#457)', () => {
     ["another board's orchestrator", `claude --name ${TITLE.replace('#00f76c', '#123abc')} go`],
     ['a title that only starts the same', `claude --name ${TITLE}9 go`],
     ['a ticket agent told its orchestrator', `claude --name 7-Dev Your orchestrator is ${TITLE}.`],
-    ['a ticket agent quoting the command', `claude --name 7-Dev Run claude --name ${TITLE} now`],
+    ['a ticket agent quoting the command', `claude --name 7-Dev --session-id ${SESSION} Run claude --name ${TITLE} now`],
+    ['a resumed ticket agent quoting the command', `claude --resume ${SESSION} Run claude --name ${TITLE} now`],
     ['a wrapped ticket agent quoting the command', `claude --name app --name 7-Dev --session-id ${SESSION} Run claude --name ${TITLE} now`],
     ['an agent without session names quoting the command', `node /opt/bin/codex -m gpt Run claude --name ${TITLE} now`],
     ['the shell that launches it', `zsh -c claude --name '${TITLE}' go`]
@@ -200,6 +201,10 @@ describe('orchestratorLiveness (#457)', () => {
   it('cannot tell when another program carries the name', () => {
     expect(livenessOf([`pgrep -f -- --name ${TITLE}`])).toBe('unknown')
     expect(livenessOf([`pgrep -f -- --name ${TITLE}`, `claude --name ${TITLE}`])).toBe('alive')
+  })
+
+  it('cannot tell when a wrapper adds a name with spaces first', () => {
+    expect(livenessOf([`claude --name my app --model haiku --name ${TITLE} go`])).toBe('unknown')
   })
 
   it('finds an orchestrator of the agent the lane used before', () => {
@@ -231,7 +236,7 @@ describe('orchestratorLiveness (#457)', () => {
   })
 
   it('ignores the ssh tab of a ticket agent told its orchestrator', () => {
-    const sshTab = sshTabCommand(box, '/srv/repo', `claude --name '7-Dev' ${shellQuote(`claude --name ${TITLE}`)}`)
+    const sshTab = sshTabCommand(box, '/srv/repo', `claude --name '7-Dev' --session-id ${SESSION} ${shellQuote(`claude --name ${TITLE}`)}`)
     expect(livenessOf([sshTab], { showsName: false })).toBe('unknown')
   })
 

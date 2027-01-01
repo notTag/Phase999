@@ -47,7 +47,7 @@ The process list is read once. The search is for the agent's `sessionNameArgs` d
 | The list can't be read or is empty | `unknown` |
 | No match otherwise | `gone` |
 
-- **Agent's own process:** the first word with the file name of any agent's command decides which agent a process is, so `/opt/bin/claude` and `node /opt/bin/claude` count, and a Codex agent whose prompt quotes `claude --name <title>` doesn't. In an `ssh` command the search starts after `cd <folder> &&`. The first name flag in the line has to be the match, or only options with at most one value word each may stand between it and the match. A shell wrapper that puts its own `--name <folder>` in front is then still found, and a ticket agent that quotes an orchestrator's command in its prompt doesn't count
+- **Agent's own process:** the first word with the file name of any agent's command decides which agent a process is, so `/opt/bin/claude` and `node /opt/bin/claude` count, and a Codex agent whose prompt quotes `claude --name <title>` doesn't. In an `ssh` command the search starts after `cd <folder> &&`. Only options with at most one value word each may stand before the match, so a shell wrapper that puts its own `--name <folder>` in front is still found. Other words there mean `unknown`, unless a session id or resume flag comes first: a ticket agent that quotes an orchestrator's command in its prompt doesn't count
 - **Whole words:** compare word by word, as `sessionPids` does. The title ends at a word boundary, so another board's `electron-app#123abc` never matches. Split the title on whitespace the same way as the process line
 - **All agents:** look for the name words of every agent that has them, not only the lane's current one. An orchestrator started before the lane switched agent is then still found
 - The app's own launch shell quotes the title, so its words differ and it isn't a match
@@ -106,7 +106,7 @@ The texts stay as they are:
 
 ## Known limits
 - An orchestrator the user resumed by hand (`claude --resume …`) has no name in its process. If its tab title isn't listed either, a second one opens
-- A shell wrapper that adds a name with spaces in front (a folder called `my app`) hides the orchestrator's own name from the process check
+- A shell wrapper that adds a name with spaces in front (a folder called `my app`) makes the check answer `unknown`, so none opens and the notice says so
 - Renaming a lane changes the title, so an orchestrator opened under the old name isn't found. The title check has the same limit today
 - An orchestrator tab closed within 30 seconds of opening still counts as open for the rest of that time
 - The memory of opened tabs is lost when the app restarts. An orchestrator opened with Codex from the Auto Run dialog can then be doubled if the lane is set to Claude Code
