@@ -34,13 +34,25 @@ Kill agent needs a session id, and only agents that can resume get one. A headle
 | Started before the app last opened | Not asked: the window answers `failed` | Still running, until the existing run check marks it `interrupted` |
 
 ### Text
-Design may adjust the wording, not the meaning.
-- Confirmation, no session id: "Stops this ticket's agent and everything it started. Lane orchestrators and other tickets' agents keep running. The run is saved as interrupted; Run starts it over."
-- Saved output, no session id: "Killed from Phase999. Run starts over."
-- Saved output when such a run is interrupted: "The agent ended before the run finished. Run starts over."
-- Remote: "Couldn't kill the agent on #N: Phase999 can't end a <agent> run on <machine> yet. The run is still marked running." (`killFailureNotice` adds the start and end)
+Final wording, set by Design.
+- Confirmation, no session id: "Stops this ticket's agent and everything it started. Lane orchestrators and other tickets' agents keep running. The run is saved as interrupted; Run starts it again."
+- Saved output, no session id: "Killed from Phase999. Run starts it again."
+- Saved output when such a run is interrupted: "The agent ended before the run finished. Run starts it again."
+- Remote: "Couldn't kill the agent on #N: Phase999 can't end <agent> runs on <machine> yet. The run is still marked running." (`killFailureNotice` adds the start and end)
 - Started before the app last opened: reason "it started before Phase999 was last opened, so its process is no longer tracked"
 - Text for runs with a session id, and for scripts, doesn't change
+
+## Design
+Mock: `Design/t359-kill-headless-runs.html`, 6 frames on the app's real CSS. Attached to the ticket as "Design 1". Stitch timed out with no screen.
+
+- No new CSS, component or icon. Button, menu entry, confirmation and toasts are the existing ones
+- **Ticket modal:** ■ Kill agent, then "Agent running · headless" with the green dot. While killing: "Killing…" disabled, "Stopping agent…" with the amber dot
+- **Right-click menu:** "Kill agent" last, "Killing agent…" disabled while it runs
+- **After the kill:** the output box says "Killed from Phase999. Run starts it again." No ⏯ Resume in the footer
+- **Confirmation:** the same dialog with the new effect line. Focus stays on Cancel
+- **Errors:** the existing red toast, which stays until dismissed. Kill agent is available again behind it
+- **Remote runs:** the button looks the same as for local runs. The error explains it after confirming
+- Rendered in Solarized Light, the confirmation in Solarized Dark too. Not checked: the running app, other themes
 
 ## Requirements
 - R1: `runTicketAgent` in `src/stores/agentRuns.ts` sets `runId` only when the run has no session id. This one place covers Run, direct Auto Run and the headless start queue. `runner` stays unset, so `isScriptRun` stays false
@@ -129,6 +141,12 @@ Design may adjust the wording, not the meaning.
 - A separate channel instead of a second id on `agent:kill-ticket-run`: that one searches by session id and stays untouched
 - No run id on runs with a session id: Claude Code runs must work as they do now
 - Interrupted output is corrected along with killed output: both wrongly offer Resume, and they share one helper
+
+By the Design agent, 2026-12-31:
+- "Run starts it again" instead of "starts over": scripts and runs killed before they start already say that, and "starts over" only makes sense next to Resume
+- "can't end <agent> runs" instead of "a <agent> run": "a opencode run" would be wrong
+- No change to `Design/DESIGN.md`: nothing in the design system changes
+- The dialog's muted text stays as it is: every confirmation shares it
 
 ## Open questions
 None
