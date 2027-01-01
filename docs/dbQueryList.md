@@ -13246,3 +13246,17 @@ SELECT lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
 Test app started with `bun run test-app --ticket 311 --no-agents`, which backs up the live database and reads the ticket's space. No other queries on the copy.
+
+## 2027-01-01 — Ticket #437 · Idea (session f77a3de6)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `bebc763d-8f55-449e-a5d9-457db56f5192`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND (number IN (392,403,349,350) OR title LIKE '%refus%' OR title LIKE '%busy%' OR description LIKE '%#437%');
+SELECT description, checklist_json FROM tickets WHERE project_path = '<repo>' AND number = 350;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/t437-idea.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND description NOT LIKE '%## Details added in the Idea lane%'; SELECT changes();
+SELECT lane_id, move_to_lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
+```
