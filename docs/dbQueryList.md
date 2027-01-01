@@ -13281,3 +13281,26 @@ SELECT description FROM tickets WHERE id = '<ticket>';
 UPDATE tickets SET description = CAST(readfile('<scratchpad>/t472-description.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes(); PRAGMA integrity_check;
 UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes(); SELECT lane_id FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
 ```
+
+## #472 Ticket Points (2027-01-01)
+```sql
+SELECT lane_id, story_points, length(description), updated_at FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT number, story_points, lane_id, title, substr(description, …) FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL ORDER BY number DESC LIMIT 12;
+SELECT number, story_points, substr(description, instr(description, '## Estimate')) FROM tickets WHERE project_path = '<repo>' AND (number IN (463, 377, 458) OR story_points >= 3) ORDER BY number DESC LIMIT 8;
+SELECT number, story_points, lane_id, title, waits_for_json, full_auto, created_at FROM tickets WHERE project_path = '<repo>' AND (number >= 466 OR description LIKE '%plit from%' OR title LIKE '%clone%' OR title LIKE '%locked%') ORDER BY number DESC LIMIT 25;
+SELECT number, waits_for_json, hold_lane_id, substr(description, 1, 900), labels_json FROM tickets WHERE project_path = '<repo>' AND number IN (436, 441, 442, 450);
+SELECT number, waits_for_json, hold_lane_id FROM tickets WHERE waits_for_json IS NOT NULL LIMIT 5;
+SELECT sql FROM sqlite_master WHERE name = 'tickets';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id = '<ticket>';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, full_auto, waits_for_json, hold_lane_id) SELECT '<uuid>', '<repo>', 'idea', MAX(number) + 1, '<title>', CAST(readfile('<scratchpad>/<child>.md') AS TEXT), '<now>', '<now>', 1, <waits>, <hold lane> FROM tickets WHERE project_path = '<repo>' RETURNING number; -- twice: #474, and #475 waiting for [472,474] at in-development
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t472-new.md') AS TEXT), story_points = 2, updated_at = '<now>' WHERE id = '<ticket>' AND description = <the text read before> AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, story_points, typeof(description), length(description);
+PRAGMA integrity_check;
+SELECT number, lane_id, full_auto, waits_for_json, hold_lane_id, title, instr(description, '@LINKS@') FROM tickets WHERE project_path = '<repo>' AND number IN (474, 475);
+SELECT * FROM swim_lanes WHERE project_path = '<repo>' AND id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT move_rules, next_lane_rules_json, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
