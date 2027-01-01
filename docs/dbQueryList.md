@@ -13185,3 +13185,21 @@ UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at 
 SELECT lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #470 · Ticket Points (session f3ee1dd4)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `adfcf0f8-6ed0-4873-a532-52f42139872e`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT * FROM swim_lanes WHERE id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT number, story_points, lane_id, title, substr(description, instr(lower(description), 'token') - 200, 400) FROM tickets WHERE project_path = '<repo>' AND instr(lower(description), 'estimate') > 0 ORDER BY number DESC LIMIT 8;
+SELECT number, substr(description, instr(description, '## Estimate'), 1600) FROM tickets WHERE project_path = '<repo>' AND number IN (463, 465, 466);
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t470-description.md') AS TEXT), story_points = 2, updated_at = '<now>' WHERE id = '<ticket>' AND updated_at = '2027-01-01T19:34:00.000Z'; SELECT changes();
+SELECT typeof(description), length(description), story_points, lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
