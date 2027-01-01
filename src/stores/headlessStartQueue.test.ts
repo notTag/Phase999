@@ -95,9 +95,9 @@ const autoRunHeadless = async (store: Store, options: HeadlessOptions = {}) => {
     }
     return { ...entry, rebuiltFor, machine: index === 0 ? machine : undefined }
   })
-  const launch = store.autoRunLaneHeadless(
+  const launch = store.withClaimedLane(PROJECT_PATH, 'dev', () => store.autoRunLaneHeadless(
     PROJECT_PATH, 'dev', agentId, 'opus', entries, useWorktrees, orchestrator, undefined, scripts, waitsForTurns
-  )
+  ))
   await settle()
   return launch
 }
@@ -258,6 +258,9 @@ describe('headless Auto Run in the start queue (#436)', () => {
     const store = openStore(4)
     await autoRunHeadless(store)
     await store.leaveStartQueue(ticketOf(store, 4))
+    expect(ticketOf(store, 4).startRefusal).toEqual({
+      id: expect.stringMatching(/./), laneId: 'dev', reason: 'The user took #4 out of the start queue.'
+    })
     runOf(store, 1).finish({ succeeded: true, output: 'done' })
     await settle()
     expect(api.runTicketAgent).toHaveBeenCalledTimes(3)
@@ -389,6 +392,15 @@ describe('headless ticket scripts in the start queue (#436)', () => {
     await settle()
     expect(startedNumbers(store)).toEqual([1, 2, 3, 4, 5])
     expect(ticketOf(store, 2).agentRun).toMatchObject({ status: 'succeeded', cwd: `${PROJECT_PATH}/.worktrees/t2` })
+  })
+
+  it("save no start refusal when taken out with Don't start (#458)", async () => {
+    const store = openStore(4)
+    await autoRunHeadless(store, { scripts: SCRIPTS })
+    await store.leaveStartQueue(ticketOf(store, 4))
+    await settle()
+    expect(waitingNumbers(store)).toEqual([])
+    expect(api.saveStartRefusal).not.toHaveBeenCalled()
   })
 
   it('name a script that never started in the banner', async () => {

@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import AddMenu, { type AddMenuItem } from '@/components/AddMenu.vue'
 import OfflineBadge from '@/components/OfflineBadge.vue'
 import OpenInPicker from '@/components/OpenInPicker.vue'
 import SupportButton from '@/components/SupportButton.vue'
 import TitlebarOverflow, { TITLEBAR_OVERFLOW_MENU } from '@/components/TitlebarOverflow.vue'
-import { lockedControl } from '@/components/lockedAttributes'
-import WorkflowPicker from '@/components/WorkflowPicker.vue'
 import { phase999Api } from '@/services/phase999Api'
 import { useBoardContext } from './boardContext'
 
@@ -24,6 +23,10 @@ const focusOpenTab = () => (actionsCollapsed.value ? overflowMenu.value?.focus()
 const questionsButton = ref<HTMLButtonElement | null>(null)
 const focusQuestions = () => questionsButton.value?.focus()
 const questionsLabel = computed(() => (props.openQuestionCount > 0 ? `Questions, ${props.openQuestionCount} open` : 'Questions'))
+const createItems = computed<AddMenuItem[]>(() => [
+  { label: 'Create Ticket', title: 'What you want to build', run: () => emit('newTicket') },
+  { label: 'Create Lane', disabledReason: activeWorkflowLockedReason.value, run: () => emit('newLane') }
+])
 defineExpose({ focusOpenTab, focusQuestions })
 </script>
 
@@ -49,14 +52,7 @@ defineExpose({ focusOpenTab, focusQuestions })
     </div>
     <div class="titlebar-actions">
       <OfflineBadge />
-      <WorkflowPicker :project-path="projectPath" />
-      <button
-        class="secondary"
-        title="What you want to build"
-        @click="emit('newTicket')"
-      >
-        + Ticket
-      </button>
+      <AddMenu name="Create" :items="createItems" />
       <button
         ref="questionsButton"
         class="secondary questions-button"
@@ -74,7 +70,7 @@ defineExpose({ focusOpenTab, focusQuestions })
           title="See and jump to this project's running agent tabs"
           @click="emit('openTab')"
         >
-          <span class="open-tab-glyph" aria-hidden="true">&gt;_</span> Open Tab
+          <span class="open-tab-glyph" aria-hidden="true">&gt;_</span> Active Sessions
         </button>
         <button
           class="secondary"
@@ -88,10 +84,9 @@ defineExpose({ focusOpenTab, focusQuestions })
         >
           {{ pullingIssues ? 'Pulling…' : '⇣ Pull issues' }}
         </button>
-        <button class="secondary" title="Create swim lane" v-bind="lockedControl(activeWorkflowLockedReason)" @click="emit('newLane')">+ Swim lane</button>
         <SupportButton />
       </Teleport>
-      <button class="secondary" title="Settings" @click="emit('toggleSettings')">⚙ Settings</button>
+      <button class="secondary titlebar-icon-button" title="Settings" aria-label="Settings" @click="emit('toggleSettings')">⚙</button>
       <TitlebarOverflow ref="overflowMenu" v-model:collapsed="actionsCollapsed" />
     </div>
   </header>

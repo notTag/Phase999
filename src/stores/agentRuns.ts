@@ -282,6 +282,30 @@ export const agentLaunchLabel = (plan: LaneLaunchPlan, isHeadless = false): stri
   return isHeadless ? 'Headless orchestrator' : 'Orchestrator'
 }
 
+const laneBusyNotice = (laneName: string) =>
+  `${laneName} is still starting other agents, so nothing was started. Run it again in a moment.`
+
+export async function withClaimedLane(
+  store: ProjectsStore,
+  projectPath: string,
+  laneId: string,
+  launch: () => Promise<boolean>
+): Promise<boolean> {
+  const runKey = autoRunKey(projectPath, laneId)
+  if (store.autoRunning[runKey]) {
+    const laneName = boardLaneById(store.board(projectPath), laneId)?.name ?? laneId
+    store.notice = laneBusyNotice(laneName)
+    return false
+  }
+  store.autoRunning[runKey] = true
+  try {
+    return await launch()
+  } finally {
+    store.autoRunning[runKey] = false
+    store.startDeferredHandoffs(runKey)
+  }
+}
+
 const launchHandoffGroup = async (
   store: ProjectsStore,
   projectPath: string,
@@ -423,7 +447,7 @@ const launchHandoffGroup = async (
   }
   const orchestrator = startsOrchestratorAgent ? buildOrchestrator() : undefined
   const scripts = scriptLaunchOf(toLane.id, plan, laneHandoffs.map(({ ticket }) => ticket))
-  const launch = store.autoRunLane(
+  const launchHandoffs = () => store.autoRunLane(
     projectPath,
     toLane.id,
     terminal.id,
@@ -448,6 +472,7 @@ const launchHandoffGroup = async (
       }
     }
   )
+  const launch = store.withClaimedLane(projectPath, toLane.id, launchHandoffs)
   void launch.then((launched) => {
     if (launched) store.notice = joinNotices(store.notice, skippedNotice)
   })
@@ -785,9 +810,6 @@ export async function autoRunLane(
   scripts?: LaneScriptLaunch,
   queueing?: StartQueueing
 ): Promise<boolean> {
-  const runKey = autoRunKey(path, laneId)
-  if (store.autoRunning[runKey]) return false
-  store.autoRunning[runKey] = true
   const isRequested = queueing?.isRequested ?? false
   const isFullAutoHandoff = Boolean(isHandoff) && !isRequested
   const updateBoard = isHandoff ? store.updateBoardForHandoff : store.updateBoard
@@ -914,10 +936,8 @@ export async function autoRunLane(
     }
     return false
   } finally {
-    store.autoRunning[runKey] = false
     unmarkLaunching(store, [...directKeys, ...launchKeysIn(laneId, unopenedLaunches.map(({ ticket }) => ticket))])
     releaseLeadLaunch(path, claimsLead)
-    store.startDeferredHandoffs(runKey)
   }
 }
 
@@ -1003,9 +1023,6 @@ export async function autoRunLaneHeadless(
   scripts?: LaneScriptLaunch,
   waitsForTurns = false
 ): Promise<boolean> {
-  const runKey = autoRunKey(path, laneId)
-  if (store.autoRunning[runKey]) return false
-  store.autoRunning[runKey] = true
   const alreadyRunning = entries.filter(({ ticket }) => store.agentRunning[ticket.id]).map(({ ticket }) => ticket)
   const startable = entries.filter(({ ticket }) => !store.agentRunning[ticket.id])
   const laneName = store.board(path).lanes.find((lane) => lane.id === laneId)?.name ?? laneId
@@ -1089,10 +1106,8 @@ export async function autoRunLaneHeadless(
     store.notice = null
     return false
   } finally {
-    store.autoRunning[runKey] = false
     unmarkLaunching(store, launchingKeys)
     releaseLeadLaunch(path, claimsLead)
-    store.startDeferredHandoffs(runKey)
   }
 }
 
