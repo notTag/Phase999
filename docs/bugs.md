@@ -38,6 +38,14 @@
 - The outer edge of a lane's scrollbar resized the lane instead of scrolling it, with either look. Cause: the lane body grew 8px to fit the glow and slid under the resize handle. Fix: the handle sits 2px further out and ends where the lane body does.
 - Dragging a hovered card with the glow could show the glow at its grown size around a card at its resting size. Cause: the glow's own `transition` came later in `board.css` than the `.ticket-at-rest` rule with the same weight. Fix: the glow's at-rest rule turns its transition off too.
 
+## #349 — Theme tokens had no contrast check across themes (2026-12-31)
+
+- A state color could be invisible in some themes and ship, because colors were checked in one theme (#322 → #327: row hover at contrast 1.00 in Theme+ and Gruvbox). Fix: a test measures row hover, hover, selection and text on accent in every theme of the package, and fails on a new or worse failure.
+- Row hover in Dark High Contrast was 1.31, just under the 1.32 floor. Fix: dark `--color-row-hover` goes from 13% to 14%.
+- Review finding: the test first left out `--color-surface-overlay`, the background of Settings and the menus, where hover is at 1.00 in Gruvbox and Theme+. Fix: hover, row hover and selection are measured there too.
+- Not fixed here: #464, the 23 theme and token pairs that were already below their floor. The test lists them.
+- Tests: `src/styles/themeContrast.test.ts`
+
 ## #343 — test-app options review findings (2026-12-31, never released)
 
 - The docs said `--no-agents` stops anything from starting an agent, but the Lead orchestrator and Resume don't look at a lane's runner, so both still open a real agent when used by hand. Fix: the docs name them.
