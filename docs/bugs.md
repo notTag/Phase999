@@ -489,3 +489,10 @@
 - Cause: Electron adds the prefix to every failed `ipcRenderer.invoke`, and each catch block had to remember to strip it. 12 did not.
 - Fix: every bridge call goes through `invoke` in `electron/preload.cts`, which strips the prefix. `ipcErrorMessage` is now `errorMessage` and only turns a caught value into text.
 - Tests: `electron/preload.test.ts`, `src/shared/errorMessage.test.ts`
+
+## #458 — An orchestrator could restart a ticket taken out of the start queue (2027-01-01)
+
+- Symptom: the user took a Full auto or Auto Run ticket out of the start queue, and its lane orchestrator could ask the app to start it again. Found by reading the code.
+- Cause: only a start requested by an orchestrator saved a start refusal when it was taken out. For any other start the ticket had no run, no request and no refusal, so its agent looked missing.
+- Fix: `forgetTakenOut` in `src/stores/startQueue.ts` saves the refusal for every queued agent start, and the orchestrator prompt says not to ask for such a ticket unless the user wants it.
+- Tests: `src/stores/startQueue.test.ts`, `src/stores/headlessStartQueue.test.ts`, `src/stores/startRequests.test.ts`, `src/shared/orchestrator.test.ts`

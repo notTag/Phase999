@@ -687,10 +687,14 @@ interface StartRequestStore {
   heldRule: string
   fullAutoReason: string
   restoredRule: string
+  takenOutRule: string
 }
 
 const restoredTicketsRule = (isParked: string): string =>
   `Restored tickets: a ticket ${isParked} came back from the trash, and nobody has moved it or started an agent on it since. The app doesn't start or move it by itself. Never ask for one unless the user or the Lead orchestrator asked you to start it. Full auto, following it, or a wait that ended is not a reason.`
+
+const takenOutTicketsRule = (refusalField: string): string =>
+  `Taken out by the user: a ticket whose ${refusalField} names this lane and says the user took it out of the start queue has no agent on purpose. Never ask for it unless the user asked you to start it, or the Lead orchestrator says the user did. Full auto, following it, or the Lead orchestrator asking on its own is not a reason. If you reported it as "waiting to start", report that the user took it out instead, unless it was queued again since.`
 
 const sqlStartRequestStore = (context: OrchestratorPromptContext, laneId: string): StartRequestStore => {
   const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)
@@ -719,7 +723,8 @@ const sqlStartRequestStore = (context: OrchestratorPromptContext, laneId: string
     requestNotes: ['If it prints nothing, the ticket has left this lane and nothing was requested.'],
     heldRule: heldTicketsRule('waits_for_json', 'hold_lane_id'),
     fullAutoReason: '- Its full_auto and lane_full_auto are both 1 in the list.',
-    restoredRule: restoredTicketsRule('whose parked_after_restore is 1 in the list')
+    restoredRule: restoredTicketsRule('whose parked_after_restore is 1 in the list'),
+    takenOutRule: takenOutTicketsRule('start_refusal_json')
   }
 }
 
@@ -737,7 +742,8 @@ const cliStartRequestStore = (cliPath: string, projectPath: string, laneId: stri
     fullAutoReason: `- Its fullAuto is true, and so is the lane's. Check the lane first: ${laneFullAutoCommand}`,
     restoredRule: restoredTicketsRule(
       "with a restoredAt, whose open laneVisits entry (the one with no leftAt) has an enteredAt no later than that, and whose agentRun.startedAt, if any, isn't later either,"
-    )
+    ),
+    takenOutRule: takenOutTicketsRule('startRefusal')
   }
 }
 
@@ -787,6 +793,7 @@ const startRequestSection = (context: OrchestratorPromptContext, lane: SwimLane)
     "Don't ask for a followed ticket whose agent stopped with open questions: report the questions. Don't ask for one that has waited over 15 minutes to start: tell the user, as above.",
     store.heldRule,
     store.restoredRule,
+    store.takenOutRule,
     '',
     `Ask once per ticket. Replace only ${context.cliPath ? '<N> with the ticket number' : '<TICKET_ID> with the ticket id'}:`,
     store.requestCommand,

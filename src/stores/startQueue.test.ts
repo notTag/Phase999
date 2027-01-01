@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { buildAutoRunLaunch, DEFAULT_AGENT, getBoard, launchOnMachine, type Phase999State, type Question, type Ticket } from '@/shared/projectTypes'
+import { buildAutoRunLaunch, DEFAULT_AGENT, getBoard, launchOnMachine, type LaneScriptLaunch, type Phase999State, type Question, type Ticket } from '@/shared/projectTypes'
 import { withRebuildAtTurn } from '@/stores/agentRuns'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
@@ -52,7 +52,7 @@ const giveTurn = async (store: Store, number: number, laneId = 'dev') => {
 const reportsOf = (number: number) =>
   api.reportStart.mock.calls.filter(([{ ticketId }]) => ticketId === `ticket-${number}`).map(([, outcome]) => outcome)
 
-const autoRun = async (store: Store, { machine = '' }: { machine?: string } = {}) => {
+const autoRun = async (store: Store, { machine = '', scripts }: { machine?: string; scripts?: LaneScriptLaunch } = {}) => {
   const board = store.board(PROJECT_PATH)
   const lane = board.lanes.find(({ id }) => id === 'dev')!
   const launches = board.tickets.map((ticket, index) => {
@@ -63,7 +63,7 @@ const autoRun = async (store: Store, { machine = '' }: { machine?: string } = {}
   })
   const hasLaunched = await store.autoRunLane(
     PROJECT_PATH, 'dev', 'ghostty', 'Ghostty', launches, true, ORCHESTRATOR_TAB,
-    undefined, undefined, undefined, undefined, false, undefined, undefined, {}
+    undefined, undefined, undefined, undefined, false, undefined, scripts, {}
   )
   await settle()
   return { hasLaunched, launches }
@@ -295,6 +295,110 @@ describe('leaving the queue (#403)', () => {
     const store = openStore(4)
     await autoRun(store)
     expect(store.boardRunningItems(PROJECT_PATH)).toContain('#4 (waiting to start)')
+  })
+})
+
+describe('a ticket taken out of the queue (#458)', () => {
+  const refusalOf = (number: number) => ({
+    id: expect.stringMatching(/./), laneId: 'dev', reason: `The user took #${number} out of the start queue.`
+  })
+  const pressDontStart = async (store: Store, number: number) => {
+    api.leaveStartQueue.mockResolvedValueOnce('left')
+    await store.leaveStartQueue(ticketOf(store, number))
+    await settle()
+  }
+  const sendRemoved = async (store: Store, number: number) => {
+    store.handleStartQueueEvent({ kind: 'removed', ticketId: `ticket-${number}`, laneId: 'dev' })
+    await settle()
+  }
+  const queuedByAutoRun = async (scripts?: LaneScriptLaunch) => {
+    const store = openStore(4)
+    await autoRun(store, { scripts })
+    expect(waitingNumbers(store)).toEqual([4])
+    return store
+  }
+
+  it.each([
+    ['Full auto', "Don't start", () => handOff(4), pressDontStart],
+    ['Full auto', 'the removed event', () => handOff(4), sendRemoved],
+    ['Auto Run', "Don't start", () => queuedByAutoRun(), pressDontStart],
+    ['Auto Run', 'the removed event', () => queuedByAutoRun(), sendRemoved]
+  ])('queued by %s saves a start refusal on %s', async (_queuedBy, _wayOut, queueTickets, takeOut) => {
+    const store = await queueTickets()
+    await takeOut(store, 4)
+    expect(waitingNumbers(store)).toEqual([])
+    expect(ticketOf(store, 4).startRefusal).toEqual(refusalOf(4))
+    expect(api.saveStartRefusal).toHaveBeenCalledTimes(1)
+    expect(store.error).toBeNull()
+  })
+
+  it('saves it once when the event and the answer to the button both arrive', async () => {
+    const store = await handOff(4)
+    await sendRemoved(store, 4)
+    await pressDontStart(store, 4)
+    expect(api.saveStartRefusal).toHaveBeenCalledTimes(1)
+  })
+
+  it('loses the refusal once its agent runs', async () => {
+    const store = await handOff(4)
+    await pressDontStart(store, 4)
+    expect(ticketOf(store, 4).startRefusal).toBeDefined()
+    await autoRun(store)
+    await giveTurn(store, 4)
+    expect(ticketOf(store, 4).agentRun?.status).toBe('running')
+    expect(ticketOf(store, 4).startRefusal).toBeUndefined()
+  })
+
+  it('says so when the refusal cannot be saved', async () => {
+    const store = await handOff(4)
+    api.saveStartRefusal.mockRejectedValueOnce(new Error('database is locked'))
+    await pressDontStart(store, 4)
+    expect(waitingNumbers(store)).toEqual([])
+    expect(store.error).toBe("Couldn't save why no agent started for #4: database is locked")
+  })
+
+  it('saves nothing when its turn already came', async () => {
+    const store = await handOff(4)
+    api.leaveStartQueue.mockResolvedValueOnce('starting')
+    await store.leaveStartQueue(ticketOf(store, 4))
+    await settle()
+    expect(api.saveStartRefusal).not.toHaveBeenCalled()
+  })
+
+  it('saves nothing when the user runs it by hand, here or in another window', async () => {
+    const store = await handOff(5)
+    api.leaveStartQueue.mockResolvedValueOnce('left')
+    await store.leaveStartQueueToRun(PROJECT_PATH, ticketOf(store, 4))
+    store.handleStartQueueEvent({ kind: 'run-by-hand', ticketId: 'ticket-5', laneId: 'dev' })
+    await settle()
+    expect(waitingNumbers(store)).toEqual([])
+    expect(api.saveStartRefusal).not.toHaveBeenCalled()
+  })
+
+  it('saves nothing for a script run', async () => {
+    const store = await queuedByAutoRun({ laneId: 'dev', runsTickets: true, runsOrchestrator: false, ticketIds: [] })
+    await pressDontStart(store, 4)
+    expect(waitingNumbers(store)).toEqual([])
+    expect(api.saveStartRefusal).not.toHaveBeenCalled()
+  })
+
+  it('saves nothing for a ticket that already left the lane', async () => {
+    const store = await handOff(4)
+    await store.updateTicket(PROJECT_PATH, 'ticket-4', { laneId: 'idea' })
+    await sendRemoved(store, 4)
+    expect(api.saveStartRefusal).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, Partial<Ticket>]>([
+    ['is held', { waitsFor: [1], holdLaneId: 'idea' }],
+    ['lost Full auto', { fullAuto: false }],
+    ['got a newer run', { agentRun: { at: '2030-01-01T00:00:00.000Z', startedAt: '2030-01-01T00:00:00.000Z', laneId: 'dev', output: '', status: 'running' } }]
+  ])('saves nothing when its start is dropped because it %s', async (_name, patch) => {
+    const store = await handOff(4)
+    changeOutside(store, 4, patch)
+    await giveTurn(store, 4)
+    expect(launchedNumbers()).toEqual([1, 2, 3])
+    expect(api.saveStartRefusal).not.toHaveBeenCalled()
   })
 })
 
