@@ -12425,3 +12425,26 @@ INSERT INTO user_paths, projects, project_members, swim_lanes, tickets;
 UPDATE swim_lanes SET agent_script_path, orchestrator_runner; UPDATE tickets SET agent_run_json = NULL;
 SELECT from tickets, swim_lanes, workflows, projects, user_paths, sqlite_master;
 ```
+
+## 2026-12-31 — Ticket #350 · In Development (session b56e97dc)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `f1258f9f22a8e16a813089a2c687f919`.
+```sql
+SELECT lane_id, move_to_lane_id, updated_at, branch_name, worktree_path, pull_request_url, pull_request_state, checklist_json, full_auto FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url = '<pr url>', pull_request_state = 'open', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
+SELECT lane_id, move_to_lane_id, pull_request_url FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+Test app only, on a scratch copy that was deleted afterwards:
+```sql
+SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY 1;
+SELECT sql FROM sqlite_master WHERE name LIKE '%preference%';
+SELECT sql FROM sqlite_master WHERE name = 'project_members';
+SELECT * FROM project_paths WHERE path LIKE '%test-board%';
+CREATE TRIGGER t350_i BEFORE INSERT ON user_settings BEGIN SELECT RAISE(ABORT, 't350 refused'); END;
+CREATE TRIGGER t350_u BEFORE UPDATE ON user_settings BEGIN SELECT RAISE(ABORT, 't350 refused'); END;
+DROP TRIGGER t350_i;
+DROP TRIGGER t350_u;
+```

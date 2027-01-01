@@ -118,6 +118,8 @@ Anyone using the board or dashboard while another program (an agent, the `sqlite
 - PRD agent: a resized lane keeps its size after a failed save. Jumping back would undo what the user did
 - PRD agent: the two "stopped" callers need no change beyond the retry, because the agent has in fact ended
 - PRD agent: no Design lane, for the reason under Design
+- In Development agent: both resize composables share `useUnsavedLaneSizes.ts`, because keeping, saving and dropping unsaved sizes is the same for widths and heights
+- In Development agent: a drag still in progress also ends when the board switches project, so it can't be saved on the other board
 
 ## Branch
 `t350-side-effects-run`, worktree `/Users/nicktag/Code/Projects/Phase999/electron-app/.worktrees/t350`
