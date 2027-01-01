@@ -13340,4 +13340,9 @@ SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
 UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr'; SELECT changes();
 SELECT lane_id, updated_at FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND (title LIKE '%backdrop%' OR description LIKE '%backdropPress%' OR description LIKE '%useBackdropPress%' OR title LIKE '%click outside%' OR number = 467);
+.backup '<scratchpad>/db-backup.sqlite'
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) SELECT '<uuid>', '<repo>', '<backlog lane>', COALESCE(MAX(number), 0) + 1, 'Bug: dragging a text selection out of a dialog closes it', CAST(readfile('<scratchpad>/ticket.md') AS TEXT), '<now>' FROM tickets WHERE project_path = '<repo>'; -- #473
+SELECT number, lane_id, title, typeof(description) FROM tickets WHERE project_path = '<repo>' ORDER BY number DESC LIMIT 1;
+PRAGMA integrity_check;
 ```

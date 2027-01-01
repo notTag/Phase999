@@ -385,6 +385,7 @@ describe('#470 Dirs modal', () => {
     const focusedBefore = document.activeElement
     await pressKey('ArrowDown')
     expect(document.activeElement).toBe(focusedBefore)
+    await mounted.get('.scan-directories-modal').trigger('pointerdown')
     await mounted.get('.scan-directories-modal').trigger('click')
     expect(dialogIsOpen()).toBe(false)
   })
