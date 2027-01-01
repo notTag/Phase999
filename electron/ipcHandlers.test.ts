@@ -520,6 +520,45 @@ describe('workflow-store:* handlers (#204)', () => {
       expect(readFileSync(clonePromptPath, 'utf8')).toBe('# Review agent')
     })
 
+    it('keeps a prompt file that an unlinked workflow shares, and moves the linked copy to its own file', async () => {
+      const boards = await linkedBoards()
+      const { call, repository, targetPath, workflowId } = boards
+      const sharingLane = { id: 'other-review', name: 'In Review', agentPrompt: '', agentFilePath: '' }
+      await call('lane:create', { projectPath: targetPath, lane: sharingLane })
+      writeTargetPrompt(targetPath, '# Edited for the other workflow')
+      const linkedPromptPath = async () => {
+        const workflows = await repository.inactiveWorkflowLanes(targetPath)
+        return workflows.find((workflow) => workflow.name === 'Review Flow')?.lanes[0].agentFilePath ?? ''
+      }
+
+      await publishPrompt(boards, workflowId, '# Review agent v2')
+      const firstPath = await linkedPromptPath()
+      expect(readFileSync(firstPath, 'utf8')).toBe('# Review agent v2')
+
+      await publishPrompt(boards, workflowId, '# Review agent v3')
+      expect(await linkedPromptPath()).toBe(firstPath)
+      expect(readFileSync(firstPath, 'utf8')).toBe('# Review agent v3')
+      expect(targetPromptOf(targetPath)).toBe('# Edited for the other workflow')
+    })
+
+    it.each(['existing', 'missing'])('never writes through a prompt link to a file outside the scan directories (%s)', async (kind) => {
+      const boards = await linkedBoards()
+      const { targetPath, workflowId } = boards
+      const outsideFolder = mkdtempSync(path.join(tmpdir(), 'phase999-outside-'))
+      const outsideFile = path.join(outsideFolder, 'mine.md')
+      if (kind === 'existing') writeFileSync(outsideFile, '# Mine', 'utf8')
+      const promptPath = laneFile(targetPath, 'AgentPrompt.md')
+      rmSync(promptPath)
+      symlinkSync(outsideFile, promptPath)
+
+      const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+
+      expect(reviewFlowOf(published, targetPath)?.updatePending).toBe(true)
+      expect(existsSync(outsideFile)).toBe(kind === 'existing')
+      if (kind === 'existing') expect(readFileSync(outsideFile, 'utf8')).toBe('# Mine')
+      rmSync(outsideFolder, { recursive: true })
+    })
+
     it("leaves the original's copies unchanged when publishing as a new workflow", async () => {
       const { call, sourcePath, targetPath, workflowId, entry } = await linkedBoards()
       writeSourcePrompt(sourcePath, '# Review agent v2')

@@ -58,6 +58,9 @@ Unchanged: each project keeps its board-only lane settings, its tickets and its 
 - **No schema change**
 - **SQLite saves the live lanes before an update** (In Development). Without the edit check, a script path or prompt path that an outside writer set straight in the database would be lost
 - **A failed copy's rollback skips files that didn't change** (In Development). A read-only prompt file made the rollback itself fail and left new folders behind, and the retry on every load would have added more
+- **An automatic update never rewrites a prompt file another workflow on the board uses** (review). The user accepted losing edits to the linked workflow only. The linked lane moves to its own folder instead. Get update, Restore and swimlane updates keep today's rule, because the user starts them or they are out of scope
+- **Prompt files that link outside the scan directories are never written** (review). The edit check used to skip them by accident. It applies to every prompt write from a published entry, because no caller should write there
+- **The API store checks again that a copy is behind right before the update** (review). Otherwise an update from an old list could replace edits made after another window had updated the copy
 
 ## Design
 Settled. Mock: `Design/t472-workflow-update-logic.html` (light, dark, high contrast). No layout change.

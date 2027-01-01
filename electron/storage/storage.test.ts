@@ -2637,6 +2637,10 @@ describe('workflow store (#204)', () => {
     const updated = await repository.getState()
     expect(summaryOf(updated, sourcePath, 'Release Flow')).toMatchObject({ updatePending: false })
     expect(updated.boards?.[sourcePath].lanes.find((lane) => lane.id === 'idea')?.autoRunModel).not.toBe('haiku')
+
+    await repository.updateSwimLane(sourcePath, 'idea', { autoRunModel: 'sonnet' })
+    await repository.pullWorkflowUpdate(sourcePath, releaseId, sourceFiles)
+    expect((await repository.lane(sourcePath, 'idea'))?.autoRunModel).toBe('sonnet')
   })
 
   it.skipIf(usesApi)('keeps a board-only path that an outside writer set on the active workflow (#472)', async () => {

@@ -6,7 +6,7 @@
  * the few platform pieces arrive through HandlerDependencies.
  */
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import {
@@ -202,6 +202,13 @@ const realPathOrSelf = (directory: string) => {
   }
 }
 
+const realPathOfNewFile = (filePath: string): string => {
+  if (existsSync(filePath)) return realpathSync(filePath)
+  const isBrokenLink = lstatSync(filePath, { throwIfNoEntry: false }) !== undefined
+  if (isBrokenLink) throw new Error(`${filePath} is a broken link.`)
+  return path.join(realPathOfNewFile(path.dirname(filePath)), path.basename(filePath))
+}
+
 export const APP_NAME = 'Phase999'
 
 // ponytail: slow fixed poll for writes from other processes (a second app
@@ -384,8 +391,11 @@ const freePromptCopyFolder = (
   return defaultLaneFolderPath(projectPath, folderName)
 }
 
-const workflowPromptFiles = async (repository: StateStorage, projectPath: string) => {
+type SharedPrompts = 'overwrite-shared' | 'keep-shared'
+
+const workflowPromptFiles = async (repository: StateStorage, projectPath: string, sharedPrompts: SharedPrompts) => {
   const scanDirectories = await scanDirectoriesOf(repository)
+  const realScanDirectories = scanDirectories.map(realPathOrSelf)
   const folderLanes = await loadFolderLanes(repository, projectPath)
   const reservedFolderNames = new Set<string>()
   const contentBeforeWrite = new Map<string, string | null>()
@@ -394,11 +404,39 @@ const workflowPromptFiles = async (repository: StateStorage, projectPath: string
   const promptPathOf = (lane: SwimLane, kind: LaneMarkdownKind) =>
     resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath: promptFilePathOf(lane, kind) })
 
+  const assertStaysInsideScanDirectories = (promptPath: string) => {
+    if (isInsideAny(realPathOfNewFile(promptPath), realScanDirectories)) return
+    throw new Error(`Prompt file links outside the scan directories (${promptPath}).`)
+  }
+
+  const usesPromptPath = (lanes: SwimLane[], promptPath: string) =>
+    lanes.some((lane) =>
+      PROMPT_KINDS.some((kind) => {
+        try {
+          return promptPathOf(lane, kind).toLowerCase() === promptPath.toLowerCase()
+        } catch {
+          return false
+        }
+      })
+    )
+
+  const isUsedByAnotherWorkflow = (promptPath: string, replacedLanes: SwimLane[]) => {
+    const lanesByWorkflow = [folderLanes.liveLanes, ...folderLanes.inactiveWorkflows.map(({ lanes }) => lanes)]
+    const workflowsUsingPrompt = lanesByWorkflow.filter((lanes) => usesPromptPath(lanes, promptPath))
+    const ownUses = usesPromptPath(replacedLanes, promptPath) ? 1 : 0
+    return workflowsUsingPrompt.length > ownUses
+  }
+
+  const wouldChangePrompt = (lane: SwimLane, kind: LaneMarkdownKind, content: string) => {
+    const currentPrompt = readLanePrompts(scanDirectories, projectPath, lane)[kind]
+    if (currentPrompt === content) return false
+    return content !== '' || !wasDroppedByPreVerbatimPublish(kind, currentPrompt, lane)
+  }
+
   const writePrompt = (lane: SwimLane, kind: LaneMarkdownKind, content: string) => {
     const promptPath = promptPathOf(lane, kind)
-    const currentPrompt = readLanePrompts(scanDirectories, projectPath, lane)[kind]
-    if (currentPrompt === content) return
-    if (content === '' && wasDroppedByPreVerbatimPublish(kind, currentPrompt, lane)) return
+    if (!wouldChangePrompt(lane, kind, content)) return
+    assertStaysInsideScanDirectories(promptPath)
     const existingContent = existsSync(promptPath) ? readFileSync(promptPath, 'utf8') : null
     if (!contentBeforeWrite.has(promptPath)) contentBeforeWrite.set(promptPath, existingContent)
     const createdFolder = mkdirSync(path.dirname(promptPath), { recursive: true })
@@ -424,6 +462,7 @@ const workflowPromptFiles = async (repository: StateStorage, projectPath: string
     const folderPath = freePromptCopyFolder(folderLanes, projectPath, lane.name, workflowName, reservedFolderNames)
     const separatePathOf = (kind: LaneMarkdownKind) => path.join(folderPath, PROMPT_FILE_NAMES[kind])
     const kindsWithText = PROMPT_KINDS.filter((kind) => prompts[kind] !== '')
+    for (const kind of kindsWithText) assertStaysInsideScanDirectories(separatePathOf(kind))
     if (kindsWithText.length > 0) {
       const createdFolder = mkdirSync(folderPath, { recursive: true })
       if (createdFolder) createdFolders.push(createdFolder)
@@ -447,7 +486,10 @@ const workflowPromptFiles = async (repository: StateStorage, projectPath: string
     }
     const clashes = (lane: SwimLane, kind: LaneMarkdownKind) => {
       const content = publishedPromptsOf(lane)[kind]
-      const claimedContent = claimedContentByPath.get(promptPathOf(lane, kind))
+      const promptPath = promptPathOf(lane, kind)
+      const isKept = sharedPrompts === 'keep-shared' && isUsedByAnotherWorkflow(promptPath, replacedLanes)
+      if (isKept && wouldChangePrompt(lane, kind, content)) return true
+      const claimedContent = claimedContentByPath.get(promptPath)
       if (claimedContent !== undefined) return claimedContent !== content
       return wouldReplaceExistingPrompt(lane, kind, content)
     }
@@ -506,9 +548,10 @@ const workflowPromptFiles = async (repository: StateStorage, projectPath: string
 const withPromptFiles = async <Result>(
   repository: StateStorage,
   projectPath: string,
-  apply: (promptFiles: WorkflowPromptFiles) => Promise<Result>
+  apply: (promptFiles: WorkflowPromptFiles) => Promise<Result>,
+  sharedPrompts: SharedPrompts = 'overwrite-shared'
 ): Promise<Result> => {
-  const { promptFiles, restore } = await workflowPromptFiles(repository, projectPath)
+  const { promptFiles, restore } = await workflowPromptFiles(repository, projectPath, sharedPrompts)
   try {
     return await apply(promptFiles)
   } catch (error) {
@@ -584,9 +627,10 @@ const withoutRunningAgents = async (projectPaths: string[]) => {
 
 const pullEachWorkflowUpdate = async (repository: StateStorage, projectPath: string) => {
   const workflowIds = await repository.outdatedLinkedWorkflowIds(projectPath)
-  await updateEach(workflowIds, (workflowId) =>
-    withPromptFiles(repository, projectPath, (promptFiles) => repository.pullWorkflowUpdate(projectPath, workflowId, promptFiles))
-  )
+  await updateEach(workflowIds, (workflowId) => {
+    const pullUpdate = (promptFiles: WorkflowPromptFiles) => repository.pullWorkflowUpdate(projectPath, workflowId, promptFiles)
+    return withPromptFiles(repository, projectPath, pullUpdate, 'keep-shared')
+  })
 }
 
 const pullEachLaneUpdate = async (repository: StateStorage, projectPath: string) => {
