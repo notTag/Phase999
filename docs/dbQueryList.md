@@ -13707,3 +13707,19 @@ App query added by this ticket:
 ```sql
 SELECT workflow.id FROM workflows workflow JOIN workflow_store entry ON entry.id = workflow.store_entry_id WHERE workflow.project_path = ? AND workflow.locked = 0 AND (workflow.synced_at IS NULL OR entry.updated_at > workflow.synced_at);
 ```
+
+## #472 Merge Request Review (2027-01-01)
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+On the throwaway test copy only:
+```sql
+INSERT OR IGNORE INTO projects SELECT * FROM projects WHERE 0;
+SELECT sql FROM sqlite_master WHERE name = 'projects';
+SELECT path FROM projects WHERE path LIKE '<scratch>%';
+```

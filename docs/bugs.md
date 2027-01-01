@@ -34,6 +34,11 @@
 - Dialogs each handle the click outside themselves, so a fix in one leaves the others (#470 review: selecting text and letting go outside closed the window; the ticket, new ticket, lane settings and Questions windows had the fix). Mitigation: #473, use `useBackdropPress` in the rest.
 - Branches append to the end of the same log, and a merge folds their identical last lines into one, so an entry loses its last query and closing code fence (#448 review; 13 older blocks in `docs/dbQueryList.md` were never closed either). Mitigation: after merging `main`, check the end of the entry before yours. #424 lets the query log move out of the repo, which ends these merges. No new ticket needed.
 
+## #472 — Workflow update review finding (2027-01-01, never released)
+
+- When an update failed and one of its prompt files had disappeared meanwhile, the rollback stopped there: the remaining files weren't put back, and the real error was hidden. Cause: the rollback reads each file before it writes it, and a missing file made that read fail. Fix: a missing file counts as changed and is written again.
+- Tests: `electron/ipcHandlers.test.ts`
+
 ## #437 — Auto Run refused a busy lane without saying why (2027-01-01)
 
 - Run on a lane that was still starting agents did nothing and showed no message. Cause: both launches returned `false` when the lane was busy. Fix: one claim per lane, which refuses with a message.

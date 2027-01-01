@@ -494,8 +494,8 @@ const workflowPromptFiles = async (repository: StateStorage, projectPath: string
         rmSync(promptPath, { force: true })
         continue
       }
-      const wasChanged = readFileSync(promptPath, 'utf8') !== previousContent
-      if (wasChanged) writeFileSync(promptPath, previousContent, 'utf8')
+      const currentContent = existsSync(promptPath) ? readFileSync(promptPath, 'utf8') : null
+      if (currentContent !== previousContent) writeFileSync(promptPath, previousContent, 'utf8')
     }
     for (const folder of createdFolders) rmSync(folder, { recursive: true, force: true })
   }

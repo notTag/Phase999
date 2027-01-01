@@ -585,6 +585,23 @@ describe('workflow-store:* handlers (#204)', () => {
       }
     )
 
+    it('puts back a prompt file that disappeared while its copy was failing', async () => {
+      const boards = await linkedBoards()
+      const { repository, targetPath, workflowId } = boards
+      const promptPath = laneFile(targetPath, 'AgentPrompt.md')
+      vi.spyOn(repository, 'pullWorkflowUpdate').mockImplementationOnce(async (_projectPath, _workflowId, promptFiles) => {
+        const review = await repository.inactiveWorkflowLanes(targetPath)
+        const reviewLanes = review.find((workflow) => workflow.name === 'Review Flow')?.lanes ?? []
+        promptFiles.write(reviewLanes, { review: { agent: '# Half written', orchestrator: '' } }, reviewLanes, 'Review Flow')
+        rmSync(promptPath)
+        throw new Error('update failed')
+      })
+
+      await publishPrompt(boards, workflowId, '# Review agent v2')
+
+      expect(targetPromptOf(targetPath)).toBe('# Review agent')
+    })
+
     it('still publishes when the copies that are behind cannot be listed', async () => {
       const boards = await linkedBoards()
       const { repository, sourcePath, targetPath, workflowId } = boards
