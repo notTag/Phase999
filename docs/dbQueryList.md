@@ -13159,4 +13159,13 @@ CREATE TRIGGER t350_u BEFORE UPDATE ON user_settings BEGIN SELECT RAISE(ABORT, '
 DROP TRIGGER t350_i;
 DROP TRIGGER t350_u;
 SELECT json_extract(j.value, '$.laneWidths'), json_extract(j.value, '$.laneHeightWeights') FROM user_settings u, json_each(u.value) j WHERE u.key = 'board_preferences' AND j.key LIKE '%test-board%';
+UPDATE projects SET archived = 1 WHERE path = '<test-board>';
+CREATE TRIGGER t350_p BEFORE UPDATE ON projects BEGIN SELECT RAISE(ABORT, 't350 refused'); END;
+DROP TRIGGER t350_p;
+SELECT archived FROM projects WHERE path = '<test-board>';
+SELECT sql FROM sqlite_master WHERE name = 'tickets';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) VALUES ('t350-a', '<test-board>', 'idea', 1, '#350 move test', '', '2027-01-01T00:00:00.000Z');
+CREATE TRIGGER t350_t BEFORE UPDATE ON tickets BEGIN SELECT RAISE(ABORT, 't350 refused'); END;
+DROP TRIGGER t350_t;
+SELECT lane_id FROM tickets WHERE id = 't350-a';
 ```
