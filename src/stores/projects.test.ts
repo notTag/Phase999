@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { toPlainJson } from '@/shared/plainJson'
 import {
@@ -1345,6 +1345,22 @@ describe('retrying a failed save (#350)', () => {
     expect(undo).toHaveBeenCalledTimes(1)
     expect(store.state.hiddenPaths).toEqual([])
     expectTriedThriceAndLoggedOnce()
+  })
+
+  it('does not send a save again once its tries have taken 15 seconds', async () => {
+    const store = useProjectsStore()
+    const errorLog = silenceErrorLog()
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    onTestFinished(() => clock.mockRestore())
+    api.saveProjectState.mockImplementationOnce(async () => {
+      clock.mockReturnValue(30_000)
+      throw new Error('The server did not answer within 30 seconds.')
+    })
+
+    expect(await store.save()).toBe(false)
+
+    expect(api.saveProjectState).toHaveBeenCalledTimes(1)
+    expect(errorLog).toHaveBeenCalledWith('Save failed after 1 attempt:', expect.any(Error))
   })
 
   it('finishes the retries before a later save starts', async () => {

@@ -121,14 +121,18 @@ interface ProjectsStoreState {
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))]
 let saveQueue = Promise.resolve()
 const SAVE_ATTEMPTS = 3
+const SAVE_RETRY_WINDOW_MS = 15_000
 
 const saveStateWithRetries = async (state: Phase999State): Promise<Phase999State> => {
+  const startedAt = performance.now()
   for (let attempt = 1; ; attempt++) {
     try {
       return await phase999Api.saveProjectState(state)
     } catch (error) {
-      if (attempt < SAVE_ATTEMPTS) continue
-      console.error(`Save failed after ${SAVE_ATTEMPTS} attempts:`, error)
+      const isWithinRetryWindow = performance.now() - startedAt < SAVE_RETRY_WINDOW_MS
+      if (attempt < SAVE_ATTEMPTS && isWithinRetryWindow) continue
+      const attempts = attempt === 1 ? '1 attempt' : `${attempt} attempts`
+      console.error(`Save failed after ${attempts}:`, error)
       throw error
     }
   }

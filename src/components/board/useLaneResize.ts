@@ -1,13 +1,14 @@
-import { ref, watch, type Ref } from 'vue'
+import { ref, watch, type Ref, type ShallowRef } from 'vue'
 import { DEFAULT_LANE_WIDTH, clampLaneWidth, setLaneWidth, type BoardPreferences, type SwimLane } from '@/shared/projectTypes'
 
 import { uiDemoValues } from '@/uiDemo'
-import { useUnsavedLaneSizes, type LaneSizes } from './useUnsavedLaneSizes'
+import { keepUntilSaved, type LaneSizes } from './useUnsavedLaneSizes'
 
 const hoverGrowFactor = () => 1 + Number(uiDemoValues.laneHoverGrow) / 100
 
 type LaneResizeSources = {
   projectPath: Ref<string>
+  unsavedWidths: ShallowRef<LaneSizes>
   preferences: Ref<BoardPreferences>
   savePreferences: (next: BoardPreferences) => Promise<boolean>
   columnTopId: (laneId: string) => string
@@ -16,12 +17,9 @@ type LaneResizeSources = {
 const setLaneWidths = (preferences: BoardPreferences, widths: LaneSizes) =>
   Object.entries(widths).reduce((next, [laneId, width]) => setLaneWidth(next, laneId, width), preferences)
 
-export const useLaneResize = ({ projectPath, preferences, savePreferences, columnTopId }: LaneResizeSources) => {
+export const useLaneResize = ({ projectPath, unsavedWidths, preferences, savePreferences, columnTopId }: LaneResizeSources) => {
   const laneResize = ref<{ laneId: string; startX: number; startWidth: number; width: number } | null>(null)
-  const { unsavedSizes: unsavedWidths, keepUntilSaved } = useUnsavedLaneSizes({
-    projectPath,
-    saveSizes: (widths) => savePreferences(setLaneWidths(preferences.value, widths))
-  })
+  const saveWidths = (widths: LaneSizes) => savePreferences(setLaneWidths(preferences.value, widths))
   watch(projectPath, () => (laneResize.value = null), { flush: 'sync' })
 
   const laneWidth = (laneId: string) => {
@@ -49,7 +47,7 @@ export const useLaneResize = ({ projectPath, preferences, savePreferences, colum
     const resize = laneResize.value
     laneResize.value = null
     if (!resize || resize.width === resize.startWidth) return
-    await keepUntilSaved({ [resize.laneId]: resize.width })
+    await keepUntilSaved(unsavedWidths, { [resize.laneId]: resize.width }, saveWidths)
   }
 
   return { laneResize, laneWidth, startLaneResize, trackLaneResize, endLaneResize }

@@ -42,6 +42,7 @@ import { useLaneResize } from './useLaneResize'
 import { useLaunchProblems } from './useLaunchProblems'
 import { usePromptProposals } from './usePromptProposals'
 import { useTicketDrag } from './useTicketDrag'
+import type { UnsavedLaneSizes } from './useUnsavedLaneSizes'
 
 const props = defineProps<{
   visibleLanes: SwimLane[]
@@ -51,6 +52,7 @@ const props = defineProps<{
   autoRunPlan: (lane: SwimLane) => LaneLaunchPlan
   lanesNarrowed: boolean
   selectedTicketIds: Set<string>
+  unsavedLaneSizes: UnsavedLaneSizes
 }>()
 const emit = defineEmits<{
   openTicket: [ticketId: string]
@@ -124,6 +126,7 @@ const visibleColumns = computed(() => {
 
 const { laneResize, laneWidth, startLaneResize, trackLaneResize, endLaneResize } = useLaneResize({
   projectPath,
+  unsavedWidths: props.unsavedLaneSizes.widths,
   preferences,
   savePreferences,
   columnTopId
@@ -146,6 +149,7 @@ const {
   endLaneHeightKeyResize
 } = useLaneHeightResize({
   projectPath,
+  unsavedWeights: props.unsavedLaneSizes.heightWeights,
   preferences,
   savePreferences,
   measureLane: (laneId) => measureLaneElement(boardElement.value!.querySelector<HTMLElement>(laneSelector(laneId))!)

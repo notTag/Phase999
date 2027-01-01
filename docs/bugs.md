@@ -435,7 +435,9 @@
 ## #350 — Side effects next to a failed save (2026-12-31)
 
 - A whole-state save that failed once, for example on a locked database, was not tried again. Fix: the same state is sent up to three times. The last failure is logged and shown in the error banner.
-- A resized lane jumped back to its old width or height when the save failed. Fix: the size stays on screen and is saved with the next resize. It is dropped when the board switches to another project.
+- A resized lane jumped back to its old width or height when the save failed. Fix: the size stays on screen and is saved with the next resize of the same kind. It is dropped when the board switches to another project.
+- Found in review: a kept size was lost after opening the graph or launch queue, because the lanes component held it. Fix: the board view holds it.
+- Found in review: with the API backend, three 30-second timeouts would hold up every later edit for 90 seconds, and a save that may have been stored was sent again. Fix: no new try starts after 15 seconds.
 - Adding a scan folder that could not be saved showed no error, because the scan that follows cleared it. Fix: the error is shown again after the scan.
 - Hiding a filter control, dismissing a prompt proposal and the "Updated GitHub data" notice waited for the save. Fix: they happen at once.
-- Tests: `src/stores/projects.test.ts`, `src/stores/githubSync.test.ts`, `src/stores/agentRuns.test.ts`, `src/views/DashboardView.test.ts`, and the `BoardFilters`, `DisplaySettings`, `PromptProposals`, `useLaneResize` and `useLaneHeightResize` tests in `src/components/board/`
+- Tests: `src/stores/projects.test.ts`, `src/stores/githubSync.test.ts`, `src/stores/agentRuns.test.ts`, `src/views/DashboardView.test.ts`, `src/views/BoardView.test.ts`, and the `BoardFilters`, `DisplaySettings`, `PromptProposals`, `useLaneResize` and `useLaneHeightResize` tests in `src/components/board/`

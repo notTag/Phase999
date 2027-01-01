@@ -25,6 +25,7 @@ Anyone using the board or dashboard while another program (an agent, the `sqlite
 - One small helper sends a state to `phase999Api.saveProjectState`, up to 3 tries in total, with no delay between them
 - `writeState` uses it for both of its calls: the edit, and the follow-up write for a checklist an agent completed
 - Each try sends the same, already built state. Never run the update function again: a toggle would flip back
+- No new try starts once the save has taken 15 seconds. The API backend waits 30 seconds for an answer, and a save that timed out may have been stored
 - All tries stay inside the same `saveQueue` link. `refresh` waits in that queue, so no newer read can land between tries and be overwritten
 - `undo` runs once, after the last failed try
 - After the last failure: one `console.error` with a short message and the error. Never log the state. Then rethrow, so `persist` shows the banner and returns `false` as today
@@ -46,6 +47,7 @@ Anyone using the board or dashboard while another program (an agent, the `sqlite
 - `useLaneResize` gets an `unsavedWidths` map, working like `unsavedWeights`: read before the saved width, included in the next resize's save, cleared when the latest save succeeds
 - Both composables' `savePreferences` type becomes `Promise<boolean>`
 - Kept sizes are dropped when the board switches to another project. `BoardView` is reused between projects and lane ids such as `prd` repeat, so they would otherwise show, and be saved, on the wrong board
+- `BoardView` holds both maps, so the sizes stay while the graph or the launch queue is open
 
 ### Left as it is
 - `LaneSettingsModal.vue` `saveOrchestratorPromptAsAppDefault` keeps waiting: clearing the lane's prompt early could lose its text
@@ -77,7 +79,7 @@ Anyone using the board or dashboard while another program (an agent, the `sqlite
 | GitHub refresh, fetch fails | Error, no success notice, as today |
 | GitHub refresh, save fails | Notice and error banner both show |
 | Lane width or height, save slow | The new size stays on screen, no jump. Moving the pointer after release does nothing |
-| Lane width or height, save fails | The size stays until the project is switched or the page reloads. The next successful resize saves it too |
+| Lane width or height, save fails | The size stays until the project is switched or the page reloads. The next successful resize of the same kind (width or height) saves it too |
 | Resize A fails, then resize B of another lane works | Both sizes saved |
 | Second resize while the first is saving | The first save finishing doesn't drop the second size |
 | Project switched with a kept size, or while a resize is saving | The other project's lanes keep their own sizes |
@@ -86,6 +88,8 @@ Anyone using the board or dashboard while another program (an agent, the `sqlite
 | Adding a folder fails, scan fails too | The scan's error shows |
 | Adding a folder fails, scan is cancelled | The add error and "Scan cancelled." both show |
 | Database locked throughout | Each try can wait up to 5 seconds (`busy_timeout`), so the banner can take about 15 seconds. Accepted |
+| API server doesn't answer | One try of 30 seconds, 1 log, banner |
+| Lane size kept after a failed save, then another view opened and closed | The size is still there |
 
 ## Execution plan
 1. Merge `origin/main` into `t350-side-effects-run`. It has moved on and touches `BoardFilters.vue`
@@ -104,7 +108,7 @@ Anyone using the board or dashboard while another program (an agent, the `sqlite
 
 ## Questions a developer might have
 - Delay between tries? No. SQLite already waits up to 5 seconds for a lock
-- Retry every error? Yes. Telling them apart isn't worth it, and a permanent error fails again at once
+- Retry every error? Yes, within the first 15 seconds. Telling them apart isn't worth it, and a permanent error fails again at once
 - Write the log to a file? No. `console.error`, like the app's other logs
 - New error text? No. The banner keeps the original error message
 - Turn the side effect back? No, the user decided it stays
@@ -120,6 +124,8 @@ Anyone using the board or dashboard while another program (an agent, the `sqlite
 - PRD agent: no Design lane, for the reason under Design
 - In Development agent: both resize composables share `useUnsavedLaneSizes.ts`, because keeping, saving and dropping unsaved sizes is the same for widths and heights
 - In Development agent: a drag still in progress also ends when the board switches project, so it can't be saved on the other board
+- Merge Request Review agent: retries stop after 15 seconds, because three API timeouts would hold up every later edit for 90 seconds and send a possibly stored save again
+- Merge Request Review agent: `BoardView` holds the unsaved lane sizes, because opening the graph or queue view removes `BoardLanes` and lost them
 
 ## Branch
 `t350-side-effects-run`, worktree `/Users/nicktag/Code/Projects/Phase999/electron-app/.worktrees/t350`

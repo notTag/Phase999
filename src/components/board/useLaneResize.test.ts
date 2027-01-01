@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { phase999Api } from '@/services/phase999Api'
 import { useLaneResize } from './useLaneResize'
+import { useUnsavedLaneSizes } from './useUnsavedLaneSizes'
 import { uiDemoValues } from '@/uiDemo'
 import type { BoardPreferences, SwimLane } from '@/shared/projectTypes'
 import { failEverySave } from '@/stores/failingSaves'
@@ -21,6 +22,7 @@ describe('useLaneResize', () => {
     )
     const { laneResize, laneWidth, startLaneResize, trackLaneResize, endLaneResize } = useLaneResize({
       projectPath: ref('/project'),
+      unsavedWidths: shallowRef({}),
       preferences,
       savePreferences,
       columnTopId: (laneId) => laneId
@@ -44,7 +46,7 @@ describe('useLaneResize', () => {
     uiDemoValues.laneHoverGrow = 0
     const savePreferences = vi.fn(async (_next: BoardPreferences) => true)
     const preferences = ref({ laneWidths: { todo: 300 } } as unknown as BoardPreferences)
-    const resize = useLaneResize({ projectPath: ref('/project'), preferences, savePreferences, columnTopId: (laneId) => laneId })
+    const resize = useLaneResize({ projectPath: ref('/project'), unsavedWidths: shallowRef({}), preferences, savePreferences, columnTopId: (laneId) => laneId })
     return { ...resize, savePreferences }
   }
 
@@ -82,6 +84,7 @@ describe('useLaneResize', () => {
       const projectPath = ref('/project')
       const resize = useLaneResize({
         projectPath,
+        unsavedWidths: useUnsavedLaneSizes(projectPath).widths,
         preferences: computed(() => store.boardPreferences(projectPath.value)),
         savePreferences: (next) => store.saveBoardPreferences(projectPath.value, next),
         columnTopId: (laneId) => laneId

@@ -11,6 +11,7 @@ import { phase999Api } from '@/services/phase999Api'
 import { HEADLESS_AUTO_RUN_ID } from '@/shared/autoRun'
 import { autoRunKey, launchKey } from '@/shared/launchProblem'
 import { UNASSIGNED_LANE_ID } from '@/shared/projectTypes'
+import { failEverySave } from '@/stores/failingSaves'
 import { useProjectsStore } from '@/stores/projects'
 import { PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
 import BoardView from './BoardView.vue'
@@ -311,4 +312,23 @@ describe('Launch queue view (#463)', () => {
     expect(mounted.find('.launch-queue').exists()).toBe(true)
     expect(mounted.text()).not.toContain('No swim lanes yet.')
   })
+})
+
+it('keeps a lane width that could not be saved while another view is open (#350)', async () => {
+  mounted = await mountBoard()
+  const laneColumnStyle = () => mounted.get('.lane-column:has([data-lane-id="dev"])').attributes('style')
+  const styleBefore = laneColumnStyle()
+  failEverySave()
+  const handle = mounted.get('[data-lane-id="dev"] .lane-resize-handle')
+  handle.element.setPointerCapture = () => undefined
+  await handle.trigger('pointerdown', { button: 0, clientX: 100 })
+  await handle.trigger('pointermove', { clientX: 180 })
+  await handle.trigger('pointerup')
+  await flushPromises()
+  const styleAfterResize = laneColumnStyle()
+  expect(styleAfterResize).not.toBe(styleBefore)
+
+  await mounted.get('[aria-label="Graph view"]').trigger('click')
+  await mounted.get('[aria-label="Swimlane view"]').trigger('click')
+  expect(laneColumnStyle()).toBe(styleAfterResize)
 })

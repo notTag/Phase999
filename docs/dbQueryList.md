@@ -12448,3 +12448,31 @@ CREATE TRIGGER t350_u BEFORE UPDATE ON user_settings BEGIN SELECT RAISE(ABORT, '
 DROP TRIGGER t350_i;
 DROP TRIGGER t350_u;
 ```
+
+## 2026-12-31 — Ticket #350 · Merge Request Review (session 1a147747)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `f1258f9f22a8e16a813089a2c687f919`.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 350;
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id, pull_request_url, pull_request_state, agent_run_json FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, pull_request_state = 'merged', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr'; SELECT changes();
+SELECT lane_id, pull_request_state FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+Test app only, on scratch copies that were deleted afterwards:
+```sql
+SELECT path, active_workflow_id FROM projects WHERE path LIKE '%test-board%';
+SELECT id, position, stacks_below_previous FROM swim_lanes WHERE project_path LIKE '%test-board%' ORDER BY position;
+SELECT key, length(value) FROM user_settings;
+SELECT sql FROM sqlite_master WHERE name IN ('swim_lanes', 'user_settings', 'project_members', 'projects');
+INSERT INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position, stacks_below_previous) VALUES ('todo', …), ('doing', …), ('done', …);
+SELECT id, project_path FROM swim_lanes WHERE project_path LIKE '%test-board%';
+UPDATE swim_lanes SET stacks_below_previous = 1 WHERE project_path = '<test-board>' AND id IN ('prd', 'doing');
+CREATE TRIGGER t350_i BEFORE INSERT ON user_settings BEGIN SELECT RAISE(ABORT, 't350 refused'); END;
+CREATE TRIGGER t350_u BEFORE UPDATE ON user_settings BEGIN SELECT RAISE(ABORT, 't350 refused'); END;
+DROP TRIGGER t350_i;
+DROP TRIGGER t350_u;
+SELECT json_extract(j.value, '$.laneWidths'), json_extract(j.value, '$.laneHeightWeights') FROM user_settings u, json_each(u.value) j WHERE u.key = 'board_preferences' AND j.key LIKE '%test-board%';
+```

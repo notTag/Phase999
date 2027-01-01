@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 import { useLaneHeightResize } from './useLaneHeightResize'
+import { useUnsavedLaneSizes } from './useUnsavedLaneSizes'
 import { createDefaultBoardPreferences, type BoardPreferences } from '@/shared/projectTypes'
 import { failEverySave } from '@/stores/failingSaves'
 import { useProjectsStore } from '@/stores/projects'
@@ -30,7 +31,8 @@ const stack = ({ laneIds = ['a', 'b', 'c'], columnHeight = 924, weights = {} as 
     return PADDING_AND_BORDER + (flexHeight * growOf(laneId)) / Math.max(1, totalGrow)
   }
   const measureLane = (laneId: string) => ({ height: heightOf(laneId), paddingAndBorder: PADDING_AND_BORDER })
-  const resize = useLaneHeightResize({ projectPath, preferences, savePreferences, measureLane })
+  const unsavedWeights = useUnsavedLaneSizes(projectPath).heightWeights
+  const resize = useLaneHeightResize({ projectPath, unsavedWeights, preferences, savePreferences, measureLane })
   const drag = async (upperId: string, lowerId: string, travel: number) => {
     resize.startLaneHeightDrag(upperId, lowerId, pointer(500))
     resize.trackLaneHeightDrag(pointer(500 + travel / 2))

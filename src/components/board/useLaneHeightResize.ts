@@ -1,7 +1,7 @@
-import { ref, watch, type Ref } from 'vue'
+import { ref, watch, type Ref, type ShallowRef } from 'vue'
 import { setLaneHeightWeights, type BoardPreferences } from '@/shared/projectTypes'
 import { RELEASE_LANE_ID } from '@/shared/release'
-import { useUnsavedLaneSizes } from './useUnsavedLaneSizes'
+import { keepUntilSaved, type LaneSizes } from './useUnsavedLaneSizes'
 
 const DEFAULT_HEIGHT_WEIGHT = 1
 const MIN_LANE_HEIGHT = 120
@@ -24,6 +24,7 @@ type LaneHeightResize = {
 
 type LaneHeightResizeSources = {
   projectPath: Ref<string>
+  unsavedWeights: ShallowRef<LaneSizes>
   preferences: Ref<BoardPreferences>
   savePreferences: (next: BoardPreferences) => Promise<boolean>
   measureLane: (laneId: string) => LaneHeight
@@ -63,12 +64,15 @@ const resizeUpperLaneTo = (resize: LaneHeightResize, wantedHeight: number) => {
   resize.upperHeight = Math.min(largest, Math.max(smallest, wantedHeight))
 }
 
-export const useLaneHeightResize = ({ projectPath, preferences, savePreferences, measureLane }: LaneHeightResizeSources) => {
+export const useLaneHeightResize = ({
+  projectPath,
+  unsavedWeights,
+  preferences,
+  savePreferences,
+  measureLane
+}: LaneHeightResizeSources) => {
   const laneHeightResize = ref<LaneHeightResize | null>(null)
-  const { unsavedSizes: unsavedWeights, keepUntilSaved } = useUnsavedLaneSizes({
-    projectPath,
-    saveSizes: (weights) => savePreferences(setLaneHeightWeights(preferences.value, weights))
-  })
+  const saveWeights = (weights: LaneSizes) => savePreferences(setLaneHeightWeights(preferences.value, weights))
   watch(projectPath, () => (laneHeightResize.value = null), { flush: 'sync' })
 
   const heightWeight = (laneId: string) => {
@@ -88,7 +92,7 @@ export const useLaneHeightResize = ({ projectPath, preferences, savePreferences,
     const resize = laneHeightResize.value
     laneHeightResize.value = null
     if (!resize || !hasMoved(resize)) return
-    await keepUntilSaved(resizedWeights(resize))
+    await keepUntilSaved(unsavedWeights, resizedWeights(resize), saveWeights)
   }
 
   const beginResize = (upperId: string, lowerId: string, startPointerY: number | null) => {
