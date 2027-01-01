@@ -15,6 +15,7 @@ vi.mock('@/services/phase999Api', async () => ({
 
 const SESSION_ID = '3b241101-e2bb-4255-8caf-4136c566a962'
 const STARTED_AT = '2026-01-01T00:00:00.000Z'
+const RUN_WITHOUT_SESSION = { mode: 'headless', agentId: 'codex', sessionId: undefined, runId: '5d0c1c1e-3f0e-4f5b-9a65-1f6f1f0f0a01' } as const
 const TAB = { terminalId: 'ghostty', title: '7-Dev' }
 const TAB_MISSING = "Couldn't find that tab. It may be closed, or the agent renamed it."
 
@@ -67,6 +68,7 @@ beforeEach(() => {
   api.closeTerminalTab.mockResolvedValue({ outcome: 'closed' })
   api.killTicketAgentRun.mockResolvedValue({ outcome: 'killed' })
   api.stopBackgroundAgent.mockResolvedValue({ stopped: true, output: '' })
+  api.appStartedAt.mockResolvedValue('2025-12-31T00:00:00.000Z')
   api.terminalTabsAlive.mockResolvedValue(['unknown'])
 })
 
@@ -113,6 +115,22 @@ describe('closeSession', () => {
     const result = await closeSession(store, { ...session, tab: undefined })
     expect(result).toMatchObject({ closed: false, message: expect.stringContaining('without a session id') })
     expect(result).toMatchObject({ message: expect.not.stringContaining('Press ×') })
+    expect(ticket().agentRun?.status).toBe('running')
+  })
+
+  it('ends a headless run that has only a run id', async () => {
+    api.stopHeadlessAgentRun.mockResolvedValue({ outcome: 'killed' })
+    const { store, session, ticket } = setUp(RUN_WITHOUT_SESSION)
+    expect(await closeSession(store, { ...session, tab: undefined })).toEqual({ closed: true })
+    expect(ticket().agentRun?.status).toBe('interrupted')
+  })
+
+  it('gives the real reason when a run with only a run id is on a remote machine', async () => {
+    api.stopHeadlessAgentRun.mockResolvedValue({ outcome: 'failed', error: "Phase999 can't end Codex runs on mac-mini yet" })
+    const { store, session, ticket } = setUp({ ...RUN_WITHOUT_SESSION, host: 'mac-mini' })
+    const result = await closeSession(store, { ...session, tab: undefined, machineRef: 'mac-mini' })
+    const message = "Couldn't end this agent: Phase999 can't end Codex runs on mac-mini yet. Press × to try again."
+    expect(result).toEqual({ closed: false, message })
     expect(ticket().agentRun?.status).toBe('running')
   })
 

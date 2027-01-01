@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { killAgentSession, sessionLiveness, sessionPids, type KillSignal, type ProcessHost } from './agentSessionKill.js'
+import { killAgentSession, processTreePids, sessionLiveness, sessionPids, type KillSignal, type ProcessHost } from './agentSessionKill.js'
 
 const SESSION = '3b241101-e2bb-4255-8caf-4136c566a962'
 const OTHER_SESSION = '9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
@@ -43,6 +43,19 @@ describe('sessionPids', () => {
 
   it('never matches on an empty run from an agent without session flags', () => {
     expect(sessionPids(`  501 claude --session-id ${SESSION}`, [[]])).toEqual([])
+  })
+})
+
+describe('processTreePids', () => {
+  const psOutput = ['    1     0', '  103   102', '  101     1', '  102   101', '  201     1', '  202   201', ''].join('\n')
+
+  it('finds children and grandchildren in any order, and nothing unrelated', () => {
+    expect(processTreePids(psOutput, [101])).toEqual([103, 101, 102])
+  })
+
+  it('still finds a process seen earlier once its parent is gone', () => {
+    const afterParentExit = ['  103     1', '  201     1'].join('\n')
+    expect(processTreePids(afterParentExit, [101, 102, 103])).toEqual([103])
   })
 })
 

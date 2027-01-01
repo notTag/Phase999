@@ -68,6 +68,7 @@ import {
   ticketTabTitle,
   trackerCliNotice,
   type AgentRetryEvent,
+  type AgentSessionKill,
   type AutoRunLaunchEntry,
   type HeadlessAutoRunEntry,
   type HeadlessOrchestratorLaunch,
@@ -211,6 +212,8 @@ const isSameRun = (ticket: Ticket, run: TicketAgentRun) =>
 
 const INTERRUPTED_OUTPUT = 'The agent session ended before the run finished. Resume picks it back up; Run starts over.'
 
+const INTERRUPTED_WITHOUT_SESSION_OUTPUT = 'The agent ended before the run finished. Run starts it again.'
+
 const interruptedRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
   ...run,
   at,
@@ -220,17 +223,29 @@ const interruptedRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
   output: run.output || interruptedOutputOf(run)
 })
 
-const interruptedOutputOf = (run: TicketAgentRun) => (isScriptRun(run) ? SCRIPT_INTERRUPTED_OUTPUT : INTERRUPTED_OUTPUT)
+const interruptedOutputOf = (run: TicketAgentRun) => {
+  if (isScriptRun(run)) return SCRIPT_INTERRUPTED_OUTPUT
+  return run.sessionId ? INTERRUPTED_OUTPUT : INTERRUPTED_WITHOUT_SESSION_OUTPUT
+}
 
 const KILLED_OUTPUT = 'Killed from Phase999. Resume picks it back up; Run starts over.'
+
+const KILLED_WITHOUT_SESSION_OUTPUT = 'Killed from Phase999. Run starts it again.'
 
 const KILLED_BEFORE_START_OUTPUT = 'Killed from Phase999 before the agent started. Run starts it again.'
 
 const STOPPED_SCRIPT_OUTPUT = 'Stopped from Phase999. Run starts it again.'
 
+const killedOutputOf = (run: TicketAgentRun) => {
+  if (isScriptRun(run)) return STOPPED_SCRIPT_OUTPUT
+  return run.sessionId ? KILLED_OUTPUT : KILLED_WITHOUT_SESSION_OUTPUT
+}
+
+const joinOutputs = (...outputs: string[]) => outputs.filter(Boolean).join('\n\n')
+
 const killedRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
   ...interruptedRun(run, at),
-  output: run.output || (isScriptRun(run) ? STOPPED_SCRIPT_OUTPUT : KILLED_OUTPUT)
+  output: run.output || killedOutputOf(run)
 })
 
 const closedOutRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
@@ -1430,6 +1445,8 @@ export async function runTicketAgent(
   }
   const agent = findAgent(availableAgents(store.state), agentId)
   const startedAt = new Date().toISOString()
+  const newSessionId = turn ? queuedSessionId : newAgentSessionId(agent)
+  const runId = newSessionId ? undefined : crypto.randomUUID()
   const runningRecord: TicketAgentRun = {
     at: startedAt,
     startedAt,
@@ -1437,7 +1454,8 @@ export async function runTicketAgent(
     output: '',
     status: 'running',
     mode: 'headless',
-    sessionId: turn ? queuedSessionId : newAgentSessionId(agent),
+    sessionId: newSessionId,
+    runId,
     cwd: cwd ?? (remote?.remotePath ? homeRelativeRemotePath(remote.remotePath) : projectPath),
     agentId: agent.id,
     attempts: 1,
@@ -1454,7 +1472,7 @@ export async function runTicketAgent(
     if (turn?.prepareDirectory) runDirectory = await turn.prepareDirectory(runningRecord)
     if (turn) await killSettled(store, ticket.id)
     if (turn && !isStillThisRun()) return undefined
-    const sentRun = phase999Api.runTicketAgent(projectPath, agentId, prompt, model, runningRecord.sessionId, runDirectory, remote, sessionName)
+    const sentRun = phase999Api.runTicketAgent(projectPath, agentId, prompt, model, runningRecord.sessionId, runDirectory, remote, sessionName, runId)
     turn?.onSent()
     return sentRun
   }
@@ -1480,12 +1498,14 @@ export async function runTicketAgent(
     if (!result) return await removeUnusedSession()
     const hasNeverStarted = 'neverStarted' in result && result.neverStarted
     const sessionId = hasNeverStarted ? undefined : runningRecord.sessionId
+    const wasKilledWithoutSession = Boolean(result.killed) && !sessionId
+    const output = wasKilledWithoutSession ? joinOutputs(result.output, KILLED_WITHOUT_SESSION_OUTPUT) : result.output
     const agentRun: TicketAgentRun = {
       ...runningRecord,
       cwd: runDirectory ?? runningRecord.cwd,
       sessionId,
       at: new Date().toISOString(),
-      output: result.output,
+      output,
       succeeded: result.succeeded,
       status: result.killed ? 'interrupted' : finishedRunStatus(result),
       attempts: result.attempts ?? 1
@@ -1525,8 +1545,17 @@ const killFailureNotice = (ticket: Ticket, reason: string) => {
   return `Couldn't ${attempt} on #${ticket.number}: ${reason.replace(/\.$/, '')}. The run is still marked running.`
 }
 
+const STARTED_BEFORE_APP_REASON = 'it started before Phase999 was last opened, so its process is no longer tracked'
+
+const stopHeadlessAgentRun = async (run: TicketAgentRun, runId: string): Promise<AgentSessionKill> => {
+  const runStartedAt = Date.parse(run.startedAt ?? run.at)
+  const startedBeforeApp = runStartedAt < (await appStartedAt())
+  return startedBeforeApp ? { outcome: 'failed', error: STARTED_BEFORE_APP_REASON } : phase999Api.stopHeadlessAgentRun(runId)
+}
+
 const endRunProcess = (projectPath: string, run: TicketAgentRun) => {
   if (isScriptRun(run) && run.runId) return phase999Api.stopLaneScript(run.runId)
+  if (!run.sessionId && run.runId) return stopHeadlessAgentRun(run, run.runId)
   const remote = run.host ? { machine: run.host } : undefined
   return phase999Api.killTicketAgentRun(projectPath, run.sessionId ?? '', remote)
 }
@@ -1557,7 +1586,8 @@ export async function endTicketAgentRun(
   try {
     const kill = await endRunProcess(projectPath, run)
     if (kill.outcome === 'failed') {
-      const cause = kill.isStillRunning ? 'still-running' : machineSilentOrOther(run.host)
+      const unsignalledCause = run.sessionId ? machineSilentOrOther(run.host) : 'other'
+      const cause = kill.isStillRunning ? 'still-running' : unsignalledCause
       return { ended: false, cause, reason: kill.error ?? 'unknown error' }
     }
     onProcessEnded()

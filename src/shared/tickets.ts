@@ -145,8 +145,8 @@ export interface AgentSessionKill {
 export const isScriptRun = (run: { runner?: 'script' } | undefined): boolean => run?.runner === 'script'
 
 export const canEndRunProcess = (run: TicketAgentRun): boolean => {
-  const isHeadlessScript = isScriptRun(run) && run.mode === 'headless' && Boolean(run.runId)
-  return isHeadlessScript || Boolean(run.sessionId)
+  const isHeadlessRunWithId = run.mode === 'headless' && Boolean(run.runId)
+  return isHeadlessRunWithId || Boolean(run.sessionId)
 }
 
 export const hasKillableAgentRun = ({ agentRun }: { agentRun?: TicketAgentRun }): boolean =>

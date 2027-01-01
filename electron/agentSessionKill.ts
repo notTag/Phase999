@@ -9,6 +9,8 @@ const execFileAsync = promisify(execFile)
 const TERM_GRACE_MS = 3000
 const KILL_SETTLE_MS = 500
 const PS_ARGS = ['-axo', 'pid=,args=', '-ww']
+const PS_PARENT_ARGS = ['-axo', 'pid=,ppid=']
+const PS_MAX_OUTPUT_BYTES = 16 * 1024 * 1024
 
 export type KillSignal = 'TERM' | 'KILL'
 
@@ -28,6 +30,20 @@ export const sessionPids = (psOutput: string, sessionWordRuns: string[][]): numb
     return namesSession && Number.isInteger(pid) && pid > 0 ? [pid] : []
   })
 
+export const processTreePids = (psOutput: string, knownPids: number[]): number[] => {
+  const processes = psOutput.split('\n').map((line) => {
+    const [pid, parentPid] = line.trim().split(/\s+/).map(Number)
+    return { pid, parentPid }
+  })
+  const treePids = new Set(knownPids)
+  let previousSize: number
+  do {
+    previousSize = treePids.size
+    for (const { pid, parentPid } of processes) if (treePids.has(parentPid)) treePids.add(pid)
+  } while (treePids.size > previousSize)
+  return processes.map(({ pid }) => pid).filter((pid) => treePids.has(pid))
+}
+
 export const sessionLiveness = async (host: ProcessHost, wordRunsBySession: string[][][]): Promise<TabLiveness[]> => {
   const psOutput = await host.listProcesses().catch(() => '')
   const isReadable = psOutput.trim() !== ''
@@ -45,8 +61,10 @@ const signalLeavingSurvivorsToRescan = (pid: number, signal: KillSignal) => {
   }
 }
 
+const localPs = async (args: string[]) => (await execFileAsync('/bin/ps', args, { maxBuffer: PS_MAX_OUTPUT_BYTES })).stdout
+
 export const localProcessHost: ProcessHost = {
-  listProcesses: async () => (await execFileAsync('/bin/ps', PS_ARGS, { maxBuffer: 16 * 1024 * 1024 })).stdout,
+  listProcesses: () => localPs(PS_ARGS),
   signal: async (pids, signal) => pids.forEach((pid) => signalLeavingSurvivorsToRescan(pid, signal))
 }
 
@@ -95,4 +113,14 @@ export const killAgentSession = (
 ): Promise<AgentSessionKill> => {
   const runningPids = async () => sessionPids(await host.listProcesses(), sessionWordRuns)
   return endProcesses(host.signal, runningPids, sleep)
+}
+
+export const killProcessTree = (rootPid: number): Promise<AgentSessionKill> => {
+  const seenPids = new Set([rootPid])
+  const runningPids = async () => {
+    const treePids = processTreePids(await localPs(PS_PARENT_ARGS), [...seenPids])
+    for (const pid of treePids) seenPids.add(pid)
+    return treePids
+  }
+  return endProcesses(localProcessHost.signal, runningPids)
 }

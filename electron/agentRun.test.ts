@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { shellQuote } from '../src/shared/projectTypes.js'
 
-import { CONTINUE_PROMPT, RUN_STATUS_INSTRUCTION, isTransientFailure, killHeadlessRun, runAgentHeadlessWithRetry } from './agentRun.js'
+import { CONTINUE_PROMPT, RUN_STATUS_INSTRUCTION, isTransientFailure, killHeadlessRun, runAgentHeadlessWithRetry, stopHeadlessAgentRun } from './agentRun.js'
 
 const echoLastArgument = {
   id: 'echo',
@@ -354,10 +354,86 @@ describe('runAgentHeadlessWithRetry on a remote machine', () => {
     expect(result.output).toContain('Lost connection to box. The agent may still be running there.')
   })
 
+  it('leaves the connection open and says why when asked to end a remote run', { timeout: 30_000 }, async () => {
+    const runId = '5d0c1c1e-3f0e-4f5b-9a65-1f6f1f0f0a01'
+    const startedFile = path.join(home, 'remote-started')
+    const finishFile = path.join(home, 'remote-finish')
+    const waitForFinishFile =
+      `const fs = require("node:fs"); fs.writeFileSync(${JSON.stringify(startedFile)}, "");` +
+      `setInterval(() => { if (fs.existsSync(${JSON.stringify(finishFile)})) { console.log("finished"); process.exit(0) } }, 50)`
+    const waitingAgent = { ...echoLastArgument, headlessArgs: ['-e', waitForFinishFile, '--'] }
+    const running = runAgentHeadlessWithRetry(waitingAgent, 'go', workDirectory, home, { remote: BOX, runId })
+    await vi.waitUntil(() => existsSync(startedFile), { timeout: 20_000 })
+    expect(await stopHeadlessAgentRun(runId)).toEqual({ outcome: 'failed', error: "Phase999 can't end Echo runs on box yet" })
+    writeFileSync(finishFile, '')
+    expect(await running).toMatchObject({ succeeded: true, output: 'finished' })
+  })
+
   it('names the machine when the agent CLI is missing there', async () => {
     const missing = { ...echoLastArgument, name: 'Ghost', command: 'definitely-not-an-agent-cli' }
     const result = await runAgentHeadlessWithRetry(missing, 'go', workDirectory, home, { remote: BOX })
     expect(result.succeeded).toBe(false)
     expect(result.output).toContain('Ghost CLI was not found on box.')
+  })
+})
+
+describe('stopHeadlessAgentRun', () => {
+  const KILLED_RUN = '5d0c1c1e-3f0e-4f5b-9a65-1f6f1f0f0a02'
+  const OTHER_RUN = '5d0c1c1e-3f0e-4f5b-9a65-1f6f1f0f0a03'
+  const folder = mkdtempSync(path.join(tmpdir(), 'agent-tree-'))
+  const stayAlive = 'setInterval(() => {}, 1000)'
+
+  afterAll(() => rmSync(folder, { recursive: true, force: true }))
+
+  const isAlive = (pid: number) => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const wrapperAgent = (name: string) => {
+    const pidsFile = path.join(folder, name)
+    const ownGroupChild = `process.on("SIGTERM", () => {}); process.send("ready"); ${stayAlive}`
+    const wrapper =
+      `const { spawn } = require("node:child_process");` +
+      `const child = spawn(process.execPath, ["-e", ${JSON.stringify(ownGroupChild)}], { detached: true, stdio: ["ignore", "inherit", "inherit", "ipc"] });` +
+      `child.on("message", () => { console.log("partial work"); require("node:fs").writeFileSync(${JSON.stringify(pidsFile)}, process.pid + " " + child.pid) });` +
+      `process.on("SIGTERM", () => process.exit(0)); ${stayAlive}`
+    const agent = { ...echoLastArgument, headlessArgs: ['-e', wrapper, '--'] }
+    const startedPids = async () => {
+      const readPids = () => (existsSync(pidsFile) ? readFileSync(pidsFile, 'utf8') : '')
+      await vi.waitUntil(() => readPids() !== '', { timeout: 20_000 })
+      return readPids().split(' ').map(Number)
+    }
+    return { agent, startedPids }
+  }
+
+  it('ends one run and everything it started, even what ignores TERM, and no other run', { timeout: 60_000 }, async () => {
+    const chosen = wrapperAgent('chosen')
+    const other = wrapperAgent('other')
+    const chosenRun = runAgentHeadlessWithRetry(chosen.agent, 'go', tmpdir(), tmpdir(), { runId: KILLED_RUN })
+    const otherRun = runAgentHeadlessWithRetry(other.agent, 'go', tmpdir(), tmpdir(), { runId: OTHER_RUN })
+    const chosenPids = await chosen.startedPids()
+    const otherPids = await other.startedPids()
+
+    expect(await stopHeadlessAgentRun(KILLED_RUN)).toEqual({ outcome: 'killed' })
+    expect(await chosenRun).toEqual({ succeeded: false, blocked: false, output: 'partial work', attempts: 1, killed: true })
+    expect(chosenPids.map(isAlive)).toEqual([false, false])
+    expect(otherPids.map(isAlive)).toEqual([true, true])
+
+    expect(await stopHeadlessAgentRun(OTHER_RUN)).toEqual({ outcome: 'killed' })
+    await otherRun
+  })
+
+  it('never starts a run that was killed before its launch arrived', async () => {
+    expect(await stopHeadlessAgentRun(KILLED_RUN)).toEqual({ outcome: 'not-found' })
+    const startedFile = path.join(folder, 'started')
+    const marksStart = { ...echoLastArgument, headlessArgs: ['-e', `require("node:fs").writeFileSync(${JSON.stringify(startedFile)}, "")`, '--'] }
+    const result = await runAgentHeadlessWithRetry(marksStart, 'go', tmpdir(), tmpdir(), { runId: KILLED_RUN })
+    expect(result).toMatchObject({ killed: true, succeeded: false, attempts: 0 })
+    expect(existsSync(startedFile)).toBe(false)
   })
 })

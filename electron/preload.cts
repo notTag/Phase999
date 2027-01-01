@@ -216,14 +216,16 @@ contextBridge.exposeInMainWorld('phase999', {
     sessionId?: string,
     cwd?: string,
     remote?: RemoteTarget,
-    sessionName?: string
-  ) => invokePlain('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, sessionName, cwd, ...remote }),
+    sessionName?: string,
+    runId?: string
+  ) => invokePlain('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, runId, sessionName, cwd, ...remote }),
   startBackgroundAgent: (projectPath: string, launch: BackgroundAgentLaunch, remote?: RemoteTarget) =>
     invokePlain('agent:start-background', { projectPath, ...launch, ...remote }),
   stopBackgroundAgent: (projectPath: string, agentId: string, backgroundId: string, remote?: RemoteTarget) =>
     invokePlain('agent:stop-background', { projectPath, agentId, backgroundId, ...remote }),
   killTicketAgentRun: (projectPath: string, sessionId: string, remote?: RemoteTarget) =>
     invokePlain('agent:kill-ticket-run', { projectPath, sessionId, ...remote }),
+  stopHeadlessAgentRun: (runId: string) => invokePlain('agent:stop-headless-run', { runId }),
   agentSessionsAlive: (sessionIds: string[]) => invokePlain('agent:sessions-alive', { sessionIds }),
   runningBackgroundAgents: (projectPath: string, agentId: string, remote?: RemoteTarget) =>
     invokePlain('agent:running-background', { projectPath, agentId, ...remote }),
