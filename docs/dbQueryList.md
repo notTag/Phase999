@@ -13246,3 +13246,21 @@ SELECT lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
 Test app started with `bun run test-app --ticket 311 --no-agents`, which backs up the live database and reads the ticket's space. No other queries on the copy.
+
+## 2027-01-01 — Ticket #458 · Idea (session 2aecc4d6)
+Live database. `<repo>` = the main checkout path, `<ticket>` = `333104c1-741a-439c-8ecc-3849b37b364f`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT number, lane_id, title, priority, type, labels_json FROM tickets WHERE project_path = '<repo>' AND (number IN (442,459) OR title LIKE '%start queue%'); -- failed: no such column priority
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, title, labels_json, story_points, pull_request_url FROM tickets WHERE project_path = '<repo>' AND (number IN (442,459,463) OR title LIKE '%start queue%');
+SELECT description FROM tickets WHERE project_path = '<repo>' AND number = 459;
+SELECT number, labels_json, substr(checklist_json,1,300) FROM tickets WHERE project_path = '<repo>' AND (labels_json IS NOT NULL OR checklist_json IS NOT NULL) ORDER BY updated_at DESC LIMIT 6;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json = '["bug"]', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+PRAGMA integrity_check;
+SELECT lane_id, labels_json, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
