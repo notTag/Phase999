@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { shellQuote } from '../src/shared/projectTypes.js'
 
 import { CONTINUE_PROMPT, RUN_STATUS_INSTRUCTION, isTransientFailure, killHeadlessRun, runAgentHeadlessWithRetry, stopHeadlessAgentRun } from './agentRun.js'
+import { localProcessHost } from './agentSessionKill.js'
 
 const echoLastArgument = {
   id: 'echo',
@@ -426,6 +427,39 @@ describe('stopHeadlessAgentRun', () => {
 
     expect(await stopHeadlessAgentRun(OTHER_RUN)).toEqual({ outcome: 'killed' })
     await otherRun
+  })
+
+  it('does not claim a kill when the main process is gone but something it started still runs', { timeout: 60_000 }, async () => {
+    const pidFile = path.join(folder, 'orphan')
+    const leavesChildBehind =
+      `const child = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(stayAlive)}], { detached: true, stdio: ["ignore", "inherit", "inherit"] });` +
+      `child.unref(); require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, process.pid + " " + child.pid)`
+    const agent = { ...echoLastArgument, headlessArgs: ['-e', leavesChildBehind, '--'] }
+    const run = runAgentHeadlessWithRetry(agent, 'go', tmpdir(), tmpdir(), { runId: KILLED_RUN })
+    const readPids = () => (existsSync(pidFile) ? readFileSync(pidFile, 'utf8').split(' ').map(Number) : [])
+    await vi.waitUntil(() => readPids().length === 2 && !isAlive(readPids()[0]), { timeout: 20_000 })
+    const [, orphanPid] = readPids()
+
+    expect(await stopHeadlessAgentRun(KILLED_RUN)).toMatchObject({ outcome: 'failed', error: expect.stringContaining("can't be traced") })
+    expect(isAlive(orphanPid)).toBe(true)
+
+    process.kill(orphanPid, 'SIGKILL')
+    await run
+  })
+
+  it('never reports success for a run it signalled, even when the process list then fails', { timeout: 60_000 }, async () => {
+    const chosen = wrapperAgent('listing-fails')
+    const run = runAgentHeadlessWithRetry(chosen.agent, 'go', tmpdir(), tmpdir(), { runId: KILLED_RUN })
+    const [, childPid] = await chosen.startedPids()
+    const signal = vi.spyOn(localProcessHost, 'signal').mockImplementationOnce(async (pids) => {
+      for (const pid of pids) process.kill(pid, 'SIGTERM')
+      throw new Error('ps failed')
+    })
+
+    expect(await stopHeadlessAgentRun(KILLED_RUN)).toEqual({ outcome: 'failed', error: 'ps failed' })
+    signal.mockRestore()
+    process.kill(childPid, 'SIGKILL')
+    expect(await run).toMatchObject({ killed: true, succeeded: false })
   })
 
   it('never starts a run that was killed before its launch arrived', async () => {

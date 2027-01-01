@@ -1236,6 +1236,7 @@ describe('killTicketAgentRun', () => {
 
   describe('a headless run without a session id', () => {
     const RUN_ID = '5d0c1c1e-3f0e-4f5b-9a65-1f6f1f0f0a01'
+    const APP_STARTED_AT = Date.parse('2026-01-02T12:00:00.000Z')
     const KILLED_TEXT = 'Killed from Phase999. Run starts it again.'
     const codexRun = {
       ...runningRun,
@@ -1244,6 +1245,7 @@ describe('killTicketAgentRun', () => {
       agentId: 'codex',
       sessionId: undefined,
       runId: RUN_ID,
+      appStartedAt: APP_STARTED_AT,
       host: undefined
     }
     const killWith = async (run: Partial<TicketAgentRun>) => {
@@ -1271,7 +1273,7 @@ describe('killTicketAgentRun', () => {
 
       const sentRunId = api.runTicketAgent.mock.calls[0][8]
       expect(sentRunId).toMatch(/^[0-9a-f-]{36}$/)
-      expect(runDuringAgent).toMatchObject({ status: 'running', runId: sentRunId, sessionId: undefined })
+      expect(runDuringAgent).toMatchObject({ status: 'running', runId: sentRunId, appStartedAt: APP_STARTED_AT, sessionId: undefined })
       expect(storedRun(store)).toMatchObject({ status: 'interrupted', output: savedOutput })
       expect(store.board(PROJECT_PATH).tickets[0].laneId).toBe('dev')
       expect(store.error).toBeNull()
@@ -1287,11 +1289,20 @@ describe('killTicketAgentRun', () => {
     })
 
     it('stays running, without asking, when it started before the app last opened', async () => {
-      const store = await killWith({ startedAt: '2026-01-01T00:00:00.000Z' })
+      const store = await killWith({ startedAt: '2026-01-01T00:00:00.000Z', appStartedAt: Date.parse('2025-12-31T00:00:00.000Z') })
       expect(api.stopHeadlessAgentRun).not.toHaveBeenCalled()
       expect(storedRun(store)).toMatchObject({ status: 'running' })
       expect(store.error).toBe(
         "Couldn't kill the agent on #7: it started before Phase999 was last opened, so its process is no longer tracked. The run is still marked running."
+      )
+    })
+
+    it('stays running, without asking, when another running copy of the app started it', async () => {
+      const store = await killWith({ appStartedAt: APP_STARTED_AT - 60_000 })
+      expect(api.stopHeadlessAgentRun).not.toHaveBeenCalled()
+      expect(storedRun(store)).toMatchObject({ status: 'running' })
+      expect(store.error).toBe(
+        "Couldn't kill the agent on #7: it was started from another running copy of Phase999, so kill it there. The run is still marked running."
       )
     })
 

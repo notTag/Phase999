@@ -131,6 +131,7 @@ export interface TicketAgentRun {
   spaceId?: number
   runner?: 'script'
   runId?: string
+  appStartedAt?: number
   exitCode?: number
 }
 

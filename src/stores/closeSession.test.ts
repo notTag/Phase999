@@ -15,7 +15,7 @@ vi.mock('@/services/phase999Api', async () => ({
 
 const SESSION_ID = '3b241101-e2bb-4255-8caf-4136c566a962'
 const STARTED_AT = '2026-01-01T00:00:00.000Z'
-const RUN_WITHOUT_SESSION = { mode: 'headless', agentId: 'codex', sessionId: undefined, runId: '5d0c1c1e-3f0e-4f5b-9a65-1f6f1f0f0a01' } as const
+const RUN_WITHOUT_SESSION = { mode: 'headless', agentId: 'codex', sessionId: undefined, runId: '5d0c1c1e-3f0e-4f5b-9a65-1f6f1f0f0a01', appStartedAt: Date.parse('2025-12-31T00:00:00.000Z') } as const
 const TAB = { terminalId: 'ghostty', title: '7-Dev' }
 const TAB_MISSING = "Couldn't find that tab. It may be closed, or the agent renamed it."
 

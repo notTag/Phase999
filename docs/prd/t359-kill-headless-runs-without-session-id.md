@@ -31,7 +31,9 @@ Kill agent needs a session id, and only agents that can resume get one. A headle
 | Running on a remote machine | `failed`, nothing signalled, ssh left open | Still running, error says why |
 | Not started yet (worktree or remote setup under way) | `not-found`, and the id is refused if its launch arrives later | `interrupted`, agent never starts |
 | Already finished | `not-found` | `interrupted`, or the finished result if that saves last |
+| Main process exited, but something it started still holds its output | `failed` | Still running, error says it can't be traced |
 | Started before the app last opened | Not asked: the window answers `failed` | Still running, until the existing run check marks it `interrupted` |
+| Started from another running copy of the app | Not asked: the window answers `failed` | Still running, error says to kill it there |
 
 ### Text
 Final wording, set by Design.
@@ -147,6 +149,11 @@ By the Design agent, 2026-12-31:
 - "can't end <agent> runs" instead of "a <agent> run": "a opencode run" would be wrong
 - No change to `Design/DESIGN.md`: nothing in the design system changes
 - The dialog's muted text stays as it is: every confirmation shares it
+
+By the Merge Request Review agent, 2026-12-31, from the code review:
+- Once a run has been signalled its result is saved as killed, even if the kill reports `failed`: the agent may exit 0 on TERM and would otherwise move the ticket
+- Processes are matched by pid and start time, so a second kill can use the pids from the first without hitting a reused one
+- The run saves the start time of the app that launched it (`appStartedAt`): the app and `bun run web` share tickets but not processes, and an unknown run id looked like "not started yet"
 
 ## Open questions
 None

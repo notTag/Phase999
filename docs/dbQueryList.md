@@ -12432,3 +12432,25 @@ INSERT INTO user_paths, projects, project_members, swim_lanes, tickets;
 UPDATE swim_lanes SET agent_script_path, orchestrator_runner; UPDATE tickets SET agent_run_json = NULL;
 SELECT from tickets, swim_lanes, workflows, projects, user_paths, sqlite_master;
 ```
+
+## 2026-12-31 — ticket #359, Merge Request Review lane (session f97d8365)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = ba5e0863-6935-4b22-971b-6f65654bd56a.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 359;
+SELECT number, lane_id, title, substr(description, 1, 500) FROM tickets WHERE project_path = '<repo>' AND (number IN (381, 241) OR title LIKE '%stop script%' OR title LIKE '%another window%' OR title LIKE '%another copy%');
+-- bun run test-app, twice: .backup of the live database to a scratch copy, SELECT count(*) FROM tickets, SELECT the run's spaceId of ticket 359
+.backup '<scratchpad>/db-backup.sqlite'
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, labels_json, created_at) SELECT '<uuid>', '<repo>', 'unassigned', COALESCE(MAX(number), 0) + 1, '<title>', CAST(readfile('<description file>') AS TEXT), '["bug","agents"]', '<now>' FROM tickets WHERE project_path = '<repo>' RETURNING number, title;
+PRAGMA integrity_check;
+-- before the merge: the same agent_run_json read again
+-- after the merge
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+-- isolated test app's scratch copy only
+SELECT path FROM projects LIMIT 40; SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%test-board'; PRAGMA table_info(tickets);
+SELECT project_path, count(*), sum(full_auto) FROM tickets GROUP BY 1; SELECT id, name FROM swim_lanes WHERE project_path LIKE '%/TOF';
+SELECT id FROM tickets WHERE project_path = '<board>' AND closed_at IS NULL ORDER BY number LIMIT 3;
+UPDATE tickets SET updated_at = '<now>', agent_run_json = json_object(<made-up headless run>) WHERE <made-up runs' tickets> RETURNING number, lane_id, title;
+SELECT number, lane_id, agent_run_json FROM tickets WHERE project_path LIKE '%/<board>' AND number < 4;
+```

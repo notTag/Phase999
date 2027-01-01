@@ -9,7 +9,8 @@ const execFileAsync = promisify(execFile)
 const TERM_GRACE_MS = 3000
 const KILL_SETTLE_MS = 500
 const PS_ARGS = ['-axo', 'pid=,args=', '-ww']
-const PS_PARENT_ARGS = ['-axo', 'pid=,ppid=']
+const PS_PARENT_ARGS = ['-axo', 'pid=,ppid=,lstart=']
+const PS_PARENT_LINE = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/
 const PS_MAX_OUTPUT_BYTES = 16 * 1024 * 1024
 
 export type KillSignal = 'TERM' | 'KILL'
@@ -30,18 +31,26 @@ export const sessionPids = (psOutput: string, sessionWordRuns: string[][]): numb
     return namesSession && Number.isInteger(pid) && pid > 0 ? [pid] : []
   })
 
-export const processTreePids = (psOutput: string, knownPids: number[]): number[] => {
-  const processes = psOutput.split('\n').map((line) => {
-    const [pid, parentPid] = line.trim().split(/\s+/).map(Number)
-    return { pid, parentPid }
+type StartTimeByPid = ReadonlyMap<number, string | undefined>
+
+const processesWithParents = (psOutput: string) =>
+  psOutput.split('\n').flatMap((line) => {
+    const match = PS_PARENT_LINE.exec(line)
+    if (!match) return []
+    const [, pid, parentPid, startTime] = match
+    return [{ pid: Number(pid), parentPid: Number(parentPid), startTime }]
   })
-  const treePids = new Set(knownPids)
+
+export const livingProcessTree = (psOutput: string, seen: StartTimeByPid): Map<number, string> => {
+  const processes = processesWithParents(psOutput)
+  const seenProcesses = processes.filter(({ pid, startTime }) => seen.has(pid) && (seen.get(pid) ?? startTime) === startTime)
+  const tree = new Map(seenProcesses.map(({ pid, startTime }) => [pid, startTime]))
   let previousSize: number
   do {
-    previousSize = treePids.size
-    for (const { pid, parentPid } of processes) if (treePids.has(parentPid)) treePids.add(pid)
-  } while (treePids.size > previousSize)
-  return processes.map(({ pid }) => pid).filter((pid) => treePids.has(pid))
+    previousSize = tree.size
+    for (const { pid, parentPid, startTime } of processes) if (tree.has(parentPid)) tree.set(pid, startTime)
+  } while (tree.size > previousSize)
+  return tree
 }
 
 export const sessionLiveness = async (host: ProcessHost, wordRunsBySession: string[][][]): Promise<TabLiveness[]> => {
@@ -115,12 +124,10 @@ export const killAgentSession = (
   return endProcesses(host.signal, runningPids, sleep)
 }
 
-export const killProcessTree = (rootPid: number): Promise<AgentSessionKill> => {
-  const seenPids = new Set([rootPid])
-  const runningPids = async () => {
-    const treePids = processTreePids(await localPs(PS_PARENT_ARGS), [...seenPids])
-    for (const pid of treePids) seenPids.add(pid)
-    return treePids
+export const trackProcessTree = (rootPid: number): (() => Promise<number[]>) => {
+  let seen: StartTimeByPid = new Map([[rootPid, undefined]])
+  return async () => {
+    seen = livingProcessTree(await localPs(PS_PARENT_ARGS), seen)
+    return [...seen.keys()]
   }
-  return endProcesses(localProcessHost.signal, runningPids)
 }

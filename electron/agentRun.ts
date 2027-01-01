@@ -11,7 +11,7 @@ import { execFile, type ChildProcess, type ExecFileException } from 'node:child_
 import path from 'node:path'
 
 import { agentModelWords, agentResumeWords, agentSessionNameWords, agentSessionWords, HEADLESS_RUN_LIMIT_MINUTES, type Agent, type AgentSessionKill } from '../src/shared/projectTypes.js'
-import { killProcessTree } from './agentSessionKill.js'
+import { endProcesses, localProcessHost, trackProcessTree, type KillSignal } from './agentSessionKill.js'
 import { sshAgentArgs, type SshMachine } from './sshHosts.js'
 
 // ponytail: an agent run is one-shot prelim work, not a session. Half an hour
@@ -44,6 +44,8 @@ interface HeadlessRun {
   sessionKilled?: Promise<boolean>
   endRetryWait?: () => void
   remoteKillRefusal?: string
+  livingPids?: () => Promise<number[]>
+  wasSignalled?: boolean
 }
 
 const headlessRunById = new Map<string, HeadlessRun>()
@@ -57,7 +59,16 @@ export const killHeadlessRun = (sessionId: string, sessionKilled: Promise<boolea
   run.endRetryWait?.()
 }
 
+const OUTPUT_CLOSE_GRACE_MS = 500
+const UNTRACEABLE_RUN_ERROR = 'its main process has exited, but something it started is still running and can\'t be traced'
+
 const hasExited = ({ exitCode, signalCode }: ChildProcess): boolean => exitCode !== null || signalCode !== null
+
+const endedUnlessOutputStaysOpen = async (runId: string, run: HeadlessRun): Promise<AgentSessionKill> => {
+  await sleepFor(OUTPUT_CLOSE_GRACE_MS)
+  const isOutputOpen = headlessRunById.get(runId) === run
+  return isOutputOpen ? { outcome: 'failed', error: UNTRACEABLE_RUN_ERROR } : { outcome: 'not-found' }
+}
 
 export const stopHeadlessAgentRun = async (runId: string): Promise<AgentSessionKill> => {
   const run = headlessRunById.get(runId)
@@ -67,10 +78,16 @@ export const stopHeadlessAgentRun = async (runId: string): Promise<AgentSessionK
   }
   if (run.remoteKillRefusal) return { outcome: 'failed', error: run.remoteKillRefusal }
   const { child } = run
-  if (child?.pid === undefined || hasExited(child)) return { outcome: 'not-found' }
-  const kill = killProcessTree(child.pid)
-  run.sessionKilled = kill.then(({ outcome }) => outcome !== 'failed')
-  return kill
+  if (child?.pid !== undefined && !hasExited(child)) run.livingPids ??= trackProcessTree(child.pid)
+  if (!run.livingPids) return endedUnlessOutputStaysOpen(runId, run)
+  const signal = (pids: number[], killSignal: KillSignal) => {
+    run.wasSignalled = true
+    return localProcessHost.signal(pids, killSignal)
+  }
+  const kill = endProcesses(signal, run.livingPids)
+  run.sessionKilled = kill.then(() => run.wasSignalled ?? false)
+  const result = await kill
+  return result.outcome === 'not-found' ? endedUnlessOutputStaysOpen(runId, run) : result
 }
 
 interface AgentAttempt extends AgentRunResult {

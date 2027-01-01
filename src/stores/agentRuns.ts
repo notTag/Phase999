@@ -1446,7 +1446,7 @@ export async function runTicketAgent(
   const agent = findAgent(availableAgents(store.state), agentId)
   const startedAt = new Date().toISOString()
   const newSessionId = turn ? queuedSessionId : newAgentSessionId(agent)
-  const runId = newSessionId ? undefined : crypto.randomUUID()
+  const appRun = newSessionId ? undefined : { runId: crypto.randomUUID(), appStartedAt: await appStartedAt().catch(() => undefined) }
   const runningRecord: TicketAgentRun = {
     at: startedAt,
     startedAt,
@@ -1455,7 +1455,7 @@ export async function runTicketAgent(
     status: 'running',
     mode: 'headless',
     sessionId: newSessionId,
-    runId,
+    ...appRun,
     cwd: cwd ?? (remote?.remotePath ? homeRelativeRemotePath(remote.remotePath) : projectPath),
     agentId: agent.id,
     attempts: 1,
@@ -1472,7 +1472,7 @@ export async function runTicketAgent(
     if (turn?.prepareDirectory) runDirectory = await turn.prepareDirectory(runningRecord)
     if (turn) await killSettled(store, ticket.id)
     if (turn && !isStillThisRun()) return undefined
-    const sentRun = phase999Api.runTicketAgent(projectPath, agentId, prompt, model, runningRecord.sessionId, runDirectory, remote, sessionName, runId)
+    const sentRun = phase999Api.runTicketAgent(projectPath, agentId, prompt, model, runningRecord.sessionId, runDirectory, remote, sessionName, appRun?.runId)
     turn?.onSent()
     return sentRun
   }
@@ -1547,10 +1547,13 @@ const killFailureNotice = (ticket: Ticket, reason: string) => {
 
 const STARTED_BEFORE_APP_REASON = 'it started before Phase999 was last opened, so its process is no longer tracked'
 
+const STARTED_ELSEWHERE_REASON = 'it was started from another running copy of Phase999, so kill it there'
+
 const stopHeadlessAgentRun = async (run: TicketAgentRun, runId: string): Promise<AgentSessionKill> => {
-  const runStartedAt = Date.parse(run.startedAt ?? run.at)
-  const startedBeforeApp = runStartedAt < (await appStartedAt())
-  return startedBeforeApp ? { outcome: 'failed', error: STARTED_BEFORE_APP_REASON } : phase999Api.stopHeadlessAgentRun(runId)
+  const thisAppStartedAt = await appStartedAt()
+  if (run.appStartedAt === thisAppStartedAt) return phase999Api.stopHeadlessAgentRun(runId)
+  const startedBeforeApp = Date.parse(run.startedAt ?? run.at) < thisAppStartedAt
+  return { outcome: 'failed', error: startedBeforeApp ? STARTED_BEFORE_APP_REASON : STARTED_ELSEWHERE_REASON }
 }
 
 const endRunProcess = (projectPath: string, run: TicketAgentRun) => {
