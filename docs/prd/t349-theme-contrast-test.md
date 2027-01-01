@@ -88,3 +88,20 @@ Only the dark row hover changes, by one percentage point, in every dark theme. I
 - Fixing the listed colors (#464). If #464 overrides a token in `base.css`, it must make the test read that override, since the test takes these tokens from the package
 - App icon at small sizes (#307)
 - Tokens not in the table above
+
+---
+
+# Design: #349 dark row hover
+
+Confirmed: dark `--color-row-hover` is `rgb(255 255 255 / 14%)`. Light stays `rgb(0 0 0 / 13%)`. No new layout, control, text or motion.
+
+Screenshot: `Design 1.png` (attached to the ticket) shows a row not hovered, at 13% and at 14% in all 15 dark themes.
+It is rendered from the theme package's colors. No Stitch screen: generating one in project `11619235795664756494` timed out, and it would not show a one-point change more exactly.
+
+- Hover against its background: every dark theme passes 1.32. Lowest is hc-dark at 1.35, up from 1.31
+- Row text on the hovered background loses at most 0.5 of its ratio, and no theme newly drops below 4.5:1. bear comes closest, at 4.94 on `surface`
+- Row text in solarized-dark (3.21 to 3.10) and theme-plus (4.34 to 4.20), both on `surface`, was already below 4.5:1 at 13%. Row text is not one of this ticket's tokens, so neither goes in the test's list
+
+## For Design Match Review
+- Hover an unselected workflow in Settings > Workflows in Dark High Contrast, one other dark theme and one light theme
+- A selected row keeps the accent color when hovered
