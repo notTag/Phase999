@@ -1939,9 +1939,9 @@ describe('start queue handlers (#403)', () => {
 describe('agent:orchestrator-alive (#457)', () => {
   const title = 'AUTORUN-ORCHESTRATOR-TEST-457 · source#00f76c'
   const check = { title, agentId: 'claude-code', isOnOtherMachine: false }
-  const openOrchestrator = async () => {
+  const openOrchestrator = async (command = `claude --name '${title}' go`) => {
     const { call, sourcePath } = await setUp()
-    const payload = { projectPath: sourcePath, targetId: 'iterm2', tickets: [], orchestrator: { title, command: 'claude' } }
+    const payload = { projectPath: sourcePath, targetId: 'iterm2', tickets: [], orchestrator: { title, command } }
     return { call, launch: () => call('lane:auto-run', payload) }
   }
   let listProcesses: MockInstance<typeof localProcessHost.listProcesses>
@@ -1963,6 +1963,14 @@ describe('agent:orchestrator-alive (#457)', () => {
     expect(await call('agent:orchestrator-alive', { ...check, agentId: 'codex' })).toBe('alive')
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 30_000 })
     expect(await call('agent:orchestrator-alive', check)).toBe('gone')
+  })
+
+  it('cannot tell after 30 seconds when the agent it opened shows no name', async () => {
+    const { call, launch } = await openOrchestrator('codex go')
+    await launch()
+    openedTerminalTabs.mockClear()
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 30_000 })
+    expect(await call('agent:orchestrator-alive', check)).toBe('unknown')
   })
 
   it('forgets a tab that failed to open', async () => {

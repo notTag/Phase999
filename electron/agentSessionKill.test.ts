@@ -170,8 +170,7 @@ describe('orchestratorLiveness (#457)', () => {
     return orchestratorLiveness(psOutput, {
       title: TITLE,
       agents: [CLAUDE, CODEX],
-      orchestratorAgent: CLAUDE,
-      isOnOtherMachine: false,
+      showsName: true,
       ...search
     })
   }
@@ -179,7 +178,8 @@ describe('orchestratorLiveness (#457)', () => {
   it.each([
     ['its own command', `claude --model opus --name ${TITLE} You are the orchestrator`],
     ['a full path', `/opt/my tools/claude --name ${TITLE}`],
-    ['an interpreter', `node /opt/bin/claude --name ${TITLE} go`]
+    ['an interpreter', `node /opt/bin/claude --name ${TITLE} go`],
+    ['a wrapper that adds its own name first', `claude --name app --model haiku --name ${TITLE} go`]
   ])('finds the orchestrator started by %s', (_name, process) => {
     expect(livenessOf(['zsh', process])).toBe('alive')
   })
@@ -190,6 +190,8 @@ describe('orchestratorLiveness (#457)', () => {
     ['a title that only starts the same', `claude --name ${TITLE}9 go`],
     ['a ticket agent told its orchestrator', `claude --name 7-Dev Your orchestrator is ${TITLE}.`],
     ['a ticket agent quoting the command', `claude --name 7-Dev Run claude --name ${TITLE} now`],
+    ['a wrapped ticket agent quoting the command', `claude --name app --name 7-Dev --session-id ${SESSION} Run claude --name ${TITLE} now`],
+    ['an agent without session names quoting the command', `node /opt/bin/codex -m gpt Run claude --name ${TITLE} now`],
     ['the shell that launches it', `zsh -c claude --name '${TITLE}' go`]
   ])('reads %s as none open', (_name, process) => {
     expect(livenessOf([process])).toBe('gone')
@@ -201,30 +203,36 @@ describe('orchestratorLiveness (#457)', () => {
   })
 
   it('finds an orchestrator of the agent the lane used before', () => {
-    expect(livenessOf([`claude --name ${TITLE}`], { orchestratorAgent: CODEX })).toBe('alive')
+    expect(livenessOf([`claude --name ${TITLE}`], { showsName: false })).toBe('alive')
   })
 
-  it.each([
-    ['an agent without a session name', { orchestratorAgent: CODEX }],
-    ['another machine', { isOnOtherMachine: true }]
-  ])('cannot tell from a missing process for %s', (_name, search) => {
-    expect(livenessOf(['zsh'], search)).toBe('unknown')
+  it('cannot tell from a missing process when the orchestrator does not show its name here', () => {
+    expect(livenessOf(['zsh'], { showsName: false })).toBe('unknown')
+  })
+
+  it('cannot tell when ps escapes a character of the title', () => {
+    expect(livenessOf(['zsh'], { title: '👩‍💻-REVIEW · app#00f76c' })).toBe('unknown')
+  })
+
+  it('ignores the ssh tab of an agent without session names that quotes the command', () => {
+    const sshTab = sshTabCommand(box, '/srv/claude', `codex ${shellQuote(`Run claude --name ${TITLE} now`)}`)
+    expect(livenessOf([sshTab], { showsName: false })).toBe('unknown')
   })
 
   it('cannot tell from an empty process list', () => {
-    expect(orchestratorLiveness('\n', { title: TITLE, agents: [CLAUDE], orchestratorAgent: CLAUDE, isOnOtherMachine: false })).toBe('unknown')
+    expect(orchestratorLiveness('\n', { title: TITLE, agents: [CLAUDE], showsName: true })).toBe('unknown')
   })
 
   it.each([TITLE, "AUTORUN-ORCHESTRATOR-DON'T-SHIP · app#00f76c"])('finds the ssh tab of %s on another machine', async (title) => {
     const agentCommand = `claude --name ${shellQuote(title)} ${shellQuote("Don't stop")}`
     const sshTab = sshTabCommand(box, '/srv/my repo', agentCommand)
     const { stdout: sshProcess } = await promisify(execFile)('/bin/sh', ['-c', `ssh() { echo ssh "$@"; }; ${sshTab}`])
-    expect(livenessOf([sshProcess.trim()], { title, isOnOtherMachine: true })).toBe('alive')
+    expect(livenessOf([sshProcess.trim()], { title, showsName: false })).toBe('alive')
   })
 
   it('ignores the ssh tab of a ticket agent told its orchestrator', () => {
     const sshTab = sshTabCommand(box, '/srv/repo', `claude --name '7-Dev' ${shellQuote(`claude --name ${TITLE}`)}`)
-    expect(livenessOf([sshTab], { isOnOtherMachine: true })).toBe('unknown')
+    expect(livenessOf([sshTab], { showsName: false })).toBe('unknown')
   })
 
   it.runIf(process.platform === 'darwin').each(['C', 'en_US.UTF-8'])('reads the title from ps when the app runs with LC_ALL=%s', async (locale) => {
@@ -243,5 +251,5 @@ describe('orchestratorLiveness (#457)', () => {
   })
 
   const livenessFrom = (psOutput: string, title: string) =>
-    orchestratorLiveness(psOutput, { title, agents: [CLAUDE], orchestratorAgent: CLAUDE, isOnOtherMachine: false })
+    orchestratorLiveness(psOutput, { title, agents: [CLAUDE], showsName: true })
 })

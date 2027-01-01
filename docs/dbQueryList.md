@@ -13306,3 +13306,20 @@ UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, updated_at = '<now
 SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #457 · Merge Request Review (session 65dbbc2d)
+Live database. `<repo>` is the main checkout path, `<ticket>` is `484ae3b4-2a30-4b82-8844-40cf93266112`.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 457;
+```
+The app test ran on a new, empty temporary database, not a copy of the live one:
+```sql
+UPDATE swim_lanes SET auto_run_terminal_id='ghostty', auto_run_agent_id='claude-code', orchestrator_agent_id='claude-code', auto_run_model='haiku', orchestrator_model='haiku', auto_run_worktrees=0, orchestrator_poll_active=0;
+SELECT id, name, agent_runner, orchestrator_runner, auto_run_terminal_id FROM swim_lanes;
+SELECT id, number, lane_id FROM tickets;
+SELECT count(*) c FROM user_paths;
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE 'start%';
+UPDATE tickets SET agent_run_json = NULL, start_request_json = json_object('id', lower(hex(randomblob(16))), 'laneId', lane_id), updated_at = '<now>' WHERE number = <N>;
+SELECT 1 FROM tickets WHERE number = <N> AND agent_run_json->>'launchedAt' IS NOT NULL;
+SELECT number, agent_run_json->>'status', agent_run_json->>'tabTitle', agent_run_json->>'launchedAt', start_request_json, start_refusal_json FROM tickets;
+```

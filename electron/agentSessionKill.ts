@@ -67,51 +67,62 @@ type NamedAgent = Pick<Agent, 'command' | 'sessionNameArgs'>
 
 const wordsOf = (text: string) => text.trim().split(/\s+/)
 
-const isRunAt = (words: string[], run: string[], start: number) => run.every((runWord, offset) => words[start + offset] === runWord)
+const firstRunStart = (words: string[], run: string[]) =>
+  words.findIndex((_, start) => run.every((runWord, offset) => words[start + offset] === runWord))
 
-const firstRunStart = (words: string[], run: string[]) => words.findIndex((_, start) => isRunAt(words, run, start))
+const isOptionList = (words: string[]) => words.every((word, index) => word.startsWith('-') || words[index - 1]?.startsWith('-'))
 
 const withoutShellQuoting = (text: string) => text.replace(/['"\\]/g, '')
 
 const fileNameOf = (word: string) => path.posix.basename(word)
 
+const programNameOf = ({ command }: NamedAgent) => fileNameOf(wordsOf(command)[0])
+
+const startsSessionNamed = (argumentWords: string[], titleWords: string[], { sessionNameArgs }: NamedAgent): boolean => {
+  if (!sessionNameArgs?.length) return false
+  const titleFlagStart = firstRunStart(argumentWords, [...sessionNameArgs, ...titleWords])
+  if (titleFlagStart === -1) return false
+  const firstNameFlagStart = firstRunStart(argumentWords, sessionNameArgs)
+  return isOptionList(argumentWords.slice(firstNameFlagStart, titleFlagStart))
+}
+
 type NameClaim = 'own' | 'quoted' | 'none'
 
-const nameClaimOf = (processLine: string, title: string, namedAgents: NamedAgent[]): NameClaim => {
+const nameClaimOf = (processLine: string, title: string, agents: NamedAgent[]): NameClaim => {
   const [, ...processWords] = wordsOf(processLine)
   const isSsh = fileNameOf(processWords[0] ?? '') === 'ssh'
-  const words = isSsh ? wordsOf(withoutShellQuoting(processWords.join(' '))) : processWords
+  const unquotedWords = wordsOf(withoutShellQuoting(processWords.join(' ')))
+  const remoteCommandWords = unquotedWords.slice(unquotedWords.indexOf('&&') + 1)
+  const commandWords = isSsh ? remoteCommandWords : processWords
   const titleWords = wordsOf(isSsh ? withoutShellQuoting(title) : title)
-  const flagUses = namedAgents.flatMap(({ command, sessionNameArgs = [] }) => {
-    const flagStart = firstRunStart(words, sessionNameArgs)
-    if (flagStart === -1) return []
-    const agentFileName = fileNameOf(wordsOf(command)[0])
-    const isNamedProcess = isSsh || words.slice(0, flagStart).some((word) => fileNameOf(word) === agentFileName)
-    return [{ isNamedProcess, hasTitle: isRunAt(words, titleWords, flagStart + sessionNameArgs.length) }]
-  })
-  const namedProcessUses = flagUses.filter(({ isNamedProcess }) => isNamedProcess)
-  if (namedProcessUses.length > 0) return namedProcessUses.some(({ hasTitle }) => hasTitle) ? 'own' : 'none'
-  const quotesName = namedAgents.some(({ sessionNameArgs = [] }) => containsRun(words, [...sessionNameArgs, ...titleWords]))
-  return quotesName ? 'quoted' : 'none'
+  const programNames = agents.map(programNameOf)
+  const programIndex = commandWords.findIndex((word) => programNames.includes(fileNameOf(word)))
+  if (programIndex === -1) {
+    const quotesName = agents.some(
+      ({ sessionNameArgs }) => sessionNameArgs?.length && containsRun(commandWords, [...sessionNameArgs, ...titleWords])
+    )
+    return quotesName ? 'quoted' : 'none'
+  }
+  const programName = fileNameOf(commandWords[programIndex])
+  const argumentWords = commandWords.slice(programIndex + 1)
+  const programAgents = agents.filter((agent) => programNameOf(agent) === programName)
+  return programAgents.some((agent) => startsSessionNamed(argumentWords, titleWords, agent)) ? 'own' : 'none'
 }
+
+const INVISIBLE_CHARACTER_PS_ESCAPES = /\p{Cf}/u
 
 export interface OrchestratorSearch {
   title: string
   agents: NamedAgent[]
-  orchestratorAgent: NamedAgent
-  isOnOtherMachine: boolean
+  showsName: boolean
 }
 
-export const orchestratorLiveness = (
-  psOutput: string,
-  { title, agents, orchestratorAgent, isOnOtherMachine }: OrchestratorSearch
-): TabLiveness => {
+export const orchestratorLiveness = (psOutput: string, { title, agents, showsName }: OrchestratorSearch): TabLiveness => {
   if (psOutput.trim() === '') return 'unknown'
-  const namedAgents = agents.filter(({ sessionNameArgs }) => sessionNameArgs?.length)
-  const nameClaims = new Set(psOutput.split('\n').map((line) => nameClaimOf(line, title, namedAgents)))
+  const nameClaims = new Set(psOutput.split('\n').map((line) => nameClaimOf(line, title, agents)))
   if (nameClaims.has('own')) return 'alive'
-  const showsItsName = Boolean(orchestratorAgent.sessionNameArgs?.length) && !isOnOtherMachine
-  return nameClaims.has('quoted') || !showsItsName ? 'unknown' : 'gone'
+  const canTellItIsGone = showsName && !nameClaims.has('quoted') && !INVISIBLE_CHARACTER_PS_ESCAPES.test(title)
+  return canTellItIsGone ? 'gone' : 'unknown'
 }
 
 const signalLeavingSurvivorsToRescan = (pid: number, signal: KillSignal) => {

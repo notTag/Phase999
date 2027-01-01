@@ -440,6 +440,23 @@ describe('#457 the orchestrator of a requested start', () => {
     expect(api.orchestratorAlive).toHaveBeenCalledWith(ORCHESTRATOR_TITLE, 'codex', true)
   })
 
+  it.each([
+    ['runs', async () => ['8ac806af'], 0, HANDED_OVER],
+    ['cannot be checked', async () => Promise.reject(new Error('claude missing')), 0, UNCHECKED],
+    ['has ended', async () => [], 1, OPENED]
+  ] as const)('with a headless orchestrator that %s', async (_name, runningBackgroundAgents, openedCount, note) => {
+    api.terminalTabsAlive.mockResolvedValue(['unknown'])
+    api.orchestratorAlive.mockResolvedValue('gone')
+    api.runningBackgroundAgents.mockImplementation(runningBackgroundAgents as () => Promise<string[]>)
+    const store = useProjectsStore()
+    const headlessRun = { agentId: 'claude-code', sessionName: ORCHESTRATOR_TITLE, backgroundId: '8ac806af', startedAt: 'then', at: 'then', status: 'running' as const, output: '' }
+    const boardPreferences = { [PROJECT_PATH]: { ...store.boardPreferences(PROJECT_PATH), headlessOrchestrators: { dev: headlessRun } } }
+    store.state = { ...stateWith([ticket(1)]), boardPreferences }
+    await refreshTo({ ...stateWith([requested(1)]), boardPreferences })
+    expect(orchestratorLaunches()).toHaveLength(openedCount)
+    expect(store.notice).toContain(note)
+  })
+
   it('leaves a Full auto move to the title check', async () => {
     api.terminalTabsAlive.mockResolvedValue(['unknown'])
     const store = useProjectsStore()

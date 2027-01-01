@@ -151,6 +151,7 @@ import {
   AGENT_PROMPT_FILE_NAME,
   ORCHESTRATOR_PROMPT_FILE_NAME,
   agentResumeWords,
+  agentSessionNameWords,
   agentSessionWords,
   availableAgents,
   canRunInBackground,
@@ -775,6 +776,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
   const scriptTabOpenedAt = new Map<string, number>()
   const orchestratorTabOpenedAt = new Map<string, number>()
+  const openedOrchestratorCommands = new Map<string, string>()
 
   const isJustOpened = (openedAtByTitle: Map<string, number>, title: string) =>
     Date.now() - (openedAtByTitle.get(title) ?? 0) < TAB_START_MS
@@ -1532,7 +1534,10 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       await launchInFrontOf(caller, targetId, () => runCommands(normalized, windowGroups, isHandoff === true))
       const scriptTabs = [...(runsTicketScripts ? ticketTabs : []), ...(runsOrchestratorScript ? sessionTabs.orchestratorTabs : [])]
       for (const { title } of scriptTabs) if (title) scriptTabOpenedAt.set(title, Date.now())
-      if (orchestratorLaunch?.title) orchestratorTabOpenedAt.set(orchestratorLaunch.title, Date.now())
+      if (orchestratorLaunch?.title) {
+        orchestratorTabOpenedAt.set(orchestratorLaunch.title, Date.now())
+        openedOrchestratorCommands.set(orchestratorLaunch.title, orchestratorLaunch.command)
+      }
       return { runDirectories }
     },
 
@@ -1749,7 +1754,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (!orchestratorAgent) throw new Error(`Unknown agent: ${String(agentId)}`)
       if (isJustOpened(orchestratorTabOpenedAt, tabTitle)) return 'alive'
       const processList = await localProcessHost.listProcesses().catch(() => '')
-      return orchestratorLiveness(processList, { title: tabTitle, agents, orchestratorAgent, isOnOtherMachine })
+      const openedCommand = openedOrchestratorCommands.get(tabTitle)
+      const namesSession = (agent: Agent) => {
+        const nameWords = agentSessionNameWords(agent, tabTitle, shellQuote)
+        return nameWords.length > 0 && (openedCommand === undefined || openedCommand.includes(nameWords.join(' ')))
+      }
+      const isNamed = openedCommand === undefined ? namesSession(orchestratorAgent) : agents.some(namesSession)
+      return orchestratorLiveness(processList, { title: tabTitle, agents, showsName: isNamed && !isOnOtherMachine })
     },
 
     'agent:running-background': async (payload, { repository }) => {

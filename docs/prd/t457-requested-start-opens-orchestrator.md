@@ -43,13 +43,16 @@ The process list is read once. The search is for the agent's `sessionNameArgs` d
 | Another process has the name words and the title | `unknown` |
 | No match, and the lane's orchestrator agent has no `sessionNameArgs` (Codex, Hermes, opencode) | `unknown` |
 | No match, and the lane's orchestrator is set to another machine (`lane.orchestratorHost`, else the board default `autoRunDefaults.orchestratorMachine`) | `unknown` |
+| No match, and the title has an invisible character (`👩‍💻` has one): `ps` prints it as an escape | `unknown` |
 | The list can't be read or is empty | `unknown` |
 | No match otherwise | `gone` |
 
-- **Agent's own process:** a word before the first name flag has the same file name as the agent's command, so `/opt/bin/claude` and `node /opt/bin/claude` count. The first name flag in the line has to be the match, so a ticket agent that quotes an orchestrator's command in its prompt doesn't count
+- **Agent's own process:** the first word with the file name of any agent's command decides which agent a process is, so `/opt/bin/claude` and `node /opt/bin/claude` count, and a Codex agent whose prompt quotes `claude --name <title>` doesn't. In an `ssh` command the search starts after `cd <folder> &&`. The first name flag in the line has to be the match, or only options with at most one value word each may stand between it and the match. A shell wrapper that puts its own `--name <folder>` in front is then still found, and a ticket agent that quotes an orchestrator's command in its prompt doesn't count
 - **Whole words:** compare word by word, as `sessionPids` does. The title ends at a word boundary, so another board's `electron-app#123abc` never matches. Split the title on whitespace the same way as the process line
 - **All agents:** look for the name words of every agent that has them, not only the lane's current one. An orchestrator started before the lane switched agent is then still found
 - The app's own launch shell quotes the title, so its words differ and it isn't a match
+
+**The lane's headless orchestrator:** when no session is found, its saved run is checked too. Running means open, and a failed check means `unknown`.
 
 ### 3. UTF-8
 `localPs` runs `ps` with `LC_ALL=en_US.UTF-8` on top of the app's environment. Without it `·` and any other non-ASCII letter in a lane or folder name print as `M-BM-7`, and nothing matches.
@@ -58,6 +61,7 @@ The process list is read once. The search is for the agent's `sessionNameArgs` d
 - `lane:auto-run` (`electron/ipcHandlers.ts`) remembers the title and time of an orchestrator tab once its launch succeeds, like `scriptTabOpenedAt`. Reuse the 30 seconds of `SCRIPT_TAB_START_MS`; rename it if it now serves both
 - Every way of opening a lane orchestrator counts: requested, Full auto or ▶ Auto Run, on this Mac or another machine. The Lead doesn't
 - A launch that failed isn't remembered
+- The command of the last one opened is remembered until the app restarts. It tells whether that orchestrator shows its name, also when its agent was picked in the Auto Run dialog and isn't the lane's own
 - A request that arrives during a launch is already deferred (`deferHandoffs`), so it runs after the tab is remembered
 
 ### 5. Notices
@@ -102,9 +106,11 @@ The texts stay as they are:
 
 ## Known limits
 - An orchestrator the user resumed by hand (`claude --resume …`) has no name in its process. If its tab title isn't listed either, a second one opens
+- A shell wrapper that adds a name with spaces in front (a folder called `my app`) hides the orchestrator's own name from the process check
 - Renaming a lane changes the title, so an orchestrator opened under the old name isn't found. The title check has the same limit today
 - An orchestrator tab closed within 30 seconds of opening still counts as open for the rest of that time
-- The memory of just opened tabs is lost when the app restarts
+- The memory of opened tabs is lost when the app restarts. An orchestrator opened with Codex from the Auto Run dialog can then be doubled if the lane is set to Claude Code
+- An emoji newer than the Mac's `ps` knows is printed as an escape, so an orchestrator with one in its title isn't found
 
 ## Acceptance criteria
 - [x] In each of the four terminals, a requested start with no orchestrator open opens exactly one
@@ -131,6 +137,8 @@ The texts stay as they are:
 - In Development: orchestrator tabs are remembered apart from script tabs, so a lane switched between a script and an agent can't mix up the two
 - In Development: a process line with any agent's own first name flag decides for itself. So a ticket agent that quotes the command reads as "none", also when another agent uses the same flag
 - In Development: a Terminal tab left open after its orchestrator ended still counts as open, because the title check answers first. That is as before
+- In Merge Request Review: the real app showed a shell wrapper around `claude` that adds `--name <folder>` before the app's own, so the check read an open orchestrator as gone. Later name flags now count too, as long as only options stand before them
+- In Merge Request Review: the code review found four more ways to double or miss an orchestrator: a prompt that quotes the command in an agent without names, an agent picked in the Auto Run dialog, a headless orchestrator, and characters `ps` escapes. All four are handled above
 
 ## Open questions
 None.

@@ -486,7 +486,13 @@ interface OrchestratorPlace {
   isOnOtherMachine: boolean
 }
 
-const requestedOrchestratorLiveness = async (
+const headlessOrchestratorLiveness = (path: string, run: HeadlessOrchestratorRun | undefined): Promise<TabLiveness> =>
+  isOrchestratorAlive(path, run).then(
+    (isAlive) => (isAlive ? 'alive' : 'gone'),
+    () => 'unknown'
+  )
+
+const sessionOrchestratorLiveness = async (
   terminalId: string,
   title: string | undefined,
   place: OrchestratorPlace | undefined
@@ -497,6 +503,18 @@ const requestedOrchestratorLiveness = async (
     .orchestratorAlive(title, place.agentId, place.isOnOtherMachine)
     .catch((): TabLiveness => 'unknown')
   return processLiveness === 'unknown' ? titleLiveness : processLiveness
+}
+
+const requestedOrchestratorLiveness = async (
+  store: ProjectsStore,
+  { path, laneId, targetId }: { path: string; laneId: string; targetId: string },
+  title: string | undefined,
+  place: OrchestratorPlace | undefined
+): Promise<TabLiveness> => {
+  const sessionLiveness = await sessionOrchestratorLiveness(targetId, title, place)
+  if (sessionLiveness === 'alive') return 'alive'
+  const headlessLiveness = await headlessOrchestratorLiveness(path, store.headlessOrchestratorRun(path, laneId))
+  return headlessLiveness === 'gone' ? sessionLiveness : headlessLiveness
 }
 
 export const tabLiveness = async (terminalId: string, title: string | undefined): Promise<TabLiveness> => {
@@ -796,7 +814,7 @@ export async function autoRunLane(
     const canReuseOrchestrator = (runsAllLocal || isRequested) && lane !== undefined
     const checkLiveness = () =>
       isRequested
-        ? requestedOrchestratorLiveness(targetId, builtOrchestrator?.title, queueing?.orchestratorPlace)
+        ? requestedOrchestratorLiveness(store, { path, laneId, targetId }, builtOrchestrator?.title, queueing?.orchestratorPlace)
         : tabLiveness(targetId, builtOrchestrator?.title)
     const orchestratorLiveness = canReuseOrchestrator ? await checkLiveness() : 'gone'
     const mayBeOpen = orchestratorLiveness === 'alive' || (isRequested && orchestratorLiveness === 'unknown')
