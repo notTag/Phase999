@@ -15,6 +15,7 @@ import {
 import { isFailedLaunch } from '@/shared/launchProblem'
 import { currentLaneElapsed, formatDuration } from '@/shared/laneTime'
 import { useMachinesStore } from '@/stores/machines'
+import { uiDemoValues } from '@/uiDemo'
 import { isContextMenuKey, keyboardMenuPoint } from './board/contextMenuTrigger'
 import { useLaneClock } from './board/laneClock'
 import LaunchProblemBlock from './board/LaunchProblemBlock.vue'
@@ -128,6 +129,11 @@ const agentBadge = computed(() => {
   return isScriptRun(props.ticket.agentRun) ? { ...agentBadgeLook, label: `Script ${badge}` } : agentBadgeLook
 })
 
+const showsAgentGlow = computed(() => {
+  const isRunning = agentBadge.value?.className === AGENT_BADGES.running.className
+  return isRunning && uiDemoValues.activeSession === 'glow'
+})
+
 const checklist = computed(() => checklistProgress(props.ticket.checklist))
 
 const showsField = (field: TicketCardField) => props.cardFields.includes(field)
@@ -145,7 +151,7 @@ const showsLaneTime = computed(() => showsField('laneTime') && timeInLane.value 
     ref="cardElement"
     class="ticket"
     :data-ticket-id="ticket.id"
-    :class="{ 'ticket-carried': carried, 'ticket-selected': selected }"
+    :class="{ 'ticket-carried': carried, 'ticket-selected': selected, 'ticket-agent-glow': showsAgentGlow }"
     draggable="true"
     tabindex="0"
     aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Shift+F10"

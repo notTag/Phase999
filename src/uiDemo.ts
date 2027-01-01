@@ -13,6 +13,7 @@ type RangeControl = {
   max: number
   defaultValue: number
   unit: 'px' | ''
+  shownWhen?: { key: string; value: string }
 }
 
 type ChoiceControl = {
@@ -107,6 +108,30 @@ export const UI_DEMO_CONTROLS: UiDemoControl[] = [
       { value: 'end', label: 'Bottom' }
     ],
     defaultValue: 'start'
+  },
+  {
+    scope: 'board',
+    kind: 'choice',
+    key: 'activeSession',
+    label: 'Active session',
+    cssVar: '--ui-active-session',
+    options: [
+      { value: 'dot', label: 'Green dot' },
+      { value: 'glow', label: 'Glowing border' }
+    ],
+    defaultValue: 'dot'
+  },
+  {
+    scope: 'board',
+    kind: 'range',
+    key: 'activeSessionPulseRate',
+    label: 'Pulse rate (per min)',
+    cssVar: '--ui-active-session-pulse-rate',
+    min: 10,
+    max: 120,
+    defaultValue: 40,
+    unit: '',
+    shownWhen: { key: 'activeSession', value: 'glow' }
   }
 ]
 
@@ -123,6 +148,12 @@ export const clampValue = (control: UiDemoControl, raw: unknown): number | strin
 
 export const toCssValue = (control: UiDemoControl, value: number | string) =>
   control.kind === 'range' ? `${value}${control.unit}` : String(value)
+
+export const isControlShown = (control: UiDemoControl, values: UiDemoValues) => {
+  if (control.kind !== 'range' || !control.shownWhen) return true
+  const { key, value } = control.shownWhen
+  return values[key] === value
+}
 
 export const defaultUiDemoValues = (): UiDemoValues =>
   Object.fromEntries(UI_DEMO_CONTROLS.map((control) => [control.key, control.defaultValue]))

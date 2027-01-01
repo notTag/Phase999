@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<!-- #466: the "Active session" drop down, its pulse rate slider and the glowing border, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en" style="--ui-active-session-pulse-rate: 40">
+<head>
+<meta charset="utf-8">
+<title>#466 Active session look</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS, board.css. Part 1: replaces padding-block in .lane-body.
+     Room for the glow on all sides; the negative margin keeps every card where it was. */
+  .lane-body {
+    --agent-glow-reach: 8px;
+    margin: calc(var(--agent-glow-reach) * -1);
+    padding: calc(var(--ui-card-hover-grow, 5) * 1.2px + var(--agent-glow-reach)) var(--agent-glow-reach);
+  }
+
+  /* Part 2: after the .agent-status rules. The steady 1px border is the floor of the pulse. */
+  .ticket-agent-glow::before { border-color: var(--agent-status-green); }
+  .ticket-agent-glow::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    box-shadow: 0 0 0 1px var(--agent-status-green), 0 0 7px 1px var(--agent-status-green);
+    pointer-events: none;
+    transition: top 180ms ease, bottom 180ms ease;
+    animation: agent-glow-pulse calc(60s / var(--ui-active-session-pulse-rate, 40)) ease-in-out infinite;
+  }
+  @keyframes agent-glow-pulse { 50% { opacity: 0.35; } }
+  /* Focus needs more than the 1px accent border: on some themes the accent is close to this green. */
+  .ticket-agent-glow:focus-visible::before { outline: 2px solid var(--color-accent); outline-offset: -3px; }
+  .ticket-agent-glow .agent-status-running { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); animation: none; }
+  .ticket-drag-stack .ticket-agent-glow::after { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .ticket-agent-glow::after { animation: none; transition: none; } }
+  /* Also add ::after to the .ticket-at-rest rule and to the hover grow rule (top and bottom). */
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1328px; padding: 24px; }
+  .frames { display: grid; gap: 28px; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .stage { display: flex; gap: 20px; align-items: flex-start; padding: 20px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); }
+  .stage .lane { width: 260px; }
+  .stage .ui-demo-panel { position: static; width: 560px; height: auto; flex: none; }
+  .themes { padding: 0; gap: 0; border: 0; }
+  .theme { flex: 1; display: grid; gap: 12px; justify-items: center; padding: 20px; background: var(--color-surface); color: var(--color-text); }
+  .theme .lane { width: 100%; }
+  .brightest .ticket::after { animation-play-state: paused; }
+  .faintest .ticket::after { animation-delay: -0.75s; animation-play-state: paused; }
+  .forced-hover::before, .forced-focus::before { border-color: var(--color-accent) !important; }
+  .forced-focus::before { outline: 2px solid var(--color-accent); outline-offset: -3px; }
+  .forced-hover { z-index: 1; }
+  .forced-hover::before, .forced-hover::after { top: calc(var(--ui-card-hover-grow, 5) * -0.5%) !important; bottom: calc(var(--ui-card-hover-grow, 5) * -0.5%) !important; }
+  .stage .ticket-drag-stack { position: relative; top: 0; left: 0; width: 236px; }
+  .note { margin: 0; font-size: 12px; }
+  .solarized-dark { --color-surface: #002B36; --color-surface-raised: #00212B; --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41; color-scheme: dark; }
+  .hc-light { --color-surface: #FFFFFF; --color-surface-raised: #F5F5F5; --color-text: #292929; --color-text-muted: #666666; --color-accent: #0F4A85; --color-border: #292929; }
+  .hc-dark { --color-surface: #000000; --color-surface-raised: #0a0a0a; --color-text: #FFFFFF; --color-text-muted: #CCCCCC; --color-accent: #FFA500; --color-border: #6FC3DF; color-scheme: dark; }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const BADGES = { running: ['', 'Agent running'], done: ['✓', 'Agent finished'], failed: ['✕', 'Agent failed'], blocked: ['!', 'Agent blocked'], interrupted: ['⏸', 'Agent interrupted'] }
+  const card = (number, title, { badge, look = 'glow', selected, extra = '', style = '' } = {}) => {
+    const glows = badge === 'running' && look === 'glow'
+    const [glyph, label] = BADGES[badge] ?? []
+    const classes = ['ticket', glows && 'ticket-agent-glow', selected && 'ticket-selected', extra].filter(Boolean).join(' ')
+    return `<article class="${classes}" tabindex="0" style="${style}"><input type="checkbox" class="ticket-select" aria-label="Select #${number}"${selected ? ' checked' : ''}>
+      <h3>${badge ? `<span class="agent-status agent-status-${badge}" role="img" aria-label="${label}">${glyph}</span>` : ''} <span class="ticket-number">#${number}</span> ${title}</h3></article>`
+  }
+  const lane = (name, cards, attributes = '') => `<section class="lane" ${attributes}><div class="lane-heading"><h2>${name}</h2><span class="lane-count">${cards.length}</span></div><div class="lane-body">${cards.join('')}</div></section>`
+
+  const range = (label, value, min, max) => `<label class="ui-demo-row"><span>${label}</span><input type="range" min="${min}" max="${max}" value="${value}"><input type="number" value="${value}"></label>`
+  const choice = (label, value) => `<label class="ui-demo-row"><span>${label}</span><select><option>${value}</option></select></label>`
+  const settings = (look) => `<section class="ui-demo-panel"><header class="ui-demo-titlebar"><strong>⚙ Settings</strong><button class="secondary">✕</button></header>
+    <div class="settings-layout"><nav class="settings-sidebar"><div class="settings-sidebar-group"><span class="eyebrow settings-sidebar-group-heading">UI Settings</span><button class="settings-sidebar-item selected"><span class="settings-sidebar-icon">🎨</span>UI Settings</button></div></nav>
+    <div class="ui-demo-body"><p class="eyebrow">Appearance</p>${range('Ticket hover grow %', 5, 0, 25)}${choice('Card text justify', 'Left')}${choice('Card content align', 'Top')}
+    ${look === 'glow' ? choice('Active session', 'Glowing border') + range('Pulse rate (per min)', 40, 10, 120) : choice('Active session', 'Green dot')}
+    <button class="secondary">Reset appearance</button></div></div></section>`
+
+  const everyBadge = (look) => [
+    card(118, 'Keep the cart after signing in', { badge: 'running', look }),
+    card(121, 'Show a clear message when the payment is declined', { badge: 'running', look }),
+    card(124, 'Remember the last used address'),
+    card(125, 'Add a print view for orders', { badge: 'done' }),
+    card(126, 'Sort orders by date', { badge: 'failed' }),
+    card(127, 'Rate limit the search endpoint', { badge: 'interrupted' })
+  ]
+  const pair = [card(118, 'Running', { badge: 'running' }), card(124, 'Not running'), card(121, 'Running', { badge: 'running' })]
+  const theme = (name, className) => `<div class="theme ${className}">${lane(`${name}, brightest`, pair, 'data-phase="brightest"')}${lane(`${name}, faintest`, pair, 'data-phase="faintest"')}</div>`
+  const running = (title, options) => card(118, title, { badge: 'running', ...options })
+  const states = (className) => `<div class="stage ${className}">
+    ${lane('Hover, focus, selected', [running('Hovered', { extra: 'forced-hover' }), running('Keyboard focus', { extra: 'forced-focus' }), running('Selected', { selected: true }), running('Selected and focused', { selected: true, extra: 'forced-focus' })])}
+    ${lane('Hover grow 0%', [running('First card'), running('Next to it'), running('Last card')], 'style="--ui-card-hover-grow: 0"')}
+    ${lane('Radius and opacity', [running('Radius 0', { style: '--ui-radius-card: 0px' }), running('Radius 24', { style: '--ui-radius-card: 24px' }), running('Opacity 0%', { style: '--ui-alpha-card: 0' })])}
+    <div><p class="note">Drag image, steady</p><div class="ticket-drag-stack"><div class="ticket-drag-front">${running('Dragged card')}</div></div></div></div>`
+
+  const FRAMES = [
+    { name: '1 · Glowing border chosen: the slider shows right under the drop down. #118 and #121 have a running agent, and no dot', content: `<div class="stage">${settings('glow')}${lane('In Development', everyBadge('glow'))}</div>` },
+    { name: '2 · Green dot, the default: no slider, the board as today', content: `<div class="stage">${settings('dot')}${lane('In Development', everyBadge('dot'))}</div>` },
+    { name: '3 · Both ends of the pulse. With reduced motion the brightest stays on', content: `<div class="stage themes">${theme('Solarized Light', '')}${theme('Solarized Dark', 'solarized-dark')}${theme('HC Light', 'hc-light')}${theme('HC Dark', 'hc-dark')}</div>` },
+    { name: '4 · States, Solarized Light', content: states('') },
+    { name: '5 · States, Solarized Dark, where the accent is greenish too', content: states('solarized-dark') }
+  ]
+  document.querySelector('.frames').innerHTML = FRAMES.map(({ name, content }) => `<div><p class="frame-name">${name}</p>${content}</div>`).join('')
+  document.querySelectorAll('[data-phase]').forEach((element) => element.classList.add(element.dataset.phase))
+</script>
+</body>
+</html>

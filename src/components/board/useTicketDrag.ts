@@ -9,6 +9,8 @@ type TicketDragSources = {
   dropTickets: (ticketIds: string[], laneId: string, anchor: LaneDropAnchor) => Promise<unknown>
 }
 
+type VerticalSpan = { top: number; bottom: number }
+
 const MAX_STACK_LAYERS = 3
 const STACK_GHOST_PADDING = 8
 const HALF_CARD_GAP_PX = 4
@@ -84,12 +86,18 @@ export const useTicketDrag = ({
     return cardMidpoint > pointerY
   }
 
-  const isInsideViewport = (card: HTMLElement, viewport: DOMRect) => {
+  const cardViewportOf = (laneBody: HTMLElement): VerticalSpan => {
+    const { top, bottom } = laneBody.getBoundingClientRect()
+    const glowReach = Number.parseFloat(getComputedStyle(laneBody).scrollPaddingTop) || 0
+    return { top: top + glowReach, bottom: bottom - glowReach }
+  }
+
+  const isInsideViewport = (card: HTMLElement, viewport: VerticalSpan) => {
     const rect = card.getBoundingClientRect()
     return rect.bottom > viewport.top && rect.top < viewport.bottom
   }
 
-  const indicatorViewportY = (viewport: DOMRect, beforeCard?: HTMLElement, lastCard?: HTMLElement) => {
+  const indicatorViewportY = (viewport: VerticalSpan, beforeCard?: HTMLElement, lastCard?: HTMLElement) => {
     if (beforeCard) return beforeCard.getBoundingClientRect().top - HALF_CARD_GAP_PX
     if (lastCard) return lastCard.getBoundingClientRect().bottom + HALF_CARD_GAP_PX
     return viewport.top
@@ -97,7 +105,7 @@ export const useTicketDrag = ({
 
   const ticketAnchorAt = (laneElement: HTMLElement, pointerY: number) => {
     const laneBody = laneElement.querySelector<HTMLElement>('.lane-body') ?? laneElement
-    const viewport = laneBody.getBoundingClientRect()
+    const viewport = cardViewportOf(laneBody)
     const cards = Array.from(laneBody.querySelectorAll<HTMLElement>('.ticket[data-ticket-id]'))
     const neighbours = cards.filter(
       (card) => !carriedIds.value.has(card.dataset.ticketId ?? '') && isInsideViewport(card, viewport)
