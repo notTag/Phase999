@@ -5,6 +5,8 @@ export const TITLEBAR_OVERFLOW_MENU = '#titlebar-overflow-menu'
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
+import { ignoreHeldKey } from '@/components/ignoreHeldKey'
+
 const collapsed = defineModel<boolean>('collapsed', { required: true })
 
 const menuOpen = ref(false)
@@ -68,6 +70,7 @@ onBeforeUnmount(() => {
       :class="{ active: menuOpen }"
       title="More actions"
       aria-label="More actions"
+      @keydown="ignoreHeldKey"
       @click="menuOpen = !menuOpen"
     >
       ⋯

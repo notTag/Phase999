@@ -691,6 +691,75 @@ textarea {
   background: var(--color-hover);
 }
 
+.archived-projects {
+  margin-top: 16px;
+  border-top: 1px solid var(--color-border);
+  padding-top: 16px;
+}
+
+.scan-paths .archived-projects h2 {
+  margin-bottom: 2px;
+}
+
+.archived-projects p {
+  margin: 0 0 10px;
+  font-size: 0.875rem;
+}
+
+.archived-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  max-height: 340px;
+  overflow-y: auto;
+  margin: 0 -3px;
+  padding: 3px;
+  list-style: none;
+}
+
+.archived-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 6px;
+}
+
+.archived-row-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.archived-row-text code {
+  display: block;
+}
+
+.archived-row-name {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.archived-row-count {
+  margin-left: 8px;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.archived-row button {
+  flex: none;
+  min-width: 96px;
+  min-height: 28px;
+  border: 1px solid var(--color-border);
+  padding: 0 10px;
+  font-size: 0.875rem;
+}
+
+.archived-row:focus-visible,
+.archived-row button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
 code {
   overflow-wrap: anywhere;
   color: var(--color-accent-cyan);
