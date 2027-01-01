@@ -15,7 +15,7 @@ import {
   resolveAgentMarkdownPath
 } from './agentMarkdown.js'
 import { killHeadlessRun, runAgentHeadlessWithRetry, stopHeadlessAgentRun } from './agentRun.js'
-import { killAgentSession, localProcessHost, remoteProcessHost, sessionLiveness, sessionPids } from './agentSessionKill.js'
+import { killAgentSession, localProcessHost, remoteProcessHost, orchestratorLiveness, sessionLiveness, sessionPids } from './agentSessionKill.js'
 import { isBackgroundId, runningBackgroundIds, startBackgroundAgent, stopBackgroundAgent } from './backgroundAgent.js'
 import { parseGithubRepo, resolveGithubToken } from './github.js'
 import {
@@ -253,7 +253,7 @@ export const normalizePath = (value: string) => path.resolve(value).split(path.s
 
 const WARP_CONFIG_LIFETIME_MS = 60_000
 
-const SCRIPT_TAB_START_MS = 30_000
+const TAB_START_MS = 30_000
 
 const requestGithub = createGithubRequest(fetch, resolveGithubToken, APP_NAME)
 
@@ -774,6 +774,10 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
   }
 
   const scriptTabOpenedAt = new Map<string, number>()
+  const orchestratorTabOpenedAt = new Map<string, number>()
+
+  const isJustOpened = (openedAtByTitle: Map<string, number>, title: string) =>
+    Date.now() - (openedAtByTitle.get(title) ?? 0) < TAB_START_MS
 
   const closeFinishedScriptTab = async (targetId: string, title: string) => {
     if (markedExitCode(tabExitMarkerDirectory, title) === undefined) return
@@ -791,9 +795,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     const exitCode = markedExitCode(tabExitMarkerDirectory, tabTitle)
     if (exitCode !== undefined) return { exitCode, output: '', stopped: false }
     const isListed = processList.includes(markerNameOf(tabExitMarkerDirectory, tabTitle))
-    const openedAt = scriptTabOpenedAt.get(tabTitle) ?? 0
-    const isStillStarting = Date.now() - openedAt < SCRIPT_TAB_START_MS
-    return isListed || isStillStarting ? 'running' : 'gone'
+    return isListed || isJustOpened(scriptTabOpenedAt, tabTitle) ? 'running' : 'gone'
   }
 
   const isEntryUp = ({ sessionId, scriptTabTitle, scriptRunId }: StartQueueEntry, processList: string): boolean => {
@@ -1530,6 +1532,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       await launchInFrontOf(caller, targetId, () => runCommands(normalized, windowGroups, isHandoff === true))
       const scriptTabs = [...(runsTicketScripts ? ticketTabs : []), ...(runsOrchestratorScript ? sessionTabs.orchestratorTabs : [])]
       for (const { title } of scriptTabs) if (title) scriptTabOpenedAt.set(title, Date.now())
+      if (orchestratorLaunch?.title) orchestratorTabOpenedAt.set(orchestratorLaunch.title, Date.now())
       return { runDirectories }
     },
 
@@ -1735,6 +1738,18 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const { sessionIds } = (payload ?? {}) as { sessionIds?: unknown }
       if (!Array.isArray(sessionIds) || !sessionIds.every(isUuid)) throw new Error('Invalid agent session ids.')
       return sessionLiveness(localProcessHost, sessionIds.map(sessionWordRunsOf))
+    },
+
+    'agent:orchestrator-alive': async (payload, { repository }) => {
+      const { title, agentId, isOnOtherMachine } = (payload ?? {}) as { title?: unknown; agentId?: unknown; isOnOtherMachine?: unknown }
+      const tabTitle = usableTabTitle(title)
+      if (!tabTitle || typeof isOnOtherMachine !== 'boolean') throw new Error('Invalid orchestrator check.')
+      const agents = availableAgents(await repository.peekState())
+      const orchestratorAgent = agents.find((agent) => agent.id === agentId)
+      if (!orchestratorAgent) throw new Error(`Unknown agent: ${String(agentId)}`)
+      if (isJustOpened(orchestratorTabOpenedAt, tabTitle)) return 'alive'
+      const processList = await localProcessHost.listProcesses().catch(() => '')
+      return orchestratorLiveness(processList, { title: tabTitle, agents, orchestratorAgent, isOnOtherMachine })
     },
 
     'agent:running-background': async (payload, { repository }) => {

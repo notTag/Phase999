@@ -5,11 +5,12 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
 import { createSeedState, UNASSIGNED_LANE_ID, type MachineSettings, type Phase999State, type SwimLane, type Ticket } from '../src/shared/projectTypes.js'
 import type { AutoRunLaunchResult } from '../src/shared/bridgeApi.js'
 import type { StartQueueEvent } from '../src/shared/startQueue.js'
+import { localProcessHost } from './agentSessionKill.js'
 import { assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { run as runCommand } from './launchers.js'
 import { readMachineSettings } from './machines.js'
@@ -1932,5 +1933,56 @@ describe('start queue handlers (#403)', () => {
   it('fetches only for a scanned project', async () => {
     const { call, scanDirectory } = await setUp()
     await expect(call('lane:fetch-origin', { projectPath: path.join(scanDirectory, 'elsewhere') })).rejects.toThrow()
+  })
+})
+
+describe('agent:orchestrator-alive (#457)', () => {
+  const title = 'AUTORUN-ORCHESTRATOR-TEST-457 · source#00f76c'
+  const check = { title, agentId: 'claude-code', isOnOtherMachine: false }
+  const openOrchestrator = async () => {
+    const { call, sourcePath } = await setUp()
+    const payload = { projectPath: sourcePath, targetId: 'iterm2', tickets: [], orchestrator: { title, command: 'claude' } }
+    return { call, launch: () => call('lane:auto-run', payload) }
+  }
+  let listProcesses: MockInstance<typeof localProcessHost.listProcesses>
+
+  beforeEach(() => {
+    listProcesses = vi.spyOn(localProcessHost, 'listProcesses').mockResolvedValue('  1 zsh')
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    listProcesses.mockRestore()
+  })
+
+  it('counts a tab it just opened as open for 30 seconds', async () => {
+    const { call, launch } = await openOrchestrator()
+    expect(await call('agent:orchestrator-alive', check)).toBe('gone')
+    await launch()
+    openedTerminalTabs.mockClear()
+    expect(await call('agent:orchestrator-alive', check)).toBe('alive')
+    expect(await call('agent:orchestrator-alive', { ...check, agentId: 'codex' })).toBe('alive')
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 30_000 })
+    expect(await call('agent:orchestrator-alive', check)).toBe('gone')
+  })
+
+  it('forgets a tab that failed to open', async () => {
+    const { call, launch } = await openOrchestrator()
+    openedTerminalTabs.mockRejectedValueOnce(new Error('no terminal'))
+    await expect(launch()).rejects.toThrow('no terminal')
+    openedTerminalTabs.mockClear()
+    expect(await call('agent:orchestrator-alive', check)).toBe('gone')
+  })
+
+  it('cannot tell when the process list fails', async () => {
+    listProcesses.mockRejectedValue(new Error('ps failed'))
+    expect(await (await setUp()).call('agent:orchestrator-alive', check)).toBe('unknown')
+  })
+
+  it.each([
+    [{ title: '' }, 'Invalid orchestrator check.'],
+    [{ isOnOtherMachine: undefined }, 'Invalid orchestrator check.'],
+    [{ agentId: 'nope' }, 'Unknown agent: nope']
+  ])('refuses %j', async (patch, message) => {
+    await expect((await setUp()).call('agent:orchestrator-alive', { ...check, ...patch })).rejects.toThrow(message)
   })
 })

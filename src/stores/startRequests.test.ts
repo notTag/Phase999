@@ -397,3 +397,55 @@ describe('#418 a request that has to wait', () => {
     expect(api.saveStartRefusal).not.toHaveBeenCalled()
   })
 })
+
+describe('#457 the orchestrator of a requested start', () => {
+  const ORCHESTRATOR_TITLE = 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94'
+  const OPENED = 'plus an orchestrator tab in'
+  const HANDED_OVER = '(handed to the lane orchestrator already open)'
+  const UNCHECKED = "(no orchestrator tab opened: couldn't check for an open one)"
+
+  it.each([
+    ['unknown', 'gone', 1, OPENED],
+    ['unknown', 'alive', 0, HANDED_OVER],
+    ['unknown', 'unknown', 0, UNCHECKED],
+    ['gone', 'gone', 1, OPENED],
+    ['gone', 'alive', 0, HANDED_OVER],
+    ['gone', 'unknown', 1, OPENED]
+  ] as const)('with its title %s and its process %s opens %i', async (titleLiveness, processLiveness, openedCount, note) => {
+    api.terminalTabsAlive.mockResolvedValue([titleLiveness])
+    api.orchestratorAlive.mockResolvedValue(processLiveness)
+    const store = await request([requested(1)])
+    expect(orchestratorLaunches()).toHaveLength(openedCount)
+    expect(launchedNumbers()).toEqual([1])
+    expect(store.notice).toContain(note)
+    expect(api.orchestratorAlive).toHaveBeenCalledWith(ORCHESTRATOR_TITLE, 'claude-code', false)
+  })
+
+  it('keeps the answer of the titles when the process check fails', async () => {
+    api.terminalTabsAlive.mockResolvedValue(['unknown'])
+    api.orchestratorAlive.mockRejectedValue(new Error('bridge closed'))
+    const store = await request([requested(1)])
+    expect(orchestratorLaunches()).toEqual([])
+    expect(store.notice).toContain(UNCHECKED)
+  })
+
+  it('skips the process check when the title is open', async () => {
+    await request([requested(1)])
+    expect(api.orchestratorAlive).not.toHaveBeenCalled()
+  })
+
+  it('says when the lane orchestrator belongs on another machine', async () => {
+    api.terminalTabsAlive.mockResolvedValue(['unknown'])
+    await request([requested(1)], { orchestratorHost: 'box', orchestratorAgentId: 'codex' })
+    expect(api.orchestratorAlive).toHaveBeenCalledWith(ORCHESTRATOR_TITLE, 'codex', true)
+  })
+
+  it('leaves a Full auto move to the title check', async () => {
+    api.terminalTabsAlive.mockResolvedValue(['unknown'])
+    const store = useProjectsStore()
+    store.state = stateWith([ticket(1, { laneId: 'prd', fullAuto: true })], { fullAuto: true })
+    await refreshTo(stateWith([ticket(1, { fullAuto: true })], { fullAuto: true }))
+    expect(orchestratorLaunches()).toHaveLength(1)
+    expect(api.orchestratorAlive).not.toHaveBeenCalled()
+  })
+})

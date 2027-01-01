@@ -489,3 +489,10 @@
 - Cause: Electron adds the prefix to every failed `ipcRenderer.invoke`, and each catch block had to remember to strip it. 12 did not.
 - Fix: every bridge call goes through `invoke` in `electron/preload.cts`, which strips the prefix. `ipcErrorMessage` is now `errorMessage` and only turns a caught value into text.
 - Tests: `electron/preload.test.ts`, `src/shared/errorMessage.test.ts`
+
+## #457 — A requested start opened no orchestrator in Ghostty, iTerm2 or Warp (2027-01-01)
+
+- Symptom: a requested agent start with no lane orchestrator open said "no orchestrator tab opened: couldn't check for an open one", so the agent ran with nobody watching it.
+- Cause: outside Terminal a tab title that isn't listed reads as "unknown", and a requested start opens nothing on "unknown".
+- Fix: when the titles don't show the orchestrator, the app looks for its process by `--name <tab title>`, and remembers orchestrator tabs it opened in the last 30 seconds. `ps` now runs with a UTF-8 locale, because without one it prints the `·` in the title as `M-BM-7`.
+- Tests: `electron/agentSessionKill.test.ts`, `electron/ipcHandlers.test.ts`, `src/stores/startRequests.test.ts`

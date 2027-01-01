@@ -384,6 +384,7 @@ const launchHandoffGroup = async (
     orchestratorModel: orchestratorPicks.orchestratorModel
   }
   const orchestratorChoice = orchestratorAgentChoice(orchestratorSettings, { agent, model }, agents)
+  const orchestratorMachineRef = toLane.orchestratorHost || autoRunDefaults.orchestratorMachine || LOCAL_MACHINE
   const startsOrchestratorAgent = plan.orchestrator === 'agent'
   const orchestratorName = startsOrchestratorAgent
     ? orchestratorSessionName(orchestratorChoice.agent, toLane, projectPath)
@@ -439,6 +440,7 @@ const launchHandoffGroup = async (
     scripts,
     {
       isRequested,
+      orchestratorPlace: { agentId: orchestratorChoice.agent.id, isOnOtherMachine: isRemoteMachine(orchestratorMachineRef) },
       onTicketDropped: (droppedTicket, reason) => refuseTickets([droppedTicket], () => reason),
       onTicketFailure: (failedTicket, failure) => {
         const failedHandoff = laneHandoffs.find(({ ticket }) => ticket.id === failedTicket.id)
@@ -477,6 +479,24 @@ const reportedTabLiveness = async (terminalId: string, title: string | undefined
   if (!title) return 'gone'
   const liveness = await phase999Api.terminalTabsAlive(terminalId, [title]).catch((): TabLiveness[] => [])
   return liveness?.[0] ?? 'unknown'
+}
+
+interface OrchestratorPlace {
+  agentId: string
+  isOnOtherMachine: boolean
+}
+
+const requestedOrchestratorLiveness = async (
+  terminalId: string,
+  title: string | undefined,
+  place: OrchestratorPlace | undefined
+): Promise<TabLiveness> => {
+  const titleLiveness = await reportedTabLiveness(terminalId, title)
+  if (!title || !place || titleLiveness === 'alive') return titleLiveness
+  const processLiveness = await phase999Api
+    .orchestratorAlive(title, place.agentId, place.isOnOtherMachine)
+    .catch((): TabLiveness => 'unknown')
+  return processLiveness === 'unknown' ? titleLiveness : processLiveness
 }
 
 export const tabLiveness = async (terminalId: string, title: string | undefined): Promise<TabLiveness> => {
@@ -541,6 +561,7 @@ export const withRebuildAtTurn = (
 
 export interface StartQueueing {
   isRequested?: boolean
+  orchestratorPlace?: OrchestratorPlace
   onTicketDropped?: (ticket: Ticket, reason: string) => void
   onTicketFailure?: (ticket: Ticket, failure: LaunchFailure) => void
 }
@@ -773,8 +794,11 @@ export async function autoRunLane(
     const lane = store.board(path).lanes.find((boardLane) => boardLane.id === laneId)
     const runsAllLocal = ![orchestratorMachine, ...launches.map(machineRefOf)].some(isRemoteMachine)
     const canReuseOrchestrator = (runsAllLocal || isRequested) && lane !== undefined
-    const checkLiveness = isRequested ? reportedTabLiveness : tabLiveness
-    const orchestratorLiveness = canReuseOrchestrator ? await checkLiveness(targetId, builtOrchestrator?.title) : 'gone'
+    const checkLiveness = () =>
+      isRequested
+        ? requestedOrchestratorLiveness(targetId, builtOrchestrator?.title, queueing?.orchestratorPlace)
+        : tabLiveness(targetId, builtOrchestrator?.title)
+    const orchestratorLiveness = canReuseOrchestrator ? await checkLiveness() : 'gone'
     const mayBeOpen = orchestratorLiveness === 'alive' || (isRequested && orchestratorLiveness === 'unknown')
     const orchestratorLaunch = mayBeOpen ? undefined : builtOrchestrator
     const launchesLead = claimsLead && !(await isLeadOrchestratorRunning(store, path).catch(() => false))
