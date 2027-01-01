@@ -437,9 +437,10 @@ export const phase999Api = {
     sessionId?: string,
     cwd?: string,
     remote?: RemoteTarget,
-    sessionName?: string
+    sessionName?: string,
+    runId?: string
   ) {
-    return bridge().runTicketAgent(path, agentId, prompt, model, sessionId, cwd, remote, sessionName)
+    return bridge().runTicketAgent(path, agentId, prompt, model, sessionId, cwd, remote, sessionName, runId)
   },
 
   startBackgroundAgent(path: string, launch: BackgroundAgentLaunch, remote?: RemoteTarget) {
@@ -452,6 +453,10 @@ export const phase999Api = {
 
   killTicketAgentRun(path: string, sessionId: string, remote?: RemoteTarget) {
     return bridge().killTicketAgentRun(path, sessionId, remote)
+  },
+
+  stopHeadlessAgentRun(runId: string) {
+    return bridge().stopHeadlessAgentRun(runId)
   },
 
   agentSessionsAlive(sessionIds: string[]) {

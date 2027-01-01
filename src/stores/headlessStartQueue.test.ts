@@ -73,6 +73,7 @@ const startedNumbers = (store: Store) => store.board(PROJECT_PATH).tickets.filte
 const runOf = (store: Store, number: number) => sentRuns.get(ticketOf(store, number).agentRun?.sessionId ?? '')!
 
 interface HeadlessOptions {
+  agentId?: string
   tickets?: Ticket[]
   machine?: string
   useWorktrees?: boolean
@@ -83,7 +84,7 @@ interface HeadlessOptions {
 }
 
 const autoRunHeadless = async (store: Store, options: HeadlessOptions = {}) => {
-  const { tickets, machine, useWorktrees = true, waitsForTurns = true, scripts, orchestrator, beforeRebuild } = options
+  const { agentId = 'claude-code', tickets, machine, useWorktrees = true, waitsForTurns = true, scripts, orchestrator, beforeRebuild } = options
   const board = store.board(PROJECT_PATH)
   const lane = board.lanes.find(({ id }) => id === 'dev')!
   const entries = (tickets ?? board.tickets).map((ticket, index) => {
@@ -95,7 +96,7 @@ const autoRunHeadless = async (store: Store, options: HeadlessOptions = {}) => {
     return { ...entry, rebuiltFor, machine: index === 0 ? machine : undefined }
   })
   const launch = store.autoRunLaneHeadless(
-    PROJECT_PATH, 'dev', 'claude-code', 'opus', entries, useWorktrees, orchestrator, undefined, scripts, waitsForTurns
+    PROJECT_PATH, 'dev', agentId, 'opus', entries, useWorktrees, orchestrator, undefined, scripts, waitsForTurns
   )
   await settle()
   return launch
@@ -262,15 +263,19 @@ describe('headless Auto Run in the start queue (#436)', () => {
     expect(api.runTicketAgent).toHaveBeenCalledTimes(3)
   })
 
-  it('does not send a run that was killed while its worktree was made', async () => {
+  it.each([
+    ['claude-code', api.killTicketAgentRun],
+    ['codex', api.stopHeadlessAgentRun]
+  ])('does not send a %s run that was killed while its worktree was made', async (agentId, killCall) => {
     let finishWorktree: () => void = () => undefined
     api.prepareTicketWorktrees.mockImplementationOnce(
       () => new Promise((resolve) => (finishWorktree = () => resolve({ worktreePaths: ['/w/t1'] })))
     )
-    api.killTicketAgentRun.mockResolvedValue({ outcome: 'not-found' })
+    killCall.mockResolvedValue({ outcome: 'not-found' })
     const store = openStore(4)
-    await autoRunHeadless(store)
+    await autoRunHeadless(store, { agentId })
     await store.killTicketAgentRun(PROJECT_PATH, ticketOf(store, 1))
+    expect(killCall).toHaveBeenCalledTimes(1)
     finishWorktree()
     await settle()
     expect(ticketOf(store, 1).agentRun).toMatchObject({ status: 'interrupted', sessionId: undefined })

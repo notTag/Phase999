@@ -14,7 +14,7 @@ import {
   readLaneMarkdownContext,
   resolveAgentMarkdownPath
 } from './agentMarkdown.js'
-import { killHeadlessRun, runAgentHeadlessWithRetry } from './agentRun.js'
+import { killHeadlessRun, runAgentHeadlessWithRetry, stopHeadlessAgentRun } from './agentRun.js'
 import { killAgentSession, localProcessHost, remoteProcessHost, sessionLiveness, sessionPids } from './agentSessionKill.js'
 import { isBackgroundId, runningBackgroundIds, startBackgroundAgent, stopBackgroundAgent } from './backgroundAgent.js'
 import { parseGithubRepo, resolveGithubToken } from './github.js'
@@ -1635,12 +1635,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'ticket:run-agent': async (payload, { repository, onAgentRetry }) => {
-      const { projectPath, agentId, prompt, model, sessionId, sessionName, cwd, machine, remotePath } = (payload ?? {}) as {
+      const { projectPath, agentId, prompt, model, sessionId, runId, sessionName, cwd, machine, remotePath } = (payload ?? {}) as {
         projectPath?: unknown
         agentId?: unknown
         prompt?: unknown
         model?: unknown
         sessionId?: unknown
+        runId?: unknown
         sessionName?: unknown
         cwd?: unknown
         machine?: unknown
@@ -1651,6 +1652,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('Invalid agent prompt.')
       if (model !== undefined && typeof model !== 'string') throw new Error('Invalid agent model.')
       if (sessionId !== undefined && !isUuid(sessionId)) throw new Error('Invalid agent session id.')
+      if (runId !== undefined && !isUuid(runId)) throw new Error('Invalid agent run id.')
       if (cwd !== undefined && typeof cwd !== 'string') throw new Error('Invalid agent directory.')
       if (sessionName !== undefined && !isSessionName(sessionName)) throw new Error('Invalid agent session name.')
       // Resolved by id against known agents rather than taking a command from the
@@ -1662,13 +1664,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
       if (!isRemote) {
         const runDirectory = await agentRunDirectory(repository, normalized, cwd)
-        const options = { model, sessionId, sessionName, onRetry }
+        const options = { model, sessionId, runId, sessionName, onRetry }
         return toPlainJson(await runAgentHeadlessWithRetry(agent, prompt, runDirectory, dependencies.homeDirectory, options))
       }
       const remote = resolveRemoteRun(machine, remotePath, await machineSettingsOf(repository))
       const { remoteRoot } = await prepareRemoteRun(remote, [], false, () => readOriginUrl(normalized))
       const remoteDirectory = remoteRunDirectory(remoteRoot, cwd)
-      const remoteOptions = { model, sessionId, sessionName, onRetry, remote: remote.machine }
+      const remoteOptions = { model, sessionId, runId, sessionName, onRetry, remote: remote.machine }
       const remoteResult = await runAgentHeadlessWithRetry(agent, prompt, remoteDirectory, dependencies.homeDirectory, remoteOptions)
       return toPlainJson(remoteResult)
     },
@@ -1721,6 +1723,12 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const sessionKilled = kill.then((result) => result.outcome !== 'failed')
       killHeadlessRun(sessionId, sessionKilled)
       return toPlainJson(await kill)
+    },
+
+    'agent:stop-headless-run': async (payload) => {
+      const { runId } = (payload ?? {}) as { runId?: unknown }
+      if (!isUuid(runId)) throw new Error('Invalid agent run id.')
+      return toPlainJson(await stopHeadlessAgentRun(runId))
     },
 
     'agent:sessions-alive': async (payload) => {

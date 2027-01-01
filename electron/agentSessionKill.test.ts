@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { killAgentSession, sessionLiveness, sessionPids, type KillSignal, type ProcessHost } from './agentSessionKill.js'
+import { killAgentSession, livingProcessTree, sessionLiveness, sessionPids, type KillSignal, type ProcessHost } from './agentSessionKill.js'
 
 const SESSION = '3b241101-e2bb-4255-8caf-4136c566a962'
 const OTHER_SESSION = '9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
@@ -43,6 +43,28 @@ describe('sessionPids', () => {
 
   it('never matches on an empty run from an agent without session flags', () => {
     expect(sessionPids(`  501 claude --session-id ${SESSION}`, [[]])).toEqual([])
+  })
+})
+
+describe('livingProcessTree', () => {
+  const EARLY = 'Thu Dec 31 20:20:56 2026'
+  const LATE = 'Thu Dec 31 20:25:00 2026'
+  const line = (pid: number, parentPid: number, startTime = EARLY) => `  ${pid}     ${parentPid} ${startTime}    `
+  const pidsOf = (lines: string[], seen: [number, string | undefined][]) => [...livingProcessTree(lines.join('\n'), new Map(seen)).keys()]
+
+  it('finds children and grandchildren in any order, and nothing unrelated', () => {
+    const lines = [line(1, 0), line(103, 102), line(101, 1), line(102, 101), line(201, 1), line(202, 201), '']
+    expect(pidsOf(lines, [[101, undefined]])).toEqual([101, 102, 103])
+  })
+
+  it('still finds a process seen earlier once its parent is gone', () => {
+    const afterParentExit = [line(103, 1), line(201, 1)]
+    expect(pidsOf(afterParentExit, [[101, EARLY], [102, EARLY], [103, EARLY]])).toEqual([103])
+  })
+
+  it('leaves out a later process that reuses the id of one seen earlier, and its children', () => {
+    const afterReuse = [line(101, 1, LATE), line(301, 101, LATE)]
+    expect(pidsOf(afterReuse, [[101, EARLY]])).toEqual([])
   })
 })
 

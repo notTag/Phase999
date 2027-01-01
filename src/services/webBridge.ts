@@ -219,12 +219,13 @@ export const webBridge = {
   testMachine: (machineRef) => invoke('machines:test', machineRef),
   prepareTicketWorktrees: (projectPath, tickets, remote, isFetched) =>
     invoke('lane:prepare-worktrees', { projectPath, tickets, ...remote, isFetched }),
-  runTicketAgent: (projectPath, agentId, prompt, model, sessionId, cwd, remote, sessionName) =>
-    invoke('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, sessionName, cwd, ...remote }),
+  runTicketAgent: (projectPath, agentId, prompt, model, sessionId, cwd, remote, sessionName, runId) =>
+    invoke('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, runId, sessionName, cwd, ...remote }),
   startBackgroundAgent: (projectPath, launch, remote) => invoke('agent:start-background', { projectPath, ...launch, ...remote }),
   stopBackgroundAgent: (projectPath, agentId, backgroundId, remote) =>
     invoke('agent:stop-background', { projectPath, agentId, backgroundId, ...remote }),
   killTicketAgentRun: (projectPath, sessionId, remote) => invoke('agent:kill-ticket-run', { projectPath, sessionId, ...remote }),
+  stopHeadlessAgentRun: (runId) => invoke('agent:stop-headless-run', { runId }),
   agentSessionsAlive: (sessionIds) => invoke('agent:sessions-alive', { sessionIds }),
   runningBackgroundAgents: (projectPath, agentId, remote) => invoke('agent:running-background', { projectPath, agentId, ...remote }),
   onAgentRetry: (callback) => subscribe('agent-retry', (notice) => callback(notice as AgentRetryEvent)),
