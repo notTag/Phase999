@@ -1,5 +1,5 @@
 import { phase999Api } from '@/services/phase999Api'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import {
   autoRunAgentFor,
   autoRunModelFor,
@@ -635,7 +635,7 @@ const failedRunsUpdate = (launches: AutoRunLaunchEntry[], runByTicketId: Map<str
 }
 
 const launchFailureOf = (error: unknown): LaunchFailure => ({
-  reason: ipcErrorMessage(error),
+  reason: errorMessage(error),
   canPass: error instanceof PassingLaunchError
 })
 
@@ -1040,7 +1040,7 @@ export async function autoRunLaneHeadless(
     if (failures.length > 0) store.error = failures.join(' ')
     return true
   } catch (error) {
-    store.error = ipcErrorMessage(error)
+    store.error = errorMessage(error)
     store.notice = null
     return false
   } finally {
@@ -1076,7 +1076,7 @@ export async function startHeadlessOrchestrator(
   const startedAt = new Date().toISOString()
   const start = await phase999Api
     .startBackgroundAgent(path, backgroundLaunch, remote)
-    .catch((error: unknown) => ({ started: false, backgroundId: undefined, output: ipcErrorMessage(error) }))
+    .catch((error: unknown) => ({ started: false, backgroundId: undefined, output: errorMessage(error) }))
   const run: HeadlessOrchestratorRun = {
     agentId: launch.agentId,
     backgroundId: start.backgroundId,
@@ -1120,7 +1120,7 @@ const headlessOrchestratorStart = async (
     const alreadyRunning = await isOrchestratorAlive(path, previousRun)
     if (alreadyRunning) return { note: ' (handed to the headless orchestrator already running)', wasAlreadyRunning: true }
   } catch (error) {
-    return { note: '', failure: `Headless orchestrator not started: could not check the one already on this lane: ${ipcErrorMessage(error)}` }
+    return { note: '', failure: `Headless orchestrator not started: could not check the one already on this lane: ${errorMessage(error)}` }
   }
   const run = await startHeadlessOrchestrator(store, path, laneId, launch)
   if (run.status === 'running') return { note: ' plus a headless orchestrator' }
@@ -1144,7 +1144,7 @@ const headlessOrchestratorScriptStart = async (
       return { note, isScript: true, wasAlreadyRunning: true }
     }
   } catch (error) {
-    return { note: '', isScript: true, failure: `Orchestrator script not started: could not check for one already running: ${ipcErrorMessage(error)}` }
+    return { note: '', isScript: true, failure: `Orchestrator script not started: could not check for one already running: ${errorMessage(error)}` }
   }
   await startHeadlessOrchestratorScript(store, path, lane, ticketIds)
   return { note: ' plus the orchestrator script', isScript: true }
@@ -1162,7 +1162,7 @@ const headlessLeadOrchestratorStart = async (
     const alreadyRunning = await isLeadOrchestratorRunning(store, path)
     if (alreadyRunning) return { note: LEAD_ALREADY_RUNNING_NOTE }
   } catch (error) {
-    return { note: '', failure: `Lead orchestrator not started: could not check the one already running: ${ipcErrorMessage(error)}` }
+    return { note: '', failure: `Lead orchestrator not started: could not check the one already running: ${errorMessage(error)}` }
   }
   const run = await startHeadlessOrchestrator(store, path, LEAD_ORCHESTRATOR_RUN_KEY, launch)
   if (run.status === 'running') return { note: ' Started a headless Lead orchestrator.' }
@@ -1292,7 +1292,7 @@ const endHeadlessOrchestratorScript = async (
     }
     return { ended: true }
   } catch (error) {
-    return { ended: false, cause: 'other', reason: ipcErrorMessage(error) }
+    return { ended: false, cause: 'other', reason: errorMessage(error) }
   }
 }
 
@@ -1304,13 +1304,13 @@ export async function endHeadlessOrchestrator(store: ProjectsStore, path: string
     const stop = await phase999Api.stopBackgroundAgent(path, run.agentId, run.backgroundId, remoteOfRun(path, run))
     if (!stop.stopped) return { ended: false, cause: 'other', reason: stop.output }
   } catch (error) {
-    return { ended: false, cause: machineSilentOrOther(run.host), reason: ipcErrorMessage(error) }
+    return { ended: false, cause: machineSilentOrOther(run.host), reason: errorMessage(error) }
   }
   try {
     await store.saveHeadlessOrchestratorRun(path, laneId, { ...run, status: 'stopped', at: new Date().toISOString() })
     return { ended: true }
   } catch (error) {
-    return { ended: false, cause: 'other', reason: ipcErrorMessage(error) }
+    return { ended: false, cause: 'other', reason: errorMessage(error) }
   }
 }
 
@@ -1488,7 +1488,7 @@ export async function runTicketAgent(
     // A run that throws is still recorded as a failed run, so an older
     // success in this lane stops showing its checkmark.
     const result = await sendRun().catch((error: unknown) => ({
-      output: ipcErrorMessage(error),
+      output: errorMessage(error),
       succeeded: false,
       blocked: false,
       attempts: 1,
@@ -1534,7 +1534,7 @@ export async function runTicketAgent(
     const movedOnCompletion = storedTicket()?.laneId !== laneBeforeSave
     if (!movedOnCompletion) store.notice = `Agent finished #${ticket.number}.`
   } catch (error) {
-    store.error = ipcErrorMessage(error)
+    store.error = errorMessage(error)
   } finally {
     store.agentRunning[ticket.id] = false
   }
@@ -1597,7 +1597,7 @@ export async function endTicketAgentRun(
     await saveRunAsKilled(store, projectPath, ticket)
     return { ended: true }
   } catch (error) {
-    return { ended: false, cause: 'other', reason: ipcErrorMessage(error) }
+    return { ended: false, cause: 'other', reason: errorMessage(error) }
   } finally {
     store.agentKilling[ticket.id] = false
   }

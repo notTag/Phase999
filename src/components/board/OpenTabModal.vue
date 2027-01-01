@@ -5,7 +5,7 @@ import OpenTabDialog, { CHECKING, CHECK_FAILED, NONE_ACTIVE } from '@/components
 import OpenTabRows from '@/components/OpenTabRows.vue'
 import { useOpenTabClose } from '@/components/openTabClose'
 import { useOpenTabFocus, type RowErrors } from '@/components/openTabFocus'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import type { OpenSession } from '@/shared/openSessions'
 import { LEAD_ORCHESTRATOR_RUN_KEY, isRemoteMachine } from '@/shared/projectTypes'
 import { useMachinesStore } from '@/stores/machines'
@@ -109,7 +109,7 @@ const runLead = async () => {
   try {
     showLead(await startLead())
   } catch (error) {
-    const startError = error instanceof TicketTrackerError ? error.message : `Couldn't start the Lead: ${ipcErrorMessage(error)}`
+    const startError = error instanceof TicketTrackerError ? error.message : `Couldn't start the Lead: ${errorMessage(error)}`
     leadStartError.value = startError
     if (isClosed) store.error = startError
   } finally {

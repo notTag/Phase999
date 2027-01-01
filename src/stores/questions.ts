@@ -1,12 +1,12 @@
 import { defineStore } from 'pinia'
 
 import { phase999Api } from '@/services/phase999Api'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import { isUndelivered, type Question, type QuestionChange } from '@/shared/projectTypes'
 
 type SendOutcome = 'sent' | 'too-late' | 'failed'
 
-const reasonOf = (error: unknown) => ipcErrorMessage(error).replace(/\.$/, '')
+const reasonOf = (error: unknown) => errorMessage(error).replace(/\.$/, '')
 
 const isUserTypingAnswer = () => document.activeElement?.matches('.question textarea') ?? false
 

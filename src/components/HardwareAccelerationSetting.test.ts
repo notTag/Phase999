@@ -77,7 +77,7 @@ describe('hardware acceleration setting', () => {
 
   it('says why a restart failed and lets the user try again', async () => {
     const bridge = stubBridge({ saved: false })
-    bridge.relaunchApp.mockRejectedValueOnce(new Error("Error invoking remote method 'app:relaunch': Error: app is busy"))
+    bridge.relaunchApp.mockRejectedValueOnce(new Error('app is busy'))
     const panel = await openUiSettings()
     await buttonNamed(panel, 'Restart now')!.trigger('click')
     await flushPromises()
@@ -102,7 +102,7 @@ describe('hardware acceleration setting', () => {
   it('reverts a failed save, keeps a pending restart note, and clears the error on the next change', async () => {
     const bridge = stubBridge({ saved: false })
     bridge.setHardwareAcceleration.mockRejectedValueOnce(
-      new Error("Error invoking remote method 'launch-settings:set': Error: EACCES: permission denied")
+      new Error('EACCES: permission denied')
     )
     const panel = await openUiSettings()
     await toggle(panel, true)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import {
   RELEASE_STEP_IDS,
   activeReleaseStep,
@@ -128,7 +128,7 @@ const runCheck = async () => {
   try {
     check.value = await releases.check(props.projectPath)
   } catch (error) {
-    callError.value = ipcErrorMessage(error)
+    callError.value = errorMessage(error)
   } finally {
     isBusy.value = false
   }
@@ -142,7 +142,7 @@ const startRelease = async () => {
     await releases.start(props.projectPath, check.value.id)
     showsRun.value = true
   } catch (error) {
-    callError.value = ipcErrorMessage(error)
+    callError.value = errorMessage(error)
   } finally {
     isBusy.value = false
   }

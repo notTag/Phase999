@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import { phase999Api } from '@/services/phase999Api'
 import {
   isKnownMachine,
@@ -101,7 +101,7 @@ export const useMachinesStore = defineStore('machines', {
         this.settings = await phase999Api.setRemoteRepoPath(projectPath, machineRef, trimmedPath)
         delete this.remotePathSaveBlockers[saveKey]
       } catch (error) {
-        this.remotePathSaveBlockers[saveKey] = ipcErrorMessage(error)
+        this.remotePathSaveBlockers[saveKey] = errorMessage(error)
       }
     },
 
