@@ -13679,3 +13679,31 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'in-development', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## #472 In Development (2027-01-01)
+```sql
+SELECT lane_id, updated_at, move_rules, move_to_lane_id, full_auto FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT id, state FROM questions WHERE ticket_id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+On the throwaway test copy only:
+```sql
+SELECT path, name, active_workflow_id FROM projects WHERE path LIKE '<scratch>%';
+SELECT value FROM user_settings WHERE key LIKE '%scan%';
+SELECT count(*) FROM projects;
+CREATE TEMP TABLE <copy> AS SELECT * FROM <projects | swim_lanes | project_members> WHERE <path column> = '<scratch>/projects/test-board'; UPDATE <copy> SET <path column> = '<scratch>/projects/other-board'; INSERT INTO <table> SELECT * FROM <copy>;
+SELECT project_path, id, name FROM swim_lanes WHERE project_path LIKE '<scratch>%';
+SELECT * FROM projects WHERE path LIKE '<scratch>%';
+SELECT project_path, name, store_entry_id FROM workflows WHERE project_path LIKE '<scratch>%';
+SELECT count(*) FROM swim_lanes WHERE project_path = '<scratch>/projects/other-board';
+SELECT count(*) FROM project_members WHERE project_path LIKE '<scratch>%';
+```
+
+App query added by this ticket:
+```sql
+SELECT workflow.id FROM workflows workflow JOIN workflow_store entry ON entry.id = workflow.store_entry_id WHERE workflow.project_path = ? AND workflow.locked = 0 AND (workflow.synced_at IS NULL OR entry.updated_at > workflow.synced_at);
+```

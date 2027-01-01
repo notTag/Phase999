@@ -56,6 +56,8 @@ Unchanged: each project keeps its board-only lane settings, its tickets and its 
 - **Manual Get update stays blocked while agents run.** It is now only needed after a failure or an unlock, and a reload does the same
 - **No Go server change.** `POST /v1/workflows/{id}/store-update` with `force: true` already ignores edits and refuses a locked copy. Its `currentPrompts` path stays, for older apps
 - **No schema change**
+- **SQLite saves the live lanes before an update** (In Development). Without the edit check, a script path or prompt path that an outside writer set straight in the database would be lost
+- **A failed copy's rollback skips files that didn't change** (In Development). A read-only prompt file made the rollback itself fail and left new folders behind, and the retry on every load would have added more
 
 ## Design
 Settled. Mock: `Design/t472-workflow-update-logic.html` (light, dark, high contrast). No layout change.

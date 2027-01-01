@@ -188,6 +188,7 @@ import {
   type ScanProgress,
   type LaneMarkdownKind,
   type WorkflowAction,
+  type Phase999State,
   isPublishMode,
   laneFolderName,
   workflowBlockedTitle
@@ -489,8 +490,12 @@ const workflowPromptFiles = async (repository: StateStorage, projectPath: string
 
   const restore = () => {
     for (const [promptPath, previousContent] of contentBeforeWrite) {
-      if (previousContent === null) rmSync(promptPath, { force: true })
-      else writeFileSync(promptPath, previousContent, 'utf8')
+      if (previousContent === null) {
+        rmSync(promptPath, { force: true })
+        continue
+      }
+      const wasChanged = readFileSync(promptPath, 'utf8') !== previousContent
+      if (wasChanged) writeFileSync(promptPath, previousContent, 'utf8')
     }
     for (const folder of createdFolders) rmSync(folder, { recursive: true, force: true })
   }
@@ -555,45 +560,65 @@ const lanePromptCopier = async (repository: StateStorage, projectPath: string) =
   return { copyPrompts, keepCopies, removeCopies }
 }
 
-const pullSharedWorkflowUpdates = (repository: StateStorage, projectPaths: string[]) =>
-  pullSharedUpdates(repository, projectPaths, (projectPath) =>
-    withPromptFiles(repository, projectPath, (promptFiles) => repository.pullWorkflowUpdates(projectPath, promptFiles))
-  )
-
-const pullEachLaneUpdate = async (repository: StateStorage, projectPath: string) => {
-  for (const laneId of await repository.outdatedLinkedLaneIds(projectPath)) {
+const updateEach = async (ids: string[], update: (id: string) => Promise<unknown>) => {
+  for (const id of ids) {
     try {
-      await withPromptFiles(repository, projectPath, (promptFiles) => repository.pullLaneUpdate(projectPath, laneId, promptFiles))
+      await update(id)
     } catch {
       continue
     }
   }
 }
 
-const pullSharedLaneUpdates = (repository: StateStorage, projectPaths: string[]) =>
-  pullSharedUpdates(repository, projectPaths, (projectPath) => pullEachLaneUpdate(repository, projectPath))
+const reachableProjects = async (repository: StateStorage, projectPaths: string[]) => {
+  const scanDirectories = await scanDirectoriesOf(repository)
+  return projectPaths.filter((projectPath) => isInsideAny(projectPath, scanDirectories) && existsSync(projectPath))
+}
+
+const withoutRunningAgents = async (projectPaths: string[]) => {
+  if (projectPaths.length === 0) return []
+  const runningAgents = await runningAgentsByProject(projectPaths).catch(() => undefined)
+  if (!runningAgents) return []
+  return projectPaths.filter((projectPath) => !runningAgents[projectPath])
+}
+
+const pullEachWorkflowUpdate = async (repository: StateStorage, projectPath: string) => {
+  const workflowIds = await repository.outdatedLinkedWorkflowIds(projectPath)
+  await updateEach(workflowIds, (workflowId) =>
+    withPromptFiles(repository, projectPath, (promptFiles) => repository.pullWorkflowUpdate(projectPath, workflowId, promptFiles))
+  )
+}
+
+const pullEachLaneUpdate = async (repository: StateStorage, projectPath: string) => {
+  const laneIds = await repository.outdatedLinkedLaneIds(projectPath)
+  await updateEach(laneIds, (laneId) =>
+    withPromptFiles(repository, projectPath, (promptFiles) => repository.pullLaneUpdate(projectPath, laneId, promptFiles))
+  )
+}
+
+const pullSharedWorkflowUpdates = async (repository: StateStorage, projectPaths: string[]) => {
+  const reachablePaths = await reachableProjects(repository, projectPaths)
+  await updateEach(reachablePaths, (projectPath) => pullEachWorkflowUpdate(repository, projectPath))
+}
+
+const pullSharedLaneUpdates = async (repository: StateStorage, projectPaths: string[]) => {
+  const reachablePaths = await reachableProjects(repository, projectPaths)
+  const idlePaths = await withoutRunningAgents(reachablePaths)
+  await updateEach(idlePaths, (projectPath) => pullEachLaneUpdate(repository, projectPath))
+}
+
+const stateAfterUpdatingLinkedCopies = async (repository: StateStorage, savedState: Phase999State) => {
+  try {
+    await pullSharedWorkflowUpdates(repository, await repository.boardsWithWorkflowUpdates())
+    return await repository.getState()
+  } catch {
+    return savedState
+  }
+}
 
 const assertNoAgentsRunning = async (projectPath: string, action: WorkflowAction) => {
   const runningAgents = await runningAgentsByProject([projectPath])
   if (runningAgents[projectPath]) throw new Error(workflowBlockedTitle(action, []))
-}
-
-type SharedUpdatePull = (projectPath: string) => Promise<unknown>
-
-const pullSharedUpdates = async (repository: StateStorage, projectPaths: string[], pull: SharedUpdatePull) => {
-  const scanDirectories = await scanDirectoriesOf(repository)
-  const scannedPaths = projectPaths.filter((projectPath) => isInsideAny(projectPath, scanDirectories))
-  if (scannedPaths.length === 0) return
-  const runningAgents = await runningAgentsByProject(scannedPaths).catch(() => undefined)
-  if (!runningAgents) return
-  const idlePaths = scannedPaths.filter((projectPath) => !runningAgents[projectPath])
-  for (const projectPath of idlePaths) {
-    try {
-      await pull(projectPath)
-    } catch {
-      continue
-    }
-  }
 }
 
 const withDefaultLaneMarkdownPaths = async (repository: StateStorage, projectPath: string, lane: SwimLane): Promise<SwimLane> => {
@@ -1234,7 +1259,8 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (!validPayload) throw new Error('Invalid workflow publish payload.')
       const normalized = await assertScannedProjectPath(repository, projectPath)
       const promptFiles = await publishPromptFiles(repository, normalized)
-      return toPlainJson(await repository.publishWorkflow(normalized, workflowId, promptFiles, mode))
+      const publishedState = await repository.publishWorkflow(normalized, workflowId, promptFiles, mode)
+      return toPlainJson(await stateAfterUpdatingLinkedCopies(repository, publishedState))
     },
 
     'workflow-store:delete': async (payload, { repository }) => {
@@ -1279,11 +1305,10 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       }
       const normalized = await assertScannedProjectPath(repository, projectPath)
       await assertNoAgentsRunning(normalized, 'Restore')
-      return toPlainJson(
-        await withPromptFiles(repository, normalized, (promptFiles) =>
-          repository.restoreWorkflowStoreVersion(normalized, workflowId, versionId, promptFiles)
-        )
+      const restoredState = await withPromptFiles(repository, normalized, (promptFiles) =>
+        repository.restoreWorkflowStoreVersion(normalized, workflowId, versionId, promptFiles)
       )
+      return toPlainJson(await stateAfterUpdatingLinkedCopies(repository, restoredState))
     },
 
     'workflow-store:get-update': async (payload, { repository }) => {
