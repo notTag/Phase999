@@ -10,6 +10,7 @@ const API_ONLY_TESTS = ['electron/**/*.api.test.ts', 'evals/static/**/*.api.test
 const API_TESTS = [
   'electron/ipcHandlers.test.ts',
   'electron/lanePromptFolder.test.ts',
+  'electron/storage/nextLaneOnMove.test.ts',
   'electron/storage/storage.test.ts',
   'electron/storage/trash.test.ts',
   'electron/web/server.test.ts',

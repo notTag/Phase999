@@ -623,7 +623,7 @@ exports[`assembled prompt: in-development > bare 1`] = `
 3. Do not comment code. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles.
 4. Upon completion of work, verify all original tasks have been completed.
 5. Run all tests and test locally (when possible)
-6. Upon completion of steps 1-5, move the ticket to the "Merge Request Review" swimlane (in-pr) and update it's status.
+6. Upon completion of steps 1-5, move the ticket to the Next Lane named above (if none is named, in-pr) and update it's status.
 7. Send a message to the orchestrator agent saying what task number you just completed, what branch and what worktree, you will already have this information from your last prompt so do not recalculate it.
 - As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
@@ -677,7 +677,7 @@ exports[`assembled prompt: in-development > branch + worktree 1`] = `
 3. Do not comment code. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles.
 4. Upon completion of work, verify all original tasks have been completed.
 5. Run all tests and test locally (when possible)
-6. Upon completion of steps 1-5, move the ticket to the "Merge Request Review" swimlane (in-pr) and update it's status.
+6. Upon completion of steps 1-5, move the ticket to the Next Lane named above (if none is named, in-pr) and update it's status.
 7. Send a message to the orchestrator agent saying what task number you just completed, what branch and what worktree, you will already have this information from your last prompt so do not recalculate it.
 - As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
@@ -733,7 +733,7 @@ exports[`assembled prompt: in-development > checklist 1`] = `
 3. Do not comment code. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles.
 4. Upon completion of work, verify all original tasks have been completed.
 5. Run all tests and test locally (when possible)
-6. Upon completion of steps 1-5, move the ticket to the "Merge Request Review" swimlane (in-pr) and update it's status.
+6. Upon completion of steps 1-5, move the ticket to the Next Lane named above (if none is named, in-pr) and update it's status.
 7. Send a message to the orchestrator agent saying what task number you just completed, what branch and what worktree, you will already have this information from your last prompt so do not recalculate it.
 - As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
@@ -790,7 +790,7 @@ exports[`assembled prompt: in-development > full auto 1`] = `
 3. Do not comment code. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles.
 4. Upon completion of work, verify all original tasks have been completed.
 5. Run all tests and test locally (when possible)
-6. Upon completion of steps 1-5, move the ticket to the "Merge Request Review" swimlane (in-pr) and update it's status.
+6. Upon completion of steps 1-5, move the ticket to the Next Lane named above (if none is named, in-pr) and update it's status.
 7. Send a message to the orchestrator agent saying what task number you just completed, what branch and what worktree, you will already have this information from your last prompt so do not recalculate it.
 - As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
@@ -871,7 +871,7 @@ exports[`assembled prompt: in-pr > bare 1`] = `
 2. Merge the branch into Main.
 3. A pending release never holds up a merge. Don't ask. Never move, delete or push its tag.
 - Post Merge:
-1. Move the ticket to "Release" (in-dev).
+1. Move the ticket to the Next Lane named above (if none is named, in-dev).
 2. git worktree remove <path>, or git worktree prune if the folder is already gone.
 3. git branch -d <branch> without asking.
 4. if the branch has been merged into the MAIN branch then delete it locally and on origin.
@@ -954,7 +954,7 @@ exports[`assembled prompt: in-pr > branch + worktree 1`] = `
 2. Merge the branch into Main.
 3. A pending release never holds up a merge. Don't ask. Never move, delete or push its tag.
 - Post Merge:
-1. Move the ticket to "Release" (in-dev).
+1. Move the ticket to the Next Lane named above (if none is named, in-dev).
 2. git worktree remove <path>, or git worktree prune if the folder is already gone.
 3. git branch -d <branch> without asking.
 4. if the branch has been merged into the MAIN branch then delete it locally and on origin.
@@ -1039,7 +1039,7 @@ exports[`assembled prompt: in-pr > checklist 1`] = `
 2. Merge the branch into Main.
 3. A pending release never holds up a merge. Don't ask. Never move, delete or push its tag.
 - Post Merge:
-1. Move the ticket to "Release" (in-dev).
+1. Move the ticket to the Next Lane named above (if none is named, in-dev).
 2. git worktree remove <path>, or git worktree prune if the folder is already gone.
 3. git branch -d <branch> without asking.
 4. if the branch has been merged into the MAIN branch then delete it locally and on origin.
@@ -1125,7 +1125,7 @@ exports[`assembled prompt: in-pr > full auto 1`] = `
 2. Merge the branch into Main.
 3. A pending release never holds up a merge. Don't ask. Never move, delete or push its tag.
 - Post Merge:
-1. Move the ticket to "Release" (in-dev).
+1. Move the ticket to the Next Lane named above (if none is named, in-dev).
 2. git worktree remove <path>, or git worktree prune if the folder is already gone.
 3. git branch -d <branch> without asking.
 4. if the branch has been merged into the MAIN branch then delete it locally and on origin.

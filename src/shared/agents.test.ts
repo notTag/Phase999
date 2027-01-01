@@ -159,6 +159,27 @@ describe('ticketShellCommand', () => {
       expect(prompt).toContain('Additional context (from /p/AgentPrompt.md):\nthen PRD')
     })
 
+    it('#368: names a renamed lane in a prompt whose file only points at the Next Lane above', () => {
+      const reviewLane = lane({
+        id: 'in-pr',
+        name: 'Merge Request Review',
+        agentPrompt: 'Move the ticket to "{{next_lane}}" ({{next_lane_id}}).',
+        nextLaneId: 'in-dev'
+      })
+      const agentFileContext = {
+        filePath: '/p/AgentPrompt.md',
+        content: 'Move the ticket to the Next Lane named above (if none is named, in-dev).'
+      }
+      const reviewPrompt = (releaseLaneName: string) =>
+        ticketAgentPrompt(ticket({ laneId: 'in-pr' }), reviewLane, {
+          lanes: [reviewLane, lane({ id: 'in-dev', name: releaseLaneName })],
+          agentFileContext
+        })
+      expect(reviewPrompt('Release')).toMatch(/^Move the ticket to "Release" \(in-dev\)\./)
+      expect(reviewPrompt('Ship It')).toMatch(/^Move the ticket to "Ship It" \(in-dev\)\./)
+      expect(reviewPrompt('Ship It')).not.toContain('Release')
+    })
+
     it('matches tokens case-insensitively and leaves unknown ones', () => {
       const mixedCaseLane = { ...ideaLane, agentPrompt: '{{Next_Lane}} {{NEXT_LANE_ID}} {{foo}}' }
       expect(promptFor(ideaTicket(), mixedCaseLane)).toMatch(/^PRD prd \{\{foo\}\}/)
