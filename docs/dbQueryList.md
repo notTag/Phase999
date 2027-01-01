@@ -13170,6 +13170,83 @@ DROP TRIGGER t350_t;
 SELECT lane_id FROM tickets WHERE id = 't350-a';
 ```
 
+## 2027-01-01 — Ticket #311 · Idea (session bbda217d)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `088a4f3a-2daf-4885-a021-d4158b52b480`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND (description LIKE '%ipcErrorMessage%' OR title LIKE '%IPC%');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t311.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' AND updated_at = '2027-01-01T19:32:21.277Z'; SELECT changes();
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+## 2027-01-01 — Ticket #311 · Ticket Points (session 435e0a2e)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `088a4f3a-2daf-4885-a021-d4158b52b480`.
+```sql
+PRAGMA table_info(tickets);
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT * FROM swim_lanes WHERE project_path = '<repo>' AND id IN ('8e949f73-f138-4fe9-a3a2-586eec8bc9e0', 'prd', '85cbe823-60ff-4ab2-9268-6e025800da00');
+SELECT number, lane_id, story_points, substr(description, instr(lower(description), 'token') - 200, 420) FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL AND lower(description) LIKE '%estimate%token%' ORDER BY updated_at DESC LIMIT 4;
+SELECT number, substr(description, instr(description, '## Estimate')) FROM tickets WHERE project_path = '<repo>' AND number IN (343, 350);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET story_points = 2, description = description || CAST(readfile('<scratchpad>/t311-estimate.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND description NOT LIKE '%## Estimate%'; SELECT changes();
+SELECT lane_id, story_points, typeof(description), substr(description, instr(description, '## Branch')) FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0'; SELECT changes();
+SELECT lane_id, story_points FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+## 2027-01-01 — Ticket #311 · Product Requirements Document (session 224b9f2f)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `088a4f3a-2daf-4885-a021-d4158b52b480`.
+```sql
+SELECT id, lane_id, move_to_lane_id, updated_at, branch_name, worktree_path, length(description), substr(description,-300) FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/t311-prd.md') AS TEXT), move_to_lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' AND description NOT LIKE '%## PRD%'; SELECT changes();
+SELECT lane_id, move_to_lane_id, typeof(description), substr(description,-620) FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+## 2027-01-01 — Ticket #311 · In Development (session 447fc865)
+Live database, same `<repo>` and `<ticket>` as above.
+```sql
+SELECT lane_id, move_to_lane_id, github_pr_url, branch_name, worktree_path FROM tickets WHERE id = '<ticket>'; -- failed: no such column github_pr_url
+SELECT lane_id, move_to_lane_id, pull_request_url, branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%pull%';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url = '<pr>', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
+SELECT lane_id, move_to_lane_id, pull_request_url FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+Test app copy only (`bun run test-app --ticket 311 --no-agents`, which backs up the live database and reads the ticket's space):
+```sql
+CREATE TRIGGER t311_fail BEFORE UPDATE OF title ON tickets BEGIN SELECT RAISE(ABORT,'t311 refused'); END;
+DROP TRIGGER t311_fail;
+```
+
+## 2027-01-01 — Ticket #311 · Merge Request Review (session 8e42b0c6)
+Live database, same `<repo>` and `<ticket>` as above.
+```sql
+SELECT agent_run_json, lane_id FROM tickets WHERE project_path = '<repo>' AND number = 311; SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT agent_run_json, lane_id, pull_request_url FROM tickets WHERE id = '<ticket>'; -- ownership check before the merge
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr'; SELECT changes(); -- after the merge
+SELECT lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+Test app started with `bun run test-app --ticket 311 --no-agents`, which backs up the live database and reads the ticket's space. No other queries on the copy.
+
 ## 2027-01-01 — Ticket #369 · Idea (session d4756ddb)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `d7d342c1-e9dc-4574-a6e6-b0b18043633d`.
 ```sql

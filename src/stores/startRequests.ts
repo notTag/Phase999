@@ -1,4 +1,4 @@
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import { launchKey } from '@/shared/launchProblem'
 import {
   agentRunningReason,
@@ -51,7 +51,7 @@ export async function refuseRequestedStart(
     const refused = await store.saveStartRefusal(projectPath, ticket.id, { ...startRequest, reason })
     if (refused && refused.moveHandoffs.length > 0) void store.startFullAutoHandoffs(refused.moveHandoffs)
   } catch (error) {
-    store.error = `Couldn't save why no agent started for #${ticket.number}: ${ipcErrorMessage(error)}`
+    store.error = `Couldn't save why no agent started for #${ticket.number}: ${errorMessage(error)}`
   }
 }
 
@@ -62,7 +62,7 @@ const claimRequest = async (
   try {
     return await store.claimStartRequest(projectPath, ticketId, startRequest.id)
   } catch (error) {
-    store.error = `Couldn't pick up the start request of #${ticketNumber}: ${ipcErrorMessage(error)}`
+    store.error = `Couldn't pick up the start request of #${ticketNumber}: ${errorMessage(error)}`
     return null
   }
 }

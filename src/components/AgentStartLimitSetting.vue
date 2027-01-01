@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { phase999Api } from '@/services/phase999Api'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import { isAgentStartLimit, MAX_AGENT_START_LIMIT, MIN_AGENT_START_LIMIT } from '@/shared/launchSettings'
 import { plural } from '@/shared/projectTypes'
 
@@ -22,7 +22,7 @@ const save = async (limit: number) => {
   try {
     savedLimit.value = await phase999Api.setAgentStartLimit(limit)
   } catch (error) {
-    saveError.value = `Couldn't save: ${ipcErrorMessage(error)}. The setting wasn't changed. Try again.`
+    saveError.value = `Couldn't save: ${errorMessage(error)}. The setting wasn't changed. Try again.`
   } finally {
     isSaving = false
     showSavedLimit()

@@ -1,6 +1,6 @@
 import type { SwimLane, Ticket } from './tickets.js'
 import { activeWorkflow, type ProjectBoard, insertForPlacement, nextTicketNumber, UNASSIGNED_LANE_ID } from './board.js'
-import { ipcErrorMessage } from './ipcError.js'
+import { errorMessage } from './errorMessage.js'
 
 export interface GithubIssue {
   number: number
@@ -217,8 +217,6 @@ export const isPullRequestSettled = (state: PullRequestState | undefined) => sta
 
 export const GITHUB_UNREACHABLE_MESSAGE = 'Offline Mode'
 
-// Matched by substring because IPC rewraps main-process errors as
-// "Error invoking remote method '…': Error: <message>".
 export const isGithubUnreachableError = (error: unknown) =>
   error instanceof Error && error.message.includes(GITHUB_UNREACHABLE_MESSAGE)
 
@@ -228,4 +226,4 @@ export const isGithubOutageError = (error: unknown) =>
   error instanceof Error && error.message.includes(GITHUB_OUTAGE_MESSAGE)
 
 export const githubErrorMessage = (error: unknown) =>
-  isGithubUnreachableError(error) ? GITHUB_UNREACHABLE_MESSAGE : ipcErrorMessage(error)
+  isGithubUnreachableError(error) ? GITHUB_UNREACHABLE_MESSAGE : errorMessage(error)

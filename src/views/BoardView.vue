@@ -46,6 +46,7 @@ import { copyImagesToTicket, saveImageFiles } from '@/components/board/ticketIma
 import { selectedSettingsSection, uiDemoPanelOpen } from '@/uiDemo'
 import { phase999Api } from '@/services/phase999Api'
 import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
+import { errorMessage } from '@/shared/errorMessage'
 import { autoRunKey } from '@/shared/launchProblem'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import { RELEASE_LANE_ID } from '@/shared/release'
@@ -692,8 +693,7 @@ const trashLanePromptFolder = async (laneProjectPath: string, lane: SwimLane, fo
   try {
     await phase999Api.trashLanePromptFolder(laneProjectPath, lane.name)
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
-    store.error = `Lane deleted; couldn't remove ${folder}: ${reason}`
+    store.error = `Lane deleted; couldn't remove ${folder}: ${errorMessage(error)}`
   }
 }
 

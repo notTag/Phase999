@@ -1,5 +1,5 @@
 import { phase999Api } from '@/services/phase999Api'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import {
   isScriptRun,
   LOCAL_MACHINE,
@@ -46,7 +46,7 @@ export const laneScriptRefusal = async ({
   try {
     return (await phase999Api.laneScriptRefusal(projectPath, lane.id, sections)) ?? undefined
   } catch (error) {
-    return ipcErrorMessage(error)
+    return errorMessage(error)
   }
 }
 
@@ -137,7 +137,7 @@ export async function runTicketScript(
     if (agentRun.status === 'failed') store.error = `Script on #${ticket.number} failed with exit code ${finish.exitCode}. See the ticket's last run.`
     else store.notice = scriptEndNotice(ticket, finish)
   } catch (error) {
-    const output = ipcErrorMessage(error)
+    const output = errorMessage(error)
     const failedRun: TicketAgentRun = { ...runningRecord, at: new Date().toISOString(), status: 'failed', succeeded: false, output }
     await saveStart(failedRun)
     if (turn && !hasLostConnection(error)) turn.onNeverStarted({ reason: output, canPass: false })
@@ -187,7 +187,7 @@ export async function startHeadlessOrchestratorScript(
     .runLaneScript(projectPath, { laneId: lane.id, section: 'orchestrator', runId, ticketIds })
     .then((finish) => saveFinishedRun(finishedOrchestratorScriptRun(run, finish)))
     .catch((error: unknown) =>
-      saveFinishedRun({ ...run, at: new Date().toISOString(), status: 'failed', output: ipcErrorMessage(error) })
+      saveFinishedRun({ ...run, at: new Date().toISOString(), status: 'failed', output: errorMessage(error) })
     )
 }
 
