@@ -17,23 +17,24 @@ import { useProjectsStore } from '@/stores/projects'
 import { PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
 import BoardView from './BoardView.vue'
 
+const push = vi.hoisted(() => vi.fn())
 vi.mock('vue-router', async () => {
   const { reactive } = await import('vue')
   const route = reactive({ params: { projectPath: encodeURIComponent('/code/app') }, query: {} })
-  return { useRoute: () => route, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }
+  return { useRoute: () => route, useRouter: () => ({ push, replace: vi.fn() }) }
 })
 
-const mountBoard = async () => {
+const mountBoard = async (stubs: Record<string, boolean> = {}) => {
   const board = mount(BoardView, {
     attachTo: document.body,
-    global: { stubs: { AutoRunConfirmModal: true, OpenTabModal: true, NewTicketModal: true, UiSettingsPanel: true, OpenInPicker: true, WorkflowPicker: true } }
+    global: { stubs: { AutoRunConfirmModal: true, OpenTabModal: true, NewTicketModal: true, UiSettingsPanel: true, OpenInPicker: true, WorkflowPicker: true, ...stubs } }
   })
   await flushPromises()
   return board
 }
 type Board = Awaited<ReturnType<typeof mountBoard>>
 const laneButton = (board: Board, laneId: string) => board.get(`[data-lane-id="${laneId}"] .lane-open-tab-button`)
-const headerButton = (board: Board) => board.findAll('button').find((button) => button.text().endsWith('Open Tab'))!
+const headerButton = (board: Board) => board.findAll('button').find((button) => button.text().endsWith('Active Sessions'))!
 
 let mounted: Board
 
@@ -85,7 +86,57 @@ describe('Trash (#357)', () => {
   })
 })
 
-describe('Lane Open Tab button', () => {
+describe('#470 board menus', () => {
+  const createButton = () => mounted.get<HTMLButtonElement>('button[aria-label="Create"]')
+  const workflowButton = () => mounted.get<HTMLButtonElement>('.workflow-picker .filter-trigger')
+  const menuItem = (label: string) => mounted.findAll<HTMLButtonElement>('[data-menu-item]').find((item) => item.text() === label)!
+  const openMenu = async (button: { trigger: (event: string) => Promise<void> }) => {
+    await button.trigger('click')
+    await flushPromises()
+  }
+  const lockWorkflow = () => {
+    const board = useProjectsStore().state.boards![PROJECT_PATH]
+    board.workflows = [{ id: 'default', name: 'Dev Flow', lanes: board.lanes, locked: true }]
+    board.activeWorkflowId = 'default'
+  }
+
+  it.each([
+    ['+', createButton],
+    ['workflow', workflowButton]
+  ])('closes only the %s menu on Escape and stays on the board', async (_name, button) => {
+    push.mockClear()
+    mounted = await mountBoard({ WorkflowPicker: false })
+    await openMenu(button())
+    expect(button().attributes('aria-expanded')).toBe('true')
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(button().attributes('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(button().element)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('creates a ticket from the + menu', async () => {
+    mounted = await mountBoard()
+    await openMenu(createButton())
+    await menuItem('Create Ticket').trigger('click')
+    expect(mounted.findComponent(NewTicketModal).exists()).toBe(true)
+    expect(mounted.find('.add-menu-popover').exists()).toBe(false)
+  })
+
+  it('disables only Create Lane on a locked workflow, and says why', async () => {
+    lockWorkflow()
+    mounted = await mountBoard()
+    await openMenu(createButton())
+    const createLane = menuItem('Create Lane')
+    expect(createLane.element.disabled).toBe(true)
+    expect(menuItem('Create Ticket').element.disabled).toBe(false)
+    const reason = mounted.get('.add-menu-reason')
+    expect(reason.text()).toBe(createLane.attributes('title'))
+    expect(reason.attributes('id')).toBe(createLane.attributes('aria-describedby'))
+  })
+})
+
+describe('Lane Active Sessions button', () => {
   it('sits directly left of Auto Run on every lane and names the lane', async () => {
     mounted = await mountBoard()
     const laneIds = mounted.findAll('.lane').map((lane) => lane.attributes('data-lane-id'))
@@ -93,7 +144,7 @@ describe('Lane Open Tab button', () => {
     for (const autoRunButton of mounted.findAll('.auto-run-button')) {
       expect(autoRunButton.element.previousElementSibling?.classList).toContain('lane-open-tab-button')
     }
-    expect(laneButton(mounted, 'dev').attributes('aria-label')).toBe('Open tabs in In Development')
+    expect(laneButton(mounted, 'dev').attributes('aria-label')).toBe('Active sessions in In Development')
     expect(laneButton(mounted, 'dev').attributes('title')).toBe("See and jump to this lane's running agent tabs")
   })
 

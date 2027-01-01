@@ -350,6 +350,8 @@ describe('#418 a request that has to wait', () => {
     store.handleStartQueueEvent({ kind: 'removed', ticketId: 't2', laneId: 'dev' })
     await settle()
     expect([reasonOf(1), reasonOf(2)]).toEqual(['The user took #1 out of the start queue.', 'The user took #2 out of the start queue.'])
+    expect([stored(1).startRefusal?.id, stored(2).startRefusal?.id]).toEqual(['request-1', 'request-2'])
+    expect(api.saveStartRefusal).toHaveBeenCalledTimes(2)
   })
 
   it('is not refused when another window runs the ticket by hand', async () => {
