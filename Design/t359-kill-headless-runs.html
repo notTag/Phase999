@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<!-- #359: Kill agent on headless runs that can't resume (Codex, Hermes, opencode), on the app's real CSS.
+     No new CSS and no new components: only where the button shows, and the texts, change.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#359 Kill agent for headless runs</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Mock layout only */
+  body { width: 1240px; padding: 24px; }
+  .frames { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 32px; align-items: start; }
+  .wide { grid-column: 1 / -1; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .stage { padding: 20px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); }
+  .stage .modal { width: 100%; box-shadow: none; border: 1px solid var(--color-border); }
+  .stage .modal + .modal { margin-top: 16px; }
+  .stage .filter-popover.ticket-context-menu { position: static; width: 240px; }
+  .stage .message-row { position: static; width: 360px; }
+  .menus { display: flex; gap: 20px; align-items: start; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-hover: #073642cc; color-scheme: dark;
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const CONFIRM_EFFECT = "Stops this ticket's agent and everything it started. Lane orchestrators and other tickets' agents keep running. The run is saved as interrupted; Run starts it again."
+  const KILLED_OUTPUT = 'Killed from Phase999. Run starts it again.'
+  const REMOTE_ERROR = "Couldn't kill the agent on #42: Phase999 can't end Codex runs on build-box yet. The run is still marked running."
+  const OLDER_ERROR = "Couldn't kill the agent on #42: it started before Phase999 was last opened, so its process is no longer tracked. The run is still marked running."
+
+  const footer = (killPart) => `
+    <div class="modal-actions">
+      <div class="ticket-modal-header-group is-actions">
+        ${killPart}
+        <button class="secondary">Cancel</button>
+        <button class="secondary ticket-done">Done</button>
+      </div>
+    </div>`
+  const killPart = (buttonLabel, statusLabel, isStopping) => `
+    <button class="secondary danger kill-agent" ${isStopping ? 'disabled' : ''}>${buttonLabel}</button>
+    <span class="agent-run-status ${isStopping ? 'is-stopping' : ''}">${statusLabel}</span>`
+  const lastRun = (output) => `
+    <div class="ticket-agent-run">
+      <p class="eyebrow">Last agent run · In Development · Dec 31, 2026, 5:40 PM</p>
+      ${output ? `<pre>${output}</pre>` : ''}
+    </div>`
+  const ticketModal = (output, kill) => `
+    <section class="modal"><p class="eyebrow">Ticket #42</p><h2>Export the report as CSV</h2>${lastRun(output)}${footer(kill)}</section>`
+  const contextMenu = (killLabel, isStopping) => `
+    <div class="filter-popover ticket-context-menu">
+      <p class="context-menu-header">#42 Export the report as CSV</p>
+      <div class="context-menu-parent"><button class="theme-option"><span class="theme-name">Move to lane</span><span>▸</span></button></div>
+      <button class="theme-option"><span class="theme-name">Open</span></button>
+      <button class="theme-option kill-agent-item" ${isStopping ? 'disabled' : ''}><span class="theme-name">${killLabel}</span></button>
+    </div>`
+  const confirmation = `
+    <section class="modal">
+      <p class="eyebrow">Kill agent</p>
+      <p>Kill the agent on #42?</p>
+      <p class="field-hint">${CONFIRM_EFFECT}</p>
+      <div class="modal-actions"><button class="secondary">Cancel</button><button class="secondary danger">Kill agent</button></div>
+    </section>`
+  const toast = (kind, text) => `<div class="message ${kind}"><span class="message-text">${text}</span><button class="icon-button message-dismiss">×</button></div>`
+  const toasts = `<section class="message-row">${toast('error', REMOTE_ERROR)}${toast('error', OLDER_ERROR)}${toast('notice', 'Agent on #42 killed.')}</section>`
+
+  const frames = [
+    ['1. Ticket modal: a headless Codex run, then the same while it is being killed', ticketModal('', killPart('■ Kill agent', 'Agent running · headless', false)) + ticketModal('', killPart('Killing…', 'Stopping agent…', true))],
+    ['2. Ticket modal after the kill: no ⏯ Resume, and the output does not offer it', ticketModal(KILLED_OUTPUT, '')],
+    ["3. Card's right-click menu: running, then being killed", `<div class="menus">${contextMenu('Kill agent', false)}${contextMenu('Killing agent…', true)}</div>`],
+    ["4. Toasts: remote run, run older than the app's last start, success", toasts],
+    ["5. Confirmation for a run that can't resume", confirmation],
+    ['6. Confirmation in Solarized Dark', confirmation, 'dark']
+  ]
+  document.querySelector('.frames').innerHTML = frames
+    .map(([name, content, theme = '']) => `<div><p class="frame-name">${name}</p><div class="stage ${theme}">${content}</div></div>`)
+    .join('')
+</script>
+</body>
+</html>
