@@ -34,7 +34,9 @@ describe('UiSettingsPanel', () => {
     selectedSettingsSection.value = 'ui'
     const slots = { display: '<p>display</p>' }
     const board = mountPanel(slots)
-    expect(controlLabels(board)).toEqual(UI_DEMO_CONTROLS.map((control) => control.label))
+    expect(controlLabels(board)).toEqual(
+      UI_DEMO_CONTROLS.filter((control) => control.key !== 'activeSessionPulseRate').map((control) => control.label)
+    )
     await board.get('[aria-label="Swimlane radius value"]').setValue('15')
     await board.get('[aria-label="Button radius value"]').setValue('12')
     board.unmount()
@@ -51,6 +53,32 @@ describe('UiSettingsPanel', () => {
     await reopened.get('.ui-demo-body button.secondary').trigger('click')
     expect(uiDemoValues).toEqual(defaultUiDemoValues())
     reopened.unmount()
+    localStorage.clear()
+  })
+
+  it('shows the pulse rate only with Glowing border, keeps its value, and resets it while hidden', async () => {
+    selectedSettingsSection.value = 'ui'
+    const wrapper = mountPanel({ display: '<p>display</p>' })
+    const pulseRateBox = '[aria-label="Pulse rate (per min) value"]'
+    const lookSelect = () => wrapper.findAll<HTMLSelectElement>('.ui-demo-row select').at(-1)!
+
+    expect(lookSelect().element.value).toBe('dot')
+    expect(wrapper.find(pulseRateBox).exists()).toBe(false)
+
+    await lookSelect().setValue('glow')
+    expect(controlLabels(wrapper).slice(-2)).toEqual(['Active session', 'Pulse rate (per min)'])
+    await wrapper.get(pulseRateBox).setValue('90')
+    expect(document.documentElement.style.getPropertyValue('--ui-active-session-pulse-rate')).toBe('90')
+    const stored = JSON.parse(localStorage.getItem('phase999-ui-demo') ?? '{}')
+    expect(stored.values).toMatchObject({ activeSession: 'glow', activeSessionPulseRate: 90 })
+
+    await lookSelect().setValue('dot')
+    expect(wrapper.find(pulseRateBox).exists()).toBe(false)
+    expect(uiDemoValues.activeSessionPulseRate).toBe(90)
+
+    await wrapper.get('.ui-demo-body button.secondary').trigger('click')
+    expect(uiDemoValues).toEqual(defaultUiDemoValues())
+    wrapper.unmount()
     localStorage.clear()
   })
 

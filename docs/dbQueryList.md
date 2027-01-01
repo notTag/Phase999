@@ -12427,3 +12427,32 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'in-development', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '02338d8d-57fa-4dc3-b29e-9ab04568d7b3' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #466, In Development lane (session 280ed0d6)
+Live database:
+```sql
+.backup '<test app scratch>/userdata/phase999.sqlite'
+SELECT count(*) FROM tickets;
+```
+Test app's copy only, deleted afterwards:
+```sql
+PRAGMA integrity_check;
+SELECT count(*) FROM tickets;
+SELECT 'run=' || coalesce(json_extract(agent_run_json, '$.spaceId'), '') FROM tickets WHERE number = 466 AND project_path = '<repo>';
+DELETE FROM user_paths WHERE kind = 'scan';
+INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<projects>' FROM users;
+SELECT * FROM projects WHERE path LIKE '%test-board%';
+SELECT id, name, position FROM swim_lanes WHERE project_path LIKE '%test-board%';
+PRAGMA table_info(tickets);
+SELECT agent_run_json FROM tickets WHERE agent_run_json LIKE '%running%' LIMIT 1;
+SELECT * FROM projects LIMIT 1;
+PRAGMA table_info(swim_lanes);
+SELECT * FROM swim_lanes WHERE id = 'in-development' LIMIT 1;
+PRAGMA foreign_key_list(tickets);
+SELECT id, lanes_json FROM workflows WHERE project_path LIKE '%test-board';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, agent_run_json) VALUES (?, ?, ?, ?, ?, '', ?, ?);
+INSERT INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position) SELECT v.column1, '<test-board>', v.column2, '', '', v.column3 FROM (VALUES ('idea', 'Idea', 0), ('prd', 'PRD', 1), ('in-development', 'In Development', 2), ('in-pr', 'In PR', 3)) v;
+SELECT lane_id, count(*) FROM tickets WHERE id LIKE 'g466%' GROUP BY 1;
+SELECT json_extract(agent_run_json, '$.status'), count(*) FROM tickets WHERE id LIKE 'g466%' GROUP BY 1;
+UPDATE tickets SET agent_run_json = json_set(agent_run_json, '$.status', 'running') WHERE id IN (<7 sample tickets>);
+```

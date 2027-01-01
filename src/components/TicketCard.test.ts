@@ -2,8 +2,9 @@
 import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { nextTick } from 'vue'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { Ticket } from '@/shared/projectTypes'
+import { defaultUiDemoValues, uiDemoValues } from '@/uiDemo'
 import TicketCard from './TicketCard.vue'
 import type { TicketLaunchProblem } from './board/useLaunchProblems'
 
@@ -205,5 +206,52 @@ describe('TicketCard waiting to start (#403)', () => {
     expect(card.emitted('leave-queue')).toHaveLength(1)
     expect(card.emitted('start-agent')).toBeUndefined()
     expect(sentEvents(card)).toEqual([])
+  })
+})
+
+describe('TicketCard active session look (#466)', () => {
+  afterEach(() => {
+    Object.assign(uiDemoValues, defaultUiDemoValues())
+  })
+
+  const mountWithRun = async (status: string, run: Record<string, unknown> = {}) => {
+    const card = mountCard()
+    const agentRun = { at: '2026-01-01T00:00:00.000Z', laneId: 'todo', output: '', mode: 'terminal', status, ...run }
+    await card.setProps({ ticket: { ...ticket, agentRun } as Ticket, agentRunning: status === 'running' })
+    return card
+  }
+
+  it.each([
+    ['Agent running', {}],
+    ['Script running', { runner: 'script' }]
+  ])('glows for "%s" and keeps its label, and stops when the dot is chosen', async (label, run) => {
+    uiDemoValues.activeSession = 'glow'
+    const card = await mountWithRun('running', run)
+    expect(card.classes()).toContain('ticket-agent-glow')
+    expect(card.get('.agent-status-running').attributes()).toMatchObject({ role: 'img', 'aria-label': label })
+    uiDemoValues.activeSession = 'dot'
+    await nextTick()
+    expect(card.classes()).not.toContain('ticket-agent-glow')
+    expect(card.find('.agent-status-running').exists()).toBe(true)
+  })
+
+  it.each([
+    ['succeeded', { succeeded: true }],
+    ['failed', { succeeded: false }],
+    ['blocked', {}],
+    ['interrupted', {}]
+  ])('does not glow for a %s run', async (status, run) => {
+    uiDemoValues.activeSession = 'glow'
+    const card = await mountWithRun(status, run)
+    expect(card.find('.agent-status').exists()).toBe(true)
+    expect(card.classes()).not.toContain('ticket-agent-glow')
+  })
+
+  it('does not glow without a run or while waiting to start', async () => {
+    uiDemoValues.activeSession = 'glow'
+    expect(mountCard().classes()).not.toContain('ticket-agent-glow')
+    const card = await mountWithRun('running')
+    await card.setProps({ launchProblem: { problem: 'waiting-to-start' } })
+    expect(card.classes()).not.toContain('ticket-agent-glow')
   })
 })

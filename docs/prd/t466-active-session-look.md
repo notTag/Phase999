@@ -109,6 +109,8 @@ The ticket's list stands. In addition:
 - The dot's "Agent running" tooltip goes away with the dot. A tooltip on the whole card would show on every hover
 - The slider stays visible with reduced motion. Hiding it would need a second condition, and the setting still counts once reduced motion is turned off
 - Room for the glow is there with either option, so switching never moves a card
+- Drop positions leave the lane body's glow room out (`cardViewportOf` in `useTicketDrag.ts`), or the drop line in an empty lane would sit 8px higher, on the lane heading
+- A single dragged card's glow is steady too, through `.ticket-at-rest`, so the drag image never catches a dim moment of the pulse
 
 ## Out of scope
 - Changing the glow's color, or a pulse rate for the dot

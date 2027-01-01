@@ -52,6 +52,15 @@ describe('uiDemo', () => {
     expect(clampValue(textAlign, 'justify')).toBe('left')
   })
 
+  it('keeps the active session look and its pulse rate inside their allowed values', () => {
+    const pulseRate = control('activeSessionPulseRate')
+    expect(clampValue(pulseRate, 5)).toBe(10)
+    expect(clampValue(pulseRate, 500)).toBe(120)
+    expect(clampValue(pulseRate, 'junk')).toBe(40)
+    expect(toCssValue(pulseRate, 90)).toBe('90')
+    expect(clampValue(control('activeSession'), 'sparkle')).toBe('dot')
+  })
+
   it('maps each control to one --ui-* var with the right CSS value', () => {
     expect(control('cardRadius').cssVar).toBe('--ui-radius-card')
     expect(toCssValue(control('cardRadius'), 6)).toBe('6px')
@@ -75,7 +84,9 @@ describe('uiDemo', () => {
       laneHoverGrow: 5,
       cardHoverGrow: 5,
       cardTextAlign: 'left',
-      cardAlignItems: 'start'
+      cardAlignItems: 'start',
+      activeSession: 'dot',
+      activeSessionPulseRate: 40
     })
   })
 
