@@ -110,6 +110,7 @@ As on the ticket. Also: keeping the earlier status when a status is set straight
 - Keep the schema version at 16, unlike the "raise `SCHEMA_VERSION`" note from pointing: the column is optional, `ADDED_COLUMNS` and `columnAdditions` add it without a version change, and raising it would make older checkouts refuse to write. Same choice as #438
 - `toggleHidden` follows the checkbox's own check, so a click always does what the checkbox shows
 - The modal waits for the load: without it, the saved Skip can't be known yet
+- Un-hiding a project on the hidden list whose status isn't Hidden keeps that status, even with an older one saved: a status changed through the API is newer than the saved one (review finding)
 - Status `archived` is restored like any other. It is a label, separate from the `archived` flag on projects whose scan directory was removed
 
 ## Design

@@ -34,6 +34,11 @@
 - Dialogs each handle the click outside themselves, so a fix in one leaves the others (#470 review: selecting text and letting go outside closed the window; the ticket, new ticket, lane settings and Questions windows had the fix). Mitigation: #473, use `useBackdropPress` in the rest.
 - Branches append to the end of the same log, and a merge folds their identical last lines into one, so an entry loses its last query and closing code fence (#448 review; 13 older blocks in `docs/dbQueryList.md` were never closed either). Mitigation: after merging `main`, check the end of the entry before yours. #424 lets the query log move out of the repo, which ends these merges. No new ticket needed.
 
+## #374 — Un-hide review finding (2027-01-01, never released)
+
+- Un-hiding could bring back an old status after the status of a hidden project was changed through the API, which leaves the saved status as it was. Cause: the saved status was used even when the current one wasn't Hidden. Fix: it is used only for a project whose status is Hidden.
+- Test: `src/stores/projects.test.ts`
+
 ## #437 — Auto Run refused a busy lane without saying why (2027-01-01)
 
 - Run on a lane that was still starting agents did nothing and showed no message. Cause: both launches returned `false` when the lane was busy. Fix: one claim per lane, which refuses with a message.

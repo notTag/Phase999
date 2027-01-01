@@ -425,8 +425,8 @@ const restoreRefusedMessage = ({ name, path }: ProjectRecord, failures: ScanFail
 }
 
 const statusWhenUnhidden = (project?: ProjectRecord): ProjectStatus => {
-  if (project?.statusBeforeHidden) return project.statusBeforeHidden
-  return project && project.status !== 'hidden' ? project.status : 'unknown'
+  if (project && project.status !== 'hidden') return project.status
+  return project?.statusBeforeHidden ?? 'unknown'
 }
 
 const restoredNotice = (project: ProjectRecord, hiddenPaths: string[]) => {

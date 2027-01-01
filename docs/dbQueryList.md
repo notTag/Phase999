@@ -13665,3 +13665,24 @@ UPDATE tickets SET agent_run_json = NULL, start_request_json = json_object('id',
 SELECT 1 FROM tickets WHERE number = <N> AND agent_run_json->>'launchedAt' IS NOT NULL;
 SELECT number, agent_run_json->>'status', agent_run_json->>'tabTitle', agent_run_json->>'launchedAt', start_request_json, start_refusal_json FROM tickets;
 ```
+
+## 2027-01-01 — Ticket #374 · Merge Request Review (session b61009a3)
+Live database. `<repo>` is the main checkout path, `<ticket>` is `1094d38c-5d8a-4ffe-a91f-057d6f102c4b`.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 374; -- again before the merge
+SELECT lane_id, pull_request_url, branch_name FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' AND id IN ('in-pr','in-dev');
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr'; SELECT changes(); -- after the merge
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+The app test ran on a new, empty temporary database:
+```sql
+SELECT * FROM schema_meta;
+ALTER TABLE projects DROP COLUMN status_before_hidden;
+SELECT count(*) FROM projects;
+SELECT count(*) FROM pragma_table_info('projects') WHERE name='status_before_hidden';
+SELECT status, status_before_hidden IS NULL FROM projects WHERE name='demo';
+PRAGMA integrity_check;
+```

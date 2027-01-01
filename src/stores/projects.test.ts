@@ -1024,10 +1024,11 @@ describe('project cards', () => {
 
   it.each([
     { from: 'hidden', to: 'unknown', case: 'a project hidden before statuses were saved' },
-    { from: 'active', to: 'active', case: 'a project that is only on the hidden list' }
-  ] as const)('#374: un-hides $case as $to', async ({ from, to }) => {
+    { from: 'active', to: 'active', case: 'a project that is only on the hidden list' },
+    { from: 'paused', saved: 'active', to: 'paused', case: 'a hidden project whose status was changed through the API' }
+  ] as { from: ProjectStatus; saved?: ProjectStatus; to: ProjectStatus; case: string }[])('#374: un-hides $case as $to', async ({ from, saved, to }) => {
     const store = useProjectsStore()
-    store.state.snapshot.projects = [{ ...project, status: from }]
+    store.state.snapshot.projects = [{ ...project, status: from, statusBeforeHidden: saved }]
     store.state.hiddenPaths = [path]
     await store.toggleHidden(path)
     expect(store.projects[0].status).toBe(to)
