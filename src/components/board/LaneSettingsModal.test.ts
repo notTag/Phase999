@@ -29,6 +29,7 @@ vi.mock('./boardContext', () => ({
     store: new Proxy({ getLaneUpdate, publishLane, saveDefaultOrchestratorPrompt, updateWorkflowLane }, { get: (target, key) => (key in target ? target[key as keyof typeof target] : async () => undefined) }),
     projectPath: shownProjectPath,
     board: shownBoard,
+    globalRulesSavers: computed(() => ({ agent: async () => true, orchestrator: async () => true })),
     activeWorkflowLockedReason: computed(() => workflowLockedReason(activeWorkflow(shownBoard.value))),
     agents: computed(() => []),
     preferences,

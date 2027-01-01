@@ -13652,3 +13652,24 @@ UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url =
 SELECT lane_id, move_to_lane_id, pull_request_url, pull_request_state FROM tickets WHERE id = 'd7d342c1-e9dc-4574-a6e6-b0b18043633d';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #369 · Merge Request Review (session 44fc7d9f)
+Live database. `<repo>` = the main checkout path, `<ticket>` = `d7d342c1-e9dc-4574-a6e6-b0b18043633d`.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 369; -- at the start and again just before merging
+-- bun run test-app --ticket '#369' --no-agents: reads the live database, then works on a scratch copy, deleted afterwards
+.backup '<scratch>/userdata/phase999.sqlite'
+SELECT 'run=' || coalesce(json_extract(agent_run_json, '$.spaceId'), '') FROM tickets WHERE number = 369 AND project_path = '<repo>';
+-- scratch copy only
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT name FROM pragma_table_info('projects') WHERE name LIKE '%prompt%' OR name LIKE '%global%' OR name LIKE '%standing%';
+UPDATE projects SET lead_orchestrator_prompt = '<three rules>', global_agent_rules_json = '<three rules>' WHERE path LIKE '%/test-board';
+SELECT lead_orchestrator_prompt, global_agent_rules_json FROM projects WHERE path LIKE '%/test-board';
+BEGIN IMMEDIATE; ROLLBACK; -- held for 26 seconds so the app's save fails
+-- after merging, live database
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, pull_request_state = 'merged', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr'; SELECT changes();
+SELECT lane_id, move_to_lane_id, pull_request_state FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```

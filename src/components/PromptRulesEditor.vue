@@ -41,6 +41,7 @@ const promptFromRules = (rules: string[]) => rulesToPrompt(keptRules(rules))
 
 const {
   shown: shownGlobalRules,
+  typed: typedGlobalRules,
   holdTyped: holdTypedGlobalRules,
   save: saveGlobalRules,
   finishTyping: finishTypingGlobalRules
@@ -51,6 +52,8 @@ const {
 })
 
 const rulesOf = (group: RuleGroup) => (group === 'global' ? shownGlobalRules.value : laneRules.value)
+const fieldTextOf = (row: RuleRow) =>
+  row.group === 'global' ? typedGlobalRules.value?.[row.groupIndex] ?? row.text : row.text
 const rowsOf = (group: RuleGroup): RuleRow[] => rulesOf(group).map((text, groupIndex) => ({ group, groupIndex, text }))
 const rows = computed(() => [...rowsOf('global'), ...rowsOf('lane')])
 const showsGroupLabels = computed(() => shownGlobalRules.value.length > 0)
@@ -196,7 +199,7 @@ function commitOnEnter(event: KeyboardEvent) {
         >☰</button>
         <textarea
           rows="1"
-          :value="row.text"
+          :value="fieldTextOf(row)"
           :aria-label="`${label} ${noun} ${index + 1}`"
           v-bind="lockedText(lockedReasonOf(row.group))"
           @keydown="commitOnEnter"

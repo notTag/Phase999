@@ -506,8 +506,9 @@
 - Typing in the Lead orchestrator's Text view was lost when an earlier save landed. Fix: typed text is kept apart from the shown text.
 - Undoing an edit before its save landed was not saved, so the undone text came back. Fix: the edit is compared with the last text sent, not with the stored text.
 - A global rule edit held its row number, so after the list changed elsewhere, closing the editor overwrote another rule. Fix: the typed edit is dropped when the list is replaced.
+- Review findings, fixed before release: typing in a global rule vanished from the field when an earlier save landed, a graph or Lane settings refresh wiped a rule being typed, and switching boards in the Graph view during a save could write one board's global rules to another.
 - Cause: each editor copied the stored value and treated its own earlier save as an outside change. All three now share `src/components/useSavedCopy.ts`.
-- Tests: `src/components/useSavedCopy.test.ts`, `src/components/PromptRulesEditor.test.ts`, `src/components/board/LeadOrchestratorSettings.test.ts`, `src/components/board/StandingAnswersSettings.test.ts`
+- Tests: `src/components/useSavedCopy.test.ts`, `src/components/PromptRulesEditor.test.ts`, `src/components/TicketGraph.test.ts`, `src/components/board/LeadOrchestratorSettings.test.ts`, `src/components/board/StandingAnswersSettings.test.ts`
 
 ## #458 — An orchestrator could restart a ticket taken out of the start queue (2027-01-01)
 

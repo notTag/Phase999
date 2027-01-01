@@ -167,6 +167,20 @@ describe('PromptRulesEditor overlapping and failed global saves (#369)', () => {
     expect(storedRules.value).toEqual(['C'])
   })
 
+  it('keeps a rule being typed when an earlier delete lands', async () => {
+    const { saveGlobalRules, deleteFirstRule, typeRule, ruleField, shownRules, storedRules } = openEditor()
+    const saves = heldSaves(saveGlobalRules, 1)
+    await deleteFirstRule()
+    await typeRule(1, 'B2')
+
+    await saves[0].land()
+    expect(shownRules()).toEqual(['B2', 'C'])
+
+    await ruleField(1).trigger('change')
+    await flushPromises()
+    expect(storedRules.value).toEqual(['B2', 'C'])
+  })
+
   it('shows the stored rules again when a save fails', async () => {
     const { saveGlobalRules, deleteFirstRule, shownRules } = openEditor()
     const saves = heldSaves(saveGlobalRules, 1)

@@ -67,6 +67,11 @@ Not needed: no control, text or layout changes. The existing editors start worki
 - **Undone typing in the Lead orchestrator's Rules view does not save.** That view rewrites headings and blank lines as bullets, so leaving the field would have rewritten a prompt nobody changed
 - **Known limit: pending saves are counted per open editor.** Reopening an editor while its two last saves are still landing can show the first one until the second lands
 
+## Decisions (Merge Request Review agent)
+- **The global rule field shows the typed text, not only the shown text.** Vue resets the field on every render, so a save landing wiped the typing
+- **Each board has one fixed save function per rule kind, `globalRulesSavers` in `boardContext.ts`.** A new function per render made the rules editor render again and wipe typed text. It also stays tied to the board it was made for
+- **The Graph view's rules editor is keyed by board too.** Boards share lane ids, so an editor with a pending save could carry one board's rules to another
+
 ## Execution plan
 1. **Helper**, `src/components/useSavedCopy.ts` (the name is free to change). It takes a function that reads the stored value and one that saves. It gives back shown, typed, and functions to hold typing, save, and finish typing (the "leaves the field" rows). Compare lists by content, for example with `JSON.stringify`
 	- Lower the pending count in `finally`
