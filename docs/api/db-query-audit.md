@@ -129,7 +129,7 @@ All of these run in APP. Those `pt` also uses are listed above. Method names are
 | S8 | `UPDATE tickets SET (32 columns) WHERE id=?` | `updateTicketRow` | write | tickets | Save an edit or a move | E4, E5, E6, E16 |
 | S9 | `INSERT OR IGNORE INTO users (id, name, created_at)` | `ensureAssignee`, `ensureUser`, `addProjectMember` | write | users | Make sure the user row exists | inside E3, E4, E16; *server* at startup |
 | S10 | `SELECT project_path FROM tickets WHERE id=?`, `DELETE FROM tickets WHERE id=?` | `deleteTicket`, `deleteTicketRow` | both | tickets | Delete | E7, E16 |
-| S11 | `UPDATE tickets SET version=?, lane_id=?, updated_at=? WHERE id=? AND project_path=? AND lane_id=?`, once per ticket, rolled back unless every row matches | `moveReleasedTickets` | write | tickets | Release | E14 |
+| S11 | `SELECT 1 FROM tickets WHERE id=? AND project_path=? AND lane_id=?`, then the same full-row update as every other move, once per ticket, rolled back unless every row matches | `moveReleasedTickets` | write | tickets | Release | E14 |
 | S12 | `UPDATE tickets SET lane_id=?, updated_at=? WHERE project_path=? AND lane_id IN (…)` | `moveOrphanedTicketsToNoStatus` | write | tickets | Re-home tickets after a workflow is deleted | inside E25 |
 
 ### Lanes
@@ -290,7 +290,7 @@ This gives three permission groups for later: *read board*, *edit tickets* and *
 1. **#329 is done, and `pt` is merged.** There is nothing to close. Slice 3 keeps `pt`'s command names and options and adds the missing ones: `ticket list`, `ticket checklist`, `ticket version`. `ticket update --next-lane` already does what the PRD called `ticket next-lane`.
 2. **Loading a board does not move tickets.** `normalizeBoard` in `src/shared/board.ts` shows a ticket with a missing lane under No status, but `keepParkedLaneIds` keeps the stored lane on save. The server must return the stored `lane_id` unchanged. Moving it would lose the lane a later workflow swap brings back.
 3. **A move clears more than `move_to_lane_id`.** `ticketLandedInLane` also clears `ready_lane_id`, and clears `next_lane_rules_json` when its rule is unconditional. `StateRepository.moveTicket` also refuses a move to the lane the ticket is already in.
-4. **The release move skips those rules.** `moveReleasedTickets` (S11) sets only version, lane and `updated_at`, so a released ticket keeps an old next lane. E14 should land tickets like E5.
+4. **The release move follows those rules since #344.** `moveReleasedTickets` (S11) used to set only version, lane and `updated_at`, so a released ticket kept an old next lane. E14 lands tickets like E5.
 5. **Some store calls need prompt files between two database steps.** Publish sends prompt text. Add, restore and update write the prompt files, read them back and store a fingerprint of the result. The endpoint returns the prompt text. The server can only compute the same fingerprint if the client writes that text exactly, so slice 4 must test this. Clone also needs files: `cloneWorkflow` copies the prompt files inside its transaction and stores the new paths, so E22 must receive the copied path of each lane, or the clone would share its source's files.
    Get update and restore (E32, E40, E41) first read the current prompt files to detect unpublished edits. The client must send that text with the request, and the server must check it before applying anything, or a local edit is overwritten.
 6. **The data folder was renamed.** The path is now `Phase999/phase999.sqlite`. Until the renamed app first runs, the live file is still `Project999/project999.sqlite`. The migration command takes a path, but refuses a file whose `images_json` still points into `Project999/attachments`. Opening it in the current app once rewrites those paths (S74).
@@ -309,7 +309,7 @@ This gives three permission groups for later: *read board*, *edit tickets* and *
 
 - Slices 2–6: #338, #339, #340, #341, #342
 - #343 — `test-app` options to seed tickets, lanes and run state (A19–A22)
-- #344 — a released ticket keeps its old next lane (S11)
+- #344 — a released ticket keeps its old next lane (S11). Fixed
 
 ## 6. Endpoints
 
