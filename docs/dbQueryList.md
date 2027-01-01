@@ -12419,3 +12419,20 @@ INSERT INTO user_paths, projects, project_members, swim_lanes, tickets;
 UPDATE swim_lanes SET agent_script_path, orchestrator_runner; UPDATE tickets SET agent_run_json = NULL;
 SELECT from tickets, swim_lanes, workflows, projects, user_paths, sqlite_master;
 ```
+
+## 2026-12-31 — ticket #344, In Development lane (session 1a91df77)
+App queries changed (`electron/storage/stateRepository.ts`, `moveReleasedTickets`, one transaction, rolled back unless every ticket is still in the release lane). They replace the release move's own `UPDATE`:
+```sql
+SELECT 1 FROM tickets WHERE id = ? AND project_path = ? AND lane_id = ?;
+SELECT * FROM tickets WHERE id = ?;
+SELECT ticket_id, lane_id, entered_at, left_at, backfilled FROM ticket_lane_visits WHERE ticket_id = ? ORDER BY entered_at, id;
+UPDATE tickets SET <every ticket column> WHERE id = ?;
+```
+Live database, `<repo>` and `<ticket>` as in the Idea lane entry above.
+```sql
+SELECT lane_id, title, updated_at, pull_request_url, move_to_lane_id, ready_lane_id FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, ready_lane_id = NULL, pull_request_url = '<pr url>', description = replace(description, '- [ ]', '- [x]'), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development' RETURNING number, lane_id, pull_request_url, typeof(description);
+PRAGMA integrity_check;
+```
