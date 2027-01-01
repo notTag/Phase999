@@ -282,8 +282,10 @@ const removePendingDirectory = async () => {
 }
 
 const addAndScan = async (directory: string) => {
-  await store.addScanDirectory(directory)
+  const added = await store.addScanDirectory(directory)
+  const addError = added ? null : store.error
   await store.scan()
+  store.error ??= addError
 }
 
 const addScanDirectory = async () => {

@@ -9,6 +9,7 @@ import {
   type Phase999State,
   type Ticket
 } from '@/shared/projectTypes'
+import { failEverySave } from '@/stores/failingSaves'
 import { useProjectsStore } from '@/stores/projects'
 import { api, offlineError } from '@/stores/projectsApiMock'
 import {
@@ -441,5 +442,16 @@ describe('fetchGithub', () => {
     expect(store.error).toBe('GitHub rate limit exceeded')
     expect(api.saveProjectState).not.toHaveBeenCalled()
     expect(store.githubLoading['/code/a']).toBe(false)
+  })
+
+  it('keeps its notice next to the error when every save fails (#350)', async () => {
+    api.fetchProjectGithub.mockResolvedValue(github)
+    const store = storeWithProject('/code/a', 'https://github.com/o/a')
+    const { expectTriedThriceAndLoggedOnce } = failEverySave()
+
+    await store.fetchGithub('/code/a')
+
+    expect(store.notice).toMatch(/^Updated GitHub data for /)
+    expectTriedThriceAndLoggedOnce()
   })
 })

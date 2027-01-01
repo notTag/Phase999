@@ -123,6 +123,7 @@ const visibleColumns = computed(() => {
 })
 
 const { laneResize, laneWidth, startLaneResize, trackLaneResize, endLaneResize } = useLaneResize({
+  projectPath,
   preferences,
   savePreferences,
   columnTopId
@@ -144,6 +145,7 @@ const {
   resizeLaneHeightByKey,
   endLaneHeightKeyResize
 } = useLaneHeightResize({
+  projectPath,
   preferences,
   savePreferences,
   measureLane: (laneId) => measureLaneElement(boardElement.value!.querySelector<HTMLElement>(laneSelector(laneId))!)

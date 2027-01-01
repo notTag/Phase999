@@ -12,6 +12,7 @@ import {
   type ScanProgress,
   type TicketAgentRun
 } from '@/shared/projectTypes'
+import { failEverySave, LOCKED_MESSAGE, silenceErrorLog } from '@/stores/failingSaves'
 import { useMachinesStore } from '@/stores/machines'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
@@ -410,6 +411,21 @@ describe('Move to on completion', () => {
     getBoard(fresh, PROJECT_PATH).tickets[0].checklist = [{ text: 'a', done: true }]
     return fresh
   }
+
+  it('keeps the edit when the follow-up write for a completed checklist fails three times (#350)', async () => {
+    const { store } = armedStore()
+    const errorLog = silenceErrorLog()
+    const savedWithChecklistDone = withChecklistDone(store)
+    savedWithChecklistDone.hiddenPaths = ['/code/hidden']
+    api.saveProjectState.mockReset().mockRejectedValue(new Error(LOCKED_MESSAGE)).mockResolvedValueOnce(savedWithChecklistDone)
+
+    expect(await store.save()).toBe(false)
+
+    expect(api.saveProjectState).toHaveBeenCalledTimes(4)
+    expect(errorLog).toHaveBeenCalledTimes(1)
+    expect(store.error).toBe(LOCKED_MESSAGE)
+    expect(store.state.hiddenPaths).toEqual(['/code/hidden'])
+  })
 
   it('moves on a checklist an agent completed in the DB, picked up by a save', async () => {
     const { store } = armedStore()
@@ -1293,5 +1309,51 @@ describe('boardRunningItems', () => {
     store.agentRunning = { 'ticket-1': true }
     store.autoRunning = { [`${PROJECT_PATH}\nprd`]: true }
     expect(store.boardRunningItems(PROJECT_PATH)).toStrictEqual(['PRD lane (starting)', '#7 Add the thing'])
+  })
+})
+
+describe('retrying a failed save (#350)', () => {
+  const path = '/code/app'
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.resetAllMocks()
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
+  })
+
+  it.each([1, 2])('saves without an error or a log after %i failed tries, flipping a toggle once', async (failures) => {
+    const store = useProjectsStore()
+    const errorLog = silenceErrorLog()
+    for (let failure = 0; failure < failures; failure++) api.saveProjectState.mockRejectedValueOnce(new Error(LOCKED_MESSAGE))
+
+    await store.toggleHidden(path)
+
+    expect(api.saveProjectState).toHaveBeenCalledTimes(failures + 1)
+    expect(store.state.hiddenPaths).toEqual([path])
+    expect(store.error).toBeNull()
+    expect(errorLog).not.toHaveBeenCalled()
+  })
+
+  it('gives up after three tries, undoes once and reports it', async () => {
+    const store = useProjectsStore()
+    const undo = vi.fn((state: Phase999State) => state)
+    const { expectTriedThriceAndLoggedOnce } = failEverySave()
+
+    const saved = await store.save((state) => ({ ...state, hiddenPaths: [path] }), undo)
+
+    expect(saved).toBe(false)
+    expect(undo).toHaveBeenCalledTimes(1)
+    expect(store.state.hiddenPaths).toEqual([])
+    expectTriedThriceAndLoggedOnce()
+  })
+
+  it('finishes the retries before a later save starts', async () => {
+    const store = useProjectsStore()
+    api.saveProjectState.mockRejectedValueOnce(new Error(LOCKED_MESSAGE))
+
+    await Promise.all([store.toggleHidden('/code/first'), store.toggleHidden('/code/second')])
+
+    const savedHiddenPaths = api.saveProjectState.mock.calls.map(([state]) => state.hiddenPaths)
+    expect(savedHiddenPaths).toEqual([['/code/first'], ['/code/first'], ['/code/first', '/code/second']])
   })
 })

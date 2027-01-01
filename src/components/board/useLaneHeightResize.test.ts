@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 import { useLaneHeightResize } from './useLaneHeightResize'
 import { createDefaultBoardPreferences, type BoardPreferences } from '@/shared/projectTypes'
+import { failEverySave } from '@/stores/failingSaves'
+import { useProjectsStore } from '@/stores/projects'
 
 const PADDING_AND_BORDER = 26
 const GAP = 12
@@ -17,7 +20,9 @@ const stack = ({ laneIds = ['a', 'b', 'c'], columnHeight = 924, weights = {} as 
   const preferences = ref<BoardPreferences>({ ...createDefaultBoardPreferences(), laneHeightWeights: weights })
   const savePreferences = vi.fn(async (next: BoardPreferences) => {
     preferences.value = next
+    return true
   })
+  const projectPath = ref('/project')
   const heightOf = (laneId: string): number => {
     const flexHeight = columnHeight - GAP * (laneIds.length - 1) - PADDING_AND_BORDER * laneIds.length
     const growOf = (id: string) => resize.laneFlexGrow(id, laneIds)
@@ -25,14 +30,14 @@ const stack = ({ laneIds = ['a', 'b', 'c'], columnHeight = 924, weights = {} as 
     return PADDING_AND_BORDER + (flexHeight * growOf(laneId)) / Math.max(1, totalGrow)
   }
   const measureLane = (laneId: string) => ({ height: heightOf(laneId), paddingAndBorder: PADDING_AND_BORDER })
-  const resize = useLaneHeightResize({ preferences, savePreferences, measureLane })
+  const resize = useLaneHeightResize({ projectPath, preferences, savePreferences, measureLane })
   const drag = async (upperId: string, lowerId: string, travel: number) => {
     resize.startLaneHeightDrag(upperId, lowerId, pointer(500))
     resize.trackLaneHeightDrag(pointer(500 + travel / 2))
     resize.trackLaneHeightDrag(pointer(500 + travel))
     await resize.endLaneHeightResize()
   }
-  return { ...resize, preferences, savePreferences, heightOf, drag }
+  return { ...resize, projectPath, preferences, savePreferences, heightOf, drag }
 }
 
 describe('useLaneHeightResize', () => {
@@ -120,6 +125,7 @@ describe('useLaneHeightResize', () => {
     savePreferences.mockImplementation(async (next) => {
       await new Promise<void>((resolve) => finishSaves.push(resolve))
       preferences.value = next
+      return true
     })
     const firstResize = drag('a', 'b', 60)
     startLaneHeightDrag('a', 'b', pointer(500))
@@ -137,10 +143,27 @@ describe('useLaneHeightResize', () => {
     expect(Object.keys(preferences.value.laneHeightWeights)).toEqual(['a', 'b', 'c'])
   })
 
-  it('returns to the saved heights when a save fails', async () => {
-    const { drag, heightOf, savePreferences } = stack()
-    savePreferences.mockResolvedValue(undefined)
+  it('keeps the dragged heights when every save fails, and saves them with the next resize (#350)', async () => {
+    setActivePinia(createPinia())
+    const store = useProjectsStore()
+    const { drag, heightOf, preferences, savePreferences } = stack({ laneIds: ['a', 'b', 'c', 'd'], columnHeight: 1236 })
+    savePreferences.mockImplementationOnce((next) => store.saveBoardPreferences('/project', next))
+    const { expectTriedThriceAndLoggedOnce } = failEverySave()
+
     await drag('a', 'b', 60)
+    expect(heightOf('a')).toBeCloseTo(360)
+    expectTriedThriceAndLoggedOnce()
+
+    await drag('c', 'd', 40)
+    expect(Object.keys(preferences.value.laneHeightWeights)).toEqual(['a', 'b', 'c', 'd'])
+    expect(heightOf('a')).toBeCloseTo(360)
+  })
+
+  it('drops unsaved heights when the project is switched (#350)', async () => {
+    const { drag, heightOf, projectPath, savePreferences } = stack()
+    savePreferences.mockResolvedValue(false)
+    await drag('a', 'b', 60)
+    projectPath.value = '/other'
     expect(heightOf('a')).toBeCloseTo(300)
   })
 

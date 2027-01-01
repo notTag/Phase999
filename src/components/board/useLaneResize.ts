@@ -1,23 +1,33 @@
-import { ref, type Ref } from 'vue'
+import { ref, watch, type Ref } from 'vue'
 import { DEFAULT_LANE_WIDTH, clampLaneWidth, setLaneWidth, type BoardPreferences, type SwimLane } from '@/shared/projectTypes'
 
 import { uiDemoValues } from '@/uiDemo'
+import { useUnsavedLaneSizes, type LaneSizes } from './useUnsavedLaneSizes'
 
 const hoverGrowFactor = () => 1 + Number(uiDemoValues.laneHoverGrow) / 100
 
 type LaneResizeSources = {
+  projectPath: Ref<string>
   preferences: Ref<BoardPreferences>
-  savePreferences: (next: BoardPreferences) => Promise<unknown>
+  savePreferences: (next: BoardPreferences) => Promise<boolean>
   columnTopId: (laneId: string) => string
 }
 
-export const useLaneResize = ({ preferences, savePreferences, columnTopId }: LaneResizeSources) => {
+const setLaneWidths = (preferences: BoardPreferences, widths: LaneSizes) =>
+  Object.entries(widths).reduce((next, [laneId, width]) => setLaneWidth(next, laneId, width), preferences)
+
+export const useLaneResize = ({ projectPath, preferences, savePreferences, columnTopId }: LaneResizeSources) => {
   const laneResize = ref<{ laneId: string; startX: number; startWidth: number; width: number } | null>(null)
+  const { unsavedSizes: unsavedWidths, keepUntilSaved } = useUnsavedLaneSizes({
+    projectPath,
+    saveSizes: (widths) => savePreferences(setLaneWidths(preferences.value, widths))
+  })
+  watch(projectPath, () => (laneResize.value = null), { flush: 'sync' })
 
   const laneWidth = (laneId: string) => {
     const widthOwnerId = columnTopId(laneId)
     if (laneResize.value?.laneId === widthOwnerId) return laneResize.value.width
-    return preferences.value.laneWidths[widthOwnerId] ?? DEFAULT_LANE_WIDTH
+    return unsavedWidths.value[widthOwnerId] ?? preferences.value.laneWidths[widthOwnerId] ?? DEFAULT_LANE_WIDTH
   }
 
   const startLaneResize = (lane: SwimLane, event: PointerEvent) => {
@@ -37,11 +47,9 @@ export const useLaneResize = ({ preferences, savePreferences, columnTopId }: Lan
 
   const endLaneResize = async () => {
     const resize = laneResize.value
-    if (!resize) return
-    if (resize.width !== resize.startWidth) {
-      await savePreferences(setLaneWidth(preferences.value, resize.laneId, resize.width))
-    }
     laneResize.value = null
+    if (!resize || resize.width === resize.startWidth) return
+    await keepUntilSaved({ [resize.laneId]: resize.width })
   }
 
   return { laneResize, laneWidth, startLaneResize, trackLaneResize, endLaneResize }
