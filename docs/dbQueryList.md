@@ -12308,3 +12308,21 @@ SELECT count(*) AS released, sum(move_to_lane_id IS NOT NULL) AS with_next, sum(
 UPDATE tickets SET description = replace(description, '<counts for all projects>', '<counts for this project>'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '<ticket>' RETURNING lane_id, instr(description, 'of 289 released') > 0;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #344, Ticket Points lane (session 48988aea)
+Live database, `<repo>` and `<ticket>` as in the Idea lane entry above.
+```sql
+.schema tickets
+SELECT id, name, position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT number, lane_id, story_points, move_to_lane_id, ready_lane_id, move_on_complete, move_rules, next_lane_rules_json, full_auto, hold_lane_id, waits_for_json, length(description) AS description_length, updated_at FROM tickets WHERE id='<ticket>';
+SELECT number, story_points, lane_id, substr(description, instr(lower(description),'token')-120, 260) FROM tickets WHERE project_path='<repo>' AND story_points IS NOT NULL AND instr(lower(description),'estimated tokens')>0 ORDER BY number DESC LIMIT 5;
+SELECT * FROM swim_lanes WHERE project_path='<repo>' AND id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT t.number, t.story_points, n.lane_id, n.entered_at FROM ticket_lane_visits v JOIN tickets t ON t.id=v.ticket_id JOIN ticket_lane_visits n ON n.ticket_id=v.ticket_id AND n.entered_at>=v.left_at WHERE v.lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' AND t.project_path='<repo>' GROUP BY v.ticket_id HAVING n.entered_at=min(n.entered_at) ORDER BY n.entered_at DESC LIMIT 12;
+SELECT number, story_points, substr(description, max(1, instr(lower(description),'token')-150), 300) FROM tickets WHERE project_path='<repo>' AND story_points IS NOT NULL AND instr(lower(description),'token')>0 ORDER BY number DESC LIMIT 5;
+SELECT substr(description, max(1, instr(description,'*Added in Ticket Points')-60), 1100) FROM tickets WHERE project_path='<repo>' AND number=350;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET story_points=1, description=rtrim(description, char(10)) || CAST(readfile('<scratchpad>/estimate.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND updated_at='<last read>' RETURNING number, lane_id, story_points, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id, story_points;
+PRAGMA integrity_check;
+```
