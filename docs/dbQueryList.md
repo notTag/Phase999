@@ -13246,3 +13246,22 @@ SELECT lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
 Test app started with `bun run test-app --ticket 311 --no-agents`, which backs up the live database and reads the ticket's space. No other queries on the copy.
+
+## 2027-01-01 — Ticket #471 · Idea (session 558afd19)
+Live database. `<repo>` = the main checkout path, `<ticket>` = 86744afc-9e82-40ee-87fe-9619a1e66503.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT name, sql FROM sqlite_master WHERE type='table' AND (name LIKE '%lane%' OR name LIKE '%workflow%' OR name='tickets');
+SELECT id, name, position, locked, display_number, substr(lanes_json,1,900) FROM workflows WHERE project_path = '<repo>' ORDER BY position;
+SELECT id, name, next_lane_id, length(agent_prompt) FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, title, lane_id FROM tickets WHERE project_path = '<repo>' AND title LIKE '%workflow%';
+SELECT number, title, lane_id, description FROM tickets WHERE project_path = '<repo>' AND number IN (295,308,313,321,323,400,472); -- and again for 313, 400, 472
+SELECT w.name, json_extract(l.value,'$.id'), json_extract(l.value,'$.name'), json_extract(l.value,'$.agent_file_path') FROM workflows w, json_each(w.lanes_json) l WHERE w.project_path = '<repo>';
+SELECT p.path, w.name, json_extract(l.value,'$.id') lane, count(*) FROM workflows w JOIN projects p ON p.path = w.project_path, json_each(w.lanes_json) l GROUP BY w.project_path, lane HAVING count(*) > 1; -- lanes shared by workflows
+SELECT project_path, lane_id, count(*) FROM tickets WHERE closed_at IS NULL AND project_path IN (SELECT project_path FROM workflows GROUP BY project_path HAVING count(*) > 1) GROUP BY 1, 2;
+SELECT p.path, w.name, w.id = p.active_workflow_id, w.id = p.default_workflow_id, w.store_entry_id FROM workflows w JOIN projects p ON p.path = w.project_path;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<file>') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
