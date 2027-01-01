@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<!-- #465: working demo of a ticket sliding between lanes, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. Press the buttons, or drag a card. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#465 Lane change slide</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS: board.css, after the .ticket-drag-count rules */
+  .ticket.ticket-slide { position: fixed; top: 0; left: 0; z-index: 4; pointer-events: none; transition: none; }
+  /* The lift: a solid back and a shadow that fade in and out, so neither pops at take-off or landing. */
+  .ticket-slide::after { content: ''; position: absolute; inset: 0; z-index: -2; border-radius: inherit; background: var(--color-surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.25); opacity: 0; }
+  /* The unseen real card stays at rest, so a pointer over it can't make the landing jump. Its hover eases in afterwards. */
+  .ticket[data-sliding]::before { top: 0 !important; bottom: 0 !important; border-color: var(--color-border) !important; }
+</style>
+<style>
+  /* Demo only */
+  .demo { height: 100vh; padding-inline: 20px; }
+  .demo-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 0.85rem; }
+  .demo-controls label { display: inline-flex; align-items: center; gap: 6px; }
+  .demo-note { min-height: 1.45em; margin: 0; font-size: 0.85rem; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+  .see-through { --ui-alpha-card: 35; }
+</style>
+</head>
+<body>
+<main class="board-shell demo">
+  <div class="board-filters" id="scenarios"></div>
+  <div class="demo-controls">
+    <label>Length
+      <select id="length">
+        <option value="200">200 ms</option>
+        <option value="300" selected>300 ms (the design)</option>
+        <option value="400">400 ms</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="slow"> Slow motion (8x)</label>
+    <label><input type="checkbox" id="reduce"> Reduce Motion</label>
+    <label><input type="checkbox" id="dark"> Dark</label>
+    <label><input type="checkbox" id="see-through"> See-through cards</label>
+  </div>
+  <p class="demo-note" id="note" role="status">Press a button, or drag a card to another lane. Check several cards to drag them together.</p>
+  <section class="board" id="board" aria-label="Swim lanes"></section>
+</main>
+<script>
+  const SLIDE_MS = 300
+  const FADE_MS = 150
+  const SLIDE_EASING = 'ease-in-out'
+  const SHADOW_ROOM = 32
+  const SLOW_FACTOR = 8
+
+  const byId = (id) => document.getElementById(id)
+  const board = byId('board')
+  const reduceMotion = () => byId('reduce').checked || matchMedia('(prefers-reduced-motion: reduce)').matches
+  const slowFactor = () => (byId('slow').checked ? SLOW_FACTOR : 1)
+  const slideLength = () => Number(byId('length').value) * slowFactor()
+  const fadeLength = () => FADE_MS * slowFactor()
+
+  // ---------- The slide ----------
+  const slides = new Map()
+  const mix = (from, to, progress) => from + (to - from) * progress
+  const cardOf = (ticketId) => board.querySelector(`.ticket[data-ticket-id="${ticketId}"]`)
+
+  // How much of the card each edge of the lane or board cuts off. An uncut edge leaves room for the shadow.
+  const cutsOf = (card) => {
+    const rect = card.getBoundingClientRect()
+    const lane = card.closest('.lane-body').getBoundingClientRect()
+    const boardRect = board.getBoundingClientRect()
+    const cut = (amount) => (amount > 0.5 ? amount : -SHADOW_ROOM)
+    return {
+      top: cut(lane.top - rect.top),
+      right: cut(rect.right - boardRect.right),
+      bottom: cut(rect.bottom - lane.bottom),
+      left: cut(boardRect.left - rect.left)
+    }
+  }
+  const NO_CUTS = { top: -SHADOW_ROOM, right: -SHADOW_ROOM, bottom: -SHADOW_ROOM, left: -SHADOW_ROOM }
+
+  const isOnScreen = (card) => {
+    const rect = card.getBoundingClientRect()
+    const lane = card.closest('.lane-body').getBoundingClientRect()
+    const boardRect = board.getBoundingClientRect()
+    const centreX = rect.left + rect.width / 2
+    const centreY = rect.top + rect.height / 2
+    return centreY > lane.top && centreY < lane.bottom && centreX > boardRect.left && centreX < boardRect.right
+  }
+
+  const endSlide = (ticketId) => {
+    const slide = slides.get(ticketId)
+    if (!slide) return
+    slides.delete(ticketId)
+    slide.copy.remove()
+    slide.hiding.cancel()
+    delete slide.card.dataset.sliding
+  }
+
+  const drawSlide = (ticketId, slide) => {
+    const landed = slide.clock.playState === 'finished'
+    if (landed || !slide.card.isConnected || !isOnScreen(slide.card)) return endSlide(ticketId)
+    const progress = slide.clock.effect.getComputedTiming().progress ?? 0
+    const to = slide.card.getBoundingClientRect()
+    const toCuts = cutsOf(slide.card)
+    const left = mix(slide.from.left, to.left, progress)
+    const top = mix(slide.from.top, to.top, progress)
+    const inset = ['top', 'right', 'bottom', 'left'].map((edge) => `${mix(slide.fromCuts[edge], toCuts[edge], progress)}px`)
+    slide.copy.style.width = `${mix(slide.from.width, to.width, progress)}px`
+    slide.copy.style.translate = `${left}px ${top}px`
+    slide.copy.style.clipPath = `inset(${inset.join(' ')})`
+  }
+
+  let frame = 0
+  const drawAll = () => {
+    for (const [ticketId, slide] of [...slides]) drawSlide(ticketId, slide)
+    frame = slides.size ? requestAnimationFrame(drawAll) : 0
+  }
+
+  const startSlide = (ticketId, start) => {
+    const card = cardOf(ticketId)
+    const copy = card.cloneNode(true)
+    delete copy.dataset.ticketId
+    copy.inert = true
+    copy.ariaHidden = 'true'
+    copy.classList.add('ticket-slide')
+    board.append(copy)
+    const duration = slideLength()
+    // The browser eases this empty animation; each frame reads its progress. Keeps the copy in step with the other cards.
+    const clock = copy.animate([], { duration, easing: SLIDE_EASING, fill: 'both' })
+    copy.animate(
+      [{ opacity: start.lift }, { opacity: 1, offset: 0.3 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }],
+      { duration, pseudoElement: '::after', fill: 'both' }
+    )
+    const hiding = card.animate([{ opacity: 0 }, { opacity: 0 }], { fill: 'both' })
+    card.dataset.sliding = ''
+    const slide = { card, copy, clock, hiding, from: start.rect, fromCuts: start.cuts }
+    slides.set(ticketId, slide)
+    drawSlide(ticketId, slide)
+    if (!frame) frame = requestAnimationFrame(drawAll)
+  }
+
+  const startOf = (ticketId, release) => {
+    const running = slides.get(ticketId)
+    if (running) {
+      const lift = Number(getComputedStyle(running.copy, '::after').opacity)
+      return { rect: running.copy.getBoundingClientRect(), cuts: NO_CUTS, lift }
+    }
+    if (release) return { rect: release, cuts: NO_CUTS, lift: 0 }
+    const card = cardOf(ticketId)
+    return card && isOnScreen(card) ? { rect: card.getBoundingClientRect(), cuts: cutsOf(card), lift: 0 } : null
+  }
+
+  const makeRoom = (card, oldTop) => {
+    const distance = oldTop - card.getBoundingClientRect().top
+    if (Math.abs(distance) < 0.5) return
+    card.animate([{ translate: `0 ${distance}px` }, { translate: '0 0' }], { id: 'make-room', duration: slideLength(), easing: SLIDE_EASING })
+  }
+
+  // The dragged card comes last in ticketIds, so its copy is drawn on top of the pile.
+  const withSlide = (ticketIds, changeLanes, release) => {
+    const starts = new Map(ticketIds.map((id) => [id, startOf(id, release)]))
+    const oldTops = new Map([...board.querySelectorAll('.lane-body .ticket')].map((card) => [card, card.getBoundingClientRect().top]))
+    const focusedId = document.activeElement?.closest?.('.ticket')?.dataset.ticketId
+    ticketIds.forEach(endSlide)
+    changeLanes()
+    if (ticketIds.includes(focusedId)) cardOf(focusedId)?.focus({ preventScroll: true })
+    if (reduceMotion()) return
+    for (const card of oldTops.keys()) {
+      for (const animation of card.getAnimations()) if (animation.id === 'make-room') animation.cancel()
+    }
+    for (const [card, oldTop] of oldTops) if (card.isConnected) makeRoom(card, oldTop)
+    for (const ticketId of ticketIds) {
+      const card = cardOf(ticketId)
+      if (!card || !isOnScreen(card)) continue
+      const start = starts.get(ticketId)
+      if (start) startSlide(ticketId, start)
+      // Waits for the other cards to clear the spot, and lands with them.
+      else card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fadeLength(), delay: slideLength() - fadeLength(), easing: SLIDE_EASING, fill: 'backwards' })
+    }
+  }
+
+  const finishAllMotion = () => {
+    ;[...slides.keys()].forEach(endSlide)
+    for (const card of board.querySelectorAll('.ticket')) {
+      for (const animation of card.getAnimations()) if (animation.id === 'make-room') animation.cancel()
+    }
+  }
+
+  // ---------- Demo board ----------
+  const LANES = [
+    { id: 'idea', name: 'Idea', width: 250 },
+    { id: 'prd', name: 'Product Requirements', width: 250 },
+    { id: 'design', name: 'Design', width: 250 },
+    { id: 'dev', name: 'In Development', width: 290 },
+    { id: 'done', name: 'Done', width: 250 }
+  ]
+  const ticket = (number, lane, title, extra = {}) => ({ id: `t${number}`, number, lane, title, ...extra })
+  const startingTickets = () => [
+    ticket(207, 'idea', 'App-wide design animations', { labels: ['design'] }),
+    ticket(471, 'idea', 'Copy a lane to another project'),
+    ticket(472, 'idea', 'Keyboard shortcut for the launch queue'),
+    ticket(473, 'idea', 'Show the branch name when hovering a card'),
+    ticket(466, 'prd', 'Remember the scroll position of each lane', { auto: true }),
+    ticket(468, 'prd', 'Warn before closing a tab with open questions'),
+    ticket(470, 'prd', 'Sort the dashboard by last change', { labels: ['dashboard'] }),
+    ticket(465, 'design', 'When a ticket moves from one lane to the next, it should slide with a smooth animation', { auto: true, running: true }),
+    ticket(469, 'design', 'Group labels in the filter menu'),
+    ticket(463, 'dev', 'Create a launch queue view', { auto: true, running: true, meta: '⑂ t463-create-a-launch' }),
+    ticket(467, 'dev', 'Retry a failed import', { meta: '☑ 2/5' }),
+    ...Array.from({ length: 14 }, (_, index) => ticket(440 - index, 'done', ['Trash for deleted tickets', 'Resize stacked lanes', 'Mark lanes with a prompt change', 'Agents starting limit'][index % 4], { meta: 'v0.17.0' }))
+  ]
+  let tickets = startingTickets()
+  let order = tickets.map((entry) => entry.id)
+  const selected = new Set()
+  const inLane = (laneId) => order.map((id) => tickets.find((entry) => entry.id === id)).filter((entry) => entry.lane === laneId)
+
+  const cardElement = (entry) => {
+    const card = document.createElement('article')
+    card.className = 'ticket'
+    card.dataset.ticketId = entry.id
+    card.draggable = true
+    card.tabIndex = 0
+    card.innerHTML = `
+      <input type="checkbox" class="ticket-select" aria-label="Select #${entry.number}">
+      <h3>${entry.running ? '<span class="agent-status agent-status-running" role="img" aria-label="Agent running"></span>' : ''}<span class="ticket-number">#${entry.number}</span> ${entry.title} ${entry.auto ? '<span class="full-auto-badge">auto</span>' : ''}</h3>
+      ${entry.labels ? `<ul class="ticket-labels">${entry.labels.map((label) => `<li>${label}</li>`).join('')}</ul>` : ''}
+      ${entry.meta ? `<p class="ticket-meta"><span>${entry.meta}</span></p>` : ''}`
+    card.querySelector('input').checked = selected.has(entry.id)
+    card.classList.toggle('ticket-selected', selected.has(entry.id))
+    return card
+  }
+
+  board.innerHTML = LANES.map((lane) => `
+    <div class="lane-column" style="--lane-width: ${lane.width}px"><section class="lane" data-lane-id="${lane.id}">
+      <header class="lane-heading"><h2>${lane.name}</h2><span class="lane-count"></span></header>
+      <div class="lane-body"></div>
+    </section></div>`).join('')
+  const laneElement = (laneId) => board.querySelector(`[data-lane-id="${laneId}"]`)
+
+  // Like the app: a card that changes lane is removed from one list and created anew in the other.
+  const render = () => {
+    for (const lane of LANES) {
+      const body = laneElement(lane.id).querySelector('.lane-body')
+      const existing = new Map([...body.children].map((card) => [card.dataset.ticketId, card]))
+      const entries = inLane(lane.id)
+      const wanted = new Set(entries.map((entry) => entry.id))
+      for (const [id, card] of existing) if (!wanted.has(id)) card.remove()
+      entries.forEach((entry, index) => {
+        const card = existing.get(entry.id) ?? cardElement(entry)
+        if (body.children[index] !== card) body.insertBefore(card, body.children[index] ?? null)
+      })
+      laneElement(lane.id).querySelector('.lane-count').textContent = entries.length
+    }
+  }
+
+  const move = (ticketIds, laneId, beforeId = null, release = null) => {
+    const changingLane = ticketIds.filter((id) => tickets.find((entry) => entry.id === id).lane !== laneId)
+    const changeLanes = () => {
+      for (const id of ticketIds) tickets.find((entry) => entry.id === id).lane = laneId
+      const rest = order.filter((id) => !ticketIds.includes(id))
+      const position = beforeId ? rest.indexOf(beforeId) : rest.length
+      const inBoardOrder = order.filter((id) => ticketIds.includes(id))
+      order = [...rest.slice(0, position), ...inBoardOrder, ...rest.slice(position)]
+      render()
+    }
+    if (changingLane.length) withSlide(changingLane, changeLanes, release)
+    else changeLanes()
+  }
+
+  const reset = () => {
+    finishAllMotion()
+    tickets = startingTickets()
+    order = tickets.map((entry) => entry.id)
+    selected.clear()
+    for (const body of board.querySelectorAll('.lane-body')) body.replaceChildren()
+    render()
+    for (const body of board.querySelectorAll('.lane-body')) body.scrollTop = 0
+  }
+
+  const SCENARIOS = {
+    'Agent moves a ticket': ['#465 goes from Design to In Development. Its old neighbour closes the gap.', () => move(['t465'], 'dev', 't467')],
+    'Across the board': ['#207 crosses four lanes in the same time.', () => move(['t207'], 'done', 't440')],
+    'Three at once': ['#466, #468 and #465 move together and land together.', () => { move(['t466', 't468', 't465'], 'dev', 't463') }],
+    'Second move mid-slide': ['#471 heads for Design, then turns to In Development halfway.', () => {
+      move(['t471'], 'design', 't469')
+      setTimeout(() => move(['t471'], 'dev', 't467'), slideLength() / 2)
+    }],
+    'Old place off screen': ['#427 was scrolled out of view in Done: it fades in, and nothing flies.', () => move(['t427'], 'design', 't469')],
+    'New place off screen': ['#472 lands below the visible part of Done: nothing flies, the gap closes.', () => move(['t472'], 'done')],
+    'Landing place cut off': ['#473 lands on a place the lane edge cuts through, without a jump.', () => {
+      const body = laneElement('done').querySelector('.lane-body')
+      const bottom = body.getBoundingClientRect().bottom
+      const isCutCard = (card) => { const rect = card.getBoundingClientRect(); return rect.top < bottom && rect.bottom + 8 > bottom }
+      const cutCard = [...body.children].find(isCutCard)
+      if (cutCard) body.scrollTop += cutCard.getBoundingClientRect().top + 44 - bottom
+      move(['t473'], 'done', cutCard?.dataset.ticketId)
+    }]
+  }
+  const runScenario = (name) => {
+    reset()
+    const [note, run] = SCENARIOS[name]
+    byId('note').textContent = note
+    requestAnimationFrame(() => setTimeout(run, 250))
+  }
+  for (const name of Object.keys(SCENARIOS)) {
+    const button = document.createElement('button')
+    button.textContent = name
+    button.onclick = () => runScenario(name)
+    byId('scenarios').append(button)
+  }
+  const resetButton = document.createElement('button')
+  resetButton.textContent = 'Reset'
+  resetButton.onclick = reset
+  byId('scenarios').append(resetButton)
+
+  byId('dark').onchange = (event) => document.documentElement.classList.toggle('dark', event.target.checked)
+  byId('see-through').onchange = (event) => document.documentElement.classList.toggle('see-through', event.target.checked)
+
+  // ---------- Dragging ----------
+  let drag = null
+  const indicator = document.createElement('div')
+  indicator.className = 'ticket-drop-indicator'
+  const cardBelow = (lane, pointerY) =>
+    [...lane.querySelectorAll('.lane-body .ticket')].find((card) => {
+      const rect = card.getBoundingClientRect()
+      return !drag.ids.includes(card.dataset.ticketId) && rect.top + rect.height / 2 > pointerY
+    })
+  board.addEventListener('change', (event) => {
+    const card = event.target.closest('.ticket')
+    event.target.checked ? selected.add(card.dataset.ticketId) : selected.delete(card.dataset.ticketId)
+    card.classList.toggle('ticket-selected', event.target.checked)
+  })
+  board.addEventListener('dragstart', (event) => {
+    finishAllMotion()
+    const card = event.target.closest('.ticket')
+    const rect = card.getBoundingClientRect()
+    const draggedId = card.dataset.ticketId
+    const others = selected.has(draggedId) ? [...selected].filter((id) => id !== draggedId) : []
+    drag = { ids: [...others, draggedId], grabX: event.clientX - rect.left, grabY: event.clientY - rect.top, width: rect.width, height: rect.height }
+    board.classList.add('board-ticket-dragging')
+  })
+  board.addEventListener('dragover', (event) => {
+    const lane = event.target.closest('.lane')
+    if (!lane || !drag) return
+    event.preventDefault()
+    const before = cardBelow(lane, event.clientY)
+    const last = lane.querySelector('.lane-body').lastElementChild
+    const body = lane.querySelector('.lane-body').getBoundingClientRect()
+    const lineY = before ? before.getBoundingClientRect().top - 4 : last ? last.getBoundingClientRect().bottom + 4 : body.top
+    indicator.style.top = `${Math.min(Math.max(lineY, body.top), body.bottom) - lane.getBoundingClientRect().top}px`
+    lane.append(indicator)
+  })
+  const endDrag = () => {
+    drag = null
+    indicator.remove()
+    board.classList.remove('board-ticket-dragging')
+  }
+  board.addEventListener('dragend', endDrag)
+  board.addEventListener('drop', (event) => {
+    const lane = event.target.closest('.lane')
+    if (!lane || !drag) return
+    event.preventDefault()
+    const { ids, grabX, grabY, width, height } = drag
+    const beforeId = cardBelow(lane, event.clientY)?.dataset.ticketId
+    const release = new DOMRect(event.clientX - grabX, event.clientY - grabY, width, height)
+    endDrag()
+    move(ids, lane.dataset.laneId, beforeId, release)
+  })
+
+  render()
+</script>
+</body>
+</html>

@@ -68,7 +68,7 @@ export const nextItemInDirection = <Item extends Positioned>(
 
 const hasModifier = (event: KeyboardEvent) => event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
 
-const focusIsUnclaimed = () => !document.activeElement || document.activeElement === document.body
+export const focusIsUnclaimed = () => !document.activeElement || document.activeElement === document.body
 
 export const moveFocusWithArrow = (event: KeyboardEvent, items: HTMLElement[], layout: Layout) => {
   const direction = ARROW_DIRECTIONS[event.key]

@@ -33,6 +33,12 @@
 - A prompt asks for something the app or the agent's settings don't allow (#451 review: an hour of waiting in a run the app ends after 30 minutes, a look at every check for an orchestrator that never polls, a wait that ended with the process Resume replaces). Mitigation: build the sentence from the same constant or setting the app uses, as `HEADLESS_RUN_LIMIT_MINUTES` does, and test each combination. No ticket needed: the known cases are fixed.
 - Branches append to the end of the same log, and a merge folds their identical last lines into one, so an entry loses its last query and closing code fence (#448 review; 13 older blocks in `docs/dbQueryList.md` were never closed either). Mitigation: after merging `main`, check the end of the entry before yours. #424 lets the query log move out of the repo, which ends these merges. No new ticket needed.
 
+## #465 — Lane change slide review findings (2026-12-31, never released)
+
+- A card fading in at its new place turned solid at once when another ticket entered or left that lane. Cause: the fade and the make-room motion shared one animation id, and starting the second cancels the first. Fix: an id each.
+- The sliding card's shadow and #466's agent glow both used the card's `::after`, so merging the two would have dropped one. Fix: the shadow is an element of its own.
+- Tests: `src/components/board/useLaneChangeSlide.test.ts`
+
 ## #466 — Active session setting review findings (2026-12-31, never released)
 
 - The outer edge of a lane's scrollbar resized the lane instead of scrolling it, with either look. Cause: the lane body grew 8px to fit the glow and slid under the resize handle. Fix: the handle sits 2px further out and ends where the lane body does.
