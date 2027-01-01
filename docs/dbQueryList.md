@@ -13214,3 +13214,32 @@ UPDATE tickets SET lane_id = 'prd', move_to_lane_id = NULL, updated_at = '<now>'
 SELECT lane_id, story_points FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #368 · Product Requirements Document (session a9dea5a7)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `50eb14ba-b6e0-456c-a26d-cd71a7c4e299`.
+```sql
+PRAGMA table_info(tickets);
+SELECT lane_id, next_lane_id, next_lane_rules_json, move_to_lane_id, branch_name, worktree_path, typeof(description) FROM tickets WHERE id = '<ticket>'; -- refused: tickets has no next_lane_id
+SELECT number, lane_id, move_to_lane_id, next_lane_rules_json FROM tickets WHERE project_path = '<repo>' AND coalesce(move_to_lane_id, '') <> '';
+SELECT id, name, next_lane_id, agent_file_path, instr(agent_prompt, '"Release" (in-dev)'), instr(agent_prompt, '"Merge Request Review"') FROM swim_lanes WHERE project_path = '<repo>' AND id IN ('in-development', 'in-pr', 'in-dev', 'idea');
+SELECT agent_prompt FROM swim_lanes WHERE project_path = '<repo>' AND id = '<in-development | in-pr | idea>';
+SELECT id, next_lane_rules_json, full_auto FROM swim_lanes WHERE project_path = '<repo>' AND id IN ('in-development', 'in-pr');
+SELECT lane_id, move_to_lane_id, branch_name, worktree_path, typeof(description) FROM tickets WHERE id = '<ticket>';
+SELECT description FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t368.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>';
+SELECT changes(), typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+```
+Trigger prototype, on a scratch copy made with `.backup` and deleted after:
+```sql
+SELECT count(*) FROM tickets WHERE coalesce(move_to_lane_id, '') <> '';
+SELECT t.project_path, number, lane_id, move_to_lane_id FROM tickets t WHERE coalesce(move_to_lane_id, '') <> '' AND NOT EXISTS (SELECT 1 FROM ticket_lane_visits v WHERE v.ticket_id = t.id AND v.lane_id = t.move_to_lane_id AND v.left_at IS NOT NULL);
+SELECT number, lane_id, next_lane_rules_json, EXISTS (SELECT 1 FROM ticket_lane_visits v WHERE v.ticket_id = t.id AND v.lane_id = json_extract(next_lane_rules_json, '$[0].laneId') AND v.left_at IS NOT NULL) FROM tickets t WHERE coalesce(next_lane_rules_json, '') NOT IN ('', '[]');
+CREATE TRIGGER tickets_next_lane_on_move AFTER UPDATE OF lane_id ON tickets …;
+CREATE TEMP TABLE one AS SELECT id FROM tickets WHERE number = 470 AND project_path LIKE '%electron-app';
+UPDATE tickets SET lane_id = '<test lane>', move_to_lane_id = '<test pick>', next_lane_rules_json = '<test rules>' WHERE id = (SELECT id FROM one); -- 7 variants
+SELECT lane_id, move_to_lane_id, next_lane_rules_json FROM tickets WHERE id = (SELECT id FROM one); -- after each
+```
