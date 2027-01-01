@@ -12374,6 +12374,7 @@ SELECT lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND nu
 SELECT id, lane_id, title, description FROM tickets WHERE project_path = '<repo>' AND number = 464;
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET description = description || CAST(readfile('<note file>') AS TEXT), updated_at = '<now>' WHERE project_path = '<repo>' AND number = 464 AND instr(description, 'surfaceOverlay') = 0 RETURNING number, lane_id, typeof(description), substr(description, -400);
+UPDATE tickets SET description = replace(description, '<old note>', '<new note>'), updated_at = '<now>' WHERE project_path = '<repo>' AND number = 464 RETURNING substr(description, -500);
 PRAGMA integrity_check;
 -- bun run test-app, once: .backup of the live database to a scratch copy
 -- Before the merge

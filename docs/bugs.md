@@ -37,7 +37,7 @@
 
 - A state color could be invisible in some themes and ship, because colors were checked in one theme (#322 → #327: row hover at contrast 1.00 in Theme+ and Gruvbox). Fix: a test measures row hover, hover, selection and text on accent in every theme of the package, and fails on a new or worse failure.
 - Row hover in Dark High Contrast was 1.31, just under the 1.32 floor. Fix: dark `--color-row-hover` goes from 13% to 14%.
-- Review finding: the test first left out the menu background (`--color-surface-overlay`), where hover is at 1.00 in Gruvbox and Theme+. Fix: `--color-hover` is measured there too.
+- Review finding: the test first left out `--color-surface-overlay`, the background of Settings and the menus, where hover is at 1.00 in Gruvbox and Theme+. Fix: hover, row hover and selection are measured there too.
 - Not fixed here: #464, the 23 theme and token pairs that were already below their floor. The test lists them.
 - Tests: `src/styles/themeContrast.test.ts`
 

@@ -16,7 +16,7 @@ interface ContrastRule {
 }
 
 const ROW_HOVER = '--color-row-hover'
-const SURFACES = ['--color-surface', '--color-surface-raised']
+const SURFACES = ['--color-surface', '--color-surface-raised', '--color-surface-overlay']
 const VISIBLE_STATE_FLOOR = 1.32
 const READABLE_TEXT_FLOOR = 4.5
 
@@ -24,7 +24,7 @@ const CONTRAST_RULES: ContrastRule[] = [
   { token: ROW_HOVER, backgrounds: SURFACES, floor: VISIBLE_STATE_FLOOR, knownFailures: {} },
   {
     token: '--color-hover',
-    backgrounds: [...SURFACES, '--color-surface-overlay'],
+    backgrounds: SURFACES,
     floor: VISIBLE_STATE_FLOOR,
     knownFailures: {
       gruvbox: 1,
@@ -47,7 +47,7 @@ const CONTRAST_RULES: ContrastRule[] = [
     token: '--color-selection',
     backgrounds: SURFACES,
     floor: VISIBLE_STATE_FLOOR,
-    knownFailures: { 'solarized-dark': 1.15, 'solarized-light': 1.22, hermes: 1.3 },
+    knownFailures: { 'solarized-dark': 1.03, 'solarized-light': 1.19, hermes: 1.3 },
   },
   {
     token: '--color-text-on-accent',
