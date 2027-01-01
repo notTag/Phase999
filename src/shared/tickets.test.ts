@@ -246,7 +246,8 @@ describe('ending a run', () => {
     ['a headless script', { runner: 'script', mode: 'headless', runId: 'r1' }, true],
     ['a headless script without a run id', { runner: 'script', mode: 'headless' }, false],
     ['a script in a tab', { runner: 'script', mode: 'terminal', runId: 'r1' }, false],
-    ['a headless agent with only a run id', { mode: 'headless', runId: 'r1' }, false]
+    ['a headless agent with only a run id', { mode: 'headless', runId: 'r1' }, true],
+    ['a terminal agent with only a run id', { mode: 'terminal', runId: 'r1' }, false]
   ] as const)('can end %s: %s', (_name, extra, canEnd) => {
     expect(canEndRunProcess(runWith(extra))).toBe(canEnd)
     expect(hasKillableAgentRun({ agentRun: runWith(extra) })).toBe(canEnd)

@@ -10,7 +10,8 @@
 import { execFile, type ChildProcess, type ExecFileException } from 'node:child_process'
 import path from 'node:path'
 
-import { agentModelWords, agentResumeWords, agentSessionNameWords, agentSessionWords, HEADLESS_RUN_LIMIT_MINUTES, type Agent } from '../src/shared/projectTypes.js'
+import { agentModelWords, agentResumeWords, agentSessionNameWords, agentSessionWords, HEADLESS_RUN_LIMIT_MINUTES, type Agent, type AgentSessionKill } from '../src/shared/projectTypes.js'
+import { endProcesses, localProcessHost, trackProcessTree, type KillSignal } from './agentSessionKill.js'
 import { sshAgentArgs, type SshMachine } from './sshHosts.js'
 
 // ponytail: an agent run is one-shot prelim work, not a session. Half an hour
@@ -42,16 +43,51 @@ interface HeadlessRun {
   child?: ChildProcess
   sessionKilled?: Promise<boolean>
   endRetryWait?: () => void
+  remoteKillRefusal?: string
+  livingPids?: () => Promise<number[]>
+  wasSignalled?: boolean
 }
 
-const headlessRunBySessionId = new Map<string, HeadlessRun>()
+const headlessRunById = new Map<string, HeadlessRun>()
+const runIdsKilledBeforeLaunch = new Set<string>()
 
 export const killHeadlessRun = (sessionId: string, sessionKilled: Promise<boolean>): void => {
-  const run = headlessRunBySessionId.get(sessionId)
+  const run = headlessRunById.get(sessionId)
   if (!run) return
   run.sessionKilled = sessionKilled
   run.child?.kill('SIGTERM')
   run.endRetryWait?.()
+}
+
+const OUTPUT_CLOSE_GRACE_MS = 500
+const UNTRACEABLE_RUN_ERROR = 'its main process has exited, but something it started is still running and can\'t be traced'
+
+const hasExited = ({ exitCode, signalCode }: ChildProcess): boolean => exitCode !== null || signalCode !== null
+
+const endedUnlessOutputStaysOpen = async (runId: string, run: HeadlessRun): Promise<AgentSessionKill> => {
+  await sleepFor(OUTPUT_CLOSE_GRACE_MS)
+  const isOutputOpen = headlessRunById.get(runId) === run
+  return isOutputOpen ? { outcome: 'failed', error: UNTRACEABLE_RUN_ERROR } : { outcome: 'not-found' }
+}
+
+export const stopHeadlessAgentRun = async (runId: string): Promise<AgentSessionKill> => {
+  const run = headlessRunById.get(runId)
+  if (!run) {
+    runIdsKilledBeforeLaunch.add(runId)
+    return { outcome: 'not-found' }
+  }
+  if (run.remoteKillRefusal) return { outcome: 'failed', error: run.remoteKillRefusal }
+  const { child } = run
+  if (child?.pid !== undefined && !hasExited(child)) run.livingPids ??= trackProcessTree(child.pid)
+  if (!run.livingPids) return endedUnlessOutputStaysOpen(runId, run)
+  const signal = (pids: number[], killSignal: KillSignal) => {
+    run.wasSignalled = true
+    return localProcessHost.signal(pids, killSignal)
+  }
+  const kill = endProcesses(signal, run.livingPids)
+  run.sessionKilled = kill.then(() => run.wasSignalled ?? false)
+  const result = await kill
+  return result.outcome === 'not-found' ? endedUnlessOutputStaysOpen(runId, run) : result
 }
 
 interface AgentAttempt extends AgentRunResult {
@@ -59,6 +95,7 @@ interface AgentAttempt extends AgentRunResult {
   // error.message (it repeats the argv, prompt included) and not the whole of
   // stdout, whose real work may well mention "network" or "timed out".
   failureReport: string
+  printed: string
   error?: ExecFileException
   retryable: boolean
 }
@@ -127,13 +164,13 @@ const runAgentProcess = (
       const failureReport = [stderr.trim(), lastLine(stdout)].filter(Boolean).join('\n')
       if (!error) {
         const blocked = reportsBlocked(stdout)
-        return resolve({ succeeded: !blocked, blocked, output: stdout.trim(), failureReport, retryable: true })
+        return resolve({ succeeded: !blocked, blocked, output: stdout.trim(), failureReport, printed, retryable: true })
       }
 
       const failureReason = failureReasonOf(agent, error, remote)
       const output = [printed, failureReason].filter(Boolean).join('\n\n')
       const retryable = isRetryableExit(error, remote)
-      resolve({ succeeded: false, blocked: false, output, failureReport, error, retryable })
+      resolve({ succeeded: false, blocked: false, output, failureReport, printed, error, retryable })
     })
     // An open stdin pipe reads as "input is coming" to CLIs that accept a piped
     // prompt, and they wait on it forever. There is no input; say so.
@@ -167,6 +204,7 @@ export interface AgentRetryNotice {
 export interface HeadlessRunOptions {
   model?: string
   sessionId?: string
+  runId?: string
   sessionName?: string
   sleep?: (delayMs: number) => Promise<void>
   onRetry?: (notice: AgentRetryNotice) => void
@@ -183,8 +221,10 @@ export const runAgentHeadlessWithRetry = async (
   prompt: string,
   directory: string,
   homeDirectory: string,
-  { model, sessionId, sessionName, sleep = sleepFor, onRetry, remote }: HeadlessRunOptions = {}
+  { model, sessionId, runId, sessionName, sleep = sleepFor, onRetry, remote }: HeadlessRunOptions = {}
 ): Promise<AgentRunResult & { attempts: number }> => {
+  const wasKilledBeforeLaunch = runId !== undefined && runIdsKilledBeforeLaunch.delete(runId)
+  if (wasKilledBeforeLaunch) return { succeeded: false, blocked: false, output: '', attempts: 0, killed: true }
   const modelWords = agentModelWords(agent, model)
   const nameWords = agentSessionNameWords(agent, sessionName)
   const sessionWords = agentSessionWords(agent, sessionId)
@@ -196,8 +236,9 @@ export const runAgentHeadlessWithRetry = async (
   const firstArgs = [...agent.headlessArgs, ...modelWords, ...nameWords, ...sessionWords, ...promptFlagWords, firstPrompt]
   const resumeArgs = [...agent.headlessArgs, ...modelWords, ...nameWords, ...resumeWords, ...promptFlagWords, resumePrompt]
 
-  const run: HeadlessRun = {}
-  if (sessionId) headlessRunBySessionId.set(sessionId, run)
+  const run: HeadlessRun = remote ? { remoteKillRefusal: `Phase999 can't end ${agent.name} runs on ${remote.label} yet` } : {}
+  const headlessRunId = sessionId ?? runId
+  if (headlessRunId) headlessRunById.set(headlessRunId, run)
   try {
     let attempt = await runAgentProcess(agent, firstArgs, directory, homeDirectory, remote, run)
     // Every attempt's output is kept: the one that dropped often did the real work.
@@ -221,9 +262,10 @@ export const runAgentHeadlessWithRetry = async (
     }
     const output = outputs.filter(Boolean).join(`\n\n--- retry ---\n\n`)
     const killed = (await run.sessionKilled) ?? false
-    if (killed) return { succeeded: false, blocked: false, output, attempts, killed }
+    const killedOutput = sessionId ? output : attempt.printed
+    if (killed) return { succeeded: false, blocked: false, output: killedOutput, attempts, killed }
     return { succeeded: attempt.succeeded, blocked: attempt.blocked, output, attempts }
   } finally {
-    if (sessionId) headlessRunBySessionId.delete(sessionId)
+    if (headlessRunId) headlessRunById.delete(headlessRunId)
   }
 }
