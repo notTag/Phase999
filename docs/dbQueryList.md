@@ -13265,3 +13265,12 @@ UPDATE tickets SET description = CAST(readfile('<scratchpad>/t472-description.md
 SELECT lane_id, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+Follow-up on the lane links a clone keeps:
+```sql
+SELECT lane_id, updated_at, description FROM tickets WHERE id = '<ticket>';
+SELECT w.project_path, w.name, w.store_entry_id IS NOT NULL AS workflow_linked, SUM(json_extract(l.value, '$.store_entry_id') IS NOT NULL) AS linked_lanes, COUNT(*) AS lanes FROM workflows w, json_each(w.lanes_json) l GROUP BY w.project_path, w.id HAVING linked_lanes > 0;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t472-description.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+PRAGMA integrity_check; SELECT lane_id, typeof(description), substr(description, instr(description, '## Decisions')) FROM tickets WHERE id = '<ticket>';
+```
