@@ -69,10 +69,10 @@ The user chose to only stop new failures; #464 fixes the colors. The test lists 
 CI needs no change: it already runs `bun run test`.
 
 ## Acceptance criteria
-- [ ] All 17 themes are covered, each with the row hover value of its type
-- [ ] Every change in step 5 makes the test fail with a message that names the cause
-- [ ] The test passes with the 23 entries above and no others
-- [ ] Dark `--color-row-hover` is 14%
+- [x] All 17 themes are covered, each with the row hover value of its type
+- [x] Every change in step 5 makes the test fail with a message that names the cause
+- [x] The test passes with the 23 entries above and no others
+- [x] Dark `--color-row-hover` is 14%
 
 ## For Design
 Only the dark row hover changes, by one percentage point, in every dark theme. It lifts hc-dark on `surface` from 1.31 to 1.35. Confirm 14%; no new layout, control or text.
@@ -83,6 +83,7 @@ Only the dark row hover changes, by one percentage point, in every dark theme. I
 - A listed color that now passes fails the test until its entry is removed. Otherwise it could drop back to the old ratio unnoticed. This also lets #464 show it is done with an empty list
 - One entry per theme and token, not per surface, because the ticket says the lower of the two counts
 - Proof by breaking things once, listed in the PR, instead of permanent tests of the test
+- A surface or accent that is semi-transparent also throws: its real color depends on what is behind it, so the ratio would be wrong
 
 ## Out of scope
 - Fixing the listed colors (#464). If #464 overrides a token in `base.css`, it must make the test read that override, since the test takes these tokens from the package

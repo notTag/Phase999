@@ -12356,6 +12356,17 @@ UPDATE tickets SET lane_id = 'in-development', move_to_lane_id = NULL, updated_a
 PRAGMA integrity_check;
 ```
 
+## 2026-12-31 — ticket #349, In Development lane (session 2e10dcd9)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = 3ba2cb8d9fcaaf15a4882a63ae1e5af5. No app queries changed.
+```sql
+SELECT lane_id, full_auto, move_to_lane_id, pull_request_url, updated_at FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+-- bun run test-app, once: .backup of the live database to a scratch copy
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url = '<pr url>', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development' RETURNING number, lane_id, pull_request_url;
+PRAGMA integrity_check;
+```
+
 ## 2026-12-31 — ticket #463, Idea lane (session 49ea578b)
 ```sql
 SELECT * FROM tickets WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9';
