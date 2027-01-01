@@ -455,6 +455,14 @@ const stopRunText = computed(() => {
       effect: "Ends this ticket's script and everything it started. The run is saved as interrupted; Run starts it again."
     }
   }
+  if (!ticketPendingKill.value?.agentRun?.sessionId) {
+    return {
+      action: 'Kill agent',
+      question: `Kill the agent on #${ticketNumber}?`,
+      effect:
+        "Stops this ticket's agent and everything it started. Lane orchestrators and other tickets' agents keep running. The run is saved as interrupted; Run starts it again."
+    }
+  }
   return {
     action: 'Kill agent',
     question: `Kill the agent on #${ticketNumber}?`,

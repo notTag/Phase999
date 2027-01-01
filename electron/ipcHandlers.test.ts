@@ -1735,6 +1735,12 @@ describe('handlers that wait for storage (#341)', () => {
     await expect(call('ticket:run-agent', agentRun)).rejects.toThrow('outside configured scan directories')
   })
 
+  it('refuses a headless run id that is not a UUID', async () => {
+    const { call, sourcePath } = await setUp()
+    await expect(call('ticket:run-agent', { ...anyRequest, projectPath: sourcePath, runId: 'x' })).rejects.toThrow('Invalid agent run id.')
+    await expect(call('agent:stop-headless-run', { runId: 'x' })).rejects.toThrow('Invalid agent run id.')
+  })
+
   it('keeps both machines when two saves arrive together', async () => {
     const { call } = await setUp()
     await Promise.all([

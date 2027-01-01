@@ -1246,6 +1246,100 @@ describe('killTicketAgentRun', () => {
     await store.runTicketAgent(PROJECT_PATH, store.board(PROJECT_PATH).tickets[0], 'claude-code', 'prompt')
 
     expect(storedRun(store)).toMatchObject({ status: 'interrupted', output: 'partial work' })
+    expect(storedRun(store)?.runId).toBeUndefined()
+    expect(api.runTicketAgent.mock.calls[0][8]).toBeUndefined()
     expect(store.error).toBeNull()
+  })
+
+  describe('a headless run without a session id', () => {
+    const RUN_ID = '5d0c1c1e-3f0e-4f5b-9a65-1f6f1f0f0a01'
+    const APP_STARTED_AT = Date.parse('2026-01-02T12:00:00.000Z')
+    const KILLED_TEXT = 'Killed from Phase999. Run starts it again.'
+    const codexRun = {
+      ...runningRun,
+      startedAt: '2026-01-03T00:00:00.000Z',
+      mode: 'headless' as const,
+      agentId: 'codex',
+      sessionId: undefined,
+      runId: RUN_ID,
+      appStartedAt: APP_STARTED_AT,
+      host: undefined
+    }
+    const killWith = async (run: Partial<TicketAgentRun>) => {
+      const store = useProjectsStore()
+      const state = stateWithTicketIn('dev')
+      state.boards![PROJECT_PATH].tickets[0].agentRun = { ...codexRun, ...run }
+      store.state = state
+      await store.killTicketAgentRun(PROJECT_PATH, store.board(PROJECT_PATH).tickets[0])
+      return store
+    }
+
+    it.each([
+      ['', KILLED_TEXT],
+      ['partial work', `partial work\n\n${KILLED_TEXT}`]
+    ])('gets a run id, and keeps what it printed (%j) when killed', async (printed, savedOutput) => {
+      const store = useProjectsStore()
+      store.state = stateWithTicketIn('dev')
+      let runDuringAgent: TicketAgentRun | undefined
+      api.runTicketAgent.mockImplementation(async () => {
+        runDuringAgent = storedRun(store)
+        return { output: printed, succeeded: false, blocked: false, attempts: 1, killed: true }
+      })
+
+      await store.runTicketAgent(PROJECT_PATH, store.board(PROJECT_PATH).tickets[0], 'codex', 'prompt')
+
+      const sentRunId = api.runTicketAgent.mock.calls[0][8]
+      expect(sentRunId).toMatch(/^[0-9a-f-]{36}$/)
+      expect(runDuringAgent).toMatchObject({ status: 'running', runId: sentRunId, appStartedAt: APP_STARTED_AT, sessionId: undefined })
+      expect(storedRun(store)).toMatchObject({ status: 'interrupted', output: savedOutput })
+      expect(store.board(PROJECT_PATH).tickets[0].laneId).toBe('dev')
+      expect(store.error).toBeNull()
+    })
+
+    it('is ended by its run id and saved as interrupted, without offering Resume', async () => {
+      api.stopHeadlessAgentRun.mockResolvedValue({ outcome: 'killed' })
+      const store = await killWith({})
+      expect(api.stopHeadlessAgentRun).toHaveBeenCalledWith(RUN_ID)
+      expect(api.killTicketAgentRun).not.toHaveBeenCalled()
+      expect(storedRun(store)).toMatchObject({ status: 'interrupted', output: KILLED_TEXT })
+      expect(store.notice).toBe('Agent on #7 killed.')
+    })
+
+    it('stays running, without asking, when it started before the app last opened', async () => {
+      const store = await killWith({ startedAt: '2026-01-01T00:00:00.000Z', appStartedAt: Date.parse('2025-12-31T00:00:00.000Z') })
+      expect(api.stopHeadlessAgentRun).not.toHaveBeenCalled()
+      expect(storedRun(store)).toMatchObject({ status: 'running' })
+      expect(store.error).toBe(
+        "Couldn't kill the agent on #7: it started before Phase999 was last opened, so its process is no longer tracked. The run is still marked running."
+      )
+    })
+
+    it('stays running, without asking, when another running copy of the app started it', async () => {
+      const store = await killWith({ appStartedAt: APP_STARTED_AT - 60_000 })
+      expect(api.stopHeadlessAgentRun).not.toHaveBeenCalled()
+      expect(storedRun(store)).toMatchObject({ status: 'running' })
+      expect(store.error).toBe(
+        "Couldn't kill the agent on #7: it was started from another running copy of Phase999, so kill it there. The run is still marked running."
+      )
+    })
+
+    it('does not offer Resume once the run check finds it interrupted', async () => {
+      const store = useProjectsStore()
+      const state = stateWithTicketIn('dev')
+      state.boards![PROJECT_PATH].tickets[0].agentRun = { ...codexRun, startedAt: '2026-01-01T00:00:00.000Z' }
+      store.state = state
+      await store.reconcileAgentRuns()
+      expect(storedRun(store)).toMatchObject({
+        status: 'interrupted',
+        output: 'The agent ended before the run finished. Run starts it again.'
+      })
+    })
+
+    it('stays running with the reason when it is on a remote machine', async () => {
+      api.stopHeadlessAgentRun.mockResolvedValue({ outcome: 'failed', error: "Phase999 can't end Codex runs on box yet" })
+      const store = await killWith({ host: 'box' })
+      expect(storedRun(store)).toMatchObject({ status: 'running' })
+      expect(store.error).toBe("Couldn't kill the agent on #7: Phase999 can't end Codex runs on box yet. The run is still marked running.")
+    })
   })
 })

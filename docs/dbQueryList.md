@@ -12454,6 +12454,86 @@ SELECT id FROM tickets WHERE project_path = ? AND number = ?;
 SELECT * FROM tickets;
 ```
 
+## 2026-12-31 — ticket #359, Idea lane (session b590937c)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = ba5e0863-6935-4b22-971b-6f65654bd56a.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, title, substr(description, 1, 1500) FROM tickets WHERE project_path = '<repo>' AND (number IN (241, 249) OR title LIKE '%stop%' OR title LIKE '%cancel%' OR title LIKE '%background%');
+SELECT number, lane_id, title, closed_at, version FROM tickets WHERE project_path = '<repo>' AND number IN (281, 385, 378, 249, 427);
+SELECT json_extract(agent_run_json, '$.agentId') a, json_extract(agent_run_json, '$.mode') m, json_extract(agent_run_json, '$.sessionId') IS NOT NULL s, count(*) FROM tickets WHERE agent_run_json IS NOT NULL GROUP BY 1, 2, 3;
+SELECT labels_json, count(*) FROM tickets WHERE project_path = '<repo>' AND labels_json NOT IN ('', '[]') GROUP BY 1 ORDER BY 2 DESC LIMIT 8;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<description file>') AS TEXT), labels_json = '["feature","agents"]', updated_at = '<now>' WHERE id = '<ticket>' RETURNING number, lane_id, labels_json, typeof(description), length(description), branch_name, worktree_path;
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-31 — ticket #359, Ticket Points lane (session d6ff72f8)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = ba5e0863-6935-4b22-971b-6f65654bd56a.
+```sql
+SELECT * FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT position, id, name, full_auto, next_lane_id, next_lane_rules_json, agent_file_path, length(agent_prompt) FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, title, labels_json, story_points, full_auto, move_to_lane_id, move_on_complete, move_rules, next_lane_rules_json, hold_lane_id, ready_lane_id, updated_at FROM tickets WHERE id = '<ticket>';
+SELECT number, story_points, title, substr(description, max(1, instr(lower(description), 'token') - 120), 260) FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL AND description LIKE '%token%' ORDER BY number DESC LIMIT 6;
+SELECT substr(description, instr(description, '- Points: 2') - 400, 1800) FROM tickets WHERE project_path = '<repo>' AND number = 463;
+SELECT description FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET story_points = 2, description = CAST(readfile('<description file>') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' RETURNING number, lane_id, story_points, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+```
+
+## 2026-12-31 — ticket #359, Product Requirements Document lane (session 021b02a2)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = ba5e0863-6935-4b22-971b-6f65654bd56a.
+```sql
+SELECT lane_id, move_to_lane_id, branch_name, worktree_path, length(description), updated_at FROM tickets WHERE id = '<ticket>';
+SELECT number, lane_id, title, substr(description, 1, 1200) FROM tickets WHERE project_path = '<repo>' AND number IN (388, 241);
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = CAST(readfile('<description file>') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' RETURNING number, lane_id, typeof(description), length(description);
+UPDATE tickets SET move_to_lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, move_to_lane_id;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, lane_id;
+```
+
+## 2026-12-31 — ticket #359, Design lane (session eccd3ed9)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = ba5e0863-6935-4b22-971b-6f65654bd56a.
+```sql
+SELECT lane_id, full_auto, updated_at, move_to_lane_id, images_json, length(description), instr(description, '## Design') FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position, next_lane_id, next_lane_rules_json FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT images_json FROM tickets WHERE number = 463 AND project_path = '<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json = json_insert(COALESCE(NULLIF(images_json, ''), '[]'), '$[#]', '<attachments>/<uuid>/Design 1.png'), description = substr(description, 1, instr(description, '## Design') - 1) || CAST(readfile('<scratchpad>/design.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND updated_at = '<updated_at read before>' RETURNING number, lane_id, images_json, typeof(description), substr(description, 5200);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+## 2026-12-31 — ticket #359, Merge Request Review lane (session f97d8365)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = ba5e0863-6935-4b22-971b-6f65654bd56a.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 359;
+SELECT number, lane_id, title, substr(description, 1, 500) FROM tickets WHERE project_path = '<repo>' AND (number IN (381, 241) OR title LIKE '%stop script%' OR title LIKE '%another window%' OR title LIKE '%another copy%');
+-- bun run test-app, twice: .backup of the live database to a scratch copy, SELECT count(*) FROM tickets, SELECT the run's spaceId of ticket 359
+.backup '<scratchpad>/db-backup.sqlite'
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, labels_json, created_at) SELECT '<uuid>', '<repo>', 'unassigned', COALESCE(MAX(number), 0) + 1, '<title>', CAST(readfile('<description file>') AS TEXT), '["bug","agents"]', '<now>' FROM tickets WHERE project_path = '<repo>' RETURNING number, title;
+PRAGMA integrity_check;
+-- before the merge: the same agent_run_json read again
+-- after the merge
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+-- isolated test app's scratch copy only
+SELECT path FROM projects LIMIT 40; SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%test-board'; PRAGMA table_info(tickets);
+SELECT project_path, count(*), sum(full_auto) FROM tickets GROUP BY 1; SELECT id, name FROM swim_lanes WHERE project_path LIKE '%/TOF';
+SELECT id FROM tickets WHERE project_path = '<board>' AND closed_at IS NULL ORDER BY number LIMIT 3;
+UPDATE tickets SET updated_at = '<now>', agent_run_json = json_object(<made-up headless run>) WHERE <made-up runs' tickets> RETURNING number, lane_id, title;
+SELECT number, lane_id, agent_run_json FROM tickets WHERE project_path LIKE '%/<board>' AND number < 4;
+```
+
 ## 2026-12-31 — Ticket #350 · Idea (session ab388a55)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `f1258f9f22a8e16a813089a2c687f919`.
 ```sql
