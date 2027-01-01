@@ -156,10 +156,10 @@ const savePreferencesInTurn = (change: (current: BoardPreferences) => BoardPrefe
   return save
 }
 
-const dismiss = async (dismissedKey: string, message: string) => {
+const dismiss = (dismissedKey: string, message: string) => {
   const existingKeys = files.value.flatMap(dismissibleKeys)
-  const saved = await savePreferencesInTurn((current) => dismissPromptProposal(current, dismissedKey, existingKeys))
-  if (saved) await showResult(message)
+  void savePreferencesInTurn((current) => dismissPromptProposal(current, dismissedKey, existingKeys))
+  return showResult(message)
 }
 
 const dismissProposal = (proposal: PromptProposal, event: MouseEvent) => {
@@ -177,10 +177,10 @@ const dismissFile = (key: string, fileName: string, event: MouseEvent) => {
 }
 
 const showDismissed = async () => {
+  result.value = ''
   const restoredKeys = dismissedProposals.value.map(({ key }) => key)
   const saved = await savePreferencesInTurn((current) => restorePromptProposals(current, restoredKeys))
   if (!saved) return
-  result.value = ''
   await nextTick()
   const firstRestoredIndex = shownProposals.value.findIndex(({ proposal }) => restoredKeys.includes(proposal.key))
   proposalsRoot.value?.querySelectorAll<HTMLElement>('.prompt-proposal > summary')[firstRestoredIndex]?.focus()

@@ -7,6 +7,7 @@ import DashboardOpenTabModal from '@/components/DashboardOpenTabModal.vue'
 import MetricsPanel from '@/components/MetricsPanel.vue'
 import { phase999Api } from '@/services/phase999Api'
 import { createSeedState, type ProjectRecord } from '@/shared/projectTypes'
+import { failEverySave } from '@/stores/failingSaves'
 import { useProjectsStore } from '@/stores/projects'
 import { selectedSettingsSection, uiDemoPanelOpen } from '@/uiDemo'
 import DashboardView from './DashboardView.vue'
@@ -202,6 +203,44 @@ describe('Dashboard cards', () => {
     expect(readme.text()).toContain('Hi <img src=x onerror=alert(1)>')
     expect(readme.find('img').exists()).toBe(false)
     expect(readme.findAll('a').map((link) => link.attributes('href'))).toEqual(['https://example.com'])
+  })
+})
+
+describe('Dashboard scan folders', () => {
+  const addFolder = async () => {
+    vi.spyOn(useProjectsStore(), 'pickDirectory').mockResolvedValue('/new')
+    mounted = await mountDashboard()
+    await mounted.findAll('button').find((button) => button.text() === 'Add')!.trigger('click')
+    await flushPromises()
+  }
+
+  const scanThat = (outcome: { error?: string; notice?: string }) => {
+    const store = useProjectsStore()
+    return vi.spyOn(store, 'scan').mockImplementation(async () => {
+      store.error = outcome.error ?? null
+      store.notice = outcome.notice ?? null
+      return !outcome.error
+    })
+  }
+
+  it.each(['Scan found 4 projects.', 'Scan cancelled.'])('keeps the error of an unsaved folder next to "%s" (#350)', async (notice) => {
+    const scan = scanThat({ notice })
+    const { expectTriedThriceAndLoggedOnce } = failEverySave()
+
+    await addFolder()
+
+    expect(scan).toHaveBeenCalledTimes(1)
+    expect(useProjectsStore().notice).toBe(notice)
+    expectTriedThriceAndLoggedOnce()
+  })
+
+  it("shows the scan's own error over that of an unsaved folder (#350)", async () => {
+    scanThat({ error: 'disk gone' })
+    failEverySave()
+
+    await addFolder()
+
+    expect(useProjectsStore().error).toBe('disk gone')
   })
 })
 

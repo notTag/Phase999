@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { createDefaultBoardPreferences, type BoardPreferences, type SwimLane } from '@/shared/projectTypes'
 import type { PromptProposalFile } from '@/shared/promptProposals'
+import { failEverySave } from '@/stores/failingSaves'
+import { useProjectsStore } from '@/stores/projects'
 import { usePromptProposalsStore } from '@/stores/promptProposals'
 import PromptProposals from './PromptProposals.vue'
 
@@ -207,6 +209,34 @@ describe('PromptProposals', () => {
     expect(buttonLabels()).toContain(label)
   })
 
+  const saveThroughFailingStore = () => {
+    const store = useProjectsStore()
+    savePreferences.mockImplementationOnce((next) => store.saveBoardPreferences('/project', next))
+    return failEverySave()
+  }
+
+  it('says a proposal is dismissed and focuses that when every save fails (#350)', async () => {
+    await mountWith([proposalFile(ONE)])
+    const { expectTriedThriceAndLoggedOnce } = saveThroughFailingStore()
+    await click('Dismiss')
+    expect(resultText()).toBe("Dismissed the change from #342. The prompt wasn't changed.")
+    expect(document.activeElement).toBe(wrapper.get('[role="status"]').element)
+    expect(wrapper.find('.prompt-proposal').exists()).toBe(true)
+    expectTriedThriceAndLoggedOnce()
+  })
+
+  it('clears the old message and leaves focus alone when showing dismissed proposals is never saved (#350)', async () => {
+    await mountWith([proposalFile(ONE)])
+    await click('Dismiss')
+    const { expectTriedThriceAndLoggedOnce } = saveThroughFailingStore()
+    const showButton = button('Show 1 dismissed').element as HTMLElement
+    showButton.focus()
+    await click('Show 1 dismissed')
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(showButton)
+    expectTriedThriceAndLoggedOnce()
+  })
+
   it('keeps both of two quick dismissals', async () => {
     await mountWith([proposalFile('broken', { ticket: 1 }), proposalFile('broken', { ticket: 2 })])
     const finishSaves: (() => void)[] = []
@@ -220,6 +250,7 @@ describe('PromptProposals', () => {
     savePreferences.mockImplementationOnce(saveWhenTold).mockImplementationOnce(saveWhenTold)
     const dismissals = ['t1.md', 't2.md'].map((name) => wrapper.get(`[aria-label="Dismiss ${name}"]`).trigger('click', { detail: 1 }))
     await Promise.all(dismissals)
+    expect(resultText()).toBe("Dismissed t2.md. It's reported again if the file changes.")
     finishSaves[0]()
     await flushPromises()
     finishSaves[1]()

@@ -7,7 +7,8 @@ import {
   type Phase999State,
   type TicketAgentRun
 } from '@/shared/projectTypes'
-import { originSpaceId } from '@/stores/agentRuns'
+import { endHeadlessOrchestrator, originSpaceId } from '@/stores/agentRuns'
+import { failEverySave } from '@/stores/failingSaves'
 import { useMachinesStore } from '@/stores/machines'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
@@ -1051,6 +1052,22 @@ describe('autoRunLaneHeadless', () => {
 
       expect(api.stopBackgroundAgent).toHaveBeenCalledWith(PROJECT_PATH, 'claude-code', '8ac806af', undefined)
       expect(store.headlessOrchestratorRun(PROJECT_PATH, 'dev')?.status).toBe('stopped')
+    })
+
+    it.each([
+      ['agent', { backgroundId: '8ac806af' }],
+      ['script', { runId: 'run-1' }]
+    ])('reports a stopped orchestrator %s as ended when every save fails (#350)', async (_runner, runIds) => {
+      api.stopBackgroundAgent.mockResolvedValue({ stopped: true, output: '' })
+      api.stopLaneScript.mockResolvedValue({ outcome: 'stopped' })
+      const store = useProjectsStore()
+      store.state = stateWithTicketIn('dev')
+      const runningRecord = { ...orchestratorLaunch, ...runIds, startedAt: 'then', at: 'then', status: 'running' as const, output: '' }
+      await store.saveHeadlessOrchestratorRun(PROJECT_PATH, 'dev', runningRecord)
+      const { expectTriedThriceAndLoggedOnce } = failEverySave()
+
+      expect(await endHeadlessOrchestrator(store, PROJECT_PATH, 'dev')).toEqual({ ended: true })
+      expectTriedThriceAndLoggedOnce()
     })
 
     it('records a failed orchestrator start and runs the tickets with the orchestrator-failed prompt', async () => {

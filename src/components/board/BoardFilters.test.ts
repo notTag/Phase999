@@ -6,6 +6,7 @@ import { nextTick } from 'vue'
 import { createDefaultBoardPreferences, type BoardPreferences } from '@/shared/preferences'
 import { createSeedState } from '@/shared/projects'
 import type { ProjectBoard, SwimLane, Ticket } from '@/shared/projectTypes'
+import { failEverySave } from '@/stores/failingSaves'
 import { useModelsStore } from '@/stores/models'
 import { useProjectsStore } from '@/stores/projects'
 import BoardFilters from './BoardFilters.vue'
@@ -150,13 +151,16 @@ describe('BoardFilters right-click menu', () => {
     expect(savedPreferences().hiddenLaneIds).toEqual([])
   })
 
-  it('keeps the filter when saving the hidden control fails', async () => {
+  it('reports the hidden control once and keeps it shown when every save fails (#350)', async () => {
     const wrapper = mountAllShown({})
-    vi.spyOn(useProjectsStore(), 'saveBoardPreferences').mockResolvedValue(false)
+    vi.mocked(useProjectsStore().saveBoardPreferences).mockRestore()
+    const { expectTriedThriceAndLoggedOnce } = failEverySave()
 
     await hideFromMenu(wrapper, 'mine')
 
-    expect(wrapper.emitted('filterControlHidden')).toBeUndefined()
+    expect(wrapper.emitted('filterControlHidden')).toEqual([['mine']])
+    expect(wrapper.find('[data-filter-key="mine"]').exists()).toBe(true)
+    expectTriedThriceAndLoggedOnce()
   })
 
   it('does not open while a modal blocks context menus', async () => {

@@ -1,11 +1,16 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { computed } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BoardPreferences } from '@/shared/projectTypes'
+import { failEverySave } from '@/stores/failingSaves'
+import { useProjectsStore } from '@/stores/projects'
 import DisplaySettings from './DisplaySettings.vue'
 
 const context = vi.hoisted(() => ({
   optionalChipLanes: [] as { id: string; name: string }[],
+  filterControlShown: true,
   savePreferences: vi.fn()
 }))
 
@@ -17,7 +22,7 @@ vi.mock('./boardContext', () => ({
     savePreferences: context.savePreferences,
     laneIsHidden: () => false,
     toggleLaneVisibility: vi.fn(),
-    showsFilterControl: () => true,
+    showsFilterControl: () => context.filterControlShown,
     laneTicketTotal: () => 0
   })
 }))
@@ -101,18 +106,31 @@ describe('DisplaySettings checkboxes', () => {
 
   beforeEach(() => {
     context.savePreferences.mockReset()
+    context.filterControlShown = true
   })
 
   it.each([
-    [true, [['query']]],
-    [false, undefined]
-  ])('reports a hidden filter control only once it is saved: %s', async (isSaved, reported) => {
-    context.savePreferences.mockResolvedValue(isSaved)
+    ['hidden', true, [['query']]],
+    ['shown', false, undefined]
+  ])('reports a filter control being %s without waiting for the save (#350)', async (_change, wasShown, reported) => {
+    context.filterControlShown = wasShown
+    context.savePreferences.mockReturnValue(new Promise(() => undefined))
+    const wrapper = mount(DisplaySettings)
+    await checkboxLabelled(wrapper, 0, 'Ticket filter box').trigger('change')
+    expect(context.savePreferences).toHaveBeenCalledWith(expect.objectContaining({ hiddenFilterControls: ['query'] }))
+    expect(wrapper.emitted('filterControlHidden')).toEqual(reported)
+  })
+
+  it('reports a hidden filter control once when every save fails (#350)', async () => {
+    setActivePinia(createPinia())
+    const store = useProjectsStore()
+    context.savePreferences.mockImplementation((next: BoardPreferences) => store.saveBoardPreferences('/project', next))
+    const { expectTriedThriceAndLoggedOnce } = failEverySave()
     const wrapper = mount(DisplaySettings)
     await checkboxLabelled(wrapper, 0, 'Ticket filter box').trigger('change')
     await flushPromises()
-    expect(context.savePreferences).toHaveBeenCalledWith(expect.objectContaining({ hiddenFilterControls: ['query'] }))
-    expect(wrapper.emitted('filterControlHidden')).toEqual(reported)
+    expect(wrapper.emitted('filterControlHidden')).toEqual([['query']])
+    expectTriedThriceAndLoggedOnce()
   })
 
   it.each([

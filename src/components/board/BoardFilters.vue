@@ -75,9 +75,9 @@ const controlLabel = (control: BoardFilterControl) =>
 const chipKey = (laneId: string) => `chip:${laneId}`
 const isBuiltInChip = (laneId: string) => builtInChipLanes.value.some((lane) => lane.id === laneId)
 
-const hideControl = async (control: BoardFilterControl) => {
-  const saved = await savePreferences(toggleFilterControl(preferences.value, control))
-  if (saved) emit('filterControlHidden', control)
+const hideControl = (control: BoardFilterControl) => {
+  emit('filterControlHidden', control)
+  return savePreferences(toggleFilterControl(preferences.value, control))
 }
 
 const hideChip = (laneId: string) =>

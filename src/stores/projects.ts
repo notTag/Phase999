@@ -125,6 +125,24 @@ interface ProjectsStoreState {
 
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))]
 let saveQueue = Promise.resolve()
+const SAVE_ATTEMPTS = 3
+const SAVE_RETRY_WINDOW_MS = 15_000
+
+const saveStateWithRetries = async (state: Phase999State): Promise<Phase999State> => {
+  const startedAt = performance.now()
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await phase999Api.saveProjectState(state)
+    } catch (error) {
+      const isWithinRetryWindow = performance.now() - startedAt < SAVE_RETRY_WINDOW_MS
+      if (attempt < SAVE_ATTEMPTS && isWithinRetryWindow) continue
+      const attempts = attempt === 1 ? '1 attempt' : `${attempt} attempts`
+      console.error(`Save failed after ${attempts}:`, error)
+      throw error
+    }
+  }
+}
+
 let startupChecks: Promise<unknown> = Promise.resolve()
 
 export interface ProjectHandoffs {
@@ -1267,7 +1285,7 @@ export const useProjectsStore = defineStore('projects', {
           const ownMoves = withCompletionMoves(this.state, candidate, alsoCompletedIds)
           let savedState: Phase999State
           try {
-            savedState = await phase999Api.saveProjectState(ownMoves.state)
+            savedState = await saveStateWithRetries(ownMoves.state)
           } catch (error) {
             if (undo) this.state = undo(this.state)
             throw error
@@ -1279,7 +1297,7 @@ export const useProjectsStore = defineStore('projects', {
           // The edit is in the DB now, so a failed follow-up write must not undo it.
           const outsideMoves = withCompletionMoves(ownMoves.state, savedState)
           if (outsideMoves.state === savedState) return
-          const settledState = await phase999Api.saveProjectState(outsideMoves.state)
+          const settledState = await saveStateWithRetries(outsideMoves.state)
           handoffs = handoffsBetween(candidate, settledState)
           this.state = settledState
           this.notice = completionMovesNotice([...ownMoves.moved, ...outsideMoves.moved]) ?? this.notice
@@ -1338,7 +1356,7 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async addScanDirectory(directory: string) {
-      await this.save((currentState) => addScanDirectory(currentState, directory))
+      return this.save((currentState) => addScanDirectory(currentState, directory))
     },
 
     async removeScanDirectory(directory: string) {

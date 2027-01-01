@@ -28,10 +28,10 @@ const {
   laneTicketTotal
 } = useBoardContext()
 
-const toggleFilterControlOnBoard = async (control: BoardFilterControl) => {
+const toggleFilterControlOnBoard = (control: BoardFilterControl) => {
   const hiding = showsFilterControl(control)
-  const saved = await savePreferences(toggleFilterControl(preferences.value, control))
-  if (saved && hiding) emit('filterControlHidden', control)
+  if (hiding) emit('filterControlHidden', control)
+  return savePreferences(toggleFilterControl(preferences.value, control))
 }
 
 const showsLaneChip = (laneId: string) => preferences.value.laneFilterChipIds.includes(laneId)

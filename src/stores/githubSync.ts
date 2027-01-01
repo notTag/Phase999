@@ -169,6 +169,7 @@ export async function fetchGithub(store: ProjectsStore, path: string): Promise<v
   store.notice = null
   try {
     const github = await phase999Api.fetchProjectGithub(project.githubUrl)
+    store.notice = `Updated GitHub data for ${project.name}.`
     await store.save((currentState) => ({
       ...currentState,
       snapshot: {
@@ -178,7 +179,6 @@ export async function fetchGithub(store: ProjectsStore, path: string): Promise<v
         )
       }
     }))
-    store.notice = `Updated GitHub data for ${project.name}.`
   } catch (error) {
     store.error = githubErrorMessage(error)
   } finally {

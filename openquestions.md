@@ -151,3 +151,10 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 
 - Should #349 also fix the theme colors that already fail its contrast floors, or only stop new failures? Today `--color-hover` is below 1.32 in 14 of 17 themes, `--color-selection` in 3, and button text on the accent color is below 4.5:1 in 6. Fixing them changes how hover, selected text and accent buttons look in those themes. Recommended: only stop new failures, with today's failing ratios listed in the test, and fix the colors in their own ticket
 	- Answer (user): yes to the recommendation, only stop new failures. The color fixes are #464
+
+## Ticket #350, Idea lane, 2026-12-31
+
+### Answered
+
+- When a save still fails after both retries, does its side effect stay? Criterion 2 runs the side effect right away, but criterion 3 tests that it did not run. Recommended: it stays, the failure is logged and the error banner shows, and criterion 3 becomes "the side effect ran once, the save was tried three times, the failure was logged"
+	- Answer (user): it stays, as recommended

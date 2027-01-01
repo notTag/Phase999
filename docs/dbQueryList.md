@@ -13058,3 +13058,114 @@ SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='9f6ead07-6539-4e65-8420-1deda3eed2e6' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — Ticket #350 · Idea (session ab388a55)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `f1258f9f22a8e16a813089a2c687f919`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND updated_at = '2026-12-31T22:05:30.832Z'; SELECT changes();
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path, updated_at FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+After the user answered the open question:
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT lane_id, move_to_lane_id, updated_at, description FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = replace(replace(description, '<old criterion 3>', '<new criterion 3>'), '<open question section>', '<decisions section>'), lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' AND updated_at = '2027-01-01T00:17:09.974Z'; SELECT changes();
+SELECT lane_id, typeof(description), instr(description, 'asserts the side effect ran once') > 0, instr(description, '## Decisions') > 0, instr(description, '### Open question') FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+## 2026-12-31 — Ticket #350 · Ticket Points (session a7aa3b1d)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `f1258f9f22a8e16a813089a2c687f919`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, story_points, lane_id, substr(title,1,60), substr(description, instr(lower(description),'token')-150, 400) FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL AND lower(description) LIKE '%estimated tokens%' ORDER BY updated_at DESC LIMIT 4;
+SELECT number, story_points, lane_id, updated_at, substr(title,1,60) FROM tickets WHERE project_path = '<repo>' AND (story_points IS NOT NULL OR lower(description) LIKE '%story points%') ORDER BY updated_at DESC LIMIT 8;
+SELECT description FROM tickets WHERE number = 463 AND project_path = '<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET story_points = 2, description = replace(description, '<last decision>', '<last decision + new decision>') || CAST(readfile('<scratchpad>/estimate.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND updated_at = '2027-01-01T00:21:57.000Z'; SELECT changes();
+SELECT lane_id, story_points, typeof(description), instr(description, '## Estimate') > 0, instr(description, 'Ticket Points agent') > 0 FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0'; SELECT changes();
+SELECT lane_id, story_points FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+## 2026-12-31 — Ticket #350 · Product Requirements Document (session f1401683)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `f1258f9f22a8e16a813089a2c687f919`.
+```sql
+SELECT lane_id, move_to_lane_id, updated_at, branch_name, worktree_path, length(description) FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/prd.md') AS TEXT), move_to_lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' AND updated_at = '2027-01-01T00:23:15.000Z'; SELECT changes();
+SELECT lane_id, move_to_lane_id, typeof(description), instr(description, '## PRD') > 0, instr(description, '## Design') > 0 FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+## 2026-12-31 — Ticket #350 · In Development (session b56e97dc)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `f1258f9f22a8e16a813089a2c687f919`.
+```sql
+SELECT lane_id, move_to_lane_id, updated_at, branch_name, worktree_path, pull_request_url, pull_request_state, checklist_json, full_auto FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url = '<pr url>', pull_request_state = 'open', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
+SELECT lane_id, move_to_lane_id, pull_request_url FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+Test app only, on a scratch copy that was deleted afterwards:
+```sql
+SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY 1;
+SELECT sql FROM sqlite_master WHERE name LIKE '%preference%';
+SELECT sql FROM sqlite_master WHERE name = 'project_members';
+SELECT * FROM project_paths WHERE path LIKE '%test-board%';
+CREATE TRIGGER t350_i BEFORE INSERT ON user_settings BEGIN SELECT RAISE(ABORT, 't350 refused'); END;
+CREATE TRIGGER t350_u BEFORE UPDATE ON user_settings BEGIN SELECT RAISE(ABORT, 't350 refused'); END;
+DROP TRIGGER t350_i;
+DROP TRIGGER t350_u;
+```
+
+## 2026-12-31 — Ticket #350 · Merge Request Review (session 1a147747)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `f1258f9f22a8e16a813089a2c687f919`.
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 350;
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id, pull_request_url, pull_request_state, agent_run_json FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, pull_request_state = 'merged', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr'; SELECT changes();
+SELECT lane_id, pull_request_state FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+Test app only, on scratch copies that were deleted afterwards:
+```sql
+SELECT path, active_workflow_id FROM projects WHERE path LIKE '%test-board%';
+SELECT id, position, stacks_below_previous FROM swim_lanes WHERE project_path LIKE '%test-board%' ORDER BY position;
+SELECT key, length(value) FROM user_settings;
+SELECT sql FROM sqlite_master WHERE name IN ('swim_lanes', 'user_settings', 'project_members', 'projects');
+INSERT INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position, stacks_below_previous) VALUES ('todo', …), ('doing', …), ('done', …);
+SELECT id, project_path FROM swim_lanes WHERE project_path LIKE '%test-board%';
+UPDATE swim_lanes SET stacks_below_previous = 1 WHERE project_path = '<test-board>' AND id IN ('prd', 'doing');
+CREATE TRIGGER t350_i BEFORE INSERT ON user_settings BEGIN SELECT RAISE(ABORT, 't350 refused'); END;
+CREATE TRIGGER t350_u BEFORE UPDATE ON user_settings BEGIN SELECT RAISE(ABORT, 't350 refused'); END;
+DROP TRIGGER t350_i;
+DROP TRIGGER t350_u;
+SELECT json_extract(j.value, '$.laneWidths'), json_extract(j.value, '$.laneHeightWeights') FROM user_settings u, json_each(u.value) j WHERE u.key = 'board_preferences' AND j.key LIKE '%test-board%';
+UPDATE projects SET archived = 1 WHERE path = '<test-board>';
+CREATE TRIGGER t350_p BEFORE UPDATE ON projects BEGIN SELECT RAISE(ABORT, 't350 refused'); END;
+DROP TRIGGER t350_p;
+SELECT archived FROM projects WHERE path = '<test-board>';
+SELECT sql FROM sqlite_master WHERE name = 'tickets';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) VALUES ('t350-a', '<test-board>', 'idea', 1, '#350 move test', '', '2027-01-01T00:00:00.000Z');
+CREATE TRIGGER t350_t BEFORE UPDATE ON tickets BEGIN SELECT RAISE(ABORT, 't350 refused'); END;
+DROP TRIGGER t350_t;
+SELECT lane_id FROM tickets WHERE id = 't350-a';
+```

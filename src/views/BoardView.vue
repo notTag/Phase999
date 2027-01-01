@@ -34,6 +34,7 @@ import WorkflowMoveDialog from '@/components/board/WorkflowMoveDialog.vue'
 import { useBoardContext, type BoardViewMode } from '@/components/board/boardContext'
 import { useBoardFilters } from '@/components/board/useBoardFilters'
 import { useBoardContextMenus } from '@/components/board/useBoardContextMenus'
+import { useUnsavedLaneSizes } from '@/components/board/useUnsavedLaneSizes'
 import { useBoardQuestions } from '@/components/board/useBoardQuestions'
 import { usePullRequestRecheck } from '@/components/board/usePullRequestRecheck'
 import { useAgentFileLanes } from '@/components/board/useLaunchProblems'
@@ -207,6 +208,7 @@ const githubUrl = computed(() => project.value?.githubUrl)
 const pullingIssues = computed(() => Boolean(store.githubLoading[projectPath.value]))
 
 const boardView = ref<BoardViewMode>('lanes')
+const unsavedLaneSizes = useUnsavedLaneSizes(projectPath)
 const ticketModalView = computed(() => (boardView.value === 'graph' ? 'graph' : 'lanes'))
 
 const filtersComponent = ref<InstanceType<typeof BoardFilters> | null>(null)
@@ -1100,6 +1102,7 @@ const launchTerminalAutoRun = async (
       :auto-run-plan="autoRunPlan"
       :lanes-narrowed="lanesNarrowed"
       :selected-ticket-ids="selectedTicketIds"
+      :unsaved-lane-sizes="unsavedLaneSizes"
       @open-ticket="openTicketId = $event"
       @open-lane="openLaneId = $event"
       @open-tab="showOpenTabs"
