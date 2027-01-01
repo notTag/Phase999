@@ -12307,3 +12307,19 @@ UPDATE tickets SET description = CAST(readfile('<description file>') AS TEXT), l
 UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #359, Ticket Points lane (session d6ff72f8)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = ba5e0863-6935-4b22-971b-6f65654bd56a.
+```sql
+SELECT * FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT position, id, name, full_auto, next_lane_id, next_lane_rules_json, agent_file_path, length(agent_prompt) FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, title, labels_json, story_points, full_auto, move_to_lane_id, move_on_complete, move_rules, next_lane_rules_json, hold_lane_id, ready_lane_id, updated_at FROM tickets WHERE id = '<ticket>';
+SELECT number, story_points, title, substr(description, max(1, instr(lower(description), 'token') - 120), 260) FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL AND description LIKE '%token%' ORDER BY number DESC LIMIT 6;
+SELECT substr(description, instr(description, '- Points: 2') - 400, 1800) FROM tickets WHERE project_path = '<repo>' AND number = 463;
+SELECT description FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET story_points = 2, description = CAST(readfile('<description file>') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' RETURNING number, lane_id, story_points, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+```
