@@ -12512,6 +12512,11 @@ Live database:
 ```sql
 .backup '<test app scratch>/userdata/phase999.sqlite'
 SELECT count(*) FROM tickets;
+SELECT number, lane_id, pull_request_url, move_to_lane_id, updated_at FROM tickets WHERE id = '02338d8d-57fa-4dc3-b29e-9ab04568d7b3';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', pull_request_url = '<pr url>', updated_at = '<now>' WHERE id = '02338d8d-57fa-4dc3-b29e-9ab04568d7b3' AND lane_id = 'in-development' RETURNING number, lane_id, pull_request_url;
+PRAGMA integrity_check;
 ```
 Test app's copy only, deleted afterwards:
 ```sql
