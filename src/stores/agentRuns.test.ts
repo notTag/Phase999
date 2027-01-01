@@ -24,6 +24,9 @@ vi.mock('@/services/phase999Api', async () => ({
   phase999Api: (await import('@/stores/projectsApiMock')).api
 }))
 
+const autoRunClaimed = (store: ReturnType<typeof useProjectsStore>) =>
+  store.withClaimedLane(PROJECT_PATH, 'dev', () => store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false))
+
 describe('full auto handoff', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -288,7 +291,6 @@ describe('full auto handoff', () => {
       expect(api.autoRunLane.mock.calls[0][2]).toEqual([])
       expect(api.updateTicket).not.toHaveBeenCalled()
       expect(store.board(PROJECT_PATH).tickets[0].agentRun).toBeUndefined()
-      expect(Object.values(store.autoRunning)).toStrictEqual([false])
     })
 
     it('opens one Lead when two lanes launch at once', async () => {
@@ -432,7 +434,7 @@ describe('full auto handoff', () => {
     api.autoRunLane.mockReturnValueOnce(
       new Promise((resolve) => (finishFirstLaunch = () => resolve({ runDirectories: [] })))
     )
-    void store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false)
+    void autoRunClaimed(store)
     api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
 
     await store.refresh()
@@ -460,7 +462,7 @@ describe('full auto handoff', () => {
     api.autoRunLane.mockReturnValueOnce(
       new Promise((resolve) => (finishFirstLaunch = () => resolve({ runDirectories: [] })))
     )
-    void store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false)
+    void autoRunClaimed(store)
     api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
     await store.refresh()
     await flushLaunches()
@@ -486,7 +488,7 @@ describe('full auto handoff', () => {
       api.autoRunLane.mockReturnValueOnce(
         new Promise((resolve) => (finishFirstLaunch = () => resolve({ runDirectories: [] })))
       )
-      void store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false)
+      void autoRunClaimed(store)
       api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
       await store.refresh()
       await flushLaunches()
@@ -527,6 +529,70 @@ describe('full auto handoff', () => {
     expect(ticketLaunches()).toHaveLength(1)
     expect(ticketLaunches()[0][0]).toBe(PROJECT_PATH)
     expect(store.notice).toBe('Full auto: #7 → In Development')
+  })
+})
+
+describe('#437 one claim on a lane', () => {
+  const DEV_RUN_KEY = `${PROJECT_PATH}\ndev`
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.resetAllMocks()
+    api.autoRunLane.mockImplementation(openedInProject)
+    mockEntityWrites()
+  })
+
+  const openStore = () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    return store
+  }
+
+  const handOffToDev = async (store: ReturnType<typeof useProjectsStore>) => {
+    api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+    await store.refresh()
+    await flushLaunches()
+  }
+
+  it('refuses a busy lane with a message and leaves it to the launch that has it', async () => {
+    const store = openStore()
+    store.autoRunning[DEV_RUN_KEY] = true
+    const launch = vi.fn()
+    expect(await store.withClaimedLane(PROJECT_PATH, 'dev', launch)).toBe(false)
+    expect(launch).not.toHaveBeenCalled()
+    expect(store.notice).toBe('In Development is still starting other agents, so nothing was started. Run it again in a moment.')
+    expect(store.autoRunning[DEV_RUN_KEY]).toBe(true)
+  })
+
+  it.each([
+    ['a launch', async () => true, true],
+    ['a stopped launch', async () => false, false],
+    ['an error', () => Promise.reject(new Error('unreadable')), 'unreadable']
+  ])('frees the lane and starts the queued handoff after %s', async (_ending, finish, outcome) => {
+    const store = openStore()
+    let endLaunch = () => {}
+    const ending = new Promise<void>((resolve) => (endLaunch = resolve))
+    const claimed = store.withClaimedLane(PROJECT_PATH, 'dev', () => ending.then(finish)).catch((error: Error) => error.message)
+    await handOffToDev(store)
+    expect(ticketLaunches()).toHaveLength(0)
+    endLaunch()
+    expect(await claimed).toBe(outcome)
+    await flushLaunches()
+    expect(ticketLaunches()).toHaveLength(1)
+    expect(store.autoRunning[DEV_RUN_KEY]).toBe(false)
+  })
+
+  it('leaves the lane claimed by the handoff that starts as it is freed', async () => {
+    const store = openStore()
+    let endLaunch = () => {}
+    const claimed = store.withClaimedLane(PROJECT_PATH, 'dev', () => new Promise((resolve) => (endLaunch = () => resolve(true))))
+    await handOffToDev(store)
+    api.autoRunLane.mockReturnValue(new Promise(() => {}))
+    endLaunch()
+    await claimed
+    await flushLaunches()
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(store.autoRunning[DEV_RUN_KEY]).toBe(true)
   })
 })
 
@@ -1127,7 +1193,9 @@ describe('autoRunLaneHeadless', () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('dev')
 
-    await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', '', [entry()], false)
+    await store.withClaimedLane(PROJECT_PATH, 'dev', () =>
+      store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', '', [entry()], false)
+    )
     await flushLaunches()
     expect(Object.values(store.autoRunning)).toStrictEqual([false])
 

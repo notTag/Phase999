@@ -95,9 +95,9 @@ const autoRunHeadless = async (store: Store, options: HeadlessOptions = {}) => {
     }
     return { ...entry, rebuiltFor, machine: index === 0 ? machine : undefined }
   })
-  const launch = store.autoRunLaneHeadless(
+  const launch = store.withClaimedLane(PROJECT_PATH, 'dev', () => store.autoRunLaneHeadless(
     PROJECT_PATH, 'dev', agentId, 'opus', entries, useWorktrees, orchestrator, undefined, scripts, waitsForTurns
-  )
+  ))
   await settle()
   return launch
 }

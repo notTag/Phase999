@@ -61,10 +61,10 @@ const autoRun = async (store: Store, { machine = '', scripts }: { machine?: stri
     const entry = withRebuildAtTurn(PROJECT_PATH, launchFor(ticket, []), launchFor)
     return index === 0 ? launchOnMachine(entry, machine) : entry
   })
-  const hasLaunched = await store.autoRunLane(
+  const hasLaunched = await store.withClaimedLane(PROJECT_PATH, 'dev', () => store.autoRunLane(
     PROJECT_PATH, 'dev', 'ghostty', 'Ghostty', launches, true, ORCHESTRATOR_TAB,
     undefined, undefined, undefined, undefined, false, undefined, scripts, {}
-  )
+  ))
   await settle()
   return { hasLaunched, launches }
 }
