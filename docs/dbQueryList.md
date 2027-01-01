@@ -13169,3 +13169,26 @@ CREATE TRIGGER t350_t BEFORE UPDATE ON tickets BEGIN SELECT RAISE(ABORT, 't350 r
 DROP TRIGGER t350_t;
 SELECT lane_id FROM tickets WHERE id = 't350-a';
 ```
+
+## 2027-01-01 — Ticket #368 · Idea (session 39f8f36b)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `50eb14ba-b6e0-456c-a26d-cd71a7c4e299`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT position, id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND number IN (339, 355);
+SELECT id, name, next_lane_id, agent_file_path, agent_prompt FROM swim_lanes WHERE project_path = '<repo>' AND id IN ('in-development', 'in-pr', '<design-match-review>', 'in-dev');
+SELECT number, lane_id, title, substr(description, 1, 1800) FROM tickets WHERE project_path = '<repo>' AND (number = 339 OR number = 355 OR title LIKE '%pt ticket%' OR description LIKE '%pt ticket move%');
+SELECT description FROM tickets WHERE project_path = '<repo>' AND number = 355;
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND number IN (14, 335, 338, 339, 340, 341, 342, 416, 442);
+SELECT lane_id, number, move_to_lane_id FROM tickets WHERE project_path = '<repo>' AND coalesce(move_to_lane_id, '') <> '';
+SELECT number, lane_id, move_to_lane_id, next_lane_rules_json, updated_at FROM tickets WHERE project_path = '<repo>' AND number IN (416, 446, 449, 453, 456, 470);
+SELECT name FROM sqlite_master WHERE type = 'trigger';
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND (title LIKE '%next lane%' OR title LIKE '%pick%' OR description LIKE '%move_to_lane_id%');
+SELECT id, name, next_lane_id, next_lane_rules_json FROM swim_lanes WHERE project_path = '<repo>' AND id IN ('idea', '<ticket-points>', 'prd', '<design>', 'in-development', 'in-pr');
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT t.number, t.move_to_lane_id, v.lane_id, v.entered_at, v.left_at FROM ticket_lane_visits v JOIN tickets t ON t.id = v.ticket_id WHERE t.project_path = '<repo>' AND t.number IN (416, 446, 449, 453, 456, 470) AND v.lane_id = t.move_to_lane_id;
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t368.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>';
+UPDATE tickets SET lane_id = '<ticket-points>', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+SELECT lane_id, move_to_lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
