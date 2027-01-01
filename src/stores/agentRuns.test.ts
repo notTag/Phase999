@@ -583,7 +583,7 @@ describe('mid-session failure recovery', () => {
     store.state = stateWithTicketIn('dev')
     const ticket = store.board(PROJECT_PATH).tickets[0]
     const launch = { number: 7, branchName: 't7-add', command: 'claude' }
-    api.autoRunLane.mockRejectedValue(new Error(`Error invoking remote method 'lane:auto-run': Error: ${reason}`))
+    api.autoRunLane.mockRejectedValue(new Error(reason))
 
     await store.autoRunLane(PROJECT_PATH, 'dev', 'ghostty', 'Ghostty', [
       { ticket, launch, agentId: 'claude-code', sessionId: '3b241101-e2bb-4255-8caf-4136c566a962' }
@@ -1145,7 +1145,7 @@ describe('autoRunLaneHeadless', () => {
 
   it('starts no run when worktree prep fails, and says why without the IPC prefix (#383)', async () => {
     api.prepareTicketWorktrees.mockRejectedValue(
-      new Error("Error invoking remote method 'lane:prepare-worktrees': Error: Could not fetch origin")
+      new Error('Could not fetch origin')
     )
     const store = useProjectsStore()
     store.state = stateWithTicketIn('dev')

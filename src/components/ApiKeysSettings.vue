@@ -3,7 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 
 import { phase999Api } from '@/services/phase999Api'
 import { API_KEY_PROVIDERS, type ApiKeyProvider, type ApiKeyStatus } from '@/shared/apiKeys'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import { useModelsStore } from '@/stores/models'
 
 import ProviderIcon from './icons/ProviderIcon.vue'
@@ -39,7 +39,7 @@ const runAction = async (action: () => Promise<ApiKeyStatus[]>) => {
     statuses.value = await action()
     return true
   } catch (error) {
-    actionError.value = ipcErrorMessage(error)
+    actionError.value = errorMessage(error)
     return false
   }
 }

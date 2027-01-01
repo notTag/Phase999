@@ -21,6 +21,7 @@ import { uiDemoPanelOpen } from '@/uiDemo'
 import { useOpenInStore } from '@/stores/openIn'
 import { useProjectsStore } from '@/stores/projects'
 import { phase999Api } from '@/services/phase999Api'
+import { errorMessage } from '@/shared/errorMessage'
 import * as projectFilters from '@/shared/projectFilters'
 import type { ProjectFilters } from '@/shared/projectFilters'
 import { priorityOptions, statusOptions } from '@/shared/projectTypes'
@@ -374,8 +375,7 @@ const loadCardMetrics = async (projectPath: string) => {
     cardMetricsState.value = { requestId, loading: false, metrics, error: missingMessage, fetchedAt: new Date() }
   } catch (error) {
     if (!isLatestRequest()) return
-    const errorMessage = error instanceof Error ? error.message : String(error)
-    cardMetricsState.value = { requestId, loading: false, error: errorMessage }
+    cardMetricsState.value = { requestId, loading: false, error: errorMessage(error) }
   }
 }
 

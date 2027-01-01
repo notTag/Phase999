@@ -76,8 +76,6 @@ export const api = {
   readProjectReadme: vi.fn()
 }
 
-export const offlineError = new Error(
-  `Error invoking remote method 'project:fetch-github-issues': Error: ${GITHUB_UNREACHABLE_MESSAGE}`
-)
+export const offlineError = new Error(GITHUB_UNREACHABLE_MESSAGE)
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined })

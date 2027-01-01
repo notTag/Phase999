@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 
 import { phase999Api } from '@/services/phase999Api'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import type { HardwareAccelerationStatus } from '@/shared/launchSettings'
 
 const status = ref<HardwareAccelerationStatus | null>(null)
@@ -18,7 +18,7 @@ const save = async (event: Event) => {
     status.value = await phase999Api.setHardwareAcceleration(checkbox.checked)
   } catch (error) {
     checkbox.checked = status.value!.saved
-    actionError.value = `Couldn't save: ${ipcErrorMessage(error)}. The setting wasn't changed. Try again.`
+    actionError.value = `Couldn't save: ${errorMessage(error)}. The setting wasn't changed. Try again.`
   }
 }
 
@@ -29,7 +29,7 @@ const restart = async () => {
     await phase999Api.relaunchApp()
   } catch (error) {
     restarting.value = false
-    actionError.value = `Couldn't restart: ${ipcErrorMessage(error)}`
+    actionError.value = `Couldn't restart: ${errorMessage(error)}`
   }
 }
 

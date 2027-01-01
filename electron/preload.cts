@@ -38,17 +38,28 @@ const toPlainJson = <T,>(value: T): T => {
   return serialized === undefined ? (undefined as T) : (JSON.parse(serialized) as T)
 }
 
+const INVOKE_ERROR_PREFIX = /^Error invoking remote method '[^']+': (Error: )?/
+
+const invoke = async (channel: string, ...args: unknown[]) => {
+  try {
+    return await ipcRenderer.invoke(channel, ...args)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    throw new Error(message.replace(INVOKE_ERROR_PREFIX, ''))
+  }
+}
+
 const invokePlain = async <T,>(channel: IpcChannel, payload?: unknown): Promise<T> => {
   const result =
     payload === undefined
-      ? await ipcRenderer.invoke(channel)
-      : await ipcRenderer.invoke(channel, toPlainJson(payload))
+      ? await invoke(channel)
+      : await invoke(channel, toPlainJson(payload))
   return toPlainJson(result) as T
 }
 
 contextBridge.exposeInMainWorld('phase999', {
-  findInPage: (text: string, forward = true, newSession = true) => ipcRenderer.invoke('page-find:search', text, forward, newSession),
-  stopFindInPage: () => ipcRenderer.invoke('page-find:stop'),
+  findInPage: (text: string, forward = true, newSession = true) => invoke('page-find:search', text, forward, newSession),
+  stopFindInPage: () => invoke('page-find:stop'),
   onFindResult: (callback: (result: PageFindResult) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, result: PageFindResult) => callback(result)
     ipcRenderer.on('page-find:result', listener)
@@ -71,9 +82,9 @@ contextBridge.exposeInMainWorld('phase999', {
   answerQuestion: (id: string, answer: string) => invokePlain('question:answer', { id, answer }),
   reopenQuestion: (id: string) => invokePlain('question:reopen', { id }),
   // Electron-only channel: the web bridge picks files in the browser and sends their bytes.
-  pickTicketImages: (ticketId: string) => ipcRenderer.invoke('ticket-images:pick', { ticketId }),
+  pickTicketImages: (ticketId: string) => invoke('ticket-images:pick', { ticketId }),
   saveTicketImageBytes: (ticketId: string, bytes: Uint8Array, fileName: string, mimeType: string) =>
-    ipcRenderer.invoke('ticket-images:save-bytes', { ticketId, bytes, fileName, mimeType }),
+    invoke('ticket-images:save-bytes', { ticketId, bytes, fileName, mimeType }),
   removeTicketImage: (ticketId: string, imagePath: string) =>
     invokePlain('ticket-images:remove', { ticketId, imagePath }),
   copyTicketImages: (ticketId: string, imagePaths: string[]) =>
@@ -254,24 +265,24 @@ contextBridge.exposeInMainWorld('phase999', {
     invokePlain('project:fetch-github-issues', { githubUrl, since }),
   fetchTicketPullRequest: (githubUrl: string, branchName: string, pullRequestUrl?: string) =>
     invokePlain('ticket:fetch-pull-request', { githubUrl, branchName, pullRequestUrl }),
-  setNativeTheme: (type: 'light' | 'dark') => ipcRenderer.invoke('theme:set-native', type),
-  detectedModels: () => ipcRenderer.invoke('models:detected'),
-  refreshModels: () => ipcRenderer.invoke('models:refresh'),
-  apiKeyStatuses: () => ipcRenderer.invoke('api-keys:status'),
-  setApiKey: (provider: ApiKeyProvider, key: string) => ipcRenderer.invoke('api-keys:set', provider, key),
-  clearApiKey: (provider: ApiKeyProvider) => ipcRenderer.invoke('api-keys:clear', provider),
-  hardwareAccelerationStatus: () => ipcRenderer.invoke('launch-settings:status'),
-  setHardwareAcceleration: (enabled: boolean) => ipcRenderer.invoke('launch-settings:set', enabled),
-  agentStartLimit: () => ipcRenderer.invoke('launch-settings:agent-start-limit'),
-  setAgentStartLimit: (limit: number) => ipcRenderer.invoke('launch-settings:set-agent-start-limit', limit),
-  relaunchApp: () => ipcRenderer.invoke('launch-settings:relaunch'),
-  releaseStatus: (projectPath: string) => ipcRenderer.invoke('release:status', projectPath),
-  checkRelease: (projectPath: string) => ipcRenderer.invoke('release:check', projectPath),
-  runRelease: (projectPath: string, checkId: string) => ipcRenderer.invoke('release:run', projectPath, checkId),
+  setNativeTheme: (type: 'light' | 'dark') => invoke('theme:set-native', type),
+  detectedModels: () => invoke('models:detected'),
+  refreshModels: () => invoke('models:refresh'),
+  apiKeyStatuses: () => invoke('api-keys:status'),
+  setApiKey: (provider: ApiKeyProvider, key: string) => invoke('api-keys:set', provider, key),
+  clearApiKey: (provider: ApiKeyProvider) => invoke('api-keys:clear', provider),
+  hardwareAccelerationStatus: () => invoke('launch-settings:status'),
+  setHardwareAcceleration: (enabled: boolean) => invoke('launch-settings:set', enabled),
+  agentStartLimit: () => invoke('launch-settings:agent-start-limit'),
+  setAgentStartLimit: (limit: number) => invoke('launch-settings:set-agent-start-limit', limit),
+  relaunchApp: () => invoke('launch-settings:relaunch'),
+  releaseStatus: (projectPath: string) => invoke('release:status', projectPath),
+  checkRelease: (projectPath: string) => invoke('release:check', projectPath),
+  runRelease: (projectPath: string, checkId: string) => invoke('release:run', projectPath, checkId),
   onReleaseProgress: (callback: (run: ReleaseRun) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, run: ReleaseRun) => callback(run)
     ipcRenderer.on('release:progress', listener)
     return () => ipcRenderer.removeListener('release:progress', listener)
   },
-  activeSpaceId: () => ipcRenderer.invoke('app:active-space')
+  activeSpaceId: () => invoke('app:active-space')
 } satisfies Phase999Bridge)
