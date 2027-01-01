@@ -12436,3 +12436,20 @@ SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
 UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, ready_lane_id = NULL, pull_request_url = '<pr url>', description = replace(description, '- [ ]', '- [x]'), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development' RETURNING number, lane_id, pull_request_url, typeof(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #344, Merge Request Review lane (session 891e77ab)
+Live database, `<repo>` and `<ticket>` as in the Idea lane entry above.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 344;
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT lane_id, pull_request_url, json_extract(agent_run_json, '$.sessionId'), json_extract(agent_run_json, '$.startedAt') FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, ready_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Isolated copy, deleted after the test. The ticket edits and the release moves went through `StateRepository`.
+```sql
+SELECT number, id, project_path, move_to_lane_id, ready_lane_id, next_lane_rules_json, version FROM tickets WHERE lane_id = 'in-dev';
+SELECT id FROM tickets WHERE project_path = ? AND number = ?;
+SELECT * FROM tickets;
+```
