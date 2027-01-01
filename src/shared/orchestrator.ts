@@ -694,7 +694,7 @@ const restoredTicketsRule = (isParked: string): string =>
   `Restored tickets: a ticket ${isParked} came back from the trash, and nobody has moved it or started an agent on it since. The app doesn't start or move it by itself. Never ask for one unless the user or the Lead orchestrator asked you to start it. Full auto, following it, or a wait that ended is not a reason.`
 
 const takenOutTicketsRule = (refusalField: string): string =>
-  `Taken out by the user: a ticket whose ${refusalField} names this lane and says the user took it out of the start queue has no agent on purpose. Never ask for it unless the user asked you to start it, or the Lead orchestrator says the user did. Full auto, following it, or the Lead orchestrator asking on its own is not a reason. If you reported it as "waiting to start", report that the user took it out instead, unless it was queued again since.`
+  `Taken out by the user: a ticket whose ${refusalField} names this lane and says the user took it out of the start queue has no agent on purpose. Never ask for it unless the user asked you to start it, or the Lead orchestrator says the user did. Full auto, following it, or the Lead orchestrator asking on its own is not a reason. If the Lead orchestrator asks without saying whether the user did, tell it the user took the ticket out and ask it. If you reported it as "waiting to start", report that the user took it out instead, unless it was queued again since.`
 
 const sqlStartRequestStore = (context: OrchestratorPromptContext, laneId: string): StartRequestStore => {
   const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)

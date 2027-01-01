@@ -46,6 +46,7 @@ Nothing new shows in the app. No screen shows refusals.
 | Queued again by the user and still waiting | The refusal stays until the run starts. The orchestrator doesn't ask for a waiting ticket either way |
 | The user asks the orchestrator for the ticket | It may ask the app. The request clears the refusal |
 | The Lead orchestrator asks, passing on the user's request | Same |
+| The Lead orchestrator asks without saying whether the user did | The lane orchestrator asks it first |
 | The Lead orchestrator asks on its own | The lane orchestrator doesn't ask the app, and says why |
 | Remote or headless orchestrator, script lane, Release lane | No change: these get no start request rules |
 | Orchestrator opened before the update | Keeps its old prompt until it is opened again |
@@ -58,6 +59,8 @@ Nothing new shows in the app. No screen shows refusals.
 - **Don't clear the refusal when the ticket joins the queue again.** It would add a write for no gain: a waiting ticket isn't asked for anyway
 - **The 15-minute text in the queue section stays.** It is also sent to orchestrators without the start request section, which can't see refusals. The new rule says what a saved refusal means for a ticket reported as waiting, so the two agree
 - **The Lead orchestrator counts only when it passes on the user's request**, or an agent could still undo what the user did
+- **A Lead that doesn't say who asked is asked back** (code review): the Lead prompt doesn't tell it to name the user, so a request from the user could be turned down
+- **A start queued again and then lost keeps the old refusal** (code review): for example, its window closes before its turn. The orchestrator then reports the ticket instead of asking for it, so the user can still start it. Accepted: clearing it on every join needs a new write path
 
 ## Execution plan
 
@@ -71,7 +74,7 @@ A script start is one whose `entry` has a `scriptTabTitle` or a `scriptRunId`. G
 ### 2. Tell the orchestrator: `src/shared/orchestrator.ts`
 Add one rule to `startRequestSection`, right after `store.restoredRule`, built like `restoredTicketsRule`: one function that takes the field name, `start_refusal_json` for SQL and `startRefusal` for the CLI. Text:
 
-> Taken out by the user: a ticket whose `<field>` names this lane and says the user took it out of the start queue has no agent on purpose. Never ask for it unless the user asked you to start it, or the Lead orchestrator says the user did. Full auto, following it, or the Lead orchestrator asking on its own is not a reason. If you reported it as "waiting to start", report that the user took it out instead, unless it was queued again since.
+> Taken out by the user: a ticket whose `<field>` names this lane and says the user took it out of the start queue has no agent on purpose. Never ask for it unless the user asked you to start it, or the Lead orchestrator says the user did. Full auto, following it, or the Lead orchestrator asking on its own is not a reason. If the Lead orchestrator asks without saying whether the user did, tell it the user took the ticket out and ask it. If you reported it as "waiting to start", report that the user took it out instead, unless it was queued again since.
 
 ### 3. Docs: `feature-map.md`, "Start requests"
 - "Refused with a saved reason": taking a ticket out of the queue saves a refusal for every queued agent start. The other drop reasons save one only for requested starts. Script runs save none

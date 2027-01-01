@@ -13309,3 +13309,24 @@ UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, updated_at = '<now
 SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #458 · Merge Request Review (session 961d7b6c)
+Live database. `<repo>` = the main checkout path, `<ticket>` = `333104c1-741a-439c-8ecc-3849b37b364f`.
+```sql
+SELECT lane_id, agent_run_json, updated_at FROM tickets WHERE project_path = '<repo>' AND number = 458; -- again before the merge
+SELECT lane_id, move_to_lane_id, pull_request_url, pull_request_state FROM tickets WHERE id = '<ticket>';
+SELECT position, id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url = '<pr-url>', updated_at = '<now>' WHERE id = '<ticket>' AND pull_request_url IS NULL; SELECT changes(); -- only if the link is missing
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr'; SELECT changes(); -- after the merge
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+Test app started with `bun run test-app --ticket 458 --no-agents --seed <file>`, on its own copy, deleted after. On the copy:
+```sql
+UPDATE tickets SET lane_id = 'dev', updated_at = '<now>' WHERE project_path LIKE '%/projects/test-board' AND number IN (7,8); SELECT changes();
+SELECT number, lane_id, full_auto, start_refusal_json, agent_run_json FROM tickets WHERE project_path LIKE '%/projects/test-board' AND number > 6;
+SELECT number, agent_run_json FROM tickets WHERE project_path LIKE '%/projects/test-board' AND number IN (7,8);
+SELECT number, start_refusal_json, agent_run_json IS NOT NULL FROM tickets WHERE project_path LIKE '%/projects/test-board' AND number >= 6;
+SELECT number, start_refusal_json, agent_run_json ->> '$.status' FROM tickets WHERE project_path LIKE '%/projects/test-board' AND number >= 6;
+```

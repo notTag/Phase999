@@ -951,10 +951,12 @@ const savedPromptIn = (prompt: string) => withoutAppSections(prompt).replace(/^P
       it('never asks for a ticket the user took out of the start queue unless the user asks (#458)', () => {
         const takenOutRule = (field: string) =>
           `a ticket whose ${field} names this lane and says the user took it out of the start queue has no agent on purpose. Never ask for it unless the user asked you to start it, or the Lead orchestrator says the user did.`
+        const askLeadRule = 'If the Lead orchestrator asks without saying whether the user did, tell it the user took the ticket out and ask it.'
         const cliContext = { cliPath: '/bin/pt', projectPath: '/code/app' }
         expect(takenOutOfQueueReason(12)).toBe('The user took #12 out of the start queue.')
         expect(promptFor(review)).toContain(takenOutRule('start_refusal_json'))
         expect(promptFor(review, cliContext)).toContain(takenOutRule('startRefusal'))
+        for (const prompt of [promptFor(review), promptFor(review, cliContext)]) expect(prompt).toContain(askLeadRule)
         expect(promptFor(review, { ticketsRunScripts: true })).not.toContain('Taken out by the user')
       })
 
