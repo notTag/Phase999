@@ -12338,3 +12338,22 @@ UPDATE tickets SET description = CAST(readfile('<description file>') AS TEXT), m
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, lane_id, branch_name, worktree_path;
 ```
+
+## 2026-12-31 — ticket #358, Design lane (session 8d30e76c)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = 63d74097-52ae-4d0f-b596-88515f34b823, `<design>` = 85cbe823-60ff-4ab2-9268-6e025800da00. No app queries changed.
+```sql
+SELECT id,name,next_lane_id,next_lane_rules_json,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT lane_id,move_to_lane_id,hold_lane_id,waits_for_json,images_json,updated_at,length(description) FROM tickets WHERE id='<ticket>';
+SELECT number,images_json FROM tickets WHERE images_json LIKE '%Design 1%' ORDER BY updated_at DESC LIMIT 2;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='<ticket>';
+PRAGMA busy_timeout=5000;
+-- changed no row: images_json was NULL, so NOT LIKE was never true
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), description=CAST(readfile('<scratchpad>/new.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' AND length(description)=15349 AND images_json NOT LIKE '%Design 1%' RETURNING number, lane_id, images_json, typeof(description), length(description);
+SELECT lane_id, images_json IS NULL, length(description), updated_at FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET images_json=json_insert(coalesce(nullif(images_json,''),'[]'),'$[#]','<attachments>/<ticket>/<uuid>/Design 1.png'), description=CAST(readfile('<scratchpad>/new.md') AS TEXT), updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' AND length(description)=15349 AND images_json IS NULL RETURNING number, lane_id, images_json, typeof(description), length(description);
+PRAGMA integrity_check;
+-- last step of the lane
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='<design>' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

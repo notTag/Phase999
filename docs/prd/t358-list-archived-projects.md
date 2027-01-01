@@ -131,9 +131,46 @@ Name each new test with `#358`.
 - Trashed tickets stay in the trash: the user deleted them one by one, separately from the project
 - The list goes in the Dirs panel, because that is where projects get archived
 - A hidden project comes back hidden, since a restore changes nothing else
+- Restore sits at the left of its row: at the right, an error message would cover it until dismissed
+- The list scrolls above 340px: one deleted directory can archive dozens of projects, which would push the Dashboard off screen
+- The restored message mentions the filters: the Dashboard opens on Active, so a restored project often doesn't show
 
 ## Design
-Needed: it adds a list, a button and messages to the Dirs panel.
+Mock: `Design/t358-list-archived-projects.html`, 10 frames on the app's real CSS. Attached to the ticket as "Design 1". Its "NEW CSS" block goes in `base.css`, after the `.path-remove` rules. Stitch screen: `t358-archived-projects-dirs-panel` (`e024bc2313844a59b5309ed252629d39`), layout only. Where this section differs from the rest of the PRD, this section wins.
+
+### The list
+- Under a divider in the Dirs panel: "Archived projects", then "From scan directories you deleted. Their tickets and notes are kept." That line also separates it from the Archived status
+- **Row:** Restore at the left, then the name in bold with the ticket count, and the full path below in monospace. Long paths wrap
+- Restore is at the left, like × on the scan directories. At the right, the messages (top right, errors stay until ×) would cover it
+- Restore is an outlined secondary button, 28px high and at least 96px wide, so "Restoring…" doesn't move the row
+- Above 340px the list scrolls, cutting a row in half so it shows there is more. Deleting one directory can archive dozens of projects
+
+### While it runs
+- Every Restore is disabled, with the tooltip "Scanning…". The pressed one reads "Restoring…": keep its path in a ref in the view
+- Progress and Cancel are in the title strip, as for a scan
+
+### Messages
+These replace the PRD's texts:
+
+| Case | Text |
+|---|---|
+| Restored | "Restored web. If you don't see it, clear the filters." |
+| Restored, and it is hidden | "Restored web. It's still hidden: use the Hidden filter to see it." |
+| Folder missing, unreadable or not a folder | "Couldn't restore web. It stays archived with its tickets, because its folder can't be read: <the scanner's message for that path>" |
+| No project file | "Couldn't restore web. /code/web has no .git, package.json or other project file, so the next scan would remove it. Add one, then restore it again." |
+| Cancelled | "Restore cancelled. web is still archived." |
+
+The first one mentions filters because the Dashboard opens filtered to Active, so most restored projects don't show at once.
+
+### Focus after a restore
+A disabled button loses focus, so put it back, but only if nothing else has taken it (`document.activeElement` is the body):
+- Restored: the next row, or the one above if it was last. The row itself (`tabindex="-1"`), not its button, so a second Enter does nothing
+- Nothing left: the Dirs button, or the "⋯" menu when the title strip is collapsed, as `focusOpenTab` does
+- Failed or cancelled: the same project's Restore
+
+No motion added. The delete confirm for a scan directory stays as it is.
+
+Checked as a static mock in headless Chrome: Solarized Light at 1280px and 960px, Solarized Dark and a high-contrast palette at 960px. Not checked: the running app, real focus, screen readers, other themes, measured contrast.
 
 ## Open questions
 None
