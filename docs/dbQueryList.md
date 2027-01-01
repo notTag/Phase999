@@ -13304,3 +13304,17 @@ SELECT move_rules, next_lane_rules_json, move_to_lane_id FROM tickets WHERE id =
 UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## #472 Product Requirements Document (2027-01-01)
+```sql
+SELECT w.project_path, w.name, w.locked, w.store_entry_id, (e.updated_at > w.synced_at OR w.synced_at IS NULL) AS behind, w.id = p.active_workflow_id AS active FROM workflows w JOIN workflow_store e ON e.id = w.store_entry_id JOIN projects p ON p.path = w.project_path;
+SELECT lane_id, full_auto, length(description), updated_at, next_lane_rules_json, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+SELECT description FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT id, state, question FROM questions WHERE ticket_id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t472-new.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' AND description = <the text read before> RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET move_to_lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd';
+UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, lane_id;
+```
