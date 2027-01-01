@@ -44,6 +44,7 @@ export const api = {
   startBackgroundAgent: vi.fn(),
   stopBackgroundAgent: vi.fn(),
   killTicketAgentRun: vi.fn(),
+  stopHeadlessAgentRun: vi.fn(),
   agentSessionsAlive: vi.fn(async (sessionIds: string[]): Promise<TabLiveness[]> => sessionIds.map(() => 'unknown')),
   runningBackgroundAgents: vi.fn(async (): Promise<string[]> => []),
   prepareTicketWorktrees: vi.fn(),
