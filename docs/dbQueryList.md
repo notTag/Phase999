@@ -13298,3 +13298,14 @@ UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '
 SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #458 · In Development (session d16ce7d1)
+Live database. `<repo>` = the main checkout path, `<ticket>` = `333104c1-741a-439c-8ecc-3849b37b364f`. The test app ran on its own copy, made by `bun run test-app`, and that copy is deleted.
+```sql
+SELECT lane_id, move_to_lane_id, full_auto, pull_request_url, length(description) FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
