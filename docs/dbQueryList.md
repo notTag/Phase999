@@ -13192,3 +13192,25 @@ UPDATE tickets SET lane_id = '<ticket-points>', move_to_lane_id = NULL, updated_
 SELECT lane_id, move_to_lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #368 · Ticket Points (session 300df3ff)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `50eb14ba-b6e0-456c-a26d-cd71a7c4e299`, `<ticket-points>` = `8e949f73-f138-4fe9-a3a2-586eec8bc9e0`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT * FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT position, id, name, next_lane_id, next_lane_rules_json FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT agent_prompt FROM swim_lanes WHERE project_path = '<repo>' AND id = '<ticket-points>';
+SELECT number, lane_id, story_points, substr(description, max(1, instr(lower(description), 'token') - 250), 500) FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL AND description LIKE '%estimate%token%' ORDER BY updated_at DESC LIMIT 4;
+SELECT number, lane_id, waits_for_json, hold_lane_id FROM tickets WHERE waits_for_json IS NOT NULL ORDER BY updated_at DESC LIMIT 6;
+SELECT description FROM tickets WHERE project_path = '<repo>' AND number = 463;
+SELECT number, lane_id, title, story_points FROM tickets WHERE project_path = '<repo>' AND (description LIKE '%#368%' OR title LIKE '%saved prompt%' OR (story_points >= 3 AND description LIKE '%## Estimate%'));
+SELECT t.number, t.story_points, t.title, v.lane_id, round((julianday(v.left_at) - julianday(v.entered_at)) * 1440) AS minutes FROM tickets t JOIN ticket_lane_visits v ON v.ticket_id = t.id WHERE t.project_path = '<repo>' AND t.number IN (350, 392, 438, 441, 449, 450) AND v.lane_id IN ('in-development', 'in-pr') AND v.left_at IS NOT NULL ORDER BY 1, v.entered_at;
+SELECT number, substr(description, instr(description, '## Estimate'), 1100) FROM tickets WHERE project_path = '<repo>' AND number IN (438, 441, 449, 450) AND instr(description, '## Estimate') > 0;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t368.md') AS TEXT), story_points = 2, updated_at = '<now>' WHERE id = '<ticket>';
+SELECT changes(), typeof(description), length(description), story_points, lane_id FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET lane_id = 'prd', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '<ticket-points>'; SELECT changes();
+SELECT lane_id, story_points FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
