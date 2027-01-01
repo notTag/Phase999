@@ -12304,3 +12304,28 @@ SELECT key, substr(value,1,80) FROM user_settings;
 UPDATE tickets SET description = CAST(readfile('<description file>') AS TEXT), lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id, typeof(description), length(description), branch_name, worktree_path;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #343, Ticket Points lane (session df8a46f0)
+Live database, `<repo>` and `<ticket>` as in the Idea lane entry above. `bun run pt` refused the live database (schema 15, this checkout expects 16), so the writes are plain SQL. The move runs after this entry was committed.
+```sql
+SELECT id,name,position FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT id,lane_id,number,title FROM tickets WHERE project_path='<repo>' AND number=343;
+SELECT number,story_points,lane_id,title,substr(description,max(1,instr(lower(description),'token')-250),500) FROM tickets WHERE project_path='<repo>' AND story_points IS NOT NULL AND lower(description) LIKE '%token%' ORDER BY number DESC LIMIT 5;
+SELECT name FROM pragma_table_info('swim_lanes');
+SELECT move_to_lane_id,move_on_complete,move_rules,next_lane_rules_json,story_points FROM tickets WHERE id='<ticket>';
+SELECT next_lane_id,next_lane_rules_json,length(agent_prompt),agent_file_path FROM swim_lanes WHERE project_path='<repo>' AND name='Ticket Points';
+SELECT '=='||number,story_points,title,substr(description,instr(description,'## Estimate'),1100) FROM tickets WHERE project_path='<repo>' AND number IN (463,350,357,449);
+SELECT '--'||number,story_points,lane_id,title,instr(description,'## Estimate') FROM tickets WHERE project_path='<repo>' AND (number BETWEEN 335 AND 344 OR title LIKE '%bun run pt%' OR title LIKE '%test-app%');
+SELECT updated_at,length(description) FROM tickets WHERE id='<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+-- on the backup
+SELECT project_path, count(*) FROM workflows WHERE locked=1 GROUP BY 1;
+SELECT name FROM pragma_table_info('workflows');
+PRAGMA integrity_check;
+-- live database
+UPDATE tickets SET description = rtrim(description, char(10)) || CAST(readfile('<scratchpad>/t343-estimate.md') AS TEXT), story_points = 2, updated_at = '<now>' WHERE id='<ticket>' AND instr(description,'## Estimate')=0 RETURNING number, lane_id, story_points, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id, story_points;
+PRAGMA integrity_check;
+```
