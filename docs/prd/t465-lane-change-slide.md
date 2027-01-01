@@ -22,7 +22,7 @@ Today the card vanishes from one lane and appears in another in the same instant
 - **To**: the real card's place, read again every frame, because lanes grow on hover and can scroll
 - **Width** goes from the old card's to the new card's, as lanes can differ
 - **The other cards** of the two lanes move up or down from where they were to where they are now
-- **Timing**: 300 ms, ease-in-out, the same for every distance and for the other cards, so everything lands together. Design may change the numbers
+- **Timing**: 300 ms, ease-in-out, the same for every distance and for the other cards, so everything lands together. Confirmed by Design
 - **Only on screen**: an end counts as on screen when the centre of the card is inside both its lane's visible part and the board's
 
 ## Cases
@@ -39,9 +39,10 @@ Today the card vanishes from one lane and appears in another in the same instant
 | Save fails and the ticket goes back | Slides back |
 | Second move during a slide | The copy turns from where it is now to the newest lane. Never two copies of one ticket |
 | Old place on screen, new one not | No slide. The card is gone, the others close the gap |
-| New place on screen, old one not | The card fades in at its new place, 150 ms |
+| New place on screen, old one not | The card fades in at its new place over the last 150 ms of the 300, once the others have mostly cleared it |
 | Neither on screen | Nothing |
 | Lane of more than 50 tickets, card not drawn | Counts as not on screen |
+| New place partly cut off by the lane's or board's edge | The copy is clipped bit by bit on the way, so it lands cut exactly like the real card |
 | Real card scrolled away, filtered out, deleted or its lane hidden during the slide | The copy is removed at once |
 | Board, view or workflow switched during a slide | All copies are removed |
 | First load, board or workflow switch, filter, search, showing a hidden lane | No slide: no ticket changed lane |
@@ -57,6 +58,8 @@ Today the card vanishes from one lane and appears in another in the same instant
 | Page find, screen readers, tab order | The copy is `inert` and `aria-hidden`. It has no `data-ticket-id`, or `focusTicketCard` could pick it |
 
 ## Decisions
+- **Design: the late fade-in.** At the start of the slide the other cards still cover the spot, and the two overlapped in the demo
+- **Design: no Stitch screen.** The lane prompt has no project id filled in, and Stitch makes stills, which can't show a motion
 - **A copy above the lanes, not the View Transitions API.** That API runs one transition at a time and a new one cuts the old one short, works from snapshots while the landing place can still move, and needs extra work to let clicks through. Agents move tickets at any moment. From its documented behaviour, not tested here
 - **No new dependency.** #207 is still undecided. The timing sits in two constants, so a shared one can replace it later
 - **Same length for every distance**, so cards moved together land together
@@ -65,10 +68,23 @@ Today the card vanishes from one lane and appears in another in the same instant
 - **Focus is restored with `preventScroll`**, so an agent's move never scrolls the user's lane
 
 ## Design
-Needed: it adds motion the user sees. For the Design lane:
-- A working demo of the slide on the app's real CSS, not a still. The user turned down the look of #207's animations
-- Settle length and easing, the copy's shadow, and whether several dropped cards spread from a pile
-- The copy should be solid when card transparency is turned down, as the drag image already is
+Working demo: `Design/t465-lane-change-slide.html`. Open it from the repo in a browser. It runs the technique below on the app's real CSS, with slow motion, Reduce Motion, dark, see-through cards and dragging. Filmstrip: "Design 1" on the ticket.
+
+- **Length and easing**: 300 ms (`motion.duration.navigation`), `ease-in-out` (`motion.easing.movement`), straight line, no scaling, no stagger
+- **The lift**: `.ticket-slide::after`, behind the card's own fill, holds a solid `--color-surface` back and the dragged lane's shadow, `0 8px 24px rgb(0 0 0 / 0.25)`. Its opacity goes 0 → 1 at 30%, holds to 60%, then → 0. Shadow and solid back both fade, so a see-through card doesn't pop on landing. Only opacity animates, not the shadow
+- **Border**: unchanged. The accent border stays for hover and focus
+- **Several dropped cards** spread from a pile at the release point, the dragged card on top. Append its copy last
+- **Landing under the pointer**: after a drop the pointer is over the real card, whose hover border and growth would pop in. `data-sliding` on the real card keeps it at rest; its normal hover eases in after landing. An attribute, as Vue rewrites `class`
+- **Layer**: `z-index: 4`
+- **CSS**: the three rules under "NEW CSS" in the demo go into `board.css` as they are
+
+How the demo does it, worth copying:
+- The copy's clock is an empty animation, `copy.animate([], { duration, easing })`. Each frame reads `effect.getComputedTiming().progress`, already eased. No easing maths, and in step with the other cards
+- Cards already sliding also get the make-room motion. The copy follows its real card, so a card inserted above it mid-slide doesn't make it jump
+- A second move takes over the copy's place and the lift's current opacity
+- The copy has `transition: none`, as `.ticket` has 180 ms transitions
+
+Checked in headless Chrome, not in the app: every button in the demo except "Across the board", a three-card drop, a card inserted above mid-slide, Reduce Motion with focus kept, dark with see-through cards. Left for the running app: high-contrast themes, the modal and menu paths, lanes over 50 tickets, stacked lanes, hardware acceleration off.
 
 ## Execution plan
 1. **New composable** `src/components/board/useLaneChangeSlide.ts`, called from `BoardLanes.vue` with the board element, the project path, the board's tickets and the dragged ticket's id
@@ -78,7 +94,7 @@ Needed: it adds motion the user sees. For the Design lane:
 5. **Hide the real card** with a Web Animations opacity effect, cancelled on landing. Not a class: Vue rewrites `class`, and `.ticket` has a 180 ms opacity transition that would make the landing flicker. Not `visibility`: it drops focus
 6. **The other cards**: `element.animate` on `translate` from the vertical difference to 0. Cancel what runs on them before measuring the new place, after recording the visible one
 7. **Drops**, `useTicketDrag.ts`: keep the grab offset in `startTicketDrag`. In `dropOnLane`, hand over the release place for the carried ids before `dropTickets`, and clear it when that settles: the board may update later than the drop. Finish all motion in `startTicketDrag`
-8. **Styles**, `src/styles/board.css`: the copy, with a `z-index` above 3 (lane drop line) and below 100
+8. **Styles**, `src/styles/board.css`: the copy, from the demo's "NEW CSS" block
 9. **Docs**: `feature-map.md`, in the board section beside "Lane order"
 
 ## Tests
@@ -90,7 +106,7 @@ Names include #465. happy-dom has no layout, so tests supply the rects.
 The ticket's acceptance criteria and every row under Cases hold, and typecheck and tests pass.
 
 ## Not checked in this lane
-Nothing was prototyped. The plan comes from reading the code. Steps 2 and 5 carry the most risk: build them first.
+The PRD lane prototyped nothing. The Design demo has since tried steps 4 to 6 outside the app. Step 2, spotting the moves in Vue, carries the most risk: build it first.
 
 ## Out of scope
 As in the ticket: #207's animations, lane reordering, new and deleted tickets, Graph view, Launch queue, a setting to turn it off.
