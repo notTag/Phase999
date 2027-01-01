@@ -13169,3 +13169,20 @@ CREATE TRIGGER t350_t BEFORE UPDATE ON tickets BEGIN SELECT RAISE(ABORT, 't350 r
 DROP TRIGGER t350_t;
 SELECT lane_id FROM tickets WHERE id = 't350-a';
 ```
+
+## Ticket #374, Idea lane, 2027-01-01
+
+Project Tracker DB:
+```sql
+.schema tickets
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<path>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<path>' AND number IN (357, 358);
+SELECT number, lane_id, story_points, description FROM tickets WHERE project_path = '<path>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' ORDER BY updated_at DESC LIMIT 2;
+SELECT number, lane_id, labels_json, substr(description, 1, 2600) FROM tickets WHERE project_path = '<path>' AND description LIKE '%## Acceptance%' AND number BETWEEN 340 AND 480 ORDER BY number DESC LIMIT 2;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
