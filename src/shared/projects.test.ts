@@ -5,6 +5,7 @@ import {
   createSeedState,
   mergeScannedProjects,
   removeScanDirectory,
+  restoreProject,
   type ProjectRecord,
   type Phase999State
 } from './projects'
@@ -68,6 +69,34 @@ describe('scan directory removal', () => {
     const merged = mergeScannedProjects(archived, [projectAt('/code/b/app')], [])
     expect(merged.snapshot.projects.map((project) => project.path)).toEqual(['/code/b/app', '/code/a/app'])
     expect(merged.snapshot.projects[1].archived).toBe(true)
+  })
+
+  const archivedPaths = (state: Phase999State) =>
+    state.snapshot.projects.filter((project) => project.archived).map((project) => project.path)
+
+  it('#358 restores one project of a deleted directory and survives the next scan', () => {
+    const archived = removeScanDirectory(stateWith(['/code/a'], ['/code/a/app', '/code/a/web']), '/code/a')
+    const restored = restoreProject(archived, '/code/a/web')
+    expect(restored.scanDirectories).toEqual(['/code/a/web'])
+    expect(archivedPaths(restored)).toEqual(['/code/a/app'])
+
+    const rescanned = mergeScannedProjects(restored, [projectAt('/code/a/web')], [])
+    expect(rescanned.snapshot.projects.map((project) => project.path)).toEqual(['/code/a/web', '/code/a/app'])
+    expect(rescanned.snapshot.projects[0].notes).toBe('notes for /code/a/web')
+    expect(archivedPaths(rescanned)).toEqual(['/code/a/app'])
+  })
+
+  it('#358 leaves a project nested inside the restored one archived', () => {
+    const archived = removeScanDirectory(stateWith(['/code'], ['/code/a', '/code/a/b']), '/code')
+    const restored = restoreProject(archived, '/code/a')
+    expect(archivedPaths(restored)).toEqual(['/code/a/b'])
+    expect(archivedPaths(mergeScannedProjects(restored, [projectAt('/code/a')], []))).toEqual(['/code/a/b'])
+  })
+
+  it('#358 does not list a scan directory twice', () => {
+    const state = stateWith(['/code/a'], ['/code/a'])
+    state.snapshot.projects[0].archived = true
+    expect(restoreProject(state, '/code/a').scanDirectories).toEqual(['/code/a'])
   })
 
   const unknownAt = (path: string): ProjectRecord => ({ ...projectAt(path), status: 'unknown' })

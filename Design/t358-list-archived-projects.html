@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<!-- #358: archived projects in the Dashboard's Dirs panel, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#358 List archived projects and restore them</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS: base.css, after the .path-remove rules */
+  .archived-projects { margin-top: 16px; border-top: 1px solid var(--color-border); padding-top: 16px; }
+  .scan-paths .archived-projects h2 { margin-bottom: 2px; }
+  .archived-projects p { margin: 0 0 10px; font-size: 0.875rem; }
+  /* The padding keeps focus rings from being clipped by the scroll box */
+  .archived-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-height: 340px; overflow-y: auto; margin: 0 -3px; padding: 3px; list-style: none; }
+  .archived-row { display: flex; align-items: center; gap: 12px; border-radius: 6px; }
+  .archived-row-text { min-width: 0; overflow-wrap: anywhere; }
+  .archived-row-text code { display: block; }
+  .archived-row-name { font-size: 0.875rem; font-weight: 700; }
+  .archived-row-count { margin-left: 8px; font-size: 0.75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .archived-row button { flex: none; min-width: 96px; min-height: 28px; border: 1px solid var(--color-border); padding: 0 10px; font-size: 0.875rem; }
+  .archived-row:focus-visible, .archived-row button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1328px; padding: 24px; }
+  .frame { margin-bottom: 32px; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  /* Stands in for the window: transform makes the fixed toasts anchor to it */
+  .window { position: relative; transform: translateZ(0); overflow: hidden; border: 1px dashed var(--color-text-muted); background: var(--color-surface); color: var(--color-text); }
+  .window .titlebar { position: static; }
+  .window .app-shell { width: auto; margin: 0 20px; padding: 32px 0 14px; }
+  .messages { display: grid; grid-template-columns: repeat(3, 360px); gap: 12px; align-items: start; }
+  .forced-focus { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark;
+  }
+  .contrast {
+    --color-surface: #000; --color-surface-raised: #0a0a0a; --color-surface-overlay: #111; --color-text: #fff; --color-text-muted: #ccc;
+    --color-accent: #ffd700; --color-accent-cyan: #6fc3df; --color-border: #6fc3df; --color-destructive: #ff6b6b; --color-header-bg: #0a0a0a; --color-hover: #333; color-scheme: dark;
+  }
+</style>
+</head>
+<body>
+<script>
+  const PROJECTS = [
+    { name: 'api', path: '/Users/you/Code/acme/services/api', tickets: 0 },
+    { name: 'data-pipeline', path: '/Users/you/Code/acme/data-pipeline', tickets: 1 },
+    { name: 'web', path: '/Users/you/Code/acme/web', tickets: 12 },
+    { name: 'web', path: '/Users/you/Library/CloudStorage/SharedDrive-Acme/Engineering/2024 archive/customer projects/northern region/migrated from the old file server/web', tickets: 208 }
+  ]
+  const MANY = Array.from({ length: 24 }, (_, index) => ({ name: `project-${String(index + 1).padStart(2, '0')}`, path: `/Users/you/Code/old/project-${String(index + 1).padStart(2, '0')}`, tickets: index * 3 }))
+
+  const ticketCount = (count) => `${count} ${count === 1 ? 'ticket' : 'tickets'}`
+  const row = ({ name, path, tickets }, { scanning, isRestoring, isFocused }) => `<li class="archived-row${isFocused ? ' forced-focus' : ''}" tabindex="-1">
+    <button class="secondary" aria-label="Restore ${name}"${scanning ? ' disabled' : ''}>${isRestoring ? 'Restoring…' : 'Restore'}</button>
+    <span class="archived-row-text"><span class="archived-row-name">${name}</span><span class="archived-row-count">${ticketCount(tickets)}</span><code>${path}</code></span></li>`
+  const archived = ({ projects, scanning, restoring, focused }) => projects.length ? `<section class="archived-projects" aria-labelledby="archived-projects-heading"><h2>Archived projects</h2>
+    <p>From scan directories you deleted. Their tickets and notes are kept.</p>
+    <ul class="archived-list">${projects.map((project, index) => row(project, { scanning, isRestoring: restoring === index, isFocused: focused === index })).join('')}</ul></section>` : ''
+
+  const panel = ({ directories = ['/Users/you/Code/personal', '/Users/you/Work'], webBuild, projects = PROJECTS, ...state }) => `<section class="scan-paths"><h2>Scan directories</h2>
+    ${directories.length ? `<div class="path-list">${directories.map((directory) => `<span class="path-row"><button class="path-remove">×</button><code>${directory}</code></span>`).join('')}</div>` : '<p>No scan directories selected.</p>'}
+    ${webBuild ? '<form class="path-add"><input placeholder="/Users/you/Code"><button type="button" class="secondary" disabled>Add path</button></form>' : ''}
+    ${archived({ projects, ...state })}</section>`
+
+  const toast = (kind, text) => `<div class="message ${kind}"><span class="message-text">${text}</span><button class="icon-button message-dismiss">×</button></div>`
+  const titlebar = (scanning) => `<header class="titlebar"><span class="titlebar-title">Phase999</span><div class="titlebar-actions">
+    <button class="secondary"${scanning ? ' disabled' : ''}>+ New project</button><button class="secondary"${scanning ? ' disabled' : ''}>Add</button><button class="secondary">Dirs</button>
+    ${scanning ? '<span class="scan-progress"><span>Scanned 0 folders</span></span><button class="secondary">Cancel</button>' : ''}
+    <button${scanning ? ' disabled' : ''}>${scanning ? 'Scanning...' : 'Scan'}</button><button class="secondary">⚙ Settings</button></div></header>`
+  const appWindow = ({ width = 1280, theme = '', message = '', ...state }) => `<div class="window ${theme}" style="width:${width}px"${theme ? ' data-theme-type="dark"' : ''}>${titlebar(state.scanning)}
+    <main class="app-shell">${panel(state)}</main>${message ? `<section class="message-row">${message}</section>` : ''}</div>`
+
+  const NO_PROJECT_FILE = 'Couldn\'t restore data-pipeline. /Users/you/Code/acme/data-pipeline has no .git, package.json or other project file, so the next scan would remove it. Add one, then restore it again.'
+  const MESSAGES = [
+    toast('notice', 'Restored web. If you don\'t see it, clear the filters.'),
+    toast('notice', 'Restored web. It\'s still hidden: use the Hidden filter to see it.'),
+    toast('notice', 'Restore cancelled. web is still archived.'),
+    toast('error', 'Couldn\'t restore web. It stays archived with its tickets, because its folder can\'t be read: ENOENT: no such file or directory, stat \'/Users/you/Code/acme/web\''),
+    toast('error', NO_PROJECT_FILE)
+  ]
+
+  const FRAMES = [
+    { name: '1 · The Dirs panel at 1280px. Restore is at the left, like × above it. Two projects share a name, a long path wraps', content: appWindow({}) },
+    { name: '2 · Restoring web: every Restore is off, the pressed one says so, Cancel is in the title strip', content: appWindow({ scanning: true, restoring: 2 }) },
+    { name: '3 · Restored: its folder is now a scan directory, and the next row takes focus, not its button', content: appWindow({ directories: ['/Users/you/Code/personal', '/Users/you/Work', '/Users/you/Code/acme/web'], projects: PROJECTS.filter((_, index) => index !== 2), focused: 2, message: MESSAGES[0] }) },
+    { name: '4 · Couldn\'t restore, at 960px: the message stays until ×, and never covers a Restore button', content: appWindow({ width: 960, message: MESSAGES[4] }) },
+    { name: '5 · Every message', content: `<div class="messages">${MESSAGES.join('')}</div>` },
+    { name: '6 · Last scan directory deleted, web build', content: appWindow({ width: 960, directories: [], webBuild: true, projects: PROJECTS.slice(0, 2) }) },
+    { name: '7 · Nothing archived: the panel as it is today', content: appWindow({ width: 960, projects: [] }) },
+    { name: '8 · Many archived projects: the list scrolls, so the Dashboard stays in reach', content: appWindow({ width: 960, projects: MANY }) },
+    { name: '9 · Solarized Dark', content: appWindow({ width: 960, theme: 'dark', message: MESSAGES[0] }) },
+    { name: '10 · High contrast, while scanning', content: appWindow({ width: 960, theme: 'contrast', scanning: true, restoring: 2 }) }
+  ]
+  document.body.insertAdjacentHTML('beforeend', FRAMES.map(({ name, content }) => `<div class="frame"><p class="frame-name">${name}</p>${content}</div>`).join(''))
+</script>
+</body>
+</html>
