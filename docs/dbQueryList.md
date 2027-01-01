@@ -13246,3 +13246,16 @@ SELECT lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
 Test app started with `bun run test-app --ticket 311 --no-agents`, which backs up the live database and reads the ticket's space. No other queries on the copy.
+
+## 2027-01-01 — Ticket #459 · Idea (session 64ff0629)
+Live database. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `78bb71e4-4a82-4ed0-a6eb-3a7cba84aa70`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND number IN (358,385,425,440) OR (project_path = '<repo>' AND (title LIKE '%held%' OR title LIKE '%holding%' OR title LIKE '%focus%'));
+SELECT lane_id, branch_name, pull_request_url, updated_at, description FROM tickets WHERE project_path = '<repo>' AND number = 467;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t459.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
