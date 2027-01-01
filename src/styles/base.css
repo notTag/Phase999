@@ -37,7 +37,7 @@
 }
 
 [data-theme-type='dark'] {
-  --color-row-hover: rgb(255 255 255 / 13%);
+  --color-row-hover: rgb(255 255 255 / 14%);
 }
 
 * {
