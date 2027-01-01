@@ -504,6 +504,8 @@
 - The In Development and Merge Request Review prompts typed out the next lane's name, so a rename left the old one behind. Fix: the prompt files point at the Next Lane named in the lane's prompt, and two proposals in `docs/prompt-proposals/` put `{{next_lane}}` there.
 - Cause behind it: a plain SQL move left the used Next Lane pick on the ticket, so the token could send a merged ticket back. On a copy of the live board, 35 of 40 picks and 56 unconditional rules named a lane the ticket had already left. Fix: a trigger in both ticket stores clears them on every lane change, and the upgrade to schema 17 clears the old ones once.
 - Tests: `electron/storage/nextLaneOnMove.test.ts`, `server/internal/postgres/schema_test.go`, `src/shared/agents.test.ts`
+- Review findings, fixed before release: Cancel in the ticket window lost the next lane after a lane change, and the trigger's `->>` would have made the database unreadable for `sqlite3` before 3.38.
+- Tests for them: `src/components/board/TicketModal.test.ts`, `electron/storage/schemaFixture.test.ts`
 
 ## #458 — An orchestrator could restart a ticket taken out of the start queue (2027-01-01)
 

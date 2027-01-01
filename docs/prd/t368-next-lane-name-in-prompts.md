@@ -137,6 +137,9 @@ Not needed: no screen, control or layout changes.
 - Postgres reads the rules inside an exception block, not with `IS JSON ARRAY`: that also covers valid JSON Postgres can't turn into text, such as `\u0000`.
 - The trigger tests are in their own file, `electron/storage/nextLaneOnMove.test.ts`, so they run on both stores.
 - The Idea lane's saved prompt needs no change: on 2027-01-01 it already uses the tokens.
+- Cancel in the ticket window puts the next lane back after a lane change: the window promises to undo its own edits (review).
+- The trigger uses `json_extract`, not `->>`: agents open the file with the Mac's own `sqlite3`, and versions before 3.38 refuse a schema that contains `->>` (review).
+- The one-time cleanup skips tickets in the trash: the trash (#449) has not been in a release, so no trashed ticket predates the trigger for a released user (review).
 
 ## Out of scope
 

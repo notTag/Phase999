@@ -392,8 +392,8 @@ const isClosingLane = (laneIdExpression: string) =>
   `EXISTS (SELECT 1 FROM swim_lanes WHERE project_path = NEW.project_path AND id = ${laneIdExpression} AND closes_ticket = 1)`
 
 export const unconditionalNextLane = (rulesJsonExpression: string) => {
-  const onlyRuleText = `${rulesJsonExpression} ->> '$[0].rule'`
-  const onlyRuleLane = `nullif(${rulesJsonExpression} ->> '$[0].laneId', '')`
+  const onlyRuleText = `json_extract(${rulesJsonExpression}, '$[0].rule')`
+  const onlyRuleLane = `nullif(json_extract(${rulesJsonExpression}, '$[0].laneId'), '')`
   return `CASE WHEN json_valid(${rulesJsonExpression}) THEN
     CASE WHEN json_array_length(${rulesJsonExpression}) = 1 THEN
       CASE WHEN trim(${onlyRuleText}, ${BLANK_CHARACTERS}) = '' THEN ${onlyRuleLane} END

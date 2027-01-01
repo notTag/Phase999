@@ -312,11 +312,11 @@ BEGIN
   UPDATE tickets SET next_lane_rules_json = NULL
   WHERE id = NEW.id AND CASE WHEN json_valid(NEW.next_lane_rules_json) THEN
     CASE WHEN json_array_length(NEW.next_lane_rules_json) = 1 THEN
-      CASE WHEN trim(NEW.next_lane_rules_json ->> '$[0].rule', ' ' || char(9) || char(10) || char(13)) = '' THEN nullif(NEW.next_lane_rules_json ->> '$[0].laneId', '') END
+      CASE WHEN trim(json_extract(NEW.next_lane_rules_json, '$[0].rule'), ' ' || char(9) || char(10) || char(13)) = '' THEN nullif(json_extract(NEW.next_lane_rules_json, '$[0].laneId'), '') END
     END
   END = CASE WHEN json_valid(OLD.next_lane_rules_json) THEN
     CASE WHEN json_array_length(OLD.next_lane_rules_json) = 1 THEN
-      CASE WHEN trim(OLD.next_lane_rules_json ->> '$[0].rule', ' ' || char(9) || char(10) || char(13)) = '' THEN nullif(OLD.next_lane_rules_json ->> '$[0].laneId', '') END
+      CASE WHEN trim(json_extract(OLD.next_lane_rules_json, '$[0].rule'), ' ' || char(9) || char(10) || char(13)) = '' THEN nullif(json_extract(OLD.next_lane_rules_json, '$[0].laneId'), '') END
     END
   END;
 END;

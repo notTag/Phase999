@@ -98,6 +98,14 @@ describe('#368 a plain SQL move and the next lane', () => {
     const stored = (await reopenedTickets(userDataPath)).find(({ id }) => id === 'ticket-a')
     expect(stored).toEqual(moved)
   })
+
+  it('takes back the next lane when the app undoes a lane change', async () => {
+    const { repository, nextLaneOf, setNextLane } = await openBoard()
+    await setNextLane('ticket-a', 'prd', rulesTo('prd'))
+    await repository.updateTicket('ticket-a', { laneId: 'done' })
+    await repository.updateTicket('ticket-a', { laneId: 'idea', moveToLaneId: 'prd', nextLaneRules: [{ rule: '', laneId: 'prd' }] })
+    expect(await nextLaneOf('ticket-a')).toEqual({ laneId: 'idea', pick: 'prd', rules: rulesTo('prd') })
+  })
 })
 
 describe.skipIf(usesApi)('#368 upgrading a version 16 file', () => {
