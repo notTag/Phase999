@@ -58,14 +58,17 @@ Unchanged: each project keeps its board-only lane settings, its tickets and its 
 - **No schema change**
 
 ## Design
-Needed: two visible texts become wrong, and the first should warn about lost edits.
+Settled. Mock: `Design/t472-workflow-update-logic.html` (light, dark, high contrast). No layout change.
 
-| Where | Now | Proposed |
+| Where | Now | New |
 |---|---|---|
-| `RepublishChoiceDialog.vue`, Overwrite option | Update the shared entry. Projects linked to it can get the update. | Update the shared entry and every project linked to it. Unpublished edits to this workflow in those projects are lost. |
-| `WorkflowHistoryList.vue`, Restore tooltip | …other linked boards pick it up on next load. | …other linked boards are updated too, and lose unpublished edits to this workflow. |
+| `RepublishChoiceDialog.vue`, Overwrite option | Update the shared entry. Projects linked to it can get the update. | Update the shared entry and every project linked to it, except where this workflow is locked. |
+| Same option, new second `<span class="republish-warning">` | – | Unpublished edits to this workflow in those projects are lost. |
+| `WorkflowHistoryList.vue`, `RESTORE_TITLE` | …now; other linked boards pick it up on next load. | Make this the current store version. Replaces this board's lanes and prompt files now. Other linked boards are updated too, except where this workflow is locked, and lose their unpublished edits to it. |
 
-Design settles the final wording, and whether the text mentions that locked copies are skipped. No layout change. The similar text in `SwimlaneStoreSection.vue` is about swimlanes and stays.
+- The warning has its own line and a stronger color than the description (UX-07). Its CSS is marked NEW CSS in the mock and goes after `.republish-option span`. Lowest contrast in the 17 themes: 5.67 (Solarized Light)
+- Locked copies are mentioned, because "every project linked to it" would be wrong without it. #475 changes that part of both texts
+- The similar text in `SwimlaneStoreSection.vue` is about swimlanes and stays
 
 ## Execution plan
 1. **Storage** (`storage.ts`, `stateRepository.ts`, `apiStorage.ts`): copy the shape of the swimlane pull, `outdatedLinkedLaneIds` and `pullLaneUpdate`.
