@@ -13200,3 +13200,16 @@ UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' A
 SELECT lane_id, story_points FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #369 · Product Requirements Document (session a262b38d)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `d7d342c1-e9dc-4574-a6e6-b0b18043633d`.
+```sql
+SELECT lane_id, branch_name, worktree_path, move_to_lane_id, length(description) FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/add.md') AS TEXT), move_to_lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+SELECT typeof(description), length(description), substr(description, -560), move_to_lane_id FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
