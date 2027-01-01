@@ -79,7 +79,7 @@ A running agent shows only as an 8px dot next to the title. On a full board it i
    - Draw it on `.ticket-agent-glow::after`, with `pointer-events: none` and `border-radius: inherit`. `::before` holds the card's background, border and selection bar, so fading it would fade the card
    - Pulse with a new keyframe that changes only `opacity`, lasting `calc(60s / var(--ui-active-session-pulse-rate, 40))`. `agent-status-pulse` also animates `box-shadow`, which is repainted on every frame
    - Add `::after` to the hover grow rule, the `.ticket-at-rest` rule and the transitions of `::before`, including the reduced motion ones, so the two layers move together
-   - On hover and keyboard focus, make the `::after` border transparent so the accent border under it shows. The halo stays
+   - The glow is only shadows outside the card, so the accent border of hover and focus shows without a rule for it. Keyboard focus also gets a 2px accent line inside the card
    - No animation with reduced motion or inside `.ticket-drag-stack`
 5. **Room for the glow (`.lane-body` in `board.css`)**
    - Today it clips the glow. `overflow-y: auto` clips sideways too, there is no side padding, and the top and bottom padding is `hover grow × 1.2px`, which is 0 at 0%
@@ -110,10 +110,6 @@ The ticket's list stands. In addition:
 - The slider stays visible with reduced motion. Hiding it would need a second condition, and the setting still counts once reduced motion is turned off
 - Room for the glow is there with either option, so switching never moves a card
 
-## Left to Design
-- Border width, glow size (8px reach at most) and how far it fades. Check that the faintest point can still be seen on light themes, where this green has little contrast
-- Whether the slider's label should carry the unit, such as "Pulse rate (per minute)"
-
 ## Out of scope
 - Changing the glow's color, or a pulse rate for the dot
 - Changing what counts as running
@@ -121,7 +117,28 @@ The ticket's list stands. In addition:
 - Moving appearance settings into the database (#430)
 
 ## Design
-Needed: it adds two controls to Settings and a new look for running cards.
+Mock: `Design/t466-active-session-look.html`, 5 frames on the app's real CSS. Attached to the ticket as "Design 1". Stitch timed out with no screen. The mock's "NEW CSS" block goes in `src/styles/board.css`. Design wins on wording and looks, the rest of this PRD on behaviour.
+
+### Settings
+- Labels: **Active session** and **Pulse rate (per min)**. The unit is in the label, as in "Ticket hover grow %", and it fits the 9rem label column on one line
+- Both use the existing rows, no new styles
+
+### Glow
+- The card's own 1px border turns green and stays at full strength. That is the floor of the pulse
+- Around it, a 1px green ring and a soft halo that ends 8px from the card: `0 0 0 1px, 0 0 7px 1px`. Both are shadows on `::after`, so they follow any radius, 0 included
+- Only ring and halo pulse, from full strength to 35% and back, `ease-in-out`
+- Reduced motion and the drag image: full strength, no pulse
+
+### States
+- **Hover**: the 1px accent border replaces the green one, ring and halo stay and grow with the card
+- **Keyboard focus**: a 2px accent line inside the card, next to the accent border. 1px alone is hard to tell from the green on themes with a greenish accent, such as Solarized Dark
+- **Selected**: the 4px bar lies inside the border, and the glow outside it, so neither covers the other
+
+### Checked
+- Headless Chrome, Solarized Light, Solarized Dark, HC Light and HC Dark, at both ends of the pulse
+- With the new lane padding, cards keep their exact position and size at hover grow 0%, 5% and 25%, in lanes that scroll and lanes that don't
+- The green has only 1.9:1 contrast against the lane on Solarized Light and 2.1:1 on HC Light, under the 3:1 guideline, as the dot has today. The ticket fixes the color, so the steady border and the width make up for it. On the 15 dark themes it is 6.5:1 or more
+- Not checked: the running app, scrollbar and resize handle, the drop line, a screen reader
 
 ## Open questions
 None.
