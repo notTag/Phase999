@@ -13225,8 +13225,8 @@ SELECT lane_id, move_to_lane_id, pull_request_url, branch_name, worktree_path FR
 SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
 SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%pull%';
 .backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET lane_id = 'in-pr', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
-SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url = '<pr>', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
+SELECT lane_id, move_to_lane_id, pull_request_url FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
 Test app copy only (`bun run test-app --ticket 311 --no-agents`, which backs up the live database and reads the ticket's space):
