@@ -830,6 +830,7 @@ button.workflow-lock[aria-pressed='true'] {
 .ticket-at-rest.ticket-agent-glow::after,
 .ticket-drag-stack .ticket-agent-glow::after {
   animation: none;
+  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1004,7 +1005,7 @@ button.launch-queue-ticket:focus-visible::after, .launch-queue-leave:focus-visib
 .lane-resize-handle {
   position: absolute;
   top: 0;
-  right: -6px;
+  right: -8px;
   width: 12px;
   height: 100%;
   cursor: col-resize;
@@ -1014,10 +1015,10 @@ button.launch-queue-ticket:focus-visible::after, .launch-queue-leave:focus-visib
 .lane-resize-handle:active {
   background: linear-gradient(
     to right,
-    transparent 4px,
-    var(--color-accent) 4px,
-    var(--color-accent) 8px,
-    transparent 8px
+    transparent 2px,
+    var(--color-accent) 2px,
+    var(--color-accent) 6px,
+    transparent 6px
   );
 }
 
