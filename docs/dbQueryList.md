@@ -12323,3 +12323,18 @@ PRAGMA busy_timeout=5000;
 UPDATE tickets SET description = CAST(readfile('<description file>') AS TEXT), story_points = 2, lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id, story_points, typeof(description), length(description);
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #358, Product Requirements Document lane (session b8b6562c)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = 63d74097-52ae-4d0f-b596-88515f34b823.
+```sql
+SELECT lane_id, move_to_lane_id, full_auto, branch_name, worktree_path, length(description), typeof(description) FROM tickets WHERE id = '<ticket>';
+SELECT description FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT p.path, p.status, count(t.id) FROM projects p LEFT JOIN tickets t ON t.project_path = p.path WHERE p.archived = 1 GROUP BY p.path LIMIT 20;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id = '<ticket>';
+PRAGMA busy_timeout=5000;
+UPDATE tickets SET description = CAST(readfile('<description file>') AS TEXT), move_to_lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, lane_id, move_to_lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, lane_id, branch_name, worktree_path;
+```
