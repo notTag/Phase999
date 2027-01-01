@@ -12728,3 +12728,22 @@ INSERT INTO tickets (id, project_path, lane_id, number, title, description, crea
 SELECT number || ':' || lane_id FROM tickets WHERE project_path='<made-up project>' ORDER BY number;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #343, Merge Request Review lane (session 6d5870b5)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = d9d1cff3-66c1-4908-910a-667ad2078309.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 343;
+SELECT pull_request_url, pull_request_state, move_to_lane_id, lane_id FROM tickets WHERE id = '<ticket>';
+SELECT id, name, next_lane_id FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT count(*) FROM projects WHERE path LIKE '%test-board';
+-- bun run test-app --ticket '#343' --seed --no-agents: .backup of the live database to a scratch copy, SELECT count(*) FROM tickets, SELECT the run's spaceId of ticket 343, then the seed and runner writes on the copy
+-- isolated test app's scratch copy only
+SELECT count(*), sum(agent_runner = 'none' AND orchestrator_runner = 'none') FROM swim_lanes;
+SELECT number, lane_id, full_auto, json_extract(agent_run_json, '$.status') FROM tickets WHERE project_path LIKE '%test-board';
+SELECT count(*) FROM tickets WHERE start_request_json IS NOT NULL;
+-- before the merge: the same agent_run_json read again
+-- after the merge
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, ready_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
