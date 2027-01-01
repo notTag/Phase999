@@ -12388,3 +12388,19 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6' AND lane_id = 'idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #465, Ticket Points lane (session 00d9ae02)
+```sql
+SELECT * FROM tickets WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, substr(description, max(1, instr(description, '## Estimate')), 1100) FROM tickets WHERE project_path = '<repo>' AND description LIKE '%## Estimate%' ORDER BY number DESC LIMIT 4;
+SELECT number, lane_id, title, labels_json FROM tickets WHERE project_path = '<repo>' AND number BETWEEN 455 AND 475;
+SELECT next_lane_id, next_lane_rules_json, agent_prompt FROM swim_lanes WHERE project_path = '<repo>' AND id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT description FROM tickets WHERE project_path = '<repo>' AND number = 466;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6';
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at = '<now>' WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6' AND updated_at = '2027-01-01T01:19:42.000Z' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
