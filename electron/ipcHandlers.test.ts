@@ -385,31 +385,283 @@ describe('workflow-store:* handlers (#204)', () => {
     expect(reviewFlowOf(state, targetPath)?.storeEntryId).toBe(entry.id)
   })
 
-  it('pulls a republish into the other board on load, and Get update overwrites local edits', async () => {
-    const { call, sourcePath, targetPath } = await setUp()
-    const { entry, workflowId } = await publishedReviewFlow(call, sourcePath)
-    await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
+  describe('updating linked copies (#472)', () => {
+    type Boards = Awaited<ReturnType<typeof setUp>>
 
-    writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
-    await nextMillisecond()
-    await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
-    const loaded = (await call('project-state:get')) as State
+    const writeSourcePrompt = (sourcePath: string, content: string) =>
+      writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), content, 'utf8')
 
-    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent v2')
-    expect(reviewFlowOf(loaded, targetPath)?.updatePending).toBe(false)
+    const targetPromptOf = (projectPath: string) => readFileSync(laneFile(projectPath, 'AgentPrompt.md'), 'utf8')
 
-    writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), '# Target edit', 'utf8')
-    writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '# Review agent v3', 'utf8')
-    await nextMillisecond()
-    await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
-    const kept = (await call('project-state:get')) as State
-    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Target edit')
-    const targetFlow = reviewFlowOf(kept, targetPath)
-    expect(targetFlow?.updatePending).toBe(true)
+    const linkedBoards = async (kind: 'active' | 'inactive' = 'inactive') => {
+      const boards = await setUp()
+      const { call, sourcePath, targetPath } = boards
+      const { entry, workflowId } = await publishedReviewFlow(call, sourcePath)
+      const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
+      const targetWorkflowId = reviewFlowOf(added, targetPath)?.id ?? ''
+      if (kind === 'active') await call('workflow:activate', { projectPath: targetPath, workflowId: targetWorkflowId })
+      return { ...boards, entry, workflowId, targetWorkflowId }
+    }
 
-    const updated = (await call('workflow-store:get-update', { projectPath: targetPath, workflowId: targetFlow?.id })) as State
-    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent v3')
-    expect(reviewFlowOf(updated, targetPath)?.updatePending).toBe(false)
+    const publishPrompt = async ({ call, sourcePath }: Boards, workflowId: string, content: string) => {
+      writeSourcePrompt(sourcePath, content)
+      await nextMillisecond()
+      return (await call('workflow-store:publish', { projectPath: sourcePath, workflowId })) as State
+    }
+
+    const addFirstLane = async ({ call, sourcePath }: Boards, workflowId: string) => {
+      await call('workflow:activate', { projectPath: sourcePath, workflowId })
+      writeFileSync(path.join(sourcePath, 'first.md'), '# First agent', 'utf8')
+      const firstLane = { id: 'first', name: 'First', agentPrompt: '', agentFilePath: 'first.md' }
+      await call('lane:create', { projectPath: sourcePath, lane: firstLane })
+      await call('lane:reorder', { projectPath: sourcePath, laneIds: ['first', 'review'] })
+    }
+
+    it.each(['active', 'inactive'] as const)('publishes lanes and prompts into an %s linked copy', async (kind) => {
+      const boards = await linkedBoards(kind)
+      const { call, sourcePath, targetPath, workflowId, targetWorkflowId } = boards
+      await addFirstLane(boards, workflowId)
+      await call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { autoRunModel: 'sonnet' } })
+
+      const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+
+      const targetFlow = reviewFlowOf(published, targetPath)
+      expect(targetFlow?.updatePending).toBe(false)
+      expect(targetFlow?.lanes.map((lane) => lane.id)).toEqual(['first', 'review'])
+      expect(targetPromptOf(targetPath)).toBe('# Review agent v2')
+      expect(published.boards?.[targetPath].activeWorkflowId).toBe(kind === 'active' ? targetWorkflowId : 'default')
+      const liveLaneIds = published.boards?.[targetPath].lanes.map((lane) => lane.id)
+      expect(liveLaneIds).toEqual(kind === 'active' ? ['first', 'review'] : ['idea'])
+      const switched = (await call('workflow:activate', { projectPath: targetPath, workflowId: targetWorkflowId })) as State
+      expect(switched.boards?.[targetPath].lanes.find((lane) => lane.id === 'review')?.autoRunModel).toBe('sonnet')
+    })
+
+    it('replaces unpublished lane and prompt edits but keeps board-only settings', async () => {
+      const boards = await linkedBoards('active')
+      const { call, repository, targetPath, workflowId } = boards
+      const boardOnly = { agentScriptPath: 'scripts/mine.sh', autoRunHost: 'box' }
+      await call('lane:update', { projectPath: targetPath, laneId: 'review', patch: { autoRunModel: 'haiku', ...boardOnly } })
+      writeTargetPrompt(targetPath, '# Target edit')
+
+      await publishPrompt(boards, workflowId, '# Review agent v2')
+
+      expect(targetPromptOf(targetPath)).toBe('# Review agent v2')
+      expect(await repository.lane(targetPath, 'review')).toMatchObject({ autoRunModel: 'opus', ...boardOnly })
+    })
+
+    it('updates a project with running agents, while its swimlane update still waits', async () => {
+      const boards = await linkedBoards()
+      const { call, sourcePath, targetPath, workflowId } = boards
+      const laneToShare = { id: 'shared', name: 'Shared', agentPrompt: 'v1', agentFilePath: '' }
+      await call('lane:create', { projectPath: sourcePath, lane: laneToShare })
+      await call('lane-store:publish', { projectPath: sourcePath, laneId: 'shared' })
+      const [laneEntry] = (await call('lane-store:list')) as { id: string }[]
+      await call('lane-store:add', { projectPath: targetPath, entryId: laneEntry.id })
+      await call('lane:update', { projectPath: sourcePath, laneId: 'shared', patch: { agentPrompt: 'v2' } })
+      await nextMillisecond()
+      await call('lane-store:publish', { projectPath: sourcePath, laneId: 'shared' })
+      vi.mocked(runningAgentsByProject).mockResolvedValue({ [targetPath]: 1 })
+
+      const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+      const loaded = (await call('project-state:get')) as State
+
+      expect(reviewFlowOf(published, targetPath)?.updatePending).toBe(false)
+      expect(targetPromptOf(targetPath)).toBe('# Review agent v2')
+      expect(loaded.boards?.[targetPath].laneStoreLinks?.shared?.updatePending).toBe(true)
+    })
+
+    it('keeps a ticket whose lane the publish removed', async () => {
+      const boards = await linkedBoards('active')
+      const { call, repository, sourcePath, targetPath, workflowId } = boards
+      const ticket = { id: 't1', number: 1, laneId: 'review', title: 'T', description: '', createdAt: '2026-01-01T00:00:00.000Z' }
+      const state = await repository.getState()
+      const targetBoard = state.boards![targetPath]
+      await repository.saveState({ ...state, boards: { ...state.boards, [targetPath]: { ...targetBoard, tickets: [ticket] } } })
+      await addFirstLane(boards, workflowId)
+      await call('lane:delete', { projectPath: sourcePath, laneId: 'review' })
+
+      await nextMillisecond()
+      const published = (await call('workflow-store:publish', { projectPath: sourcePath, workflowId })) as State
+
+      const updatedBoard = published.boards![targetPath]
+      expect(updatedBoard.lanes.map((lane) => lane.id)).toEqual(['first'])
+      expect(updatedBoard.tickets.map(({ id, closedAt }) => [id, closedAt])).toEqual([['t1', undefined]])
+    })
+
+    it('leaves a locked copy behind, and updates it on the next load after unlocking', async () => {
+      const boards = await linkedBoards()
+      const { call, targetPath, workflowId, targetWorkflowId } = boards
+      const setLocked = (locked: boolean) => call('workflow:setLocked', { projectPath: targetPath, workflowId: targetWorkflowId, locked })
+      await setLocked(true)
+
+      const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+      expect(reviewFlowOf(published, targetPath)?.updatePending).toBe(true)
+      expect(targetPromptOf(targetPath)).toBe('# Review agent')
+
+      await setLocked(false)
+      const loaded = (await call('project-state:get')) as State
+      expect(reviewFlowOf(loaded, targetPath)?.updatePending).toBe(false)
+      expect(targetPromptOf(targetPath)).toBe('# Review agent v2')
+    })
+
+    it('leaves a clone unchanged', async () => {
+      const boards = await linkedBoards('active')
+      const { call, repository, targetPath, workflowId } = boards
+      await call('workflow:clone', { projectPath: targetPath, name: 'My Flow' })
+      const cloneOf = async () => (await repository.inactiveWorkflowLanes(targetPath)).find((workflow) => workflow.name === 'My Flow')
+      const cloneBefore = await cloneOf()
+      const clonePromptPath = cloneBefore?.lanes.find((lane) => lane.id === 'review')?.agentFilePath ?? ''
+      await addFirstLane(boards, workflowId)
+
+      await publishPrompt(boards, workflowId, '# Review agent v2')
+
+      expect(targetPromptOf(targetPath)).toBe('# Review agent v2')
+      expect(await cloneOf()).toEqual(cloneBefore)
+      expect(readFileSync(clonePromptPath, 'utf8')).toBe('# Review agent')
+    })
+
+    it('keeps a prompt file that an unlinked workflow shares, and moves the linked copy to its own file', async () => {
+      const boards = await linkedBoards()
+      const { call, repository, targetPath, workflowId } = boards
+      const sharingLane = { id: 'other-review', name: 'In Review', agentPrompt: '', agentFilePath: '' }
+      await call('lane:create', { projectPath: targetPath, lane: sharingLane })
+      writeTargetPrompt(targetPath, '# Edited for the other workflow')
+      const linkedPromptPath = async () => {
+        const workflows = await repository.inactiveWorkflowLanes(targetPath)
+        return workflows.find((workflow) => workflow.name === 'Review Flow')?.lanes[0].agentFilePath ?? ''
+      }
+
+      await publishPrompt(boards, workflowId, '# Review agent v2')
+      const firstPath = await linkedPromptPath()
+      expect(readFileSync(firstPath, 'utf8')).toBe('# Review agent v2')
+
+      await publishPrompt(boards, workflowId, '# Review agent v3')
+      expect(await linkedPromptPath()).toBe(firstPath)
+      expect(readFileSync(firstPath, 'utf8')).toBe('# Review agent v3')
+      expect(targetPromptOf(targetPath)).toBe('# Edited for the other workflow')
+    })
+
+    it.each(['existing', 'missing'])('never writes through a prompt link to a file outside the scan directories (%s)', async (kind) => {
+      const boards = await linkedBoards()
+      const { targetPath, workflowId } = boards
+      const outsideFolder = mkdtempSync(path.join(tmpdir(), 'phase999-outside-'))
+      const outsideFile = path.join(outsideFolder, 'mine.md')
+      if (kind === 'existing') writeFileSync(outsideFile, '# Mine', 'utf8')
+      const promptPath = laneFile(targetPath, 'AgentPrompt.md')
+      rmSync(promptPath)
+      symlinkSync(outsideFile, promptPath)
+
+      const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+
+      expect(reviewFlowOf(published, targetPath)?.updatePending).toBe(true)
+      expect(existsSync(outsideFile)).toBe(kind === 'existing')
+      if (kind === 'existing') expect(readFileSync(outsideFile, 'utf8')).toBe('# Mine')
+      rmSync(outsideFolder, { recursive: true })
+    })
+
+    it("leaves the original's copies unchanged when publishing as a new workflow", async () => {
+      const { call, sourcePath, targetPath, workflowId, entry } = await linkedBoards()
+      writeSourcePrompt(sourcePath, '# Review agent v2')
+      await nextMillisecond()
+
+      const published = (await call('workflow-store:publish', { projectPath: sourcePath, workflowId, mode: 'new' })) as State
+
+      expect(reviewFlowOf(published, targetPath)).toMatchObject({ storeEntryId: entry.id, updatePending: false })
+      expect(targetPromptOf(targetPath)).toBe('# Review agent')
+    })
+
+    it('restores an older version into the linked copy', async () => {
+      const boards = await linkedBoards()
+      const { call, sourcePath, targetPath, workflowId, entry } = boards
+      await publishPrompt(boards, workflowId, '# Review agent v2')
+      const history = (await call('workflow-store:history', { entryId: entry.id })) as { id: string }[]
+      await nextMillisecond()
+
+      const restored = (await call('workflow-store:restore', { projectPath: sourcePath, workflowId, versionId: history[1].id })) as State
+
+      expect(reviewFlowOf(restored, targetPath)?.updatePending).toBe(false)
+      expect(targetPromptOf(targetPath)).toBe('# Review agent')
+    })
+
+    it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+      'puts a failed copy back, updates the other copies and retries on the next load',
+      async () => {
+        const boards = await linkedBoards()
+        const { call, sourcePath, targetPath, workflowId } = boards
+        const qaFileOf = (projectPath: string) => path.join(projectPath, 'SwimlaneAgentPrompt', 'QA', 'AgentPrompt.md')
+        const cloned = (await call('workflow:clone', { projectPath: sourcePath, name: 'QA Flow' })) as State
+        const qaFlowOf = (state: State, projectPath: string) =>
+          state.boards?.[projectPath].workflows?.find((workflow) => workflow.name === 'QA Flow')
+        const qaWorkflowId = qaFlowOf(cloned, sourcePath)?.id ?? ''
+        await call('workflow:activate', { projectPath: sourcePath, workflowId: qaWorkflowId })
+        writeFileSync(path.join(sourcePath, 'qa.md'), '# QA agent', 'utf8')
+        await call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'QA', agentFilePath: 'qa.md' } })
+        await call('workflow-store:publish', { projectPath: sourcePath, workflowId: qaWorkflowId })
+        const entries = (await call('workflow-store:list')) as { id: string; name: string }[]
+        const qaEntryId = entries.find((entry) => entry.name === 'QA Flow')?.id
+        await call('workflow-store:add', { projectPath: targetPath, entryId: qaEntryId })
+        await addFirstLane(boards, workflowId)
+        chmodSync(laneFile(targetPath, 'AgentPrompt.md'), 0o400)
+
+        const failed = await publishPrompt(boards, workflowId, '# Review agent v2')
+        expect(reviewFlowOf(failed, sourcePath)?.updatePending).toBe(false)
+        expect(reviewFlowOf(failed, targetPath)?.updatePending).toBe(true)
+        expect(reviewFlowOf(failed, targetPath)?.lanes.map((lane) => lane.id)).toEqual(['review'])
+        expect(targetPromptOf(targetPath)).toBe('# Review agent')
+        expect(existsSync(path.join(targetPath, 'SwimlaneAgentPrompt', 'First'))).toBe(false)
+
+        writeFileSync(path.join(sourcePath, 'qa.md'), '# QA agent v2', 'utf8')
+        await nextMillisecond()
+        const qaPublished = (await call('workflow-store:publish', { projectPath: sourcePath, workflowId: qaWorkflowId })) as State
+        expect(reviewFlowOf(qaPublished, targetPath)?.updatePending).toBe(true)
+        expect(qaFlowOf(qaPublished, targetPath)?.updatePending).toBe(false)
+        expect(readFileSync(qaFileOf(targetPath), 'utf8')).toBe('# QA agent v2')
+
+        chmodSync(laneFile(targetPath, 'AgentPrompt.md'), 0o600)
+        const loaded = (await call('project-state:get')) as State
+        expect(reviewFlowOf(loaded, targetPath)?.updatePending).toBe(false)
+        expect(targetPromptOf(targetPath)).toBe('# Review agent v2')
+      }
+    )
+
+    it('puts back a prompt file that disappeared while its copy was failing', async () => {
+      const boards = await linkedBoards()
+      const { repository, targetPath, workflowId } = boards
+      const promptPath = laneFile(targetPath, 'AgentPrompt.md')
+      vi.spyOn(repository, 'pullWorkflowUpdate').mockImplementationOnce(async (_projectPath, _workflowId, promptFiles) => {
+        const review = await repository.inactiveWorkflowLanes(targetPath)
+        const reviewLanes = review.find((workflow) => workflow.name === 'Review Flow')?.lanes ?? []
+        promptFiles.write(reviewLanes, { review: { agent: '# Half written', orchestrator: '' } }, reviewLanes, 'Review Flow')
+        rmSync(promptPath)
+        throw new Error('update failed')
+      })
+
+      await publishPrompt(boards, workflowId, '# Review agent v2')
+
+      expect(targetPromptOf(targetPath)).toBe('# Review agent')
+    })
+
+    it('still publishes when the copies that are behind cannot be listed', async () => {
+      const boards = await linkedBoards()
+      const { repository, sourcePath, targetPath, workflowId } = boards
+      vi.spyOn(repository, 'boardsWithWorkflowUpdates').mockRejectedValueOnce(new Error('unreadable'))
+
+      const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+
+      expect(reviewFlowOf(published, sourcePath)?.updatePending).toBe(false)
+      expect(reviewFlowOf(published, targetPath)?.updatePending).toBe(true)
+    })
+
+    it('skips a project whose folder is missing, without creating it', async () => {
+      const boards = await linkedBoards()
+      const { targetPath, workflowId } = boards
+      rmSync(targetPath, { recursive: true })
+
+      const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+
+      expect(existsSync(targetPath)).toBe(false)
+      expect(reviewFlowOf(published, targetPath)?.updatePending).toBe(true)
+    })
   })
 
   it('lists history, restores an old version and copies one to a board (#205)', async () => {
@@ -1493,7 +1745,7 @@ describe('lane text across a workflow switch (#308)', () => {
     await expect(update('x', null)).rejects.toThrow('Invalid lane update payload.')
   })
 
-  it('workflow:activate keeps prompt edits on a linked workflow with an update waiting', async () => {
+  it('workflow:activate replaces prompt edits when an update waits, and keeps the ones made after it (#472)', async () => {
     const { call, sourcePath, targetPath } = await setUp()
     await call('workflow:rename', { projectPath: sourcePath, workflowId: 'default', name: 'Shared Flow' })
     const published = await call('workflow-store:publish', { projectPath: sourcePath, workflowId: 'default' }) as State
@@ -1506,14 +1758,19 @@ describe('lane text across a workflow switch (#308)', () => {
     const updateReview = (projectPath: string, agentPrompt: string, workflowId: string | undefined) =>
       call('lane:update', { projectPath, laneId: 'review', patch: { agentPrompt }, workflowId })
 
+    const setLocked = (locked: boolean) => call('workflow:setLocked', { projectPath: targetPath, workflowId: linkedId, locked })
+
     await updateReview(targetPath, 'local edit', linkedId)
     await updateReview(sourcePath, 'store edit', 'default')
+    await setLocked(true)
     await nextMillisecond()
     await call('workflow-store:publish', { projectPath: sourcePath, workflowId: 'default' })
+    await setLocked(false)
 
-    expect(promptOf(await activate(linkedId), targetPath)).toBe('local edit')
+    expect(promptOf(await activate(linkedId), targetPath)).toBe('store edit')
+    await updateReview(targetPath, 'later edit', linkedId)
     await activate('default')
-    expect(promptOf(await activate(linkedId), targetPath)).toBe('local edit')
+    expect(promptOf(await activate(linkedId), targetPath)).toBe('later edit')
   })
 
   it('workflow:activate keeps prompt edits on a linked lane with an update waiting', async () => {

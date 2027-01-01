@@ -2111,19 +2111,23 @@ export class StateRepository {
     return rows.map((row) => String(row.project_path))
   }
 
-  pullWorkflowUpdates(projectPath: string, promptFiles: WorkflowPromptFiles) {
+  outdatedLinkedWorkflowIds(projectPath: string): string[] {
+    const outdatedWorkflows = this.select(
+      `SELECT workflow.id FROM workflows workflow JOIN workflow_store entry ON entry.id = workflow.store_entry_id
+       WHERE workflow.project_path = ? AND workflow.locked = 0
+         AND (workflow.synced_at IS NULL OR entry.updated_at > workflow.synced_at)`,
+      [projectPath]
+    )
+    return outdatedWorkflows.map((row) => String(row.id))
+  }
+
+  pullWorkflowUpdate(projectPath: string, workflowId: string, promptFiles: WorkflowPromptFiles) {
     this.transaction(() => {
+      if (!this.outdatedLinkedWorkflowIds(projectPath).includes(workflowId)) return
       const activeId = this.ensureActiveWorkflow(projectPath)
-      const linkedWorkflows = this.select(
-        `SELECT workflow.* FROM workflows workflow JOIN workflow_store entry ON entry.id = workflow.store_entry_id
-         WHERE workflow.project_path = ? AND workflow.locked = 0 AND (workflow.synced_at IS NULL OR entry.updated_at > workflow.synced_at)`,
-        [projectPath]
-      )
-      for (const workflow of linkedWorkflows) {
-        const isActive = String(workflow.id) === activeId
-        if (this.hasUnpublishedEdits(projectPath, workflow, isActive, promptFiles)) continue
-        this.applyWorkflowStoreEntry(projectPath, workflow, isActive, promptFiles)
-      }
+      this.autoSaveActiveWorkflow(projectPath)
+      const workflow = this.workflowRow(projectPath, workflowId)
+      this.applyWorkflowStoreEntry(projectPath, workflow, workflowId === activeId, promptFiles)
     })
   }
 

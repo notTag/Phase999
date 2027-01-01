@@ -263,6 +263,20 @@ describe('WorkflowsSettings republish choice', () => {
     expect(dialogOf()).toBeNull()
   })
 
+  it('warns that Overwrite replaces unpublished edits in linked projects (#472)', async () => {
+    const { settings } = await mountWithReleasePublished()
+    await settings.get('button[aria-label="Republish Release Flow"]').trigger('click')
+
+    const overwriteOption = optionNamed('Overwrite existing workflow?')
+    expect(overwriteOption.textContent).toContain('every project linked to it, except where this workflow is locked.')
+    expect(overwriteOption.querySelector('.republish-warning')?.textContent).toBe(
+      'Unpublished edits to this workflow in those projects are lost.'
+    )
+    document.querySelector<HTMLButtonElement>('.republish-choice .modal-actions button')!.click()
+    await settings.vm.$nextTick()
+    expect(dialogOf()).toBeNull()
+  })
+
   it('Esc closes the dialog without publishing or reaching the settings panel', async () => {
     const { settings, publishWorkflow } = await mountWithReleasePublished()
     const settingsPanelEscapes = vi.fn()
