@@ -1,17 +1,26 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
-import type { SwimLane } from '@/shared/projectTypes'
+import type { ProjectBoard, SwimLane } from '@/shared/projectTypes'
 import TicketGraph from './TicketGraph.vue'
 
 const emptyBoard = { lanes: [], tickets: [] }
+const openBoard = ref<Partial<ProjectBoard>>(emptyBoard)
+const openBoardPath = ref('/code/app')
+const setGlobalRules = vi.fn(async (_projectPath: string, _rules: string[]) => {})
 const appDefaultPrompt = '- Watch {{tickets}}'
 const lockedReason = ref('')
 
 vi.mock('@/components/board/boardContext', () => ({
   useBoardContext: () => ({
-    board: computed(() => emptyBoard),
+    board: openBoard,
+    projectPath: openBoardPath,
+    globalRulesSavers: computed(() => {
+      const savedBoardPath = openBoardPath.value
+      const save = (rules: string[]) => setGlobalRules(savedBoardPath, rules)
+      return { agent: save, orchestrator: save }
+    }),
     activeWorkflowLockedReason: lockedReason,
     appDefaultOrchestratorPromptFor: () => appDefaultPrompt
   })
@@ -67,6 +76,48 @@ describe('TicketGraph orchestrator prompt', () => {
   it('warns when the prompt has no ticket token, like Lane Settings', async () => {
     const wrapper = await mountWithLaneSelected(laneWith({ currentAgentOrchestratorPrompt: '- Just vibes' }))
     expect(orchestratorSection(wrapper).text()).toContain("Missing {{tickets}}, {{ticket_numbers}}: the orchestrator won't know which tickets to watch.")
+  })
+})
+
+describe('TicketGraph rule typing and global rule saves (#369)', () => {
+  const agentRules = (graph: GraphWrapper) =>
+    graph.findAll<HTMLTextAreaElement>('section[aria-label="Agent prompt"] textarea').map((field) => field.element.value)
+  const typeFirstAgentRule = async (graph: GraphWrapper, text: string) => {
+    const field = graph.get<HTMLTextAreaElement>('section[aria-label="Agent prompt"] textarea')
+    field.element.value = text
+    await field.trigger('input')
+  }
+
+  afterEach(() => {
+    openBoard.value = emptyBoard
+    openBoardPath.value = '/code/app'
+    setGlobalRules.mockReset()
+  })
+
+  it.each([
+    ['without global rules', undefined, ['Typed']],
+    ['with global rules', ['Global'], ['Typed', 'Lane rule']]
+  ])('keeps a rule being typed when the graph updates, %s', async (_case, globalAgentRules, expectedRules) => {
+    openBoard.value = { ...emptyBoard, globalAgentRules }
+    const graph = await mountWithLaneSelected(laneWith({ agentPrompt: '- Lane rule' }))
+    await typeFirstAgentRule(graph, 'Typed')
+    await graph.setProps({ projectName: 'Renamed' })
+    expect(agentRules(graph)).toEqual(expectedRules)
+  })
+
+  it("keeps one board's rules out of another that has the same lane id", async () => {
+    openBoard.value = { ...emptyBoard, globalAgentRules: ['A1', 'A2'] }
+    setGlobalRules.mockReturnValue(new Promise(() => {}))
+    const graph = await mountWithLaneSelected(laneWith({}))
+    await graph.get('[aria-label="Delete rule 1"]').trigger('click')
+    await typeFirstAgentRule(graph, 'A2 typed')
+
+    openBoard.value = { ...emptyBoard, globalAgentRules: ['B1'] }
+    openBoardPath.value = '/code/other'
+    await flushPromises()
+
+    expect(agentRules(graph)).toEqual(['B1'])
+    expect(setGlobalRules.mock.calls).toEqual([['/code/app', ['A2']], ['/code/app', ['A2 typed']]])
   })
 })
 

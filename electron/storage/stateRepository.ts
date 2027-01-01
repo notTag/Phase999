@@ -100,9 +100,12 @@ import {
   SCHEMA_SQL,
   SCHEMA_VERSION,
   TICKET_NEXT_LANE_RULES_SCHEMA_VERSION,
+  unconditionalNextLane,
+  USED_NEXT_LANES_CLEARED_SCHEMA_VERSION,
   SETTING_BOARD_PREFERENCES,
   SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT,
   USER_RENAMABLE_DEFAULT_WORKFLOW_SCHEMA_VERSION,
+  SETTING_ONBOARDING_SKIPPED,
   SETTING_SCAN_FAILURES,
   SETTING_SCANNED_AT,
   SETTING_THEME,
@@ -383,6 +386,7 @@ export class StateRepository {
       this.foldLaneOrchestratorDefaultsOnce()
       this.renameLegacyDefaultWorkflowOnce()
       this.moveTicketNextLaneIntoRulesOnce()
+      this.clearUsedNextLanesOnce()
       this.autoSaveActiveWorkflowsOnce()
       this.removeRowsOfDeletedProjects()
       this.backfillLaneStoreVersions()
@@ -630,6 +634,18 @@ export class StateRepository {
     )
   }
 
+  private clearUsedNextLanesOnce() {
+    if (this.storedSchemaVersion() >= USED_NEXT_LANES_CLEARED_SCHEMA_VERSION) return
+    const ticketAlreadyLeft = (laneIdExpression: string) =>
+      `EXISTS (SELECT 1 FROM ticket_lane_visits
+               WHERE ticket_id = tickets.id AND left_at IS NOT NULL AND lane_id = ${laneIdExpression})`
+    this.run(`UPDATE tickets SET move_to_lane_id = NULL WHERE ${ticketAlreadyLeft('tickets.move_to_lane_id')}`)
+    this.run(
+      `UPDATE tickets SET next_lane_rules_json = NULL
+       WHERE ${ticketAlreadyLeft(unconditionalNextLane('tickets.next_lane_rules_json'))}`
+    )
+  }
+
   private autoSaveActiveWorkflowsOnce() {
     if (this.storedSchemaVersion() >= AUTO_SAVED_WORKFLOWS_SCHEMA_VERSION) return
     const projectRows = this.select('SELECT path FROM projects WHERE active_workflow_id IS NOT NULL')
@@ -732,6 +748,7 @@ export class StateRepository {
         {}
       ),
       themeId: this.readSetting(SETTING_THEME),
+      onboardingSkipped: this.readSetting(SETTING_ONBOARDING_SKIPPED) === 'true' || undefined,
       defaultAgentOrchestratorPrompt: this.appDefaultOrchestratorPrompt()
     }
   }
@@ -2796,8 +2813,8 @@ export class StateRepository {
       `INSERT INTO projects (
          path, name, status, priority, notes, source, package_manager, github_url,
          github_json, has_git, has_package_json, has_readme, last_modified_at, last_scanned_at,
-         archived
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         archived, status_before_hidden
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(path) DO UPDATE SET
          name = excluded.name, status = excluded.status, priority = excluded.priority,
          notes = excluded.notes, source = excluded.source,
@@ -2805,7 +2822,7 @@ export class StateRepository {
          github_json = excluded.github_json, has_git = excluded.has_git,
          has_package_json = excluded.has_package_json, has_readme = excluded.has_readme,
          last_modified_at = excluded.last_modified_at, last_scanned_at = excluded.last_scanned_at,
-         archived = excluded.archived`,
+         archived = excluded.archived, status_before_hidden = excluded.status_before_hidden`,
       [
         project.path,
         project.name,
@@ -2821,7 +2838,8 @@ export class StateRepository {
         project.hasReadme ? 1 : 0,
         project.lastModifiedAt ?? null,
         project.lastScannedAt,
-        project.archived ? 1 : 0
+        project.archived ? 1 : 0,
+        project.statusBeforeHidden ?? null
       ]
     )
     // Scanning a project is what grants the scanner access to it.

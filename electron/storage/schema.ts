@@ -2,7 +2,7 @@
 // edit by any member is immediately what every other member sees. Users attach
 // to that shared data two ways — membership (who can see a project) and
 // assignment (who is working a ticket) — never by owning a private copy.
-export const SCHEMA_VERSION = 16
+export const SCHEMA_VERSION = 17
 // First version with closing lanes; opening an older file seeds and backfills them once.
 export const CLOSING_LANES_SCHEMA_VERSION = 5
 export const CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 7
@@ -11,6 +11,7 @@ export const APP_DEFAULT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 9
 export const USER_RENAMABLE_DEFAULT_WORKFLOW_SCHEMA_VERSION = 10
 export const TICKET_NEXT_LANE_RULES_SCHEMA_VERSION = 11
 export const AUTO_SAVED_WORKFLOWS_SCHEMA_VERSION = 12
+export const USED_NEXT_LANES_CLEARED_SCHEMA_VERSION = 17
 
 const BLANK_CHARACTERS = "' ' || char(9) || char(10) || char(13)"
 
@@ -44,7 +45,8 @@ CREATE TABLE IF NOT EXISTS projects (
   has_readme INTEGER NOT NULL,
   last_modified_at TEXT,
   last_scanned_at TEXT NOT NULL,
-  archived INTEGER NOT NULL DEFAULT 0
+  archived INTEGER NOT NULL DEFAULT 0,
+  status_before_hidden TEXT
 );
 
 -- Who can see a project. A project with no members is visible to nobody, so
@@ -363,6 +365,7 @@ export const ADDED_COLUMNS = [
   { table: 'tickets', column: 'restored_at', definition: 'TEXT' },
   // NULL until the board's first workflow swap or create materializes "Default".
   { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' },
+  { table: 'projects', column: 'status_before_hidden', definition: 'TEXT' },
   { table: 'projects', column: 'default_workflow_id', definition: 'TEXT' },
   { table: 'projects', column: 'global_agent_rules_json', definition: 'TEXT' },
   { table: 'projects', column: 'global_orchestrator_rules_json', definition: 'TEXT' },
@@ -389,6 +392,17 @@ export const ADDED_COLUMNS = [
 // ticket UPDATE always lists lane_id, so each trigger checks the value moved.
 const isClosingLane = (laneIdExpression: string) =>
   `EXISTS (SELECT 1 FROM swim_lanes WHERE project_path = NEW.project_path AND id = ${laneIdExpression} AND closes_ticket = 1)`
+
+export const unconditionalNextLane = (rulesJsonExpression: string) => {
+  const onlyRuleText = `json_extract(${rulesJsonExpression}, '$[0].rule')`
+  const onlyRuleLane = `nullif(json_extract(${rulesJsonExpression}, '$[0].laneId'), '')`
+  return `CASE WHEN json_valid(${rulesJsonExpression}) THEN
+    CASE WHEN json_array_length(${rulesJsonExpression}) = 1 THEN
+      CASE WHEN trim(${onlyRuleText}, ${BLANK_CHARACTERS}) = '' THEN ${onlyRuleLane} END
+    END
+  END`
+}
+
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
 
 export const CLOSED_AT_TRIGGERS_SQL = `
@@ -416,6 +430,16 @@ AFTER UPDATE OF lane_id ON tickets
 WHEN NEW.lane_id IS NOT OLD.lane_id AND NEW.lane_position_lane_id IS NOT NEW.lane_id
 BEGIN
   UPDATE tickets SET lane_position = NULL, lane_position_lane_id = NULL WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS tickets_next_lane_on_move
+AFTER UPDATE OF lane_id ON tickets
+WHEN NEW.lane_id IS NOT OLD.lane_id
+BEGIN
+  UPDATE tickets SET move_to_lane_id = NULL
+  WHERE id = NEW.id AND NEW.move_to_lane_id IS OLD.move_to_lane_id;
+  UPDATE tickets SET next_lane_rules_json = NULL
+  WHERE id = NEW.id AND ${unconditionalNextLane('NEW.next_lane_rules_json')} = ${unconditionalNextLane('OLD.next_lane_rules_json')};
 END;
 
 CREATE TRIGGER IF NOT EXISTS tickets_lane_visit_on_insert
@@ -484,6 +508,7 @@ export const SETTING_UPDATED_AT = 'updated_at'
 // never need to be queried, joined, or migrated alongside the shared board.
 export const SETTING_BOARD_PREFERENCES = 'board_preferences'
 export const SETTING_THEME = 'theme'
+export const SETTING_ONBOARDING_SKIPPED = 'onboarding_skipped'
 export const SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT = 'default_agent_orchestrator_prompt'
 export const SETTING_MACHINES = 'machines'
 export const SETTING_SSH_CONFIG_PATH = 'ssh_config_path'

@@ -4,13 +4,13 @@ INSERT INTO projects (
   path, name, status, priority, notes, source, package_manager, github_url, github_json, has_git, has_package_json, has_readme,
   last_modified_at, last_scanned_at, archived, active_workflow_id, default_workflow_id, global_agent_rules_json,
   global_orchestrator_rules_json, standing_answers_json, variables_json, lead_orchestrator_prompt, lead_orchestrator_file_path,
-  lead_orchestrator_poll_minutes, lead_orchestrator_poll_active, lead_orchestrator_agent_id, lead_orchestrator_model
+  lead_orchestrator_poll_minutes, lead_orchestrator_poll_active, lead_orchestrator_agent_id, lead_orchestrator_model, status_before_hidden
 ) VALUES
   ('/full', 'Zebra', 'active', 'high', 'Notes <b> & "quotes"', 'scan', 'bun', 'https://github.com/a/b', '{"stars":1.50,"topics":["x"]}', 1, 1, 0,
-   '2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z', 0, 'live', 'held', '["Be kind"]', NULL, '["Yes"]', '[{"key":"A","value":"Apple"}]', '', '/lead.md', 5, 0, 'claude', 'opus'),
-  ('/empty', 'apple', 'paused', 'none', '', 'manual', NULL, NULL, NULL, 0, 0, 1, NULL, '2026-01-03T00:00:00.000Z', 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '', 2, 1, NULL, ''),
-  ('/tickets-only', 'Mango', 'unknown', 'low', '', 'scan', NULL, NULL, '{broken', 1, 0, 0, NULL, '2026-01-03T00:00:00.000Z', 0, NULL, 'missing', NULL, NULL, NULL, NULL, NULL, '', 2, 1, NULL, ''),
-  ('/hidden-from-local', 'Secret', 'active', 'none', '', 'scan', NULL, NULL, NULL, 1, 1, 1, NULL, '2026-01-03T00:00:00.000Z', 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '', 2, 1, NULL, '');
+   '2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z', 0, 'live', 'held', '["Be kind"]', NULL, '["Yes"]', '[{"key":"A","value":"Apple"}]', '', '/lead.md', 5, 0, 'claude', 'opus', NULL),
+  ('/empty', 'apple', 'paused', 'none', '', 'manual', NULL, NULL, NULL, 0, 0, 1, NULL, '2026-01-03T00:00:00.000Z', 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '', 2, 1, NULL, '', NULL),
+  ('/tickets-only', 'Mango', 'hidden', 'low', '', 'scan', NULL, NULL, '{broken', 1, 0, 0, NULL, '2026-01-03T00:00:00.000Z', 0, NULL, 'missing', NULL, NULL, NULL, NULL, NULL, '', 2, 1, NULL, '', 'completed'),
+  ('/hidden-from-local', 'Secret', 'active', 'none', '', 'scan', NULL, NULL, NULL, 1, 1, 1, NULL, '2026-01-03T00:00:00.000Z', 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '', 2, 1, NULL, '', NULL);
 
 INSERT INTO project_members VALUES
   ('/full', 'local', 'now'), ('/empty', 'local', 'now'), ('/tickets-only', 'local', 'now'), ('/hidden-from-local', 'ana', 'now');
@@ -77,6 +77,7 @@ INSERT INTO user_settings VALUES
   ('local', 'snapshot_failures', '[{"path":"/bad","message":"no"}]'),
   ('local', 'board_preferences', '{"/full":{"view":"graph"}}'),
   ('local', 'theme', 'dark'),
+  ('local', 'onboarding_skipped', 'true'),
   ('local', 'default_agent_orchestrator_prompt', 'Watch {{lane}} & report');
 
 UPDATE tickets SET restored_at = '2026-01-06T00:00:00.000Z' WHERE id = 't2';
