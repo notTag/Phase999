@@ -13203,3 +13203,18 @@ SELECT lane_id, story_points, typeof(description), length(description) FROM tick
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0'; SELECT changes();
 ```
+
+## Ticket #374, Product Requirements Document lane, 2027-01-01
+
+Project Tracker DB:
+```sql
+SELECT lane_id, move_to_lane_id, design_json IS NULL, length(description) FROM tickets WHERE id = '<ticket>'; -- failed: no such column design_json
+SELECT lane_id, move_to_lane_id, branch_name, worktree_path, length(description), typeof(description) FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<path>' AND id = 'in-development';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/prd-section.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' AND description NOT LIKE '%## PRD%'; SELECT changes();
+UPDATE tickets SET move_to_lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+SELECT lane_id, move_to_lane_id, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+```
