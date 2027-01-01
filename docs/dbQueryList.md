@@ -6969,7 +6969,7 @@ PRAGMA integrity_check;
 -- just before the merge
 SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE id='<ticket>';
 -- last step of the lane
-UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
 
@@ -7034,7 +7034,7 @@ UPDATE tickets SET pull_request_url=<url>, pull_request_state='open' WHERE id='<
 -- before and after the merge
 SELECT lane_id, json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
 Test app database (a throwaway copy, deleted after the test).
@@ -7115,7 +7115,7 @@ SELECT current_agent_orchestrator_prompt FROM swim_lanes WHERE project_path='<re
 SELECT * FROM projects WHERE path='<repo>';
 SELECT * FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 .backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id, pull_request_url;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id, pull_request_url;
 PRAGMA integrity_check;
 ```
 
@@ -8186,7 +8186,7 @@ PRAGMA integrity_check;
 -- just before the merge
 SELECT lane_id, agent_run_json, pull_request_url FROM tickets WHERE id='<ticket>';
 -- last step, after the merge
-UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
 Isolated copy only (`scripts/test-app.mjs --ticket 386`, deleted afterwards). The script's own queries: the live backup and ticket counts, the ticket's origin space, and pointing the scan at scratch. Mine:
@@ -9277,7 +9277,7 @@ PRAGMA integrity_check;
 SELECT lane_id, agent_run_json FROM tickets WHERE id='<ticket>';
 -- live, after the merge
 .backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
 
@@ -9353,7 +9353,7 @@ SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND numb
 SELECT id, name, agent_file_path, length(agent_prompt), instr(agent_prompt,'phase999.sqlite'), instr(agent_prompt,'{{') FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 SELECT lane_id, agent_run_json, pull_request_url FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
 `bun run eval` also ran its own queries: `SELECT id, name, agent_prompt, agent_file_path FROM swim_lanes WHERE project_path=?` and the stray row count on the live database, the rest on throwaway databases. `bun run test-app` backed up the live database and wrote only to its copy.
@@ -9381,7 +9381,7 @@ SELECT number, agent_run_json, description FROM tickets WHERE project_path='<scr
 -- live, before and after the merge
 SELECT lane_id, agent_run_json FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
 
@@ -9888,7 +9888,7 @@ PRAGMA integrity_check;
 -- after the running-app check (`bun run test-app` makes and scans its own copy)
 SELECT lane_id, agent_run_json FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
 
@@ -11011,7 +11011,7 @@ SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND 
 SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
 SELECT lane_id, pull_request_url, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE id='<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
 Throwaway copy made by `scripts/test-app.mjs` (deleted after the check):
@@ -11129,7 +11129,7 @@ INSERT INTO tickets (id, project_path, lane_id, number, title, description, crea
 SELECT number, lane_id, title, typeof(description) FROM tickets WHERE id='<uuid>';
 PRAGMA integrity_check;
 SELECT lane_id, move_to_lane_id, agent_run_json, pull_request_url FROM tickets WHERE id='<ticket>';
-UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
 
@@ -11244,7 +11244,7 @@ SELECT lane_id, pull_request_url, pull_request_state FROM tickets WHERE id='<tic
 UPDATE tickets SET pull_request_url='<pr-url>', pull_request_state='open', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id, pull_request_url, pull_request_state;
 PRAGMA integrity_check;
 SELECT lane_id, agent_run_json FROM tickets WHERE id='<ticket>';
-UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id, move_to_lane_id;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id, move_to_lane_id;
 PRAGMA integrity_check;
 ```
 
