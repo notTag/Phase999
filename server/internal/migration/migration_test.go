@@ -157,7 +157,7 @@ func TestMigrationCopiesEverything(t *testing.T) {
 			}},
 		{"SELECT concat_ws('|', id, project_path, number, title, lane_id, lane_name, deleted_at) FROM trashed_tickets", []string{"trashed|/p|7|Trashed ✓|todo|Todo|d"}},
 		{"SELECT id || '|' || restored_at FROM tickets WHERE restored_at IS NOT NULL", []string{"open|r"}},
-		{"SELECT version::text FROM schema_meta", []string{"16"}},
+		{"SELECT version::text FROM schema_meta", []string{"17"}},
 		{"SELECT tgname::text FROM pg_trigger WHERE tgenabled <> 'O'", nil},
 	}
 	for _, expectation := range expectations {
@@ -199,7 +199,7 @@ func TestMigrationRefusesUnsoundSources(t *testing.T) {
 		messages   []string
 	}{
 		{"older version", "UPDATE schema_meta SET version = 14", []string{"[14]", openInApp}},
-		{"newer version", "UPDATE schema_meta SET version = 17", []string{"[17]", "server build that matches"}},
+		{"newer version", "UPDATE schema_meta SET version = 18", []string{"[18]", "server build that matches"}},
 		{"no version", "DROP TABLE schema_meta", []string{"no schema version"}},
 		{"orphaned lane visit", orphanVisit, []string{"ticket_lane_visits", openInApp}},
 		{"ticket of a deleted project", "PRAGMA foreign_keys = OFF; UPDATE tickets SET project_path = '/gone' WHERE id = 'open'", []string{`tickets row id="open"`, openInApp, deletesTheRow}},
