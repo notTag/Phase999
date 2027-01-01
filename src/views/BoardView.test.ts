@@ -280,3 +280,35 @@ describe('Auto Run and the start queue (#403)', () => {
     expect(launch).not.toHaveBeenCalled()
   })
 })
+
+describe('Launch queue view (#463)', () => {
+  const showView = (label: string) => mounted.get(`[aria-label="${label}"]`).trigger('click').then(flushPromises)
+
+  beforeEach(() => {
+    const starts = [{ id: 1, ticketId: 'ticket-1', laneId: 'dev', isStarting: false }]
+    vi.spyOn(phase999Api, 'listStartQueue').mockResolvedValue({ limit: 3, starts })
+  })
+
+  it('replaces the lanes, opens a ticket as the normal modal and closes it on switching', async () => {
+    mounted = await mountBoard()
+    await showView('Launch queue')
+    expect(mounted.find('.lane').exists()).toBe(false)
+    await mounted.get('button.launch-queue-ticket').trigger('click')
+    expect(mounted.getComponent(TicketModal).props('boardView')).toBe('lanes')
+    await showView('Swimlane view')
+    expect(mounted.findComponent(TicketModal).exists()).toBe(false)
+    expect(mounted.find('.launch-queue').exists()).toBe(false)
+    expect(mounted.find('.lane').exists()).toBe(true)
+    await showView('Graph view')
+    expect(mounted.find('.ticket-graph').exists()).toBe(true)
+  })
+
+  it('opens on a board without lanes', async () => {
+    useProjectsStore().state.boards![PROJECT_PATH].lanes = []
+    mounted = await mountBoard()
+    expect(mounted.text()).toContain('No swim lanes yet.')
+    await showView('Launch queue')
+    expect(mounted.find('.launch-queue').exists()).toBe(true)
+    expect(mounted.text()).not.toContain('No swim lanes yet.')
+  })
+})

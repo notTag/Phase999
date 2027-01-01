@@ -401,6 +401,10 @@ export const phase999Api = {
     return bridge().reportStart(ticket, outcome)
   },
 
+  listStartQueue() {
+    return bridge().listStartQueue()
+  },
+
   onStartQueueEvent(callback: (event: StartQueueEvent) => void): () => void {
     return bridge().onStartQueueEvent(callback)
   },
