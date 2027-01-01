@@ -282,6 +282,30 @@ export const agentLaunchLabel = (plan: LaneLaunchPlan, isHeadless = false): stri
   return isHeadless ? 'Headless orchestrator' : 'Orchestrator'
 }
 
+const laneBusyNotice = (laneName: string) =>
+  `${laneName} is still starting other agents, so nothing was started. Run it again in a moment.`
+
+export async function withClaimedLane(
+  store: ProjectsStore,
+  projectPath: string,
+  laneId: string,
+  launch: () => Promise<boolean>
+): Promise<boolean> {
+  const runKey = autoRunKey(projectPath, laneId)
+  if (store.autoRunning[runKey]) {
+    const laneName = boardLaneById(store.board(projectPath), laneId)?.name ?? laneId
+    store.notice = laneBusyNotice(laneName)
+    return false
+  }
+  store.autoRunning[runKey] = true
+  try {
+    return await launch()
+  } finally {
+    store.autoRunning[runKey] = false
+    store.startDeferredHandoffs(runKey)
+  }
+}
+
 const launchHandoffGroup = async (
   store: ProjectsStore,
   projectPath: string,
@@ -384,6 +408,7 @@ const launchHandoffGroup = async (
     orchestratorModel: orchestratorPicks.orchestratorModel
   }
   const orchestratorChoice = orchestratorAgentChoice(orchestratorSettings, { agent, model }, agents)
+  const orchestratorMachineRef = toLane.orchestratorHost || autoRunDefaults.orchestratorMachine || LOCAL_MACHINE
   const startsOrchestratorAgent = plan.orchestrator === 'agent'
   const orchestratorName = startsOrchestratorAgent
     ? orchestratorSessionName(orchestratorChoice.agent, toLane, projectPath)
@@ -422,7 +447,7 @@ const launchHandoffGroup = async (
   }
   const orchestrator = startsOrchestratorAgent ? buildOrchestrator() : undefined
   const scripts = scriptLaunchOf(toLane.id, plan, laneHandoffs.map(({ ticket }) => ticket))
-  const launch = store.autoRunLane(
+  const launchHandoffs = () => store.autoRunLane(
     projectPath,
     toLane.id,
     terminal.id,
@@ -439,6 +464,7 @@ const launchHandoffGroup = async (
     scripts,
     {
       isRequested,
+      orchestratorPlace: { agentId: orchestratorChoice.agent.id, isOnOtherMachine: isRemoteMachine(orchestratorMachineRef) },
       onTicketDropped: (droppedTicket, reason) => refuseTickets([droppedTicket], () => reason),
       onTicketFailure: (failedTicket, failure) => {
         const failedHandoff = laneHandoffs.find(({ ticket }) => ticket.id === failedTicket.id)
@@ -446,6 +472,7 @@ const launchHandoffGroup = async (
       }
     }
   )
+  const launch = store.withClaimedLane(projectPath, toLane.id, launchHandoffs)
   void launch.then((launched) => {
     if (launched) store.notice = joinNotices(store.notice, skippedNotice)
   })
@@ -477,6 +504,45 @@ const reportedTabLiveness = async (terminalId: string, title: string | undefined
   if (!title) return 'gone'
   const liveness = await phase999Api.terminalTabsAlive(terminalId, [title]).catch((): TabLiveness[] => [])
   return liveness?.[0] ?? 'unknown'
+}
+
+interface OrchestratorPlace {
+  agentId: string
+  isOnOtherMachine: boolean
+}
+
+const headlessOrchestratorLiveness = async (path: string, run: HeadlessOrchestratorRun | undefined): Promise<TabLiveness> => {
+  if (!run || isScriptRun(run)) return 'gone'
+  try {
+    return (await isOrchestratorAlive(path, run)) ? 'alive' : 'gone'
+  } catch {
+    return 'unknown'
+  }
+}
+
+const sessionOrchestratorLiveness = async (
+  terminalId: string,
+  title: string | undefined,
+  place: OrchestratorPlace | undefined
+): Promise<TabLiveness> => {
+  const titleLiveness = await reportedTabLiveness(terminalId, title)
+  if (!title || !place || titleLiveness === 'alive') return titleLiveness
+  const processLiveness = await phase999Api
+    .orchestratorAlive(title, place.agentId, place.isOnOtherMachine)
+    .catch((): TabLiveness => 'unknown')
+  return processLiveness === 'unknown' ? titleLiveness : processLiveness
+}
+
+const requestedOrchestratorLiveness = async (
+  store: ProjectsStore,
+  { path, laneId, targetId }: { path: string; laneId: string; targetId: string },
+  title: string | undefined,
+  place: OrchestratorPlace | undefined
+): Promise<TabLiveness> => {
+  const sessionLiveness = await sessionOrchestratorLiveness(targetId, title, place)
+  if (sessionLiveness === 'alive') return 'alive'
+  const headlessLiveness = await headlessOrchestratorLiveness(path, store.headlessOrchestratorRun(path, laneId))
+  return headlessLiveness === 'gone' ? sessionLiveness : headlessLiveness
 }
 
 export const tabLiveness = async (terminalId: string, title: string | undefined): Promise<TabLiveness> => {
@@ -541,6 +607,7 @@ export const withRebuildAtTurn = (
 
 export interface StartQueueing {
   isRequested?: boolean
+  orchestratorPlace?: OrchestratorPlace
   onTicketDropped?: (ticket: Ticket, reason: string) => void
   onTicketFailure?: (ticket: Ticket, failure: LaunchFailure) => void
 }
@@ -743,9 +810,6 @@ export async function autoRunLane(
   scripts?: LaneScriptLaunch,
   queueing?: StartQueueing
 ): Promise<boolean> {
-  const runKey = autoRunKey(path, laneId)
-  if (store.autoRunning[runKey]) return false
-  store.autoRunning[runKey] = true
   const isRequested = queueing?.isRequested ?? false
   const isFullAutoHandoff = Boolean(isHandoff) && !isRequested
   const updateBoard = isHandoff ? store.updateBoardForHandoff : store.updateBoard
@@ -773,8 +837,11 @@ export async function autoRunLane(
     const lane = store.board(path).lanes.find((boardLane) => boardLane.id === laneId)
     const runsAllLocal = ![orchestratorMachine, ...launches.map(machineRefOf)].some(isRemoteMachine)
     const canReuseOrchestrator = (runsAllLocal || isRequested) && lane !== undefined
-    const checkLiveness = isRequested ? reportedTabLiveness : tabLiveness
-    const orchestratorLiveness = canReuseOrchestrator ? await checkLiveness(targetId, builtOrchestrator?.title) : 'gone'
+    const checkLiveness = () =>
+      isRequested
+        ? requestedOrchestratorLiveness(store, { path, laneId, targetId }, builtOrchestrator?.title, queueing?.orchestratorPlace)
+        : tabLiveness(targetId, builtOrchestrator?.title)
+    const orchestratorLiveness = canReuseOrchestrator ? await checkLiveness() : 'gone'
     const mayBeOpen = orchestratorLiveness === 'alive' || (isRequested && orchestratorLiveness === 'unknown')
     const orchestratorLaunch = mayBeOpen ? undefined : builtOrchestrator
     const launchesLead = claimsLead && !(await isLeadOrchestratorRunning(store, path).catch(() => false))
@@ -869,10 +936,8 @@ export async function autoRunLane(
     }
     return false
   } finally {
-    store.autoRunning[runKey] = false
     unmarkLaunching(store, [...directKeys, ...launchKeysIn(laneId, unopenedLaunches.map(({ ticket }) => ticket))])
     releaseLeadLaunch(path, claimsLead)
-    store.startDeferredHandoffs(runKey)
   }
 }
 
@@ -958,9 +1023,6 @@ export async function autoRunLaneHeadless(
   scripts?: LaneScriptLaunch,
   waitsForTurns = false
 ): Promise<boolean> {
-  const runKey = autoRunKey(path, laneId)
-  if (store.autoRunning[runKey]) return false
-  store.autoRunning[runKey] = true
   const alreadyRunning = entries.filter(({ ticket }) => store.agentRunning[ticket.id]).map(({ ticket }) => ticket)
   const startable = entries.filter(({ ticket }) => !store.agentRunning[ticket.id])
   const laneName = store.board(path).lanes.find((lane) => lane.id === laneId)?.name ?? laneId
@@ -1044,10 +1106,8 @@ export async function autoRunLaneHeadless(
     store.notice = null
     return false
   } finally {
-    store.autoRunning[runKey] = false
     unmarkLaunching(store, launchingKeys)
     releaseLeadLaunch(path, claimsLead)
-    store.startDeferredHandoffs(runKey)
   }
 }
 

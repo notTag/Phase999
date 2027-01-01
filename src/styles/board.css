@@ -53,33 +53,13 @@
   overflow: auto;
 }
 
-.workflow-label {
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-button.workflow-label {
-  height: auto;
-  min-height: 0;
-  width: auto;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-button.workflow-label:hover {
-  text-decoration: underline;
-}
-
-button.workflow-label:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
+.board-filters .workflow-picker .filter-trigger { gap: 8px; min-height: 40px; }
+.board-filters .workflow-picker .filter-trigger[aria-expanded='true'] { border-color: var(--color-accent); background: var(--color-hover); }
+.workflow-caret { flex: none; width: 12px; height: 12px; }
+.board-filters .workflow-picker .filter-popover { right: auto; left: 0; width: max-content; min-width: 220px; max-width: min(320px, 100vw - 40px); }
+.workflow-picker .theme-name { min-width: 0; overflow-wrap: anywhere; }
+.board-filters .workflow-picker .theme-option { white-space: normal; }
+.workflow-picker .theme-option:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
 
 .workflows-list {
   display: grid;
@@ -324,10 +304,6 @@ button.workflow-lock[aria-pressed='true'] {
 
 .theme-option.selected .default-workflow-star.filled {
   fill: currentColor;
-}
-
-.workflow-menu {
-  width: max-content;
 }
 
 /* Same fixed green as .agent-status: no theme token means "success". */

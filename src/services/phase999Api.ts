@@ -463,6 +463,10 @@ export const phase999Api = {
     return bridge().agentSessionsAlive(sessionIds)
   },
 
+  orchestratorAlive(title: string, agentId: string, isOnOtherMachine: boolean) {
+    return bridge().orchestratorAlive(title, agentId, isOnOtherMachine)
+  },
+
   runningBackgroundAgents(path: string, agentId: string, remote?: RemoteTarget) {
     return bridge().runningBackgroundAgents(path, agentId, remote)
   },

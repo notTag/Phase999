@@ -75,11 +75,21 @@ const forget = (store: ProjectsStore, ticket: QueuedTicket) => {
   delete store.waitingToStart[keyOf(ticket)]
 }
 
+const isScriptStart = ({ entry }: QueuedStart): boolean => Boolean(entry.scriptTabTitle ?? entry.scriptRunId)
+
+const refuseUnrequestedStart = (store: ProjectsStore, { projectPath, laneId }: QueuedStart, ticket: Ticket, reason: string) => {
+  const startRequest = { id: crypto.randomUUID(), laneId }
+  void store.refuseRequestedStart(projectPath, { ticket, startRequest }, reason)
+}
+
 const forgetTakenOut = (store: ProjectsStore, ticket: QueuedTicket) => {
   const queued = queuedStarts.get(keyOf(ticket))
   forget(store, ticket)
   const waitingTicket = queued && ticketOnBoard(store, queued)
-  if (waitingTicket) queued.onDropped?.(takenOutOfQueueReason(waitingTicket.number))
+  if (!waitingTicket) return
+  const reason = takenOutOfQueueReason(waitingTicket.number)
+  if (queued.onDropped) queued.onDropped(reason)
+  else if (!isScriptStart(queued)) refuseUnrequestedStart(store, queued, waitingTicket, reason)
 }
 
 const reportStart = ({ ticketId, laneId }: QueuedTicket, outcome: StartReport) =>
