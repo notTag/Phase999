@@ -13274,3 +13274,17 @@ UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' A
 SELECT lane_id, story_points FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #377 · Product Requirements Document (session d7322aba)
+Live database, same `<repo>` and `<ticket>` as above. Two throwaway store tests used the mocked API, no database.
+```sql
+SELECT id, lane_id, move_to_lane_id, title, length(description), branch_name, worktree_path FROM tickets WHERE project_path = '<repo>' AND number = 377; SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/t377-prd-section.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND instr(description, '## PRD') = 0; SELECT changes();
+SELECT typeof(description), length(description), lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET move_to_lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+UPDATE tickets SET lane_id = 'in-development', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
