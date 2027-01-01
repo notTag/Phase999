@@ -803,6 +803,147 @@ describe('scan progress and cancel', () => {
   })
 })
 
+describe('#358 restoreProject', () => {
+  const WEB_PATH = '/code/web'
+  const projectAt = (path: string): ProjectRecord => ({
+    ...createSeedState().snapshot.projects[0],
+    path,
+    name: path.split('/').pop()!,
+    archived: true
+  })
+  const scanFinding = (...paths: string[]) => ({
+    snapshot: { projects: paths.map((path) => ({ ...projectAt(path), archived: undefined })), failures: [] },
+    failures: []
+  })
+  const storeWithArchived = () => {
+    const store = useProjectsStore()
+    const seed = createSeedState()
+    const projects = [projectAt(WEB_PATH), projectAt('/code/api')]
+    const boards = { [WEB_PATH]: getBoard(stateWithTicketIn('idea'), PROJECT_PATH) }
+    store.state = { ...seed, scanDirectories: ['/other'], snapshot: { ...seed.snapshot, projects }, boards }
+    return store
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.resetAllMocks()
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
+    api.onScanProgress.mockReturnValue(() => undefined)
+  })
+
+  it('brings back only the chosen project, with its tickets in their lanes', async () => {
+    const store = storeWithArchived()
+    api.scanProjectDirectories.mockResolvedValue(scanFinding(WEB_PATH))
+    expect(store.archivedProjects.map((project) => project.name)).toEqual(['api', 'web'])
+
+    expect(await store.restoreProject(WEB_PATH)).toBe(true)
+
+    expect(api.scanProjectDirectories).toHaveBeenCalledWith([WEB_PATH], [], [])
+    expect(store.projects.map((project) => project.path)).toEqual([WEB_PATH])
+    expect(store.archivedProjects.map((project) => project.path)).toEqual(['/code/api'])
+    expect(store.state.scanDirectories).toEqual(['/other', WEB_PATH])
+    expect(store.board(WEB_PATH).tickets.map((ticket) => ticket.laneId)).toEqual(['idea'])
+    expect(store.notice).toBe("Restored web. If you don't see it, clear the filters.")
+  })
+
+  it('restores a hidden project as hidden and says so', async () => {
+    const store = storeWithArchived()
+    store.state.hiddenPaths = [WEB_PATH]
+    api.scanProjectDirectories.mockResolvedValue(scanFinding(WEB_PATH))
+
+    await store.restoreProject(WEB_PATH)
+
+    expect(api.scanProjectDirectories).toHaveBeenCalledWith([WEB_PATH], [], [])
+    expect(store.state.hiddenPaths).toEqual([WEB_PATH])
+    expect(store.notice).toBe("Restored web. It's still hidden: use the Hidden filter to see it.")
+  })
+
+  const unreadable = {
+    snapshot: { projects: [], failures: [] },
+    failures: [{ path: '/code/web/below', message: 'not this one' }, { path: WEB_PATH, message: 'ENOENT: no such file' }]
+  }
+  const noProjectFile =
+    "Couldn't restore web. /code/web has no .git, package.json or other project file, so the next scan would remove it. Add one, then restore it again."
+  it.each([
+    ['the folder is unreadable', unreadable, "Couldn't restore web. It stays archived with its tickets, because its folder can't be read: ENOENT: no such file"],
+    ['the folder has no project file', scanFinding(), noProjectFile],
+    ['only folders below it are projects', scanFinding('/code/web/app'), noProjectFile]
+  ])('keeps the project archived when %s', async (_label, result, message) => {
+    const store = storeWithArchived()
+    const before = toPlainJson(store.state)
+    api.scanProjectDirectories.mockResolvedValue(result)
+
+    expect(await store.restoreProject(WEB_PATH)).toBe(false)
+
+    expect(store.error).toBe(message)
+    expect(api.saveProjectState).not.toHaveBeenCalled()
+    expect(store.state).toEqual(before)
+  })
+
+  it('does nothing while a scan is running', async () => {
+    const store = storeWithArchived()
+    store.scanning = true
+    expect(await store.restoreProject(WEB_PATH)).toBe(false)
+    expect(api.scanProjectDirectories).not.toHaveBeenCalled()
+  })
+
+  it('refuses a scan until the restore is saved', async () => {
+    const store = storeWithArchived()
+    api.scanProjectDirectories.mockResolvedValue(scanFinding(WEB_PATH))
+    let scannedDuringSave: boolean | undefined
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => {
+      scannedDuringSave = await store.scan()
+      return state
+    })
+
+    expect(await store.restoreProject(WEB_PATH)).toBe(true)
+
+    expect(scannedDuringSave).toBe(false)
+    expect(api.scanProjectDirectories).toHaveBeenCalledOnce()
+    expect(store.scanning).toBe(false)
+  })
+
+  it('changes nothing when cancelled during the check', async () => {
+    const store = storeWithArchived()
+    const before = toPlainJson(store.state)
+    api.scanProjectDirectories.mockImplementation(async () => {
+      await store.cancelScan()
+      return scanFinding(WEB_PATH)
+    })
+
+    expect(await store.restoreProject(WEB_PATH)).toBe(false)
+
+    expect(api.saveProjectState).not.toHaveBeenCalled()
+    expect(store.state).toEqual(before)
+    expect(store.notice).toBe('Restore cancelled. web is still archived.')
+  })
+
+  it('finishes the restore when cancelled during the save', async () => {
+    const store = storeWithArchived()
+    api.scanProjectDirectories.mockResolvedValue(scanFinding(WEB_PATH))
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => {
+      await store.cancelScan()
+      return state
+    })
+
+    expect(await store.restoreProject(WEB_PATH)).toBe(true)
+    expect(store.projects.map((project) => project.path)).toEqual([WEB_PATH])
+  })
+
+  it('keeps the project in the list when the save fails', async () => {
+    const store = storeWithArchived()
+    const before = toPlainJson(store.state)
+    api.scanProjectDirectories.mockResolvedValue(scanFinding(WEB_PATH))
+    api.saveProjectState.mockRejectedValue(new Error('disk full'))
+
+    expect(await store.restoreProject(WEB_PATH)).toBe(false)
+
+    expect(store.error).toBe('disk full')
+    expect(store.notice).toBeNull()
+    expect(store.state).toEqual(before)
+  })
+})
+
 describe('project cards', () => {
   const path = '/code/demo'
   const project: ProjectRecord = {

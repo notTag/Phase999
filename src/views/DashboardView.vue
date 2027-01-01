@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { moveFocusWithArrow } from '@/arrowNavigation'
 
 import CardMetrics from '@/components/CardMetrics.vue'
+import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import DashboardOpenTabModal from '@/components/DashboardOpenTabModal.vue'
 import MetricsPanel from '@/components/MetricsPanel.vue'
 import OfflineBadge from '@/components/OfflineBadge.vue'
@@ -52,6 +53,7 @@ const showsOpenTab = phase999Api.canFocusTerminalTab()
 const openTabModalOpen = ref(false)
 const openTabModalComponent = ref<InstanceType<typeof DashboardOpenTabModal> | null>(null)
 const openTabButton = ref<HTMLButtonElement | null>(null)
+const dirsButton = ref<HTMLButtonElement | null>(null)
 const overflowMenu = ref<InstanceType<typeof TitlebarOverflow> | null>(null)
 const focusOpenTab = () => (titlebarActionsCollapsed.value ? overflowMenu.value?.focus() : openTabButton.value?.focus())
 watch(
@@ -281,6 +283,33 @@ const removePendingDirectory = async () => {
   if (directory) await store.removeScanDirectory(directory)
 }
 
+const ticketCountLabel = (projectPath: string) => {
+  const ticketCount = store.state.boards?.[projectPath]?.tickets.length ?? 0
+  return `${ticketCount} ${ticketCount === 1 ? 'ticket' : 'tickets'}`
+}
+
+const restoringPath = ref<string | null>(null)
+
+const focusDirs = () => (titlebarActionsCollapsed.value ? overflowMenu.value?.focus() : dirsButton.value?.focus())
+
+const focusAfterRestore = (rowIndex: number, wasRestored: boolean) => {
+  const focusWasTaken = document.activeElement !== document.body
+  if (focusWasTaken) return
+  const rows = [...document.querySelectorAll<HTMLElement>('.archived-row')]
+  const nearestRow = rows[Math.min(rowIndex, rows.length - 1)]
+  if (!nearestRow) return focusDirs()
+  const focusTarget = wasRestored ? nearestRow : nearestRow.querySelector('button')
+  focusTarget?.focus()
+}
+
+const restoreArchivedProject = async (projectPath: string, rowIndex: number) => {
+  restoringPath.value = projectPath
+  const wasRestored = await store.restoreProject(projectPath)
+  restoringPath.value = null
+  await nextTick()
+  focusAfterRestore(rowIndex, wasRestored)
+}
+
 const addAndScan = async (directory: string) => {
   await store.addScanDirectory(directory)
   await store.scan()
@@ -476,7 +505,7 @@ const renderMarkdown = (markdown: string | null) => {
           <span class="open-tab-glyph" aria-hidden="true">&gt;_</span> Open Tab
         </button>
         <button class="secondary" :disabled="store.scanning" @click="addScanDirectory">Add</button>
-        <button class="secondary" @click="showDirs = !showDirs">Dirs</button>
+        <button ref="dirsButton" class="secondary" @keydown="ignoreHeldKey" @click="showDirs = !showDirs">Dirs</button>
         <SupportButton />
       </Teleport>
       <span v-if="store.scanning" class="scan-progress" :title="store.scanProgress?.currentPath">
@@ -524,6 +553,34 @@ const renderMarkdown = (markdown: string | null) => {
         <input v-model="typedScanDirectory" placeholder="/Users/you/Code" aria-label="Absolute folder path" />
         <button type="submit" class="secondary" :disabled="store.scanning || !typedScanDirectoryIsAbsolute">Add path</button>
       </form>
+      <section v-if="store.archivedProjects.length" class="archived-projects" aria-labelledby="archived-projects-heading">
+        <h2 id="archived-projects-heading">Archived projects</h2>
+        <p>From scan directories you deleted. Their tickets and notes are kept.</p>
+        <ul class="archived-list">
+          <li
+            v-for="(project, rowIndex) in store.archivedProjects"
+            :key="project.path"
+            class="archived-row"
+            tabindex="-1"
+          >
+            <button
+              type="button"
+              class="secondary"
+              :disabled="store.scanning"
+              :title="store.scanning ? 'Scanning…' : undefined"
+              :aria-label="`Restore ${project.name}`"
+              @keydown="ignoreHeldKey"
+              @click="restoreArchivedProject(project.path, rowIndex)"
+            >
+              {{ restoringPath === project.path ? 'Restoring…' : 'Restore' }}
+            </button>
+            <span class="archived-row-text">
+              <span class="archived-row-name">{{ project.name }}</span> <span class="archived-row-count">{{ ticketCountLabel(project.path) }}</span>
+              <code>{{ project.path }}</code>
+            </span>
+          </li>
+        </ul>
+      </section>
     </section>
 
     <MessageBanners />
