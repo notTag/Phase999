@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS projects (
   has_readme INTEGER NOT NULL,
   last_modified_at TEXT,
   last_scanned_at TEXT NOT NULL,
-  archived INTEGER NOT NULL DEFAULT 0
+  archived INTEGER NOT NULL DEFAULT 0,
+  status_before_hidden TEXT
 );
 
 -- Who can see a project. A project with no members is visible to nobody, so
@@ -363,6 +364,7 @@ export const ADDED_COLUMNS = [
   { table: 'tickets', column: 'restored_at', definition: 'TEXT' },
   // NULL until the board's first workflow swap or create materializes "Default".
   { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' },
+  { table: 'projects', column: 'status_before_hidden', definition: 'TEXT' },
   { table: 'projects', column: 'default_workflow_id', definition: 'TEXT' },
   { table: 'projects', column: 'global_agent_rules_json', definition: 'TEXT' },
   { table: 'projects', column: 'global_orchestrator_rules_json', definition: 'TEXT' },
@@ -484,6 +486,7 @@ export const SETTING_UPDATED_AT = 'updated_at'
 // never need to be queried, joined, or migrated alongside the shared board.
 export const SETTING_BOARD_PREFERENCES = 'board_preferences'
 export const SETTING_THEME = 'theme'
+export const SETTING_ONBOARDING_SKIPPED = 'onboarding_skipped'
 export const SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT = 'default_agent_orchestrator_prompt'
 export const SETTING_MACHINES = 'machines'
 export const SETTING_SSH_CONFIG_PATH = 'ssh_config_path'

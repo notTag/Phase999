@@ -375,7 +375,7 @@ func TestEnsureSchemaUpgradesOlderVersions(t *testing.T) {
 	)
 	wantColumns := []string{
 		"agent_runner text C", "agent_script_path text C", "hold_lane_id text C", "orchestrator_runner text C", "orchestrator_script_path text C",
-		"restored_at text C", "start_refusal_json text C", "start_request_json text C", "variables_json text C", "waits_for_json text C",
+		"restored_at text C", "start_refusal_json text C", "start_request_json text C", "status_before_hidden text C", "variables_json text C", "waits_for_json text C",
 	}
 	wantLanes := []string{"todo|", "doing|", "done|", "shipped|"}
 	cases := []struct{ name, statements string }{
@@ -384,6 +384,7 @@ func TestEnsureSchemaUpgradesOlderVersions(t *testing.T) {
 		{"version 13", dropStartRequests},
 		{"with variables", dropTicketWaits},
 		{"#397 without variables", dropTicketWaits + "ALTER TABLE projects DROP COLUMN variables_json"},
+		{"#374 without the status before hidden", "ALTER TABLE projects DROP COLUMN status_before_hidden;"},
 		{"#380 without lane runners", dropTicketWaits + dropLaneRunners},
 	}
 	for _, testCase := range cases {
@@ -401,7 +402,7 @@ func TestEnsureSchemaUpgradesOlderVersions(t *testing.T) {
 			}
 			board := testsupport.ConnectPostgres(t, databaseURL)
 			versions := postgresLines(t, board, "SELECT version::text FROM schema_meta")
-			columns := postgresLines(t, board, "SELECT DISTINCT concat_ws(' ', column_name, data_type, collation_name) FROM information_schema.columns WHERE table_name IN ('projects', 'swim_lanes', 'tickets') AND column_name IN ('agent_runner', 'agent_script_path', 'hold_lane_id', 'orchestrator_runner', 'orchestrator_script_path', 'restored_at', 'start_refusal_json', 'start_request_json', 'variables_json', 'waits_for_json') ORDER BY 1")
+			columns := postgresLines(t, board, "SELECT DISTINCT concat_ws(' ', column_name, data_type, collation_name) FROM information_schema.columns WHERE table_name IN ('projects', 'swim_lanes', 'tickets') AND column_name IN ('agent_runner', 'agent_script_path', 'hold_lane_id', 'orchestrator_runner', 'orchestrator_script_path', 'restored_at', 'start_refusal_json', 'start_request_json', 'status_before_hidden', 'variables_json', 'waits_for_json') ORDER BY 1")
 			tickets := postgresLines(t, board, "SELECT id FROM tickets")
 			lanes := postgresLines(t, board, "SELECT id || '|' || agent_runner || orchestrator_runner || agent_script_path || orchestrator_script_path FROM swim_lanes ORDER BY position")
 			if !slices.Equal(lanes, wantLanes) {

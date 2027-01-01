@@ -13218,3 +13218,30 @@ SELECT lane_id, move_to_lane_id, typeof(description), length(description) FROM t
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
 ```
+
+## Ticket #374, In Development lane, 2027-01-01
+
+Project Tracker DB:
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT lane_id, move_to_lane_id, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<path>' AND id = 'in-pr';
+UPDATE tickets SET description = replace(description, '- [ ]', '- [x]'), pull_request_url = '<pr-url>', pull_request_state = 'open', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
+UPDATE tickets SET lane_id = 'in-pr', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
+SELECT lane_id, pull_request_url, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+Throwaway app database:
+```sql
+SELECT user_id || '|' || value FROM user_settings WHERE key = 'onboarding_skipped';
+SELECT status || '|' || (status_before_hidden IS NULL) FROM projects WHERE name = 'demo';
+```
+
+App code, SQLite and Postgres:
+```sql
+ALTER TABLE projects ADD COLUMN status_before_hidden TEXT; -- COLLATE "C" on Postgres
+INSERT INTO projects (..., archived, status_before_hidden) VALUES (...) ON CONFLICT(path) DO UPDATE SET ..., status_before_hidden = excluded.status_before_hidden;
+INSERT INTO user_settings (user_id, key, value) VALUES (?, 'onboarding_skipped', 'true') ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value;
+SELECT value FROM user_settings WHERE user_id = ? AND key = 'onboarding_skipped';
+```

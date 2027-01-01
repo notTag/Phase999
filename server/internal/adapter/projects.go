@@ -32,6 +32,7 @@ var projectFields = []field{
 	{"lastModifiedAt", "last_modified_at", optionalText},
 	{"lastScannedAt", "last_scanned_at", requiredText},
 	{"archived", "archived", flag},
+	{"statusBeforeHidden", "status_before_hidden", optionalText},
 }
 
 var projectEditFields = []field{

@@ -24,6 +24,7 @@ CREATE TABLE projects (
   last_modified_at text COLLATE "C",
   last_scanned_at text COLLATE "C" NOT NULL,
   archived integer NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+  status_before_hidden text COLLATE "C",
   active_workflow_id text COLLATE "C",
   default_workflow_id text COLLATE "C",
   global_agent_rules_json text COLLATE "C",
