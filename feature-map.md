@@ -239,11 +239,11 @@ The list is a grid of cards. When a card in the right-hand column is expanded, i
 
 #### Expanded card, Details tab
 
-- **Status** select with the 7 statuses. Choosing Hidden adds the path to the hidden list, and choosing anything else removes it.
+- **Status** select with the 7 statuses. Choosing Hidden adds the path to the hidden list, and choosing anything else removes it. Choosing Hidden saves the earlier status for the **Hidden** checkbox below.
 - **Priority** select: High, Medium, Low, None.
 - **Notes** textarea. It saves when the field loses focus.
 - **Third-party** checkbox: adds the path to or removes it from the third-party list.
-- **Hidden** checkbox: adds the path to or removes it from the hidden list. Hiding sets the status to hidden, and un-hiding sets it to unknown.
+- **Hidden** checkbox: adds the path to or removes it from the hidden list. Hiding sets the status to hidden and saves the earlier one. Un-hiding brings the earlier status back, or Unknown if none was saved (projects hidden before this was added).
 
 #### Expanded card, README tab
 
@@ -268,10 +268,10 @@ When nothing matches: "No projects match the current view. Adjust filters or add
 
 ### 2.8 First-launch modal
 
-- Shown when there are no scan directories, nothing has been scanned, and the snapshot holds at most the single seed project.
+- Shown, once the saved state has loaded, when Skip was never clicked, there are no scan directories, nothing has been scanned, and the snapshot holds at most the single seed project.
 - Header "First launch", title "Choose your projects folder".
 - **Path input** (placeholder `/Users/you/Code`) and a **Browse** button that opens the native folder dialog.
-- **Skip** closes the modal for the session, and the seed project `sample-app` stays visible.
+- **Skip** closes the modal for good (saved per user as `onboarding_skipped`), and the seed project `sample-app` stays visible.
 - **Scan Folder** / **Scanning...** scans the chosen path.
   - While it runs, the same progress line and **Cancel** button as the header replace **Skip**.
   - The modal closes on success.
@@ -1173,7 +1173,5 @@ Things in the code worth knowing, or fixing:
 
 - **The Scan button's tooltip is wrong.** It says a `.git` must be present, but the scanner accepts any of 9 markers (see 4.1).
 - **"N open" on the Dashboard links to `/pulls`,** but the count is GitHub's `open_issues_count`, which counts issues and PRs together.
-- **Skip in the first-launch modal lasts only until the app reloads.** The modal comes back on the next launch until a scan succeeds or a scan directory is added.
-- **Hiding then un-hiding a project resets its status to `unknown`.** Its previous status isn't restored.
 - **There's only one user ("Local").** The assignee features and per-user preferences are built for more users, but there's no screen for adding them.
 - **Custom agents can only be added by editing state directly.** There's no screen for it.

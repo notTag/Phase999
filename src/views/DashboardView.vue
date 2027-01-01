@@ -40,7 +40,7 @@ const store = useProjectsStore()
 const openInStore = useOpenInStore()
 const onboardingPath = ref('')
 const onboardingSkipped = ref(false)
-const onboardingOpen = computed(() => store.isFirstLaunch && !onboardingSkipped.value)
+const onboardingOpen = computed(() => store.loaded && store.isFirstLaunch && !onboardingSkipped.value)
 const query = ref('')
 const selectedStatuses = ref<ProjectStatus[]>([])
 const selectedPriorities = ref<ProjectPriority[]>([])
@@ -269,6 +269,11 @@ const handleDashboardKeydown = (event: KeyboardEvent) => {
 const pickOnboardingPath = async () => {
   const selected = await store.pickDirectory()
   if (selected) onboardingPath.value = selected
+}
+
+const skipOnboarding = async () => {
+  onboardingSkipped.value = true
+  await store.skipOnboarding()
 }
 
 const startFirstScan = async () => {
@@ -754,7 +759,7 @@ const renderMarkdown = (markdown: string | null) => {
         <div class="modal-actions">
           <ScanProgress v-if="store.scanning" />
           <button v-if="store.scanning" class="secondary" @click="store.cancelScan()">Cancel</button>
-          <button v-else class="secondary" @click="onboardingSkipped = true">Skip</button>
+          <button v-else class="secondary" @click="skipOnboarding">Skip</button>
           <button :disabled="!onboardingPath || store.scanning" @click="startFirstScan">
             {{ store.scanning ? 'Scanning...' : 'Scan Folder' }}
           </button>

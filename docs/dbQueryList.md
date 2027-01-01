@@ -13170,6 +13170,81 @@ DROP TRIGGER t350_t;
 SELECT lane_id FROM tickets WHERE id = 't350-a';
 ```
 
+## Ticket #374, Idea lane, 2027-01-01
+
+Project Tracker DB:
+```sql
+.schema tickets
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<path>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<path>' AND number IN (357, 358);
+SELECT number, lane_id, story_points, description FROM tickets WHERE project_path = '<path>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' ORDER BY updated_at DESC LIMIT 2;
+SELECT number, lane_id, labels_json, substr(description, 1, 2600) FROM tickets WHERE project_path = '<path>' AND description LIKE '%## Acceptance%' AND number BETWEEN 340 AND 480 ORDER BY number DESC LIMIT 2;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+## Ticket #374, Ticket Points lane, 2027-01-01
+
+Project Tracker DB:
+```sql
+SELECT * FROM tickets WHERE project_path = '<path>' AND number = 374;
+SELECT position, id, name FROM swim_lanes WHERE project_path = '<path>' ORDER BY position;
+SELECT number, story_points, lane_id, substr(description, max(1, instr(lower(description), 'token') - 300), 700) FROM tickets WHERE project_path = '<path>' AND story_points IS NOT NULL AND description LIKE '%token%' AND description LIKE '%stimate%' ORDER BY updated_at DESC LIMIT 4;
+SELECT substr(description, 1, 6000) FROM tickets WHERE project_path = '<path>' AND number = 463;
+SELECT * FROM swim_lanes WHERE project_path = '<path>' AND id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT t.number, a.left_at, b.lane_id FROM ticket_lane_visits a JOIN ticket_lane_visits b ON b.ticket_id = a.ticket_id AND b.entered_at = a.left_at JOIN tickets t ON t.id = a.ticket_id WHERE t.project_path = '<path>' AND a.lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' ORDER BY a.left_at DESC LIMIT 8;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET story_points = 2, description = description || CAST(readfile('<scratchpad>/estimate.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND description NOT LIKE '%## Estimate%'; SELECT changes();
+SELECT lane_id, story_points, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0'; SELECT changes();
+```
+
+## Ticket #374, Product Requirements Document lane, 2027-01-01
+
+Project Tracker DB:
+```sql
+SELECT lane_id, move_to_lane_id, design_json IS NULL, length(description) FROM tickets WHERE id = '<ticket>'; -- failed: no such column design_json
+SELECT lane_id, move_to_lane_id, branch_name, worktree_path, length(description), typeof(description) FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<path>' AND id = 'in-development';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/prd-section.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' AND description NOT LIKE '%## PRD%'; SELECT changes();
+UPDATE tickets SET move_to_lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+SELECT lane_id, move_to_lane_id, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+```
+
+## Ticket #374, In Development lane, 2027-01-01
+
+Project Tracker DB:
+```sql
+SELECT lane_id, move_to_lane_id, pull_request_url, pull_request_state, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<path>' AND id = 'in-pr';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = replace(description, '- [ ]', '- [x]'), pull_request_url = '<pr-url>', pull_request_state = 'open', lane_id = 'in-pr', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
+SELECT lane_id, move_to_lane_id, pull_request_url, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+Throwaway app database:
+```sql
+SELECT user_id || '|' || value FROM user_settings WHERE key = 'onboarding_skipped';
+SELECT status || '|' || (status_before_hidden IS NULL) FROM projects WHERE name = 'demo';
+```
+
+App code, SQLite and Postgres:
+```sql
+ALTER TABLE projects ADD COLUMN status_before_hidden TEXT; -- COLLATE "C" on Postgres
+INSERT INTO projects (..., archived, status_before_hidden) VALUES (...) ON CONFLICT(path) DO UPDATE SET ..., status_before_hidden = excluded.status_before_hidden;
+INSERT INTO user_settings (user_id, key, value) VALUES (?, 'onboarding_skipped', 'true') ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value;
+SELECT value FROM user_settings WHERE user_id = ? AND key = 'onboarding_skipped';
+```
+
 ## 2027-01-01 — Ticket #311 · Idea (session bbda217d)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `088a4f3a-2daf-4885-a021-d4158b52b480`.
 ```sql
@@ -13712,6 +13787,27 @@ SELECT name FROM pragma_table_info('tickets') WHERE name LIKE 'start%';
 UPDATE tickets SET agent_run_json = NULL, start_request_json = json_object('id', lower(hex(randomblob(16))), 'laneId', lane_id), updated_at = '<now>' WHERE number = <N>;
 SELECT 1 FROM tickets WHERE number = <N> AND agent_run_json->>'launchedAt' IS NOT NULL;
 SELECT number, agent_run_json->>'status', agent_run_json->>'tabTitle', agent_run_json->>'launchedAt', start_request_json, start_refusal_json FROM tickets;
+```
+
+## 2027-01-01 — Ticket #374 · Merge Request Review (session b61009a3)
+Live database. `<repo>` is the main checkout path, `<ticket>` is `1094d38c-5d8a-4ffe-a91f-057d6f102c4b`.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 374; -- again before the merge
+SELECT lane_id, pull_request_url, branch_name FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' AND id IN ('in-pr','in-dev');
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr'; SELECT changes(); -- after the merge
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+The app test ran on a new, empty temporary database:
+```sql
+SELECT * FROM schema_meta;
+ALTER TABLE projects DROP COLUMN status_before_hidden;
+SELECT count(*) FROM projects;
+SELECT count(*) FROM pragma_table_info('projects') WHERE name='status_before_hidden';
+SELECT status, status_before_hidden IS NULL FROM projects WHERE name='demo';
+PRAGMA integrity_check;
 ```
 
 ## 2027-01-01 — Ticket #369 · Idea (session d4756ddb)

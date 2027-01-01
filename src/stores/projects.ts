@@ -54,6 +54,7 @@ import {
   removeLaneFromBoard,
   removeScanDirectory,
   restoreProject,
+  setProjectStatus,
   updateLaneInBoard,
   type BoardWrite,
   type LaneMarkdownKind,
@@ -423,6 +424,11 @@ const restoreRefusedMessage = ({ name, path }: ProjectRecord, failures: ScanFail
   return `Couldn't restore ${name}. ${path} has no .git, package.json or other project file, so the next scan would remove it. Add one, then restore it again.`
 }
 
+const statusWhenUnhidden = (project?: ProjectRecord): ProjectStatus => {
+  if (project && project.status !== 'hidden') return project.status
+  return project?.statusBeforeHidden ?? 'unknown'
+}
+
 const restoredNotice = (project: ProjectRecord, hiddenPaths: string[]) => {
   const whereToFindIt = isProjectHidden(project, hiddenPaths)
     ? "It's still hidden: use the Hidden filter to see it."
@@ -469,6 +475,7 @@ export const useProjectsStore = defineStore('projects', {
     archivedProjects: (store) =>
       store.state.snapshot.projects.filter((project) => project.archived).sort(compareNameThenPath),
     isFirstLaunch: (store) =>
+      !store.state.onboardingSkipped &&
       store.state.scanDirectories.length === 0 &&
       !store.state.snapshot.scannedAt &&
       store.state.snapshot.projects.length <= 1
@@ -540,6 +547,10 @@ export const useProjectsStore = defineStore('projects', {
 
     async saveThemeId(themeId: string) {
       await this.save((currentState) => ({ ...currentState, themeId }))
+    },
+
+    async skipOnboarding() {
+      await this.save((currentState) => ({ ...currentState, onboardingSkipped: true }))
     },
 
     async saveDefaultOrchestratorPrompt(defaultAgentOrchestratorPrompt: string) {
@@ -1463,22 +1474,7 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async setStatus(path: string, status: ProjectStatus) {
-      await this.save((currentState) => {
-        const hiddenPaths =
-          status === 'hidden'
-            ? unique([...currentState.hiddenPaths, path])
-            : currentState.hiddenPaths.filter((entry) => entry !== path)
-        return {
-          ...currentState,
-          hiddenPaths,
-          snapshot: {
-            ...currentState.snapshot,
-            projects: currentState.snapshot.projects.map((project) =>
-              project.path === path ? { ...project, status } : project
-            )
-          }
-        }
-      })
+      await this.save((currentState) => setProjectStatus(currentState, path, status))
     },
 
     async setNotes(path: string, notes: string) {
@@ -1488,20 +1484,10 @@ export const useProjectsStore = defineStore('projects', {
     async toggleHidden(path: string) {
       await this.save((currentState) => {
         const project = currentState.snapshot.projects.find((entry) => entry.path === path)
-        const hiddenPaths = currentState.hiddenPaths.includes(path)
-          ? currentState.hiddenPaths.filter((entry) => entry !== path)
-          : [...currentState.hiddenPaths, path]
-        const status: ProjectStatus = project?.status === 'hidden' ? 'unknown' : 'hidden'
-        return {
-          ...currentState,
-          hiddenPaths,
-          snapshot: {
-            ...currentState.snapshot,
-            projects: currentState.snapshot.projects.map((entry) =>
-              entry.path === path ? { ...entry, status } : entry
-            )
-          }
-        }
+        const isHidden = project
+          ? isProjectHidden(project, currentState.hiddenPaths)
+          : currentState.hiddenPaths.includes(path)
+        return setProjectStatus(currentState, path, isHidden ? statusWhenUnhidden(project) : 'hidden')
       })
     },
 

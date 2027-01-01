@@ -51,6 +51,7 @@ export interface ProjectRecord {
   lastModifiedAt?: string
   lastScannedAt: string
   archived?: boolean
+  statusBeforeHidden?: ProjectStatus
 }
 
 export interface ProjectSnapshot {
@@ -87,6 +88,7 @@ export interface Phase999State {
   boardPreferences?: Record<string, BoardPreferences>
   // Per-user confirmed theme. Undefined until the user picks one.
   themeId?: string
+  onboardingSkipped?: boolean
   defaultAgentOrchestratorPrompt?: string
   // Extra agents offered on every board beside DEFAULT_AGENT. Optional and empty
   // by default — see availableAgents.
@@ -139,6 +141,24 @@ export const createSeedState = (): Phase999State => ({
   }
 })
 
+const withStatus = (project: ProjectRecord, status: ProjectStatus): ProjectRecord => {
+  if (status !== 'hidden') return { ...project, status, statusBeforeHidden: undefined }
+  if (project.status === 'hidden') return project
+  return { ...project, status, statusBeforeHidden: project.status }
+}
+
+export const setProjectStatus = (state: Phase999State, projectPath: string, status: ProjectStatus): Phase999State => {
+  const otherHiddenPaths = state.hiddenPaths.filter((entry) => entry !== projectPath)
+  const projects = state.snapshot.projects.map((project) =>
+    project.path === projectPath ? withStatus(project, status) : project
+  )
+  return {
+    ...state,
+    hiddenPaths: status === 'hidden' ? [...otherHiddenPaths, projectPath] : otherHiddenPaths,
+    snapshot: { ...state.snapshot, projects }
+  }
+}
+
 export const mergeScannedProjects = (
   previous: Phase999State,
   scannedProjects: ProjectRecord[],
@@ -159,6 +179,7 @@ export const mergeScannedProjects = (
       status: existing?.status ?? scannedStatus,
       priority: existing?.priority ?? project.priority,
       notes: existing?.notes ?? project.notes,
+      statusBeforeHidden: existing?.statusBeforeHidden,
       githubUrl: project.githubUrl ?? existing?.githubUrl,
       github: existing?.github ?? project.github
     }

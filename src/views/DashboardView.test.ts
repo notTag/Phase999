@@ -333,6 +333,45 @@ describe('#358 Dashboard archived projects', () => {
   })
 })
 
+describe('#374 first-launch modal', () => {
+  const firstLaunchModal = () => mounted.find('.modal-backdrop .modal')
+  const clickSkip = async () => {
+    await mounted.findAll('button').find((button) => button.text() === 'Skip')!.trigger('click')
+    await flushPromises()
+  }
+
+  beforeEach(() => {
+    useProjectsStore().state = createSeedState()
+  })
+
+  it('shows on a fresh database and stays closed once Skip is saved', async () => {
+    vi.spyOn(phase999Api, 'saveProjectState').mockImplementation(async (state) => state)
+    mounted = await mountDashboard()
+    expect(firstLaunchModal().exists()).toBe(true)
+    await clickSkip()
+    expect(firstLaunchModal().exists()).toBe(false)
+
+    mounted.unmount()
+    mounted = await mountDashboard()
+    expect(firstLaunchModal().exists()).toBe(false)
+  })
+
+  it('closes for the session when saving Skip fails', async () => {
+    const { expectTriedThriceAndLoggedOnce } = failEverySave()
+    mounted = await mountDashboard()
+    await clickSkip()
+    expect(firstLaunchModal().exists()).toBe(false)
+    expect(useProjectsStore().isFirstLaunch).toBe(true)
+    expectTriedThriceAndLoggedOnce()
+  })
+
+  it('waits for the saved state to load', async () => {
+    useProjectsStore().loaded = false
+    mounted = await mountDashboard()
+    expect(firstLaunchModal().exists()).toBe(false)
+  })
+})
+
 describe('#470 Dirs modal', () => {
   const dirsButton = () => mounted.findAll('button').find((button) => button.text() === 'Dirs')!
   const removeButton = (directory: string) => mounted.get<HTMLButtonElement>(`button[aria-label="Remove ${directory}"]`)

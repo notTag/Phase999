@@ -27,7 +27,7 @@
       {
         "path": "/tickets-only",
         "name": "Mango",
-        "status": "unknown",
+        "status": "hidden",
         "priority": "low",
         "notes": "",
         "source": "scan",
@@ -35,7 +35,8 @@
         "hasPackageJson": false,
         "hasReadme": false,
         "lastScannedAt": "2026-01-03T00:00:00.000Z",
-        "archived": false
+        "archived": false,
+        "statusBeforeHidden": "completed"
       },
       {
         "path": "/full",
@@ -349,5 +350,6 @@
     }
   },
   "themeId": "dark",
+  "onboardingSkipped": true,
   "defaultAgentOrchestratorPrompt": "Watch {{lane}} & report"
 }

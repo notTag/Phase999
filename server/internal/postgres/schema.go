@@ -26,6 +26,7 @@ ALTER TABLE swim_lanes
 
 var columnAdditions = []struct{ table, column, statement string }{
 	{"projects", "variables_json", `ALTER TABLE projects ADD COLUMN variables_json text COLLATE "C"`},
+	{"projects", "status_before_hidden", `ALTER TABLE projects ADD COLUMN status_before_hidden text COLLATE "C"`},
 	{"swim_lanes", "agent_runner", laneRunnerColumnsSQL},
 	{"tickets", "story_points", "ALTER TABLE tickets ADD COLUMN story_points bigint"},
 }
