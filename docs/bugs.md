@@ -29,9 +29,14 @@
 - Auto Run refuses a busy lane without a word: `autoRunLane` returns `false` while the lane is launching, so every caller has to check first (#392 review: Run ended a wait without starting an agent; #403 review: ▶ Run took a ticket out of the start queue without starting it). Mitigation: #437, one refusal inside the launch that says why.
 - A run is told apart by a field that changes while it is still the same run, or read before its launch is saved (#410 review: `at` is rewritten when a run ends, and the run is saved before its tab opens). Mitigation: compare `startedAt` and `sessionId`, as `isSameRun` does, and wait for `launchedAt` before judging the tab. No ticket needed: #410 was the only new caller.
 - An argument added to one bridge is dropped by the other, and nothing complains: TypeScript accepts a function that takes fewer parameters, and store tests mock the API above both bridges (#436 review: the desktop app fetched origin for every queued ticket). Mitigation: `electron/preload.test.ts` compares the argument counts of both bridges. No ticket needed.
-- A held key acts on the control that focus lands on next (#425: a held Enter on Accept and Dismiss, #440 review: closing a lane's settings with a held Enter would have opened them again). Mitigation: `ignoreHeldKey` on any button that receives focus from code. #459 covers the Open Tab dialog's openers, which lack it.
+- A held key acts on the control that focus lands on next (#425: a held Enter on Accept and Dismiss, #440 review: closing a lane's settings with a held Enter would have opened them again; #358 review: a refused Restore started again and again). Mitigation: `ignoreHeldKey` on any button that receives focus from code. #459 covers the Open Tab dialog's openers, which lack it. #467 replaces the per-button fix with one rule for the app.
 - A prompt asks for something the app or the agent's settings don't allow (#451 review: an hour of waiting in a run the app ends after 30 minutes, a look at every check for an orchestrator that never polls, a wait that ended with the process Resume replaces). Mitigation: build the sentence from the same constant or setting the app uses, as `HEADLESS_RUN_LIMIT_MINUTES` does, and test each combination. No ticket needed: the known cases are fixed.
 - Branches append to the end of the same log, and a merge folds their identical last lines into one, so an entry loses its last query and closing code fence (#448 review; 13 older blocks in `docs/dbQueryList.md` were never closed either). Mitigation: after merging `main`, check the end of the entry before yours. #424 lets the query log move out of the repo, which ends these merges. No new ticket needed.
+
+## #358 — Archived projects review finding (2026-12-31, never released)
+
+- Holding Enter on Restore for a project that can't be restored started the restore again and again, because focus returns to the same button. Fix: a held key no longer repeats on Restore, or on Dirs and "⋯", which get focus after the last restore.
+- Tests: `src/views/DashboardView.test.ts`, and a held Enter in the running app
 
 ## #357 — Trash dialog review findings (2026-12-31, never released)
 

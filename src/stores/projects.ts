@@ -437,8 +437,6 @@ export const useProjectsStore = defineStore('projects', {
   }),
 
   getters: {
-    // Archived projects stay in state so their rows survive saves. Only the Dirs
-    // panel lists them, through archivedProjects.
     projects: (store) => store.state.snapshot.projects.filter((project) => !project.archived),
     archivedProjects: (store) =>
       store.state.snapshot.projects.filter((project) => project.archived).sort(compareNameThenPath),
@@ -1422,7 +1420,6 @@ export const useProjectsStore = defineStore('projects', {
       }
     },
 
-    // Cancel keeps nothing: runScan() skips the save, so stored state is untouched.
     async cancelScan() {
       if (!this.scanning) return
       this.scanCancelRequested = true

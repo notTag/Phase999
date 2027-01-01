@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { moveFocusWithArrow } from '@/arrowNavigation'
 
 import CardMetrics from '@/components/CardMetrics.vue'
+import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import DashboardOpenTabModal from '@/components/DashboardOpenTabModal.vue'
 import MetricsPanel from '@/components/MetricsPanel.vue'
 import OfflineBadge from '@/components/OfflineBadge.vue'
@@ -504,7 +505,7 @@ const renderMarkdown = (markdown: string | null) => {
           <span class="open-tab-glyph" aria-hidden="true">&gt;_</span> Open Tab
         </button>
         <button class="secondary" :disabled="store.scanning" @click="addScanDirectory">Add</button>
-        <button ref="dirsButton" class="secondary" @click="showDirs = !showDirs">Dirs</button>
+        <button ref="dirsButton" class="secondary" @keydown="ignoreHeldKey" @click="showDirs = !showDirs">Dirs</button>
         <SupportButton />
       </Teleport>
       <span v-if="store.scanning" class="scan-progress" :title="store.scanProgress?.currentPath">
@@ -568,6 +569,7 @@ const renderMarkdown = (markdown: string | null) => {
               :disabled="store.scanning"
               :title="store.scanning ? 'Scanning…' : undefined"
               :aria-label="`Restore ${project.name}`"
+              @keydown="ignoreHeldKey"
               @click="restoreArchivedProject(project.path, rowIndex)"
             >
               {{ restoringPath === project.path ? 'Restoring…' : 'Restore' }}

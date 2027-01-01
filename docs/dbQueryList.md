@@ -12455,3 +12455,23 @@ SELECT path, archived, status, notes FROM projects; SELECT path FROM user_paths 
 SELECT * FROM project_paths; SELECT kind, path FROM user_paths;
 DELETE FROM user_paths, project_paths, projects, tickets;
 ```
+
+## 2026-12-31 — ticket #358, Merge Request Review lane (session 6fbcd054)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = 63d74097-52ae-4d0f-b596-88515f34b823.
+```sql
+SELECT id, lane_id, number, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=358;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT number, lane_id, title FROM tickets WHERE project_path='<repo>' AND (number IN (459,350,349) OR title LIKE '%held%' OR title LIKE '%key repeat%' OR description LIKE '%ignoreHeldKey%');
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA busy_timeout=5000;
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) SELECT '<uuid>', '<repo>', 'af61e99e-30c1-407c-a215-d9b479ab84f9', COALESCE(MAX(number),0)+1, 'Holding Enter repeats an action on whatever button gets focus next', CAST(readfile('<description file>') AS TEXT), '<now>' FROM tickets WHERE project_path='<repo>' RETURNING number, lane_id, typeof(description);
+-- before the merge, then after it
+SELECT lane_id, agent_run_json, pull_request_url FROM tickets WHERE id='<ticket>';
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+-- isolated test app only (bun run test-app: a backup of the live database in a scratch folder), made-up projects
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) VALUES (<three made-up tickets>);
+SELECT number || ':' || lane_id FROM tickets WHERE project_path='<made-up project>' ORDER BY number;
+PRAGMA integrity_check;
+```

@@ -282,4 +282,13 @@ describe('#358 Dashboard archived projects', () => {
     expect(document.activeElement).toBe(restoreButton('old-web').element)
     expect(restoreButton('old-web').text()).toBe('Restore')
   })
+
+  it.each(['Restore old-web', 'Dirs', 'More actions'])('ignores a held Enter on %s, which can get focus after a restore', async (name) => {
+    archive('old-web')
+    await mountWithDirs()
+    const button = mounted.findAll('button').find((entry) => [entry.text(), entry.attributes('aria-label')].includes(name))!
+    const heldEnter = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true })
+    button.element.dispatchEvent(heldEnter)
+    expect(heldEnter.defaultPrevented).toBe(true)
+  })
 })
