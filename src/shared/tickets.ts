@@ -95,7 +95,9 @@ export interface ChecklistItem {
   done: boolean
 }
 
-export type AgentRunStatus = 'running' | 'succeeded' | 'failed' | 'blocked' | 'interrupted'
+export const AGENT_RUN_STATUSES = ['running', 'succeeded', 'failed', 'blocked', 'interrupted'] as const
+
+export type AgentRunStatus = (typeof AGENT_RUN_STATUSES)[number]
 
 // Captures what a swim lane's agent produced for a ticket. Only the most recent
 // run is kept: the board is a working surface, not an audit log.

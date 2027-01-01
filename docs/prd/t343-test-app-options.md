@@ -145,6 +145,8 @@ The ticket's acceptance criteria hold.
 - Default run mode is `headless`: it is the one that stays running
 - No `description`, labels or waits in the seed: not asked for, and `bun run pt` sets them
 - SQL for the runners: the repository has no call for inactive workflows, and adding one only for a test script is more code
+- No status rows on the live lanes are added with SQL, not `updateSwimLane`: that call refuses a locked workflow, and plain SQL leaves the lock alone (In Development)
+- Unknown command-line options are still ignored, as before: `--seed=file` and `--no-agent` do nothing (In Development)
 
 ## Checked while writing
 On a scratch copy of the live database (67 projects, 61 without a stored workflow, schema 15 migrated to 16):

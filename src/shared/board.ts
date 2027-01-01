@@ -304,7 +304,7 @@ export const workflowMoveBlock = (
 
 const DEFAULT_LANE_NAMES = ['Idea', 'PRD', 'In Development', 'In PR', 'In Dev', 'In QA', 'In Production']
 
-const laneIdFromName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+export const laneIdFromName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 
 // Every lane after the merge to main counts as closed. QA sits between In Dev
 // and In Production, so leaving it out would reopen each ticket on its way to ship.

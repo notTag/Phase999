@@ -12442,3 +12442,29 @@ INSERT INTO user_paths, projects, project_members, swim_lanes, tickets;
 UPDATE swim_lanes SET agent_script_path, orchestrator_runner; UPDATE tickets SET agent_run_json = NULL;
 SELECT from tickets, swim_lanes, workflows, projects, user_paths, sqlite_master;
 ```
+
+## 2026-12-31 — ticket #343, In Development lane (session eb1e9614)
+`scripts/lib/test-seed.mjs` runs these, only on a `test-app` copy. Projects, lanes and tickets go through `StateRepository`.
+```sql
+INSERT INTO swim_lanes (project_path, id, name, agent_prompt, agent_file_path, position, is_unassigned) SELECT path, 'unassigned', 'No status', '', '', -1, 1 FROM projects WHERE path NOT IN (SELECT project_path FROM swim_lanes WHERE id = 'unassigned');
+UPDATE workflows SET lanes_json = json_insert(lanes_json, '$[#]', json_object(<No status row>)) WHERE NOT EXISTS (SELECT 1 FROM json_each(lanes_json) WHERE value ->> '$.id' = 'unassigned');
+UPDATE swim_lanes SET agent_runner = 'none', orchestrator_runner = 'none';
+UPDATE workflows SET lanes_json = (SELECT json_group_array(json(lane)) FROM (SELECT json_set(value, '$.agent_runner', 'none', '$.orchestrator_runner', 'none') AS lane FROM json_each(workflows.lanes_json) ORDER BY key));
+UPDATE tickets SET start_request_json = NULL WHERE start_request_json IS NOT NULL;
+SELECT count(*) AS count FROM (SELECT agent_runner, orchestrator_runner FROM swim_lanes UNION ALL SELECT value ->> '$.agent_runner', value ->> '$.orchestrator_runner' FROM workflows, json_each(lanes_json)) WHERE agent_runner IS NOT 'none' OR orchestrator_runner IS NOT 'none';
+```
+Checks on a `test-app` copy (the launcher itself only backs up the live database and counts its tickets):
+```sql
+SELECT path,status FROM projects;
+SELECT value FROM user_settings WHERE key LIKE '%scanned%';
+SELECT json_extract(agent_run_json,'$.status'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE number=1;
+SELECT count(*), sum(agent_runner='none' AND orchestrator_runner='none') FROM swim_lanes;
+```
+Live database, hand-off. The move runs after this entry was committed.
+```sql
+SELECT id, lane_id, pull_request_url FROM tickets WHERE id='<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' AND id='in-pr';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='<pr url>', pull_request_state='open', worktree_path='<worktree>', lane_id='in-pr', updated_at='<now>' WHERE id='<ticket>' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

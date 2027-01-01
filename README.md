@@ -337,7 +337,7 @@ Either of these sets works instead (both `dist` and `release` accept them):
 | `bun run typecheck` | Run TypeScript checks for Vue and Electron code |
 | `bun run test` | Run Vitest unit tests |
 | `bun run start:dev` | Run the built app with Electron's development host |
-| `bun run test-app [--ticket <id or #number>] [--port <n>] [--dev]` | Launch an isolated test instance (see [Test instances](#test-instances)) |
+| `bun run test-app [--ticket <id or #number>] [--port <n>] [--dev] [--seed <file.json>] [--no-agents]` | Launch an isolated test instance (see [Test instances](#test-instances)) |
 | `bun run web` | Build the web mode and serve it at `http://127.0.0.1:5174` |
 | `bun run start:prod` | Open the packaged `Phase999.app` from `dist/` |
 | `bun run dist` | Build a signed, notarized `.dmg` and `.zip` in `dist/` |
@@ -380,6 +380,7 @@ Either of these sets works instead (both `dist` and `release` accept them):
 - Picks a free Chrome DevTools Protocol port (or `--port <n>`), and drops any inherited `VITE_DEV_SERVER_URL`. `--dev` loads this checkout's own Vite dev server instead of `out/`; start `bun run dev` first.
 - Prints one line and returns: `TEST_APP port=<port> pid=<pid> userData=<path> scratch=<path> space=<id|none>`. Stop it with `kill <pid>`, then delete `scratch`.
 - Refuses to start, in the launcher and in the app, when its `userData` would be the live folder.
+- `--seed <file.json>` puts your own lanes and tickets on `test-board`, and `--no-agents` stops anything from starting an agent on the copy. Fields and an example are in section 4.6 of `feature-map.md`.
 
 Window placement (macOS): the instance never takes focus. `--ticket <id>` reads the Mission Control Space that ticket's run started on (`agent_run_json.spaceId`) and shows the window only on that Space. It stays hidden while you are on another Space, and shows up as soon as you switch back. A hidden window still renders, so CDP driving works. With no Space (manual launch, a run that predates this, other platforms), the window shows at once on the current Space. `PHASE999_ORIGIN_SPACE=<id>` sets the Space directly.
 
