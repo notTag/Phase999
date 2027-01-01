@@ -13050,4 +13050,11 @@ UPDATE tickets SET lane_id='<lane>' WHERE id='<made-up ticket>';
 CREATE TRIGGER t465 BEFORE UPDATE OF lane_id ON tickets BEGIN SELECT RAISE(ABORT,'t465'); END; DROP TRIGGER t465;
 SELECT lane_id FROM tickets WHERE id='<made-up ticket>'; SELECT lane_id, count(*) FROM tickets WHERE project_path='<board>' GROUP BY 1;
 SELECT lane_id, entered_at, left_at FROM ticket_lane_visits WHERE ticket_id='<made-up ticket>' ORDER BY entered_at;
+UPDATE tickets SET agent_run_json='<running agent>' WHERE id='<made-up ticket>';
+-- live database: before the merge, then after it
+SELECT lane_id, agent_run_json, pull_request_url FROM tickets WHERE project_path='<repo>' AND number=465;
+SELECT id, name FROM swim_lanes WHERE project_path='<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, ready_lane_id=NULL, updated_at='<now>' WHERE id='9f6ead07-6539-4e65-8420-1deda3eed2e6' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
 ```
