@@ -13260,3 +13260,19 @@ SELECT lane_id, move_to_lane_id, typeof(description), length(description), branc
 UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
 SELECT lane_id FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #437 · Ticket Points (session b2d9a933)
+Live database, same `<repo>` and `<ticket>` as above.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT * FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT position, id, name, next_lane_id, waits_for_pull_request_merge FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT agent_prompt, next_lane_rules_json FROM swim_lanes WHERE id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' AND project_path = '<repo>';
+SELECT number, story_points, labels_json, substr(description, max(1, instr(lower(description), 'token') - 200), 400) FROM tickets WHERE project_path = '<repo>' AND (story_points IS NOT NULL AND number > 380 OR number IN (392, 403)) ORDER BY number DESC LIMIT 12;
+SELECT substr(description, instr(description, '## Estimate')) FROM tickets WHERE project_path = '<repo>' AND number IN (403, 463, 470);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET story_points = 2, description = description || CAST(readfile('<scratchpad>/t437-points.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND description NOT LIKE '%## Findings from pointing%'; SELECT changes();
+SELECT lane_id, story_points, typeof(story_points), typeof(description), length(description), substr(description, -120) FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
+```
