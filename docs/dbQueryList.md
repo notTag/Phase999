@@ -13219,3 +13219,24 @@ UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at 
 SELECT lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #470 · Design (session 04f30de7)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `adfcf0f8-6ed0-4873-a532-52f42139872e`.
+```sql
+SELECT lane_id, updated_at, branch_name, worktree_path, move_to_lane_id, length(description) FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT number, substr(images_json, 1, 260), substr(description, instr(description, '## Design'), 1500) FROM tickets WHERE project_path = '<repo>' AND number IN (466, 358, 465);
+SELECT next_lane_rules_json, move_rules, images_json FROM tickets WHERE id = '<ticket>';
+SELECT id, images_json FROM tickets WHERE project_path = '<repo>' AND number = 466;
+SELECT description FROM tickets WHERE id = '<ticket>';
+SELECT number, lane_id, move_to_lane_id, move_on_complete FROM tickets WHERE project_path = '<repo>' AND number IN (358, 359, 465, 466, 470);
+SELECT description FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t470-description.md') AS TEXT), images_json = json_array('<attachments>/<ticket>/<uuid>/Design 1.png'), move_to_lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND updated_at = '2027-01-01T19:38:55.491Z'; SELECT changes();
+SELECT typeof(description), length(description), images_json, lane_id, updated_at FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```

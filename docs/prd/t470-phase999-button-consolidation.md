@@ -146,7 +146,40 @@ The ticket's list, plus:
 - Renaming files, components or events that say "OpenTab"
 
 ## Design
-Needed: it changes buttons, menus, a modal and visible text on both screens. Design settles the look of **+**, its menu and the caret button, the order of the headers, and the wording of "Manage workflows" and the info text.
+Done. Mock: `Design/t470-button-consolidation.html`, 13 frames on the app's real CSS, attached to the ticket as "Design 1". Its "NEW CSS" block is ready to move into `base.css`, `board.css` and `modal.css`. Where this section differs from the rest of the PRD, this section wins.
+
+### Headers
+- Order and wording as in the tables above. "Manage workflows" and the info text stay as written
+- **+** and **⚙**: 36 × 28px, like ⋯, glyph at 1.25rem. While its menu is open, **+** has an accent border and the hover fill
+- With "VS Code", "Solarized Light" and a short project name, the projects header needs about 1,000px and the board header about 1,170px before they fold (measured in the mock)
+
+### + menu
+- Opens under **+**, right edges aligned, at least 200px wide. Rows are 34px high, text only
+- **A disabled item shows its reason as a line of text under it**, as well as in the tooltip: a disabled button takes no focus, so its tooltip can't be read by keyboard. The line sits outside the faded button, in full text color, and the button points to it with `aria-describedby`
+- ⓘ is a 28px target at the right of its row, and is never faded
+- Keyboard focus: a 2px accent line inside the row
+
+### Workflow button
+- Bordered like "All swim lanes" and at least 40px high. Name in bold, cut at 12rem, then a 12px chevron
+- Open: accent border and hover fill, **not** the filled accent of today's picker (`active`). In this row a filled button means "filtering"
+- The menu opens to the right, 220 to 320px wide, and long names wrap. Order: workflows, divider, Clone workflow, Manage workflows. The clone field takes the place of its own row, so Manage workflows stays
+
+### Dirs modal
+- Title "Scan directories", × at the top right, no footer
+- One directory per line instead of side by side. Its × is at the left, like Restore, and grows from 16 to 28px
+- "Archived projects" becomes an `h3` under the modal's `h2`
+- The modal scrolls as one. The archived list loses its own 340px scroll box, which would be a scroll inside a scroll
+- During a scan, a bordered row under the title holds the progress and **Cancel**. It doesn't scroll away
+- The confirmation is today's, on top, with focus on **Cancel**
+
+### Known limits
+- In windows narrower than about 1,300px an error banner covers the modal's ×. Escape and a click outside still close the modal, and the banner has its own ×. Active Sessions behaves the same today
+- Muted text and borders have low contrast in Solarized Light, as everywhere in the app (#464)
+
+### Checked
+- In the mock: Solarized Light, Solarized Dark and High Contrast Dark, at 1280 and 960px
+- Not checked: the running app, real folding, keyboard and focus. Development checks these
+- Stitch timed out and made no screen, so there is none for this ticket
 
 ## Open questions
 None.
