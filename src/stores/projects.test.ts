@@ -7,6 +7,7 @@ import {
   createSeedState,
   FORCE_LOCAL_MACHINE,
   getBoard,
+  type LaneVisit,
   type ProjectRecord,
   type Phase999State,
   type ScanProgress,
@@ -510,6 +511,26 @@ describe('dropTickets', () => {
     expect(laneOrder(store, 'prd')).toEqual(['ticket-1', 'ticket-3'])
     expect(prdTicket?.updatedAt).toBe(prdUpdatedAtBefore)
     expect(movedTicket?.updatedAt).not.toBe(prdUpdatedAtBefore)
+  })
+
+  it('restarts the time in lane with the move, before the save returns (#465)', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithThreeTickets()
+    const movedTicket = () => store.board(PROJECT_PATH).tickets.find((ticket) => ticket.id === 'ticket-1')!
+    const firstLaneId = movedTicket().laneId
+    movedTicket().laneVisits = [{ laneId: firstLaneId, enteredAt: '2026-01-01T00:00:00.000Z' }]
+    let visitsDuringSave: LaneVisit[] | undefined
+    api.updateTicket.mockImplementationOnce(async () => {
+      visitsDuringSave = movedTicket().laneVisits
+      throw new Error('stop here')
+    })
+
+    await store.dropTickets(PROJECT_PATH, ['ticket-1'], 'dev', toBottom).catch(() => undefined)
+
+    expect(visitsDuringSave?.map(({ laneId, leftAt }) => [laneId, Boolean(leftAt)])).toEqual([
+      [firstLaneId, true],
+      ['dev', false]
+    ])
   })
 
   it('reorders within a lane without stamping updatedAt', async () => {

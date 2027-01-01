@@ -8,6 +8,7 @@ import TicketCard from '@/components/TicketCard.vue'
 import { pageFindActive } from '@/pageFind'
 import {
   DEFAULT_LANE_WIDTH,
+  activeWorkflowId,
   hasUnseenAgentResult,
   isFullAuto,
   isHeld,
@@ -36,6 +37,7 @@ import { isContextMenuKey, keyboardMenuPoint, laneMenuPoint } from './contextMen
 import type { MenuPoint } from './useFloatingMenu'
 import LaneHeightResizeHandle from './LaneHeightResizeHandle.vue'
 import LaneReleaseButton from './LaneReleaseButton.vue'
+import { useLaneChangeSlide } from './useLaneChangeSlide'
 import { useLaneDrag } from './useLaneDrag'
 import { measureLaneElement, useLaneHeightResize } from './useLaneHeightResize'
 import { useLaneResize } from './useLaneResize'
@@ -187,6 +189,13 @@ const {
   onNewTicket: (laneId) => emit('newTicket', laneId)
 })
 
+const { finishMotion, releaseCards } = useLaneChangeSlide({
+  boardElement,
+  boardKey: () => `${projectPath.value}:${activeWorkflowId(board.value)}`,
+  tickets: () => board.value.tickets,
+  isDragging: () => draggedTicketId.value !== null
+})
+
 const {
   draggedTicketId,
   isCarriedBehind,
@@ -202,7 +211,9 @@ const {
   selectedTicketIds: () => props.selectedTicketIds,
   visibleTickets: () => props.visibleTickets,
   ticketsInLane: (laneId) => props.ticketsInLane(laneId),
-  dropTickets: (ticketIds, laneId, anchor) => store.dropTickets(projectPath.value, ticketIds, laneId, anchor)
+  dropTickets: (ticketIds, laneId, anchor) => store.dropTickets(projectPath.value, ticketIds, laneId, anchor),
+  finishMotion,
+  releaseCards
 })
 
 const openLaneMenu = (laneId: string, event: MouseEvent) => {

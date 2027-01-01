@@ -7,6 +7,7 @@ import { projectFolderName } from '@/components/board/boardFormat'
 import * as laneScripts from '@/stores/laneScripts'
 import * as agentRuns from '@/stores/agentRuns'
 import { ipcErrorMessage } from '@/shared/ipcError'
+import { visitsAfterMove } from '@/shared/laneTime'
 import { isProjectHidden } from '@/shared/projectFilters'
 import * as githubSync from '@/stores/githubSync'
 import * as launchRetries from '@/stores/launchRetries'
@@ -349,6 +350,15 @@ const onlyTicketsDiffer = (current: Phase999State, next: Phase999State, projectP
   return sameOtherState && sameOtherBoards && sameBoardFields
 }
 
+type TicketUpdate = Extract<BoardWrite, { kind: 'ticket:update' }>
+
+const visitsAfterUpdate = (row: Ticket, { patch }: TicketUpdate) => {
+  const changesLane = patch.laneId !== undefined && patch.laneId !== row.laneId
+  if (!changesLane || !row.laneVisits) return row.laneVisits
+  const movedAt = patch.updatedAt ?? new Date().toISOString()
+  return visitsAfterMove(row.laneVisits, patch.laneId!, movedAt)
+}
+
 const applyTicketWritesInPlace = (
   current: Phase999State,
   next: Phase999State,
@@ -366,7 +376,7 @@ const applyTicketWritesInPlace = (
         break
       case 'ticket:update': {
         const updatedRow = rowById.get(write.id)
-        if (updatedRow) Object.assign(updatedRow, write.patch)
+        if (updatedRow) Object.assign(updatedRow, write.patch, { laneVisits: visitsAfterUpdate(updatedRow, write) })
         break
       }
       case 'ticket:delete': {

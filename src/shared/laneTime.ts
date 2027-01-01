@@ -38,6 +38,11 @@ export const currentLaneElapsed = (visits: LaneVisit[], laneId: string, now: num
   return openVisit && visitDurationMs(openVisit, now)
 }
 
+export const visitsAfterMove = (visits: LaneVisit[], laneId: string, movedAt: string): LaneVisit[] => {
+  const closedVisits = visits.map((visit) => (visit.leftAt ? visit : { ...visit, leftAt: movedAt }))
+  return [...closedVisits, { laneId, enteredAt: movedAt }]
+}
+
 export const formatDuration = (ms: number): string => {
   const days = Math.floor(ms / DAY_MS)
   const hours = Math.floor((ms % DAY_MS) / HOUR_MS)

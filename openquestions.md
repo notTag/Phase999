@@ -145,6 +145,12 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 
 - May this board's two saved rules about question files get the sentence under "Saved rules of this board" in `docs/prd/t451-ask-questions-in-the-app.md`? Recommended: yes, once a release with #451 is installed
 
+## Ticket #349, Idea lane, 2026-12-31
+
+### Answered
+
+- Should #349 also fix the theme colors that already fail its contrast floors, or only stop new failures? Today `--color-hover` is below 1.32 in 14 of 17 themes, `--color-selection` in 3, and button text on the accent color is below 4.5:1 in 6. Fixing them changes how hover, selected text and accent buttons look in those themes. Recommended: only stop new failures, with today's failing ratios listed in the test, and fix the colors in their own ticket
+	- Answer (user): yes to the recommendation, only stop new failures. The color fixes are #464
 
 ## Ticket #350, Idea lane, 2026-12-31
 

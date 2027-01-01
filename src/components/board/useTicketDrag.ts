@@ -7,7 +7,11 @@ type TicketDragSources = {
   visibleTickets: () => Ticket[]
   ticketsInLane: (laneId: string) => Ticket[]
   dropTickets: (ticketIds: string[], laneId: string, anchor: LaneDropAnchor) => Promise<unknown>
+  finishMotion: () => void
+  releaseCards: (ticketIds: string[], place: DOMRect) => () => void
 }
+
+type VerticalSpan = { top: number; bottom: number }
 
 const MAX_STACK_LAYERS = 3
 const STACK_GHOST_PADDING = 8
@@ -19,9 +23,12 @@ export const useTicketDrag = ({
   selectedTicketIds,
   visibleTickets,
   ticketsInLane,
-  dropTickets
+  dropTickets,
+  finishMotion,
+  releaseCards
 }: TicketDragSources) => {
   const draggedTicketId = ref<string | null>(null)
+  let grab: { offsetX: number; offsetY: number; width: number; height: number } | null = null
 
   const carriedIds = computed(() => {
     const ticketId = draggedTicketId.value
@@ -57,16 +64,20 @@ export const useTicketDrag = ({
   }
 
   const startTicketDrag = (event: DragEvent, ticketId: string) => {
+    finishMotion()
     draggedTicketId.value = ticketId
     const carriedCount = carriedIds.value.size
     const card = event.currentTarget as HTMLElement
+    const cardBounds = card.getBoundingClientRect()
+    const offsetX = event.clientX - cardBounds.left
+    const offsetY = event.clientY - cardBounds.top
+    grab = { offsetX, offsetY, width: cardBounds.width, height: cardBounds.height }
     showAtRestingSizeForDragImage(card)
     if (carriedCount < 2 || !event.dataTransfer) return
     const ghost = buildStackGhost(card, carriedCount)
     document.body.append(ghost)
-    const cardBounds = card.getBoundingClientRect()
-    const pointerX = event.clientX - cardBounds.left + STACK_GHOST_PADDING
-    const pointerY = event.clientY - cardBounds.top + STACK_GHOST_PADDING
+    const pointerX = offsetX + STACK_GHOST_PADDING
+    const pointerY = offsetY + STACK_GHOST_PADDING
     event.dataTransfer.setDragImage(ghost, pointerX, pointerY)
     requestAnimationFrame(() => ghost.remove())
   }
@@ -76,6 +87,12 @@ export const useTicketDrag = ({
   const endTicketDrag = () => {
     draggedTicketId.value = null
     ticketDrop.value = null
+    grab = null
+  }
+
+  const releasePlaceAt = (event: DragEvent) => {
+    if (!grab) return null
+    return new DOMRect(event.clientX - grab.offsetX, event.clientY - grab.offsetY, grab.width, grab.height)
   }
 
   const isBelowPointer = (card: HTMLElement, pointerY: number) => {
@@ -84,12 +101,18 @@ export const useTicketDrag = ({
     return cardMidpoint > pointerY
   }
 
-  const isInsideViewport = (card: HTMLElement, viewport: DOMRect) => {
+  const cardViewportOf = (laneBody: HTMLElement): VerticalSpan => {
+    const { top, bottom } = laneBody.getBoundingClientRect()
+    const glowReach = Number.parseFloat(getComputedStyle(laneBody).scrollPaddingTop) || 0
+    return { top: top + glowReach, bottom: bottom - glowReach }
+  }
+
+  const isInsideViewport = (card: HTMLElement, viewport: VerticalSpan) => {
     const rect = card.getBoundingClientRect()
     return rect.bottom > viewport.top && rect.top < viewport.bottom
   }
 
-  const indicatorViewportY = (viewport: DOMRect, beforeCard?: HTMLElement, lastCard?: HTMLElement) => {
+  const indicatorViewportY = (viewport: VerticalSpan, beforeCard?: HTMLElement, lastCard?: HTMLElement) => {
     if (beforeCard) return beforeCard.getBoundingClientRect().top - HALF_CARD_GAP_PX
     if (lastCard) return lastCard.getBoundingClientRect().bottom + HALF_CARD_GAP_PX
     return viewport.top
@@ -97,7 +120,7 @@ export const useTicketDrag = ({
 
   const ticketAnchorAt = (laneElement: HTMLElement, pointerY: number) => {
     const laneBody = laneElement.querySelector<HTMLElement>('.lane-body') ?? laneElement
-    const viewport = laneBody.getBoundingClientRect()
+    const viewport = cardViewportOf(laneBody)
     const cards = Array.from(laneBody.querySelectorAll<HTMLElement>('.ticket[data-ticket-id]'))
     const neighbours = cards.filter(
       (card) => !carriedIds.value.has(card.dataset.ticketId ?? '') && isInsideViewport(card, viewport)
@@ -142,9 +165,16 @@ export const useTicketDrag = ({
     const ticketIds = [...carriedIds.value]
     const laneElement = event.currentTarget as HTMLElement
     const { anchor } = ticketAnchorAt(laneElement, event.clientY)
+    const releasePlace = releasePlaceAt(event)
     endTicketDrag()
-    if (!ticketId) return
-    await dropTickets(ticketIds, laneId, anchor)
+    if (!ticketId || !releasePlace) return
+    const draggedOnTop = [...ticketIds.filter((carriedId) => carriedId !== ticketId), ticketId]
+    const forgetRelease = releaseCards(draggedOnTop, releasePlace)
+    try {
+      await dropTickets(ticketIds, laneId, anchor)
+    } finally {
+      forgetRelease()
+    }
   }
 
   const focusTicketCard = (ticketId: string) => {
