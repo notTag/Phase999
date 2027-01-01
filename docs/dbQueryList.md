@@ -12292,3 +12292,54 @@ DELETE FROM user_settings WHERE key = 'theme';
 PRAGMA integrity_check;
 PRAGMA foreign_key_check;
 ```
+
+## 2026-12-31 — Ticket #350 · Idea (session ab388a55)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `f1258f9f22a8e16a813089a2c687f919`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND updated_at = '2026-12-31T22:05:30.832Z'; SELECT changes();
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path, updated_at FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+After the user answered the open question:
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT lane_id, move_to_lane_id, updated_at, description FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = replace(replace(description, '<old criterion 3>', '<new criterion 3>'), '<open question section>', '<decisions section>'), lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' AND updated_at = '2027-01-01T00:17:09.974Z'; SELECT changes();
+SELECT lane_id, typeof(description), instr(description, 'asserts the side effect ran once') > 0, instr(description, '## Decisions') > 0, instr(description, '### Open question') FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+## 2026-12-31 — Ticket #350 · Ticket Points (session a7aa3b1d)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `f1258f9f22a8e16a813089a2c687f919`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, story_points, lane_id, substr(title,1,60), substr(description, instr(lower(description),'token')-150, 400) FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL AND lower(description) LIKE '%estimated tokens%' ORDER BY updated_at DESC LIMIT 4;
+SELECT number, story_points, lane_id, updated_at, substr(title,1,60) FROM tickets WHERE project_path = '<repo>' AND (story_points IS NOT NULL OR lower(description) LIKE '%story points%') ORDER BY updated_at DESC LIMIT 8;
+SELECT description FROM tickets WHERE number = 463 AND project_path = '<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET story_points = 2, description = replace(description, '<last decision>', '<last decision + new decision>') || CAST(readfile('<scratchpad>/estimate.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND updated_at = '2027-01-01T00:21:57.000Z'; SELECT changes();
+SELECT lane_id, story_points, typeof(description), instr(description, '## Estimate') > 0, instr(description, 'Ticket Points agent') > 0 FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0'; SELECT changes();
+SELECT lane_id, story_points FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+## 2026-12-31 — Ticket #350 · Product Requirements Document (session f1401683)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `f1258f9f22a8e16a813089a2c687f919`.
+```sql
+SELECT lane_id, move_to_lane_id, updated_at, branch_name, worktree_path, length(description) FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/prd.md') AS TEXT), move_to_lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' AND updated_at = '2027-01-01T00:23:15.000Z'; SELECT changes();
+SELECT lane_id, move_to_lane_id, typeof(description), instr(description, '## PRD') > 0, instr(description, '## Design') > 0 FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```

@@ -144,3 +144,11 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 ### Open
 
 - May this board's two saved rules about question files get the sentence under "Saved rules of this board" in `docs/prd/t451-ask-questions-in-the-app.md`? Recommended: yes, once a release with #451 is installed
+
+
+## Ticket #350, Idea lane, 2026-12-31
+
+### Answered
+
+- When a save still fails after both retries, does its side effect stay? Criterion 2 runs the side effect right away, but criterion 3 tests that it did not run. Recommended: it stays, the failure is logged and the error banner shows, and criterion 3 becomes "the side effect ran once, the save was tried three times, the failure was logged"
+	- Answer (user): it stays, as recommended
