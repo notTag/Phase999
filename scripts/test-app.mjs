@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { realpathSync } from 'node:fs'
+import { realpathSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -18,6 +18,7 @@ import {
 } from './lib/isolated-app.mjs'
 import { appVariable } from './lib/live-data.mjs'
 import { mainCheckoutPath } from './lib/project-path.mjs'
+import { onOneLine, silenceExperimentalWarnings } from './lib/script-output.mjs'
 
 const LOOPBACK = '127.0.0.1'
 const logToStderr = (message) => console.error(`[test-app] ${message}`)
@@ -30,7 +31,20 @@ export const parseArgs = (argv) => {
   if (portArg !== undefined && !(Number.isInteger(port) && port > 0 && port <= 65535)) {
     throw new Error(`--port must be a port number, got "${portArg}".`)
   }
-  return { ticketId: valueAfter(argv, '--ticket'), port: portArg === undefined ? undefined : port, dev: argv.includes('--dev') }
+  return {
+    ticketId: valueAfter(argv, '--ticket'),
+    port: portArg === undefined ? undefined : port,
+    dev: argv.includes('--dev'),
+    seedPath: seedPathFrom(argv),
+    noAgents: argv.includes('--no-agents')
+  }
+}
+
+const seedPathFrom = (argv) => {
+  const seedPath = valueAfter(argv, '--seed')
+  const isMissing = !seedPath || seedPath.startsWith('--')
+  if (argv.includes('--seed') && isMissing) throw new Error('--seed needs a JSON file path.')
+  return seedPath
 }
 
 export const asSpaceId = (value) => (/^[1-9]\d*$/.test(String(value ?? '').trim()) ? String(value).trim() : null)
@@ -83,13 +97,37 @@ const ownDevServerUrl = () => {
   return `http://${LOOPBACK}:${resolved.port}`
 }
 
+const loadTestBoardTools = async () => {
+  silenceExperimentalWarnings()
+  await import('./lib/typescript-resolver.mjs')
+  return import('./lib/test-seed.mjs')
+}
+
+export const boardPreparation = async ({ seedPath, noAgents }) => {
+  if (!seedPath && !noAgents) return () => undefined
+  const { readSeed, seedTestBoard, turnOffAgents } = await loadTestBoardTools()
+  const seed = seedPath && readSeed(seedPath)
+  return ({ scratch, userData, projectPath }) => {
+    try {
+      if (seed) seedTestBoard({ userData, projectPath, seed })
+      if (noAgents) turnOffAgents({ userData, projectPath })
+    } catch (error) {
+      rmSync(scratch, { recursive: true, force: true })
+      throw error
+    }
+  }
+}
+
 const launch = async () => {
   const options = parseArgs(process.argv.slice(2))
+  const prepareBoard = await boardPreparation(options)
   build(options.dev)
   const { scratch, userData, projectsDir, dbPath } = makeScratch('pt-test-app-')
   backupLiveDb(dbPath, logToStderr)
   pointScanAtScratch(dbPath, projectsDir)
-  makeThrowawayProject(path.join(projectsDir, 'test-board'))
+  const testBoardPath = path.join(projectsDir, 'test-board')
+  makeThrowawayProject(testBoardPath)
+  prepareBoard({ scratch, userData, projectPath: testBoardPath })
 
   const inheritedSpace = appVariable(process.env, 'ORIGIN_SPACE')
   const projectPath = mainCheckoutPath()
@@ -111,7 +149,7 @@ const entryScriptUrl = () => {
 
 if (import.meta.url === entryScriptUrl()) {
   launch().catch((error) => {
-    console.error(error.message)
+    console.error(onOneLine(error.message))
     process.exit(1)
   })
 }

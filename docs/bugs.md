@@ -41,6 +41,12 @@
 - Not fixed here: #464, the 23 theme and token pairs that were already below their floor. The test lists them.
 - Tests: `src/styles/themeContrast.test.ts`
 
+## #343 — test-app options review findings (2026-12-31, never released)
+
+- The docs said `--no-agents` stops anything from starting an agent, but the Lead orchestrator and Resume don't look at a lane's runner, so both still open a real agent when used by hand. Fix: the docs name them.
+- The PRD said a relative `--seed` path starts at the current folder, but `bun run` starts the script at the checkout's root. Fix: the docs say so.
+- No new pattern found.
+
 ## #358 — Archived projects review finding (2026-12-31, never released)
 
 - Holding Enter on Restore for a project that can't be restored started the restore again and again, because focus returns to the same button. Fix: a held key no longer repeats on Restore, or on Dirs and "⋯", which get focus after the last restore.
