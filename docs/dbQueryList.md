@@ -12404,3 +12404,18 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #465, Product Requirements Document lane (session ee4279cb)
+```sql
+SELECT number, lane_id, updated_at, description FROM tickets WHERE project_path = '<repo>' AND number = 207;
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT number, lane_id, updated_at, move_to_lane_id FROM tickets WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6';
+SELECT description FROM tickets WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at = '<now>' WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6' AND updated_at = '2027-01-01T01:21:11.000Z' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET move_to_lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6' AND lane_id = 'prd';
+UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6' AND lane_id = 'prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
