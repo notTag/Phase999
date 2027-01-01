@@ -380,7 +380,7 @@ Either of these sets works instead (both `dist` and `release` accept them):
 - Picks a free Chrome DevTools Protocol port (or `--port <n>`), and drops any inherited `VITE_DEV_SERVER_URL`. `--dev` loads this checkout's own Vite dev server instead of `out/`; start `bun run dev` first.
 - Prints one line and returns: `TEST_APP port=<port> pid=<pid> userData=<path> scratch=<path> space=<id|none>`. Stop it with `kill <pid>`, then delete `scratch`.
 - Refuses to start, in the launcher and in the app, when its `userData` would be the live folder.
-- `--seed <file.json>` puts your own lanes and tickets on `test-board`, and `--no-agents` stops anything from starting an agent on the copy. Fields and an example are in section 4.6 of `feature-map.md`.
+- `--seed <file.json>` puts your own lanes and tickets on `test-board`, and `--no-agents` stops Auto Run, Full auto and lane orchestrators from starting an agent on the copy. Starting the Lead orchestrator or clicking Resume by hand still opens a real agent. Fields and an example are in section 4.6 of `feature-map.md`.
 
 Window placement (macOS): the instance never takes focus. `--ticket <id>` reads the Mission Control Space that ticket's run started on (`agent_run_json.spaceId`) and shows the window only on that Space. It stays hidden while you are on another Space, and shows up as soon as you switch back. A hidden window still renders, so CDP driving works. With no Space (manual launch, a run that predates this, other platforms), the window shows at once on the current Space. `PHASE999_ORIGIN_SPACE=<id>` sets the Space directly.
 

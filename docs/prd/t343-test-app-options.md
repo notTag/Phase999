@@ -8,7 +8,7 @@ Design: not needed. Only a developer command changes; nothing in the app's UI do
 Two new options on `bun run test-app`:
 
 - `--seed <file.json>` puts lanes and tickets on `test-board`
-- `--no-agents` turns off everything that can start an agent on the copy
+- `--no-agents` turns off everything that starts an agent on the copy by itself: Auto Run, Full auto, lane orchestrators and saved start requests. Starting the Lead orchestrator or clicking Resume by hand still opens one
 
 ## Who
 Agents (and the user) testing a change in an isolated copy of the app.
@@ -101,7 +101,7 @@ It sets the starting state. A tester who changes a lane's runner, or adds a lane
 | 7 | Unknown lane on a ticket | One line with the lane and the known lanes |
 | 8 | Duplicate lane names, or two names that give the same id | Refused, one line |
 | 9 | Lane name with no letters or digits | Refused: it gives an empty id |
-| 10 | Relative seed path | Resolved from the current folder |
+| 10 | Relative seed path | Resolved from the checkout's root, where `bun run` runs the script |
 | 11 | Live or legacy user data path, or a symlink to one | Refused before the database is opened |
 | 12 | Live database one schema behind the checkout | Works: the copy is opened with migrations on |
 | 13 | Locked active workflow | Covered, and still locked afterwards |
