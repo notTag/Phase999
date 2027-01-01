@@ -114,3 +114,4 @@ The ticket's list stands.
 - A source test guards the single call, not a lint rule: one assertion in a test that already reads the file.
 - The pattern has no comment in the preload, unlike the sketch above: the lane's rules ask for none, and `INVOKE_ERROR_PREFIX` names it.
 - The running-app check used `openIn` with an unknown target for the banner, plus one refused ticket update and two direct calls from the page: together they cover both call paths.
+- The comment on `isGithubUnreachableError` is removed, not reworded: the review lane asks for no comments, and the outage test name already says the match allows for the HTTP status.

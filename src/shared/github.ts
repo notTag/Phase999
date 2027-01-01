@@ -217,7 +217,6 @@ export const isPullRequestSettled = (state: PullRequestState | undefined) => sta
 
 export const GITHUB_UNREACHABLE_MESSAGE = 'Offline Mode'
 
-// Matched by substring, like the outage message below, which is followed by the HTTP status.
 export const isGithubUnreachableError = (error: unknown) =>
   error instanceof Error && error.message.includes(GITHUB_UNREACHABLE_MESSAGE)
 

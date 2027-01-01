@@ -13234,3 +13234,15 @@ Test app copy only (`bun run test-app --ticket 311 --no-agents`, which backs up 
 CREATE TRIGGER t311_fail BEFORE UPDATE OF title ON tickets BEGIN SELECT RAISE(ABORT,'t311 refused'); END;
 DROP TRIGGER t311_fail;
 ```
+
+## 2027-01-01 — Ticket #311 · Merge Request Review (session 8e42b0c6)
+Live database, same `<repo>` and `<ticket>` as above.
+```sql
+SELECT agent_run_json, lane_id FROM tickets WHERE project_path = '<repo>' AND number = 311; SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT agent_run_json, lane_id, pull_request_url FROM tickets WHERE id = '<ticket>'; -- ownership check before the merge
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr'; SELECT changes(); -- after the merge
+SELECT lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+Test app started with `bun run test-app --ticket 311 --no-agents`, which backs up the live database and reads the ticket's space. No other queries on the copy.
