@@ -113,16 +113,16 @@ The reason line in each: accept only once a release with #368 is installed. The 
 
 ## Acceptance criteria
 
-- [ ] A plain SQL `UPDATE` of `lane_id` clears `move_to_lane_id` and an unconditional Next Lane rule; conditional rules stay
-- [ ] An update that leaves the lane unchanged keeps the pick
-- [ ] A different pick set in the same statement as the move is kept
-- [ ] Bad JSON in the rules column doesn't stop a move
-- [ ] SQLite and Postgres behave the same
-- [ ] After the upgrade, no ticket has a pick or unconditional rule for a lane it has already left
-- [ ] The two prompt files contain no lane name
-- [ ] Both proposal files are `ready` against the prompts saved today. Once accepted, a lane rename shows in the built prompt
-- [ ] A ticket moved into Merge Request Review by plain SQL with a leftover `in-development` pick gets a prompt that names Release (`in-dev`)
-- [ ] Tests and static evals pass
+- [x] A plain SQL `UPDATE` of `lane_id` clears `move_to_lane_id` and an unconditional Next Lane rule; conditional rules stay
+- [x] An update that leaves the lane unchanged keeps the pick
+- [x] A different pick set in the same statement as the move is kept
+- [x] Bad JSON in the rules column doesn't stop a move
+- [x] SQLite and Postgres behave the same
+- [x] After the upgrade, no ticket has a pick or unconditional rule for a lane it has already left
+- [x] The two prompt files contain no lane name
+- [x] Both proposal files are `ready` against the prompts saved today. Once accepted, a lane rename shows in the built prompt
+- [x] A ticket moved into Merge Request Review by plain SQL with a leftover `in-development` pick gets a prompt that names Release (`in-dev`)
+- [x] Tests and static evals pass
 
 ## Design
 
@@ -134,6 +134,8 @@ Not needed: no screen, control or layout changes.
 - Prompt files say "the Next Lane named above" instead of the token (changes the Idea lane's approach): the installed app reads them at merge, before the trigger exists.
 - Dragging a ticket clears its pick too: one rule for every move, and a pick is for leaving the lane it was made in.
 - The cleanup also covers unconditional rules: the tokens follow them the same way.
+- Postgres reads the rules inside an exception block, not with `IS JSON ARRAY`: that also covers valid JSON Postgres can't turn into text, such as `\u0000`.
+- The trigger tests are in their own file, `electron/storage/nextLaneOnMove.test.ts`, so they run on both stores.
 - The Idea lane's saved prompt needs no change: on 2027-01-01 it already uses the tokens.
 
 ## Out of scope

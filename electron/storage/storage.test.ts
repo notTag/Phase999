@@ -257,6 +257,7 @@ describe('StateRepository', () => {
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN pull_request_url')
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN pull_request_state')
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN pull_request_merged_at')
+    olderDatabase.exec('DROP TRIGGER tickets_next_lane_on_move')
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN move_to_lane_id')
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN move_on_complete')
     olderDatabase.close()
@@ -882,7 +883,7 @@ describe('row-level writes', () => {
     expect((await reopenedBoard(userDataPath, projectPath)).lanes.find((lane) => lane.id === 'idea')?.name).toBe('Clone ideas')
   })
 
-  it('moves a ticket into another workflow’s lane by changing only its lane id', async () => {
+  it('moves a ticket into another workflow’s lane, changing its lane id and clearing its used next lane', async () => {
     const userDataPath = freshUserDataPath()
     const { repository, projectPath } = await seededRepository(userDataPath)
     await cloneAndSwitch(repository, projectPath, 'Ops')
@@ -895,7 +896,7 @@ describe('row-level writes', () => {
     const { laneId: _laneBefore, updatedAt: _updatedBefore, laneVisits: _visitsBefore, ...restBefore } = before
     const { laneId, updatedAt: _updatedAfter, laneVisits: _visitsAfter, ...restAfter } = after!
     expect(laneId).toBe('ops-queue')
-    expect(restAfter).toEqual(restBefore)
+    expect(restAfter).toEqual({ ...restBefore, moveToLaneId: undefined })
     expect((await reopenedBoard(userDataPath, projectPath)).workflows?.find((workflow) => workflow.name === 'Ops')?.lanes).toContainEqual({
       id: 'ops-queue',
       name: 'Ops queue'
@@ -2792,6 +2793,7 @@ describe('Next Lane rules (#218)', () => {
     const userDataPath = freshUserDataPath()
     const { projectPath, olderDatabase } = openSeededDatabaseFile(userDataPath)
     olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN next_lane_rules_json')
+    olderDatabase.exec('DROP TRIGGER tickets_next_lane_on_move')
     olderDatabase.exec('ALTER TABLE tickets DROP COLUMN next_lane_rules_json')
     olderDatabase.close()
 

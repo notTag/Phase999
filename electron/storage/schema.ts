@@ -2,7 +2,7 @@
 // edit by any member is immediately what every other member sees. Users attach
 // to that shared data two ways — membership (who can see a project) and
 // assignment (who is working a ticket) — never by owning a private copy.
-export const SCHEMA_VERSION = 16
+export const SCHEMA_VERSION = 17
 // First version with closing lanes; opening an older file seeds and backfills them once.
 export const CLOSING_LANES_SCHEMA_VERSION = 5
 export const CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 7
@@ -11,6 +11,7 @@ export const APP_DEFAULT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 9
 export const USER_RENAMABLE_DEFAULT_WORKFLOW_SCHEMA_VERSION = 10
 export const TICKET_NEXT_LANE_RULES_SCHEMA_VERSION = 11
 export const AUTO_SAVED_WORKFLOWS_SCHEMA_VERSION = 12
+export const USED_NEXT_LANES_CLEARED_SCHEMA_VERSION = 17
 
 const BLANK_CHARACTERS = "' ' || char(9) || char(10) || char(13)"
 
@@ -389,6 +390,17 @@ export const ADDED_COLUMNS = [
 // ticket UPDATE always lists lane_id, so each trigger checks the value moved.
 const isClosingLane = (laneIdExpression: string) =>
   `EXISTS (SELECT 1 FROM swim_lanes WHERE project_path = NEW.project_path AND id = ${laneIdExpression} AND closes_ticket = 1)`
+
+export const unconditionalNextLane = (rulesJsonExpression: string) => {
+  const onlyRuleText = `${rulesJsonExpression} ->> '$[0].rule'`
+  const onlyRuleLane = `nullif(${rulesJsonExpression} ->> '$[0].laneId', '')`
+  return `CASE WHEN json_valid(${rulesJsonExpression}) THEN
+    CASE WHEN json_array_length(${rulesJsonExpression}) = 1 THEN
+      CASE WHEN trim(${onlyRuleText}, ${BLANK_CHARACTERS}) = '' THEN ${onlyRuleLane} END
+    END
+  END`
+}
+
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
 
 export const CLOSED_AT_TRIGGERS_SQL = `
@@ -416,6 +428,16 @@ AFTER UPDATE OF lane_id ON tickets
 WHEN NEW.lane_id IS NOT OLD.lane_id AND NEW.lane_position_lane_id IS NOT NEW.lane_id
 BEGIN
   UPDATE tickets SET lane_position = NULL, lane_position_lane_id = NULL WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS tickets_next_lane_on_move
+AFTER UPDATE OF lane_id ON tickets
+WHEN NEW.lane_id IS NOT OLD.lane_id
+BEGIN
+  UPDATE tickets SET move_to_lane_id = NULL
+  WHERE id = NEW.id AND NEW.move_to_lane_id IS OLD.move_to_lane_id;
+  UPDATE tickets SET next_lane_rules_json = NULL
+  WHERE id = NEW.id AND ${unconditionalNextLane('NEW.next_lane_rules_json')} = ${unconditionalNextLane('OLD.next_lane_rules_json')};
 END;
 
 CREATE TRIGGER IF NOT EXISTS tickets_lane_visit_on_insert

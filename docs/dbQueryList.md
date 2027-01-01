@@ -13243,3 +13243,29 @@ CREATE TEMP TABLE one AS SELECT id FROM tickets WHERE number = 470 AND project_p
 UPDATE tickets SET lane_id = '<test lane>', move_to_lane_id = '<test pick>', next_lane_rules_json = '<test rules>' WHERE id = (SELECT id FROM one); -- 7 variants
 SELECT lane_id, move_to_lane_id, next_lane_rules_json FROM tickets WHERE id = (SELECT id FROM one); -- after each
 ```
+
+## 2027-01-01 — Ticket #368 · In Development (session 10ee13f1)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `50eb14ba-b6e0-456c-a26d-cd71a7c4e299`.
+```sql
+SELECT '=== ' || id || char(10) || agent_prompt FROM swim_lanes WHERE project_path = '<repo>' AND id IN ('in-development', 'in-pr');
+SELECT agent_prompt FROM swim_lanes WHERE project_path = '<repo>' AND id = '<in-development | in-pr>'; -- proposal check
+SELECT version FROM schema_meta;
+SELECT count(*) FROM tickets WHERE coalesce(move_to_lane_id, '') <> '';
+SELECT count(*) FROM tickets t WHERE EXISTS (SELECT 1 FROM ticket_lane_visits v WHERE v.ticket_id = t.id AND v.lane_id = t.move_to_lane_id AND v.left_at IS NOT NULL);
+SELECT count(*) FROM tickets t WHERE json_array_length(next_lane_rules_json) = 1 AND next_lane_rules_json ->> '$[0].rule' = '' AND EXISTS (SELECT 1 FROM ticket_lane_visits v WHERE v.ticket_id = t.id AND v.lane_id = next_lane_rules_json ->> '$[0].laneId' AND v.left_at IS NOT NULL);
+SELECT count(*) FROM tickets WHERE next_lane_rules_json LIKE '%"rule":"_%';
+SELECT lane_id, pull_request_url, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url = '<pr url>', pull_request_state = 'open', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
+SELECT lane_id, pull_request_url, move_to_lane_id, next_lane_rules_json FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+Test app, on its own copy of the database (`bun run test-app`), deleted after. The four counts above, then:
+```sql
+SELECT project_path, id, name, next_lane_id FROM swim_lanes WHERE project_path LIKE '%test-board';
+SELECT id, number, lane_id, title FROM tickets WHERE project_path LIKE '%test-board';
+UPDATE swim_lanes SET next_lane_id = '<in-dev | in-pr>' WHERE id = '<in-pr | in-development>' AND project_path LIKE '%test-board';
+UPDATE swim_lanes SET name = '<Release | Ship It>' WHERE id = 'in-dev' AND project_path LIKE '%test-board';
+UPDATE tickets SET move_to_lane_id = 'in-development', next_lane_rules_json = '[{"rule":"","laneId":"in-development"}]' WHERE project_path LIKE '%test-board';
+UPDATE tickets SET lane_id = 'in-pr' WHERE project_path LIKE '%test-board';
+```
