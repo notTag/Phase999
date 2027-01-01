@@ -12367,6 +12367,23 @@ UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url =
 PRAGMA integrity_check;
 ```
 
+## 2026-12-31 — ticket #349, Merge Request Review lane (session f604a01f)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path, `<ticket>` = 3ba2cb8d9fcaaf15a4882a63ae1e5af5. No app queries changed.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 349;
+SELECT id, lane_id, title, description FROM tickets WHERE project_path = '<repo>' AND number = 464;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || CAST(readfile('<note file>') AS TEXT), updated_at = '<now>' WHERE project_path = '<repo>' AND number = 464 AND instr(description, 'surfaceOverlay') = 0 RETURNING number, lane_id, typeof(description), substr(description, -400);
+PRAGMA integrity_check;
+-- bun run test-app, once: .backup of the live database to a scratch copy
+-- Before the merge
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 349;
+-- After the merge
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
 ## 2026-12-31 — ticket #463, Idea lane (session 49ea578b)
 ```sql
 SELECT * FROM tickets WHERE id = '7fede735-d2be-4592-9c9c-3d350ed394c9';
