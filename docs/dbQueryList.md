@@ -12374,3 +12374,17 @@ INSERT INTO user_paths, projects, project_members, swim_lanes, tickets;
 UPDATE swim_lanes SET agent_script_path, orchestrator_runner; UPDATE tickets SET agent_run_json = NULL;
 SELECT from tickets, swim_lanes, workflows, projects, user_paths, sqlite_master;
 ```
+
+## 2026-12-31 — ticket #465, Idea lane (session 2b165f3f)
+```sql
+SELECT * FROM tickets WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND (title LIKE '%animat%' OR title LIKE '%slide%' OR title LIKE '%smooth%' OR title LIKE '%motion%' OR description LIKE '%animation%');
+SELECT description FROM tickets WHERE project_path = '<repo>' AND number = 463;
+SELECT description FROM tickets WHERE project_path = '<repo>' AND number = 207;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/description.md') AS TEXT), updated_at = '<now>' WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6' AND COALESCE(description, '') = '' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6' AND lane_id = 'idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
