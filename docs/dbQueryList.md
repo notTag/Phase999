@@ -13313,3 +13313,13 @@ SELECT lane_id, move_to_lane_id, next_lane_rules_json, branch_name, worktree_pat
 UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url = '<pr-url>', pull_request_state = 'open', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
 SELECT lane_id, move_to_lane_id, pull_request_url, pull_request_state FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #437 · Merge Request Review (session 58dfb7ae)
+Live database, same `<repo>` and `<ticket>` as above. The test app used its own copy.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 437;
+SELECT agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 437;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
+```
