@@ -13710,6 +13710,11 @@ SELECT workflow.id FROM workflows workflow JOIN workflow_store entry ON entry.id
 
 ## #472 Merge Request Review (2027-01-01)
 ```sql
+SELECT number, lane_id, title, created_at, description FROM tickets WHERE project_path = '<repo>' AND number = 475;
+SELECT ticket_number, asker, state, asked_at, question, recommendation, answer FROM questions WHERE ticket_number IN (472, 474, 475) OR question LIKE '%#475%' OR question LIKE '%#472%';
+UPDATE tickets SET description = replace(description, '<old line>', '<new line>'), updated_at = '<now>' WHERE id = '<ticket>' AND instr(description, '<old line>') > 0 RETURNING number, lane_id, typeof(description), length(description);
+UPDATE tickets SET description = replace(description, '<old line>', '<new line>'), updated_at = '<now>' WHERE project_path = '<repo>' AND number = 475 AND instr(description, '<old line>') > 0 RETURNING number, lane_id, typeof(description), length(description);
+SELECT number, instr(description, '<new text>') > 0 FROM tickets WHERE project_path = '<repo>' AND number IN (472, 475);
 SELECT lane_id, agent_run_json FROM tickets WHERE id = '<ticket>';
 SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
 .backup '<scratchpad>/db-backup.sqlite'
