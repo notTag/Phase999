@@ -128,6 +128,7 @@ const listeners = [
   ['pointerover', onPointerOver],
   ['pointerout', onPointerOut],
   ['pointerdown', dismiss],
+  ['click', dismiss],
   ['focusin', onFocusIn],
   ['focusout', onFocusOut]
 ] as const
