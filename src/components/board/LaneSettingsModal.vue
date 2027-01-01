@@ -651,7 +651,7 @@ defineExpose({
                     :locked-reason="activeWorkflowLockedReason"
                     :global-rules="boardGlobalRules(board, 'agent')"
                     v-bind="rulesEditorHandlers('agent')"
-                    @save-global="store.setGlobalRules(projectPath, 'agent', $event)"
+                    :save-global-rules="(rules) => store.setGlobalRules(projectPath, 'agent', rules)"
                   />
                   <span v-if="rulesEditRewritesPrompt(laneTextDraft.agent)" class="field-hint">
                     Editing here rewrites the prompt as a bullet list.
@@ -752,7 +752,7 @@ defineExpose({
                     :locked-reason="activeWorkflowLockedReason"
                     :global-rules="boardGlobalRules(board, 'orchestrator')"
                     v-bind="rulesEditorHandlers('orchestrator')"
-                    @save-global="store.setGlobalRules(projectPath, 'orchestrator', $event)"
+                    :save-global-rules="(rules) => store.setGlobalRules(projectPath, 'orchestrator', rules)"
                   />
                   <span v-if="rulesEditRewritesPrompt(laneTextDraft.orchestrator)" class="field-hint">
                     Editing here rewrites the prompt as a bullet list.

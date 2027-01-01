@@ -13213,3 +13213,18 @@ UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '
 SELECT lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #369 · In Development (session ddd98b19)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`. The code change adds no queries.
+```sql
+-- bun run test-app --ticket '#369' --no-agents: reads the live database, then works on a scratch copy deleted afterwards
+.backup '<scratch>/userdata/phase999.sqlite'
+SELECT 'run=' || coalesce(json_extract(agent_run_json, '$.spaceId'), '') FROM tickets WHERE number = 369 AND project_path = '<repo>';
+-- scratch copy only, through the app: seeded, edited and deleted lead_orchestrator_prompt and global agent rules on the test-board project
+-- finish
+.backup '<scratchpad>/db-backup.sqlite'
+-- bun run pt ticket pr 369 --url <pr-url> --state open: SELECT and UPDATE of ticket 369
+-- bun run pt ticket move 369 --to in-pr --from in-development: SELECT and UPDATE of ticket 369
+SELECT lane_id, number, title FROM tickets WHERE number = 369 AND project_path = '<repo>';
+PRAGMA integrity_check;
+```

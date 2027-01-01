@@ -392,7 +392,7 @@ function selectLane(id: string | null) {
             :global-rules="boardGlobalRules(board, section.kind)"
             :locked-reason="activeWorkflowLockedReason"
             @save="saveLanePrompt(selectedLane, section, $event)"
-            @save-global="store.setGlobalRules(projectPath, section.kind, $event)"
+            :save-global-rules="(rules) => store.setGlobalRules(projectPath, section.kind, rules)"
           />
           <p v-if="rulesEditRewritesPrompt(section.prompt)" class="field-hint">Editing here rewrites the prompt as a bullet list.</p>
           <p v-if="section.missingTokens.length" class="field-hint field-error">
