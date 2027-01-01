@@ -13272,3 +13272,10 @@ UPDATE tickets SET description = replace(replace(description, '<old criterion 6>
 SELECT changes(), instr(description, 'Build #472 first') > 0, instr(description, 'including what #472 builds') > 0, instr(description, 'Build #471 first'), lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+After #472 took over dropping swimlane links from new clones, same `<ticket>`:
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = replace(replace(description, '<old criterion 3 ending>', '<new criterion 3 ending>'), '<old swimlane link note>', '<new swimlane link note>'), updated_at = strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now') WHERE id = '<ticket>' AND lane_id = 'idea';
+SELECT changes(), instr(description, '<new text>') > 0, instr(description, '<old text>'), lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
