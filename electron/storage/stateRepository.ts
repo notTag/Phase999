@@ -855,19 +855,25 @@ export class StateRepository {
   moveReleasedTickets(projectPath: string, ticketIds: string[], version: string) {
     const releasedTickets = this.transaction(() => {
       const updatedAt = new Date().toISOString()
-      const moveTicket = this.db.prepare(
-        'UPDATE tickets SET version = ?, lane_id = ?, updated_at = ? WHERE id = ? AND project_path = ? AND lane_id = ?'
-      )
-      const unmovedIds = ticketIds.filter((id) => {
-        const { changes } = moveTicket.run(version, RELEASED_LANE_ID, updatedAt, id, projectPath, RELEASE_LANE_ID)
-        return Number(changes) !== 1
-      })
+      const unmovedIds = ticketIds.filter((id) => !this.moveReleasedTicketRow(projectPath, id, version, updatedAt))
       if (unmovedIds.length > 0) {
         throw new Error(`${unmovedIds.length} of ${ticketIds.length} tickets left the lane during the release. None were moved.`)
       }
       return ticketIds.map((id) => this.readTicket(id))
     })
     for (const ticket of releasedTickets) this.patchBaseline((baseline) => withStoredTicket(baseline, projectPath, ticket))
+  }
+
+  private moveReleasedTicketRow(projectPath: string, id: string, version: string, updatedAt: string): boolean {
+    const rowsInReleaseLane = this.select('SELECT 1 FROM tickets WHERE id = ? AND project_path = ? AND lane_id = ?', [
+      id,
+      projectPath,
+      RELEASE_LANE_ID
+    ])
+    if (rowsInReleaseLane.length === 0) return false
+    const versioned = { ...this.readTicket(id), version }
+    this.updateTicketRow(projectPath, ticketLandedInLane(versioned, RELEASED_LANE_ID, updatedAt))
+    return true
   }
 
   deleteTicket(id: string) {

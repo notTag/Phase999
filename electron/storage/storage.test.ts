@@ -2932,6 +2932,59 @@ describe('moveReleasedTickets', () => {
     await expect(repository.moveReleasedTickets('/elsewhere', ['a'], '1.1.0')).rejects.toThrow(/None were moved|does not exist/)
     expect(await placesOf(repository)).toEqual(before)
   })
+
+  const ticketsOf = async (reader: StateStorage, projectPath: string) =>
+    Object.fromEntries(((await reader.getState()).boards?.[projectPath].tickets ?? []).map((ticket) => [ticket.id, ticket]))
+  const unconditionalRules = [{ rule: '', laneId: 'in-dev' }]
+  const conditionalRules = [{ rule: 'When the tests pass', laneId: 'in-dev' }]
+  const oldNextLane = { moveToLaneId: 'in-dev', readyLaneId: 'in-dev', nextLaneRules: unconditionalRules }
+
+  it('#344 clears the old next lane, ready lane and unconditional rule', async () => {
+    const { repository, projectPath } = await openReleaseBoard()
+    await repository.updateTicket('a', oldNextLane)
+    expect((await ticketsOf(repository, projectPath)).a).toMatchObject(oldNextLane)
+    await repository.moveReleasedTickets(projectPath, ['a'], '1.1.0')
+    const { a } = await ticketsOf(repository, projectPath)
+    expect(a).toMatchObject({ laneId: 'in-production', version: '1.1.0' })
+    expect([a.moveToLaneId, a.readyLaneId, a.nextLaneRules]).toEqual([undefined, undefined, undefined])
+  })
+
+  it('#344 keeps a conditional next lane rule', async () => {
+    const { repository, projectPath } = await openReleaseBoard()
+    await repository.updateTicket('a', { ...oldNextLane, nextLaneRules: conditionalRules })
+    await repository.moveReleasedTickets(projectPath, ['a'], '1.1.0')
+    const { a } = await ticketsOf(repository, projectPath)
+    expect(a.nextLaneRules).toEqual(conditionalRules)
+    expect([a.moveToLaneId, a.readyLaneId]).toEqual([undefined, undefined])
+  })
+
+  it('#344 keeps every next lane when one ticket left the lane', async () => {
+    const { repository, projectPath } = await openReleaseBoard()
+    await repository.updateTicket('a', oldNextLane)
+    const before = await ticketsOf(repository, projectPath)
+    await expect(repository.moveReleasedTickets(projectPath, ['a', 'c'], '1.1.0')).rejects.toThrow('1 of 2 tickets left the lane')
+    expect(await ticketsOf(repository, projectPath)).toEqual(before)
+  })
+
+  it('#344 counts a deleted ticket as one that left the lane', async () => {
+    const { repository, projectPath } = await openReleaseBoard()
+    await repository.updateTicket('a', oldNextLane)
+    await repository.deleteTicket('b')
+    const before = await ticketsOf(repository, projectPath)
+    await expect(repository.moveReleasedTickets(projectPath, ['a', 'b'], '1.1.0')).rejects.toThrow('1 of 2 tickets left the lane')
+    expect(await ticketsOf(repository, projectPath)).toEqual(before)
+  })
+
+  it('#344 does not bring the old next lane back when a window that was open saves', async () => {
+    const { userDataPath, repository, projectPath } = await openReleaseBoard()
+    await repository.updateTicket('a', oldNextLane)
+    const windowRepository = openStorage(userDataPath)
+    const windowState = await windowRepository.getState()
+    await repository.moveReleasedTickets(projectPath, ['a'], '1.1.0')
+    await windowRepository.saveState(windowState)
+    const { a } = await ticketsOf(repository, projectPath)
+    expect([a.laneId, a.moveToLaneId, a.readyLaneId, a.nextLaneRules]).toEqual(['in-production', undefined, undefined, undefined])
+  })
 })
 
 describe('workflow display numbers', () => {
