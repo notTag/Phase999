@@ -13223,12 +13223,11 @@ UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '
 
 Project Tracker DB:
 ```sql
-.backup '<scratchpad>/db-backup.sqlite'
-SELECT lane_id, move_to_lane_id, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
+SELECT lane_id, move_to_lane_id, pull_request_url, pull_request_state, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
 SELECT id, name FROM swim_lanes WHERE project_path = '<path>' AND id = 'in-pr';
-UPDATE tickets SET description = replace(description, '- [ ]', '- [x]'), pull_request_url = '<pr-url>', pull_request_state = 'open', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
-UPDATE tickets SET lane_id = 'in-pr', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
-SELECT lane_id, pull_request_url, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = replace(description, '- [ ]', '- [x]'), pull_request_url = '<pr-url>', pull_request_state = 'open', lane_id = 'in-pr', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
+SELECT lane_id, move_to_lane_id, pull_request_url, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
 
