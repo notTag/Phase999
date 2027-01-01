@@ -12721,3 +12721,34 @@ INSERT INTO tickets (id, project_path, lane_id, number, title, description, crea
 SELECT number || ':' || lane_id FROM tickets WHERE project_path='<made-up project>' ORDER BY number;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #466, Merge Request Review lane (session 495f405a)
+Live database:
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path = '<repo>' AND number = 466;
+.backup '<test app scratch>/userdata/phase999.sqlite'
+SELECT count(*) FROM tickets;
+SELECT lane_id, agent_run_json, pull_request_url FROM tickets WHERE id = '02338d8d-57fa-4dc3-b29e-9ab04568d7b3';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = '02338d8d-57fa-4dc3-b29e-9ab04568d7b3' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Test app's copy only, deleted afterwards:
+```sql
+PRAGMA integrity_check;
+SELECT count(*) FROM tickets;
+SELECT 'run=' || coalesce(json_extract(agent_run_json, '$.spaceId'), '') FROM tickets WHERE number = 466 AND project_path = '<repo>';
+DELETE FROM user_paths WHERE kind = 'scan';
+INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', '<projects>' FROM users;
+SELECT path FROM projects WHERE path LIKE '%/test-board';
+SELECT id, name, position, project_path FROM swim_lanes WHERE project_path LIKE '%test-board%';
+INSERT OR IGNORE INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position) VALUES (<4 lanes>);
+DELETE FROM tickets WHERE id LIKE 'g466%';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, agent_run_json) VALUES (<68 sample tickets>);
+SELECT lane_id, json_extract(agent_run_json, '$.status'), count(*) FROM tickets WHERE id LIKE 'g466%' GROUP BY 1, 2;
+SELECT title, agent_run_json FROM tickets WHERE id LIKE 'g466%' AND lane_id = 'idea';
+SELECT agent_run_json FROM tickets WHERE id = 'g466-466001';
+UPDATE tickets SET agent_run_json = json_set(agent_run_json, '$.status', '<status>'), updated_at = '<now>' WHERE id = 'g466-466001';
+UPDATE tickets SET agent_run_json = json_set(agent_run_json, '$.status', '<succeeded or failed>') WHERE id LIKE 'g466%' AND json_extract(agent_run_json, '$.status') = 'completed';
+```
