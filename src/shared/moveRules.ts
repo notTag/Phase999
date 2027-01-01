@@ -72,7 +72,8 @@ export const standingAnswersSection = (answers: string[] = []): string => {
 
 export const GLOBAL_RULES_FIELD = { agent: 'globalAgentRules', orchestrator: 'globalOrchestratorRules' } as const
 
-export const boardGlobalRules = (board: ProjectBoard, kind: LaneMarkdownKind): string[] => board[GLOBAL_RULES_FIELD[kind]] ?? []
+const NO_GLOBAL_RULES: string[] = []
+export const boardGlobalRules = (board: ProjectBoard, kind: LaneMarkdownKind): string[] => board[GLOBAL_RULES_FIELD[kind]] ?? NO_GLOBAL_RULES
 
 export interface ScopedRules {
   globalRules: string[]

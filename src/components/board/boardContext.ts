@@ -21,6 +21,7 @@ import {
   UNASSIGNED_LANE_ID,
   workflowLockedReason,
   type Agent,
+  type LaneMarkdownKind,
   type SwimLane,
   type Ticket,
   type User
@@ -43,6 +44,12 @@ export const useBoardContext = () => {
   const projectName = computed(() => store.projectName(projectPath.value))
   const board = computed(() => store.board(projectPath.value))
   const activeWorkflowLockedReason = computed(() => workflowLockedReason(activeWorkflow(board.value)))
+
+  const globalRulesSavers = computed(() => {
+    const savedBoardPath = projectPath.value
+    const saverFor = (kind: LaneMarkdownKind) => (rules: string[]) => store.setGlobalRules(savedBoardPath, kind, rules)
+    return { agent: saverFor('agent'), orchestrator: saverFor('orchestrator') }
+  })
 
   // The unassigned column is prepended for rendering but kept out of board.lanes,
   // so it carries its own agent prompt without ever becoming deletable.
@@ -130,6 +137,7 @@ export const useBoardContext = () => {
     project,
     board,
     activeWorkflowLockedReason,
+    globalRulesSavers,
     laneColumns,
     optionalChipLanes,
     users,
