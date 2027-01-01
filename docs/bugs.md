@@ -38,6 +38,12 @@
 - The outer edge of a lane's scrollbar resized the lane instead of scrolling it, with either look. Cause: the lane body grew 8px to fit the glow and slid under the resize handle. Fix: the handle sits 2px further out and ends where the lane body does.
 - Dragging a hovered card with the glow could show the glow at its grown size around a card at its resting size. Cause: the glow's own `transition` came later in `board.css` than the `.ticket-at-rest` rule with the same weight. Fix: the glow's at-rest rule turns its transition off too.
 
+## #343 — test-app options review findings (2026-12-31, never released)
+
+- The docs said `--no-agents` stops anything from starting an agent, but the Lead orchestrator and Resume don't look at a lane's runner, so both still open a real agent when used by hand. Fix: the docs name them.
+- The PRD said a relative `--seed` path starts at the current folder, but `bun run` starts the script at the checkout's root. Fix: the docs say so.
+- No new pattern found.
+
 ## #358 — Archived projects review finding (2026-12-31, never released)
 
 - Holding Enter on Restore for a project that can't be restored started the restore again and again, because focus returns to the same button. Fix: a held key no longer repeats on Restore, or on Dirs and "⋯", which get focus after the last restore.
