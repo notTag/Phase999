@@ -13274,3 +13274,10 @@ SELECT description FROM tickets WHERE id = '<ticket>';
 UPDATE tickets SET description = CAST(readfile('<scratchpad>/t472-description.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
 PRAGMA integrity_check; SELECT lane_id, typeof(description), substr(description, instr(description, '## Decisions')) FROM tickets WHERE id = '<ticket>';
 ```
+After the user's answers:
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t472-description.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes(); PRAGMA integrity_check;
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes(); SELECT lane_id FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
+```

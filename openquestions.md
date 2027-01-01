@@ -161,7 +161,9 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 
 ## Ticket #472, Idea lane, 2027-01-01
 
-### Open
+### Answered
 
 - When another project has unpublished edits to the shared workflow, should a publish replace them? Today they are kept and the row shows **Get update**. Recommended: yes, as the ticket's wording says. The replaced edits can't be recovered
+	- Answer (user): yes
 - Should a publish also update a copy that is locked in another project? Today a lock blocks updates. Recommended: no, the lock keeps holding it back, and it updates once unlocked
+	- Answer (user): no. The other project automatically gets a clone of the locked workflow with its project name added to the end. The original workflow is updated but not selected there
