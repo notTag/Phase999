@@ -2,7 +2,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { phase999Api } from '@/services/phase999Api'
 import type { Ticket } from '@/shared/projectTypes'
 import { assertSupportedAttachment, attachmentNameFor } from '@/shared/attachments'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 
 // Shared by the ticket modal and the new-ticket save, which attaches staged
 // images once the ticket exists. Each call resolves to an error message or null.
@@ -38,12 +38,12 @@ export const attachImages = async (
   const results = await Promise.allSettled(pendingSaves)
   const addedPaths = results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
   const failure = results.find((result) => result.status === 'rejected')
-  let imageError = failure ? ipcErrorMessage(failure.reason) : null
+  let imageError = failure ? errorMessage(failure.reason) : null
   if (!addedPaths.length) return imageError
   try {
     await editTicketImages(projectPath, ticket, (images) => [...images, ...addedPaths])
   } catch (error) {
-    imageError = ipcErrorMessage(error)
+    imageError = errorMessage(error)
   }
   return imageError
 }

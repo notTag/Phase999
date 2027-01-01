@@ -112,3 +112,5 @@ The ticket's list stands.
 - `error instanceof Error ? …` copies under `electron/` stay. They run in the main process and never see the prefix.
 - The wrapper throws a new `Error` and doesn't edit the caught one. Other fields on the error don't survive IPC anyway.
 - A source test guards the single call, not a lint rule: one assertion in a test that already reads the file.
+- The pattern has no comment in the preload, unlike the sketch above: the lane's rules ask for none, and `INVOKE_ERROR_PREFIX` names it.
+- The running-app check used `openIn` with an unknown target for the banner, plus one refused ticket update and two direct calls from the page: together they cover both call paths.

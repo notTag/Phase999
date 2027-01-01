@@ -72,7 +72,7 @@ import {
   isTextFieldPaste,
   trimmedInputValue
 } from './boardFormat'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import { isFailedLaunch } from '@/shared/launchProblem'
 import { attachImages, editTicketImages, saveImageFiles } from './ticketImages'
 import AttachmentThumb from './AttachmentThumb.vue'
@@ -420,13 +420,13 @@ const removeTicketImage = async (ticket: Ticket, imagePath: string) => {
     await editTicketImages(projectPath.value, ticket, (images) => images.filter((existingPath) => existingPath !== imagePath))
     await phase999Api.removeTicketImage(ticket.id, imagePath)
   } catch (error) {
-    imageError.value = ipcErrorMessage(error)
+    imageError.value = errorMessage(error)
   }
 }
 
 const openTicketImage = (imagePath: string) =>
   phase999Api.openTicketImage(imagePath).catch((error) => {
-    imageError.value = ipcErrorMessage(error)
+    imageError.value = errorMessage(error)
   })
 
 

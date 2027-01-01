@@ -1,5 +1,5 @@
 import { phase999Api } from '@/services/phase999Api'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import type { OpenTab } from '@/shared/openSessions'
 import { useProjectsStore } from '@/stores/projects'
 
@@ -19,7 +19,7 @@ export const attemptTabFocus = async ({ terminalId, title }: OpenTab): Promise<T
     if (focusResult === 'not-found') checkRunsNow()
     return { outcome: 'missed', notice: tabMissNotice(terminalId) }
   } catch (error) {
-    return { outcome: 'failed', notice: ipcErrorMessage(error) }
+    return { outcome: 'failed', notice: errorMessage(error) }
   }
 }
 

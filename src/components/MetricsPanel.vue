@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { phase999Api } from '@/services/phase999Api'
+import { errorMessage } from '@/shared/errorMessage'
 import { METRIC_WINDOWS, prCounts, prUnavailableReason } from '@/shared/metrics'
 import type { ReportFormat } from '@/shared/metricsReport'
 import type { MetricWindowCounts, ProjectMetrics, ProjectPrMetrics } from '@/shared/projectTypes'
@@ -32,7 +33,7 @@ const load = async () => {
     const metrics = await phase999Api.getMetrics(props.projectPaths)
     if (request === latestRequest) rows.value = metrics
   } catch (error) {
-    if (request === latestRequest) loadError.value = error instanceof Error ? error.message : String(error)
+    if (request === latestRequest) loadError.value = errorMessage(error)
   } finally {
     if (request === latestRequest) loading.value = false
   }
@@ -108,7 +109,7 @@ const generateReport = async () => {
       reportFormOpen.value = false
     }
   } catch (error) {
-    reportError.value = error instanceof Error ? error.message : String(error)
+    reportError.value = errorMessage(error)
   } finally {
     reportRunning.value = false
   }

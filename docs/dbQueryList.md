@@ -13216,3 +13216,21 @@ UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '
 SELECT lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #311 · In Development (session 447fc865)
+Live database, same `<repo>` and `<ticket>` as above.
+```sql
+SELECT lane_id, move_to_lane_id, github_pr_url, branch_name, worktree_path FROM tickets WHERE id = '<ticket>'; -- failed: no such column github_pr_url
+SELECT lane_id, move_to_lane_id, pull_request_url, branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%pull%';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+Test app copy only (`bun run test-app --ticket 311 --no-agents`, which backs up the live database and reads the ticket's space):
+```sql
+CREATE TRIGGER t311_fail BEFORE UPDATE OF title ON tickets BEGIN SELECT RAISE(ABORT,'t311 refused'); END;
+DROP TRIGGER t311_fail;
+```

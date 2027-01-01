@@ -255,9 +255,9 @@ describe('ticket card labels', () => {
 })
 
 describe('isGithubUnreachableError', () => {
-  it('matches the unreachable message after IPC wraps it', () => {
-    const wrapped = new Error(`Error invoking remote method 'project:fetch-github': Error: ${GITHUB_UNREACHABLE_MESSAGE}`)
-    expect(isGithubUnreachableError(wrapped)).toBe(true)
+  it('matches the unreachable message', () => {
+    const unreachable = new Error(GITHUB_UNREACHABLE_MESSAGE)
+    expect(isGithubUnreachableError(unreachable)).toBe(true)
   })
 
   it('ignores other GitHub failures and non-errors', () => {
@@ -269,32 +269,23 @@ describe('isGithubUnreachableError', () => {
 })
 
 describe('githubErrorMessage', () => {
-  it('shows only the offline label for a wrapped unreachable error', () => {
-    const wrapped = new Error(
-      `Error invoking remote method 'ticket:fetch-pull-request': Error: ${GITHUB_UNREACHABLE_MESSAGE}`
-    )
-    expect(githubErrorMessage(wrapped)).toBe('Offline Mode')
+  it('shows only the offline label for an unreachable error', () => {
+    const unreachable = new Error(GITHUB_UNREACHABLE_MESSAGE)
+    expect(githubErrorMessage(unreachable)).toBe('Offline Mode')
   })
 
   it('passes other errors through', () => {
     expect(githubErrorMessage(new Error('Repository not found on GitHub.'))).toBe('Repository not found on GitHub.')
     expect(githubErrorMessage('boom')).toBe('boom')
   })
-
-  it('strips the IPC wrapper from every other GitHub error', () => {
-    const wrapped = new Error(
-      "Error invoking remote method 'project:fetch-github-issues': Error: Repository not found on GitHub."
-    )
-    expect(githubErrorMessage(wrapped)).toBe('Repository not found on GitHub.')
-  })
 })
 
 describe('isGithubOutageError', () => {
-  it('matches the outage message after IPC wraps it', () => {
-    const wrapped = new Error(
-      `Error invoking remote method 'project:fetch-github-issues': Error: ${GITHUB_OUTAGE_MESSAGE} (HTTP 503). Try again in a while.`
+  it('matches the outage message with its HTTP status', () => {
+    const outage = new Error(
+      `${GITHUB_OUTAGE_MESSAGE} (HTTP 503). Try again in a while.`
     )
-    expect(isGithubOutageError(wrapped)).toBe(true)
+    expect(isGithubOutageError(outage)).toBe(true)
   })
 
   it('ignores rate limits, not found and offline', () => {

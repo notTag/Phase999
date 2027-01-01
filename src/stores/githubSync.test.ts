@@ -24,7 +24,7 @@ vi.mock('@/services/phase999Api', async () => ({
 }))
 
 const outageError = new Error(
-  `Error invoking remote method 'project:fetch-github-issues': Error: ${GITHUB_OUTAGE_MESSAGE} (HTTP 503). Try again in a while.`
+  `${GITHUB_OUTAGE_MESSAGE} (HTTP 503). Try again in a while.`
 )
 
 const projectRecord = (path: string, githubUrl?: string, name = 'app'): ProjectRecord => ({
