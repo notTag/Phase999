@@ -13265,3 +13265,10 @@ UPDATE tickets SET description = CAST(readfile('<file>') AS TEXT), updated_at = 
 SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+After the orchestrator set the build order (#472 first), same `<ticket>`:
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = replace(replace(description, '<old criterion 6>', '<new criterion 6>'), '<old build order>', '<new build order>'), updated_at = strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now') WHERE id = '<ticket>' AND lane_id = 'idea';
+SELECT changes(), instr(description, 'Build #472 first') > 0, instr(description, 'including what #472 builds') > 0, instr(description, 'Build #471 first'), lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
