@@ -512,7 +512,7 @@ const openWorkflowsSettings = () => {
   uiDemoPanelOpen.value = true
 }
 
-const boardTicketCards = () => [...document.querySelectorAll<HTMLElement>('.board .ticket')]
+const boardTicketCards = () => [...document.querySelectorAll<HTMLElement>('.board .ticket[data-ticket-id]')]
 
 const isFilterShortcut = (event: KeyboardEvent) => {
   const hasCommandModifier = event.metaKey || event.ctrlKey
