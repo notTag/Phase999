@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { currentLaneElapsed, formatDuration, laneTimeTotals } from './laneTime'
+import { currentLaneElapsed, formatDuration, laneTimeTotals, visitsAfterMove } from './laneTime'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
@@ -49,6 +49,20 @@ describe('currentLaneElapsed', () => {
   it('is undefined when the open visit is in a lane other than the ticket shows', () => {
     const deletedLaneVisit = [{ laneId: 'qa', enteredAt: at(0) }]
     expect(currentLaneElapsed(deletedLaneVisit, 'unassigned', nowAt(5))).toBeUndefined()
+  })
+})
+
+describe('visitsAfterMove (#465)', () => {
+  it('closes the open visit and opens one in the new lane', () => {
+    const visits = [
+      { laneId: 'idea', enteredAt: at(0), leftAt: at(10) },
+      { laneId: 'prd', enteredAt: at(10) }
+    ]
+    expect(visitsAfterMove(visits, 'dev', at(20))).toEqual([
+      visits[0],
+      { laneId: 'prd', enteredAt: at(10), leftAt: at(20) },
+      { laneId: 'dev', enteredAt: at(20) }
+    ])
   })
 })
 

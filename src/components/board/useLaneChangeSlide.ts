@@ -13,7 +13,15 @@ type Edge = 'top' | 'right' | 'bottom' | 'left'
 type Cuts = Record<Edge, number>
 type Place = Pick<DOMRect, 'left' | 'top' | 'width'>
 type SlideStart = { place: Place; cuts: Cuts; liftOpacity: number }
-type Slide = { card: HTMLElement; copy: HTMLElement; clock: Animation; hiding: Animation; from: SlideStart; cuts: Cuts }
+type Slide = {
+  card: HTMLElement
+  copy: HTMLElement
+  clock: Animation
+  hiding: Animation
+  contentSync: MutationObserver
+  from: SlideStart
+  cuts: Cuts
+}
 
 const SLIDE_MS = 300
 const FADE_MS = 150
@@ -92,6 +100,7 @@ export const useLaneChangeSlide = ({ boardElement, boardKey, tickets, isDragging
     slides.delete(ticketId)
     slide.copy.remove()
     slide.hiding.cancel()
+    slide.contentSync.disconnect()
     delete slide.card.dataset.sliding
   }
 
@@ -124,6 +133,12 @@ export const useLaneChangeSlide = ({ boardElement, boardKey, tickets, isDragging
     return copy
   }
 
+  const keepContentInSync = (card: HTMLElement, copy: HTMLElement) => {
+    const contentSync = new MutationObserver(() => copy.replaceChildren(...card.cloneNode(true).childNodes))
+    contentSync.observe(card, { childList: true, characterData: true, subtree: true })
+    return contentSync
+  }
+
   const startSlide = (ticketId: string, card: HTMLElement, from: SlideStart) => {
     const copy = copyOfCard(card)
     boardElement.value?.append(copy)
@@ -133,7 +148,8 @@ export const useLaneChangeSlide = ({ boardElement, boardKey, tickets, isDragging
     copy.animate(lift, { duration: SLIDE_MS, fill: 'both', pseudoElement: '::after' })
     const hiding = card.animate([{ opacity: 0 }, { opacity: 0 }], { duration: LONGEST_HIDE_MS })
     card.dataset.sliding = ''
-    const slide: Slide = { card, copy, clock, hiding, from, cuts: from.cuts }
+    const contentSync = keepContentInSync(card, copy)
+    const slide: Slide = { card, copy, clock, hiding, contentSync, from, cuts: from.cuts }
     slides.set(ticketId, slide)
     drawSlide(ticketId, slide)
     if (!nextFrame) nextFrame = requestAnimationFrame(drawAllSlides)

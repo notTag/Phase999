@@ -12516,3 +12516,18 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'in-development', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #465, In Development lane (session 69e7d3c8)
+On a throwaway copy of the database, for the test app:
+```sql
+SELECT lane_id FROM tickets WHERE id = '<test-ticket-id>';
+UPDATE tickets SET lane_id = 'in-development', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '<test-ticket-id>';
+UPDATE tickets SET lane_id = 'idea', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '<test-ticket-id>';
+```
+On the live database:
+```sql
+SELECT number, lane_id, updated_at, (SELECT name FROM swim_lanes WHERE project_path = '<repo>' AND id = 'in-pr') FROM tickets WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', updated_at = '<now>' WHERE id = '9f6ead07-6539-4e65-8420-1deda3eed2e6' AND lane_id = 'in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

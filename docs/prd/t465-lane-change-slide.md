@@ -66,6 +66,10 @@ Today the card vanishes from one lane and appears in another in the same instant
 - **Fade in when only the new place is on screen**, so an arriving ticket is still noticed. Nothing for the reverse: a fading card would hang over the closing gap
 - **Compare the lane stored on each ticket, not which cards are shown.** That alone keeps filters, search, hiding and first loads from setting off slides
 - **Focus is restored with `preventScroll`**, so an agent's move never scrolls the user's lane
+- **Development: the copy follows its card's content.** An agent badge or other line that appears during the slide shows on the copy too, or the landing would jump
+- **Development: a moved ticket's time in lane restarts in the same instant as the move.** It used to appear only once the save returned, which changed the card's height mid-slide. The database still writes the real visits
+- **Development: a hidden real card shows itself again after 600 ms at the latest**, so a slide that is cut short can't leave a ticket invisible
+- **Development: arrow keys skip the copies** when they look for the next card
 
 ## Design
 Working demo: `Design/t465-lane-change-slide.html`. Open it from the repo in a browser. It runs the technique below on the app's real CSS, with slow motion, Reduce Motion, dark, see-through cards and dragging. Filmstrip: "Design 1" on the ticket.

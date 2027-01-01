@@ -161,12 +161,31 @@ describe('useLaneChangeSlide (#465)', () => {
     wrapper.unmount()
   })
 
+  it('shows what the real card gains during the slide', async () => {
+    const { wrapper, moveTo, card } = mountBoard([ticketIn('a', 'todo')])
+    await moveTo('doing', 'a')
+    card('a').append('agent running')
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(copies()[0].textContent).toBe('agent running')
+    wrapper.unmount()
+  })
+
   it('follows the real card when its lane scrolls during the slide', async () => {
     const { wrapper, moveTo } = mountBoard([ticketIn('b', 'doing'), ticketIn('a', 'todo')])
     await moveTo('doing', 'a')
     scrollTopByLaneId.set('doing', 40)
     drawAt(0.5)
     expect(placeOf(copies()[0])).toEqual({ left: 150, top: 30 })
+    wrapper.unmount()
+  })
+
+  it('removes the copy when its real card is scrolled out of view', async () => {
+    const { wrapper, moveTo, card } = mountBoard([ticketIn('a', 'todo')])
+    await moveTo('doing', 'a')
+    scrollTopByLaneId.set('doing', 200)
+    drawAt(0.5)
+    expect(copies()).toHaveLength(0)
+    expect(card('a').dataset.sliding).toBeUndefined()
     wrapper.unmount()
   })
 
