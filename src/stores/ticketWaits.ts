@@ -1,4 +1,4 @@
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import { autoRunKey } from '@/shared/launchProblem'
 import type { ProjectHandoffs, ProjectsStore } from '@/stores/projects'
 import {
@@ -34,7 +34,7 @@ const settleWait = async (
   try {
     return await store.settleTicketWait(projectPath, ticket.id, awaited, remaining)
   } catch (error) {
-    store.error = `Couldn't end the wait of #${ticket.number}: ${ipcErrorMessage(error)} If it no longer waits, start it with Run.`
+    store.error = `Couldn't end the wait of #${ticket.number}: ${errorMessage(error)} If it no longer waits, start it with Run.`
     return null
   }
 }

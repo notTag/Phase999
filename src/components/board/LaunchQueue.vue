@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { phase999Api } from '@/services/phase999Api'
+import { errorMessage } from '@/shared/errorMessage'
 import { boardLaneById, type Ticket } from '@/shared/projectTypes'
 import { inStartOrder, startQueueSummary, type PlacedStart, type StartQueueList } from '@/shared/startQueue'
 import { useBoardContext } from './boardContext'
@@ -99,7 +100,7 @@ const leaveQueue = async ({ id, laneId, ticket }: QueueRow) => {
   try {
     await store.leaveStartQueue({ ...ticket, laneId })
   } catch (error) {
-    store.error = error instanceof Error ? error.message : String(error)
+    store.error = errorMessage(error)
   }
   await refreshAfterChange()
   leavingStartIds.value.delete(id)

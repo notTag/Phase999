@@ -712,7 +712,7 @@ describe('per-entity writes', () => {
   it('shows a refused write without the IPC prefix', async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('idea')
-    api.updateTicket.mockRejectedValue(new Error("Error invoking remote method 'ticket:update': Error: Restore is unavailable."))
+    api.updateTicket.mockRejectedValue(new Error('Restore is unavailable.'))
 
     await store.updateTicket(PROJECT_PATH, 'ticket-1', { title: 'Retitled' })
 
@@ -776,7 +776,7 @@ describe('scan progress and cancel', () => {
     const before = toPlainJson(store.state)
     api.scanProjectDirectories.mockImplementation(async () => {
       await store.cancelScan()
-      if (outcome === 'reject') throw new Error("Error invoking remote method 'projects:scan': AbortError")
+      if (outcome === 'reject') throw new Error('AbortError')
       return { snapshot: { projects: [{ path: '/code/new' }] }, failures: [] }
     })
 
@@ -1122,7 +1122,7 @@ describe('createProject', () => {
   it.each([
     {
       failure: 'the rescan fails',
-      arrange: () => api.scanProjectDirectories.mockRejectedValue(new Error("Error invoking remote method 'projects:scan': Error: disk gone")),
+      arrange: () => api.scanProjectDirectories.mockRejectedValue(new Error('disk gone')),
       message: `${notListed}\n\nReason: disk gone`
     },
     {

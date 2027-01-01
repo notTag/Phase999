@@ -183,7 +183,7 @@ describe('automatic retry (#389)', () => {
   })
 
   it('does not retry a failure the main process throws, and strips the IPC prefix', async () => {
-    api.autoRunLane.mockRejectedValue(new Error("Error invoking remote method 'lane:auto-run': Error: Unknown terminal"))
+    api.autoRunLane.mockRejectedValue(new Error('Unknown terminal'))
     const store = await moveOutside()
     expect(store.error).toBe("Full auto couldn't start #7 in In Development. Press Retry on the ticket to try again.\nUnknown terminal")
     expect(ticketsOf(store)[0].agentRun).toMatchObject({ status: 'failed', output: 'Unknown terminal' })

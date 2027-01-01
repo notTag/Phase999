@@ -1,5 +1,5 @@
 import { phase999Api } from '@/services/phase999Api'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import { findOpenInTarget } from '@/shared/openInTargets'
 import type { OpenSession, OpenTab } from '@/shared/openSessions'
 import {
@@ -158,6 +158,6 @@ export const closeSession = async (
     const end = await endHeadlessSession(store, session)
     return end.ended ? CLOSED : notClosed(notEndedMessage(end, session.machineRef, false))
   } catch (error) {
-    return notClosed(`Couldn't close this agent: ${ipcErrorMessage(error)}`)
+    return notClosed(`Couldn't close this agent: ${errorMessage(error)}`)
   }
 }

@@ -194,7 +194,7 @@ describe('ReleaseDialog', () => {
   })
 
   it('shows why a check failed', async () => {
-    checkRelease.mockRejectedValue(new Error("Error invoking remote method 'release:check': Error: Offline Mode"))
+    checkRelease.mockRejectedValue(new Error('Offline Mode'))
     const dialog = await openDialog()
     expect(dialog.find('.release-note').text()).toBe('Offline Mode')
     expect(buttonNamed(dialog, 'Release')!.attributes('disabled')).toBeDefined()

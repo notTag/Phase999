@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { formatDate, formatDateTime, projectFolderName } from '@/components/board/boardFormat'
-import { ipcErrorMessage } from '@/shared/ipcError'
+import { errorMessage } from '@/shared/errorMessage'
 import { useRowConfirm, type RowAction } from '@/components/rowConfirm'
 import {
   boardWorkflows,
@@ -80,7 +80,7 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', cancelOnOutsideP
 onMounted(() => {
   window.addEventListener('pointerdown', cancelOnOutsidePointer)
   store.loadWorkflowStore().catch((failure: unknown) => {
-    loadError.value = ipcErrorMessage(failure)
+    loadError.value = errorMessage(failure)
   })
 })
 </script>
