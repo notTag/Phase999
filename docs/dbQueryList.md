@@ -13281,3 +13281,17 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0'; SELECT changes();
 SELECT lane_id FROM tickets WHERE id = '<ticket>';
 ```
+
+## 2027-01-01 — Ticket #457 · Product Requirements Document (session f9a59adf)
+Live database. `<repo>` is the main checkout path, `<ticket>` is `484ae3b4-2a30-4b82-8844-40cf93266112`.
+```sql
+SELECT lane_id, move_to_lane_id, length(description), updated_at FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/prd-section.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+SELECT typeof(description), length(description), substr(description, -420) FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET move_to_lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd';
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+```
