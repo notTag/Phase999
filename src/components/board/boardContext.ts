@@ -26,6 +26,8 @@ import {
   type User
 } from '@/shared/projectTypes'
 
+export type BoardViewMode = 'lanes' | 'graph' | 'queue'
+
 // BoardView and its children all sit on the same board route, so each reads the
 // board from the route + store itself rather than having it prop-drilled down.
 export const useBoardContext = () => {

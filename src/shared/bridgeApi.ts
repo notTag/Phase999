@@ -51,7 +51,7 @@ import type {
   WorkflowStoreVersion,
   WorkflowSummary
 } from './projectTypes.js'
-import type { LeavingTicket, QueuedTicket, StartQueueEntry, StartQueueEvent, StartQueueJoin, StartQueueLeave, StartReport } from './startQueue.js'
+import type { LeavingTicket, QueuedTicket, StartQueueEntry, StartQueueEvent, StartQueueJoin, StartQueueLeave, StartQueueList, StartReport } from './startQueue.js'
 import type { ReportRequest, ReportResult } from './metricsReport.js'
 import type { ApiKeyProvider, ApiKeyStatus } from './apiKeys.js'
 import type { HardwareAccelerationStatus } from './launchSettings.js'
@@ -130,6 +130,7 @@ export const IPC_CHANNELS = [
   'start-queue:join',
   'start-queue:leave',
   'start-queue:report',
+  'start-queue:list',
   'lane:script-refusal',
   'script:run',
   'script:stop',
@@ -309,6 +310,7 @@ export interface Phase999Bridge {
   joinStartQueue(entries: StartQueueEntry[]): Promise<StartQueueJoin>
   leaveStartQueue(ticket: LeavingTicket): Promise<StartQueueLeave>
   reportStart(ticket: QueuedTicket, outcome: StartReport): Promise<void>
+  listStartQueue(): Promise<StartQueueList>
   onStartQueueEvent(callback: (event: StartQueueEvent) => void): () => void
   onReconnect?(callback: () => void): () => void
   laneScriptRefusal(path: string, laneId: string, sections: LaneSection[]): Promise<string | null>

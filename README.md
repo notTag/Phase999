@@ -542,7 +542,7 @@ The checkbox is hidden while either one is active. To turn acceleration off for 
 
 ### Agents fail to launch when many start together
 
-The app starts 3 agents at a time and queues the rest. On a slower Mac, lower **Settings → UI Settings → Agents starting at once**; on a faster one, raise it (1 to 10). It applies to every board on this Mac, without a restart.
+The app starts 3 agents at a time and queues the rest. On a slower Mac, lower **Settings → UI Settings → Agents starting at once**; on a faster one, raise it (1 to 10). It applies to every board on this Mac, without a restart. To see what is starting and what waits, open **Launch queue**, the last button of the view switch at the top right of a board.
 
 ### Known limits
 

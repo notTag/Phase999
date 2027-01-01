@@ -6,6 +6,7 @@ import type {
   StartQueueEvent,
   StartQueueJoin,
   StartQueueLeave,
+  StartQueueList,
   StartReport
 } from '../src/shared/startQueue.js'
 
@@ -21,6 +22,7 @@ export interface StartQueueOwner {
 }
 
 interface QueuedStart {
+  id: number
   entry: StartQueueEntry
   owner: StartQueueOwner
   isStarting: boolean
@@ -46,6 +48,7 @@ export const createStartQueue = ({ limit, areUp }: StartQueueDependencies) => {
   const stopWatchingOwner = new Map<object, () => void>()
   let timer: ReturnType<typeof setInterval> | undefined
   let isCheckingUp = false
+  let lastStartId = 0
 
   const startsOf = (ticket: QueuedTicket) => [...starts].filter(({ entry }) => keyOf(entry) === keyOf(ticket))
 
@@ -132,7 +135,8 @@ export const createStartQueue = ({ limit, areUp }: StartQueueDependencies) => {
     const joined: QueuedStart[] = []
     for (const entry of entries) {
       if (unlaunchedStartOf(entry)) continue
-      const start = { entry, owner, isStarting: false, waitsUntil: 0, sightings: 0 }
+      lastStartId += 1
+      const start = { id: lastStartId, entry, owner, isStarting: false, waitsUntil: 0, sightings: 0 }
       starts.add(start)
       joined.push(start)
     }
@@ -169,5 +173,10 @@ export const createStartQueue = ({ limit, areUp }: StartQueueDependencies) => {
     giveTurns()
   }
 
-  return { join, leave, report, giveTurns }
+  const list = (): StartQueueList => ({
+    limit: limit(),
+    starts: [...starts].map(({ id, entry, isStarting }) => ({ id, ...ticketOf(entry), isStarting }))
+  })
+
+  return { join, leave, report, giveTurns, list }
 }
