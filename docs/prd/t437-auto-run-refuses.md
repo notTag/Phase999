@@ -9,6 +9,13 @@ Branch `t437-auto-run-refuses`, worktree `/Users/nicktag/Code/Projects/Phase999/
 ## Design
 Needed. It adds a message where there is none today and rewords two others. No new control, layout or style: the text goes in the existing notice banner.
 
+Done: `Design/t437-auto-run-refuses.html`, screenshot "Design 1" on the ticket.
+- The message in section 2 is final, word for word. `<lane name>` is the name shown on the board
+- Existing cyan notice: no new CSS, icon or button. It goes away after 30 seconds or with ×
+- Skipped tickets follow in the same banner, after the message: "… in a moment. Skipped #390: agent already running in In Development"
+- An error while Run prepares is the red error banner, which stays until dismissed
+- The cards don't change on a refusal: checkmark, "Waiting to start" and "held" label stay
+
 ## What we're building
 One claim on a lane. Run takes it before it changes anything about a ticket and holds it until its launch is over. A Run that can't take it changes nothing and says why.
 
@@ -112,6 +119,8 @@ Steps 1 to 4 go in one commit: a claim on top of the old checks makes Run refuse
 - One message for every case. The old ones named the wait or the queue place, but a refusal now never changes either
 - A notice, not an error: today's refusals are notices, and waiting a moment fixes it
 - The dialog closes on a refusal, as today. Keeping it open with its picks would be a new behaviour
+- Design kept the message as written here: it names the lane, says nothing started and what to do, and fits in three lines even with a long lane name
+- The app shows one notice at a time, so the other launch's own notice replaces the refusal when that launch ends. Left as is: every notice works this way, and the lane is free by then
 - No automatic retry of a refused Run. The ticket asks for a message
 
 ## Out of scope

@@ -13287,3 +13287,20 @@ SELECT lane_id, move_to_lane_id, typeof(description), length(description), subst
 UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
 SELECT lane_id FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #437 · Design (session caf256f6)
+Live database, same `<repo>` and `<ticket>` as above.
+```sql
+.schema tickets
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT lane_id, title FROM tickets WHERE id = '<ticket>';
+SELECT agent_prompt, next_lane_rules_json FROM swim_lanes WHERE id = '85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT move_to_lane_id, next_lane_rules_json, move_rules, images_json FROM tickets WHERE id = '<ticket>';
+SELECT number, substr(images_json,1,300) FROM tickets WHERE images_json LIKE '%Design 1%' ORDER BY number DESC LIMIT 3;
+SELECT project_path, next_lane_id, next_lane_rules_json, substr(agent_prompt,-120) tail FROM swim_lanes WHERE id = '85cbe823-60ff-4ab2-9268-6e025800da00';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json = json_array('<attachments>/Design 1.png'), description = description || CAST(readfile('<scratchpad>/t437-design.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND images_json IS NULL AND description NOT LIKE '%### Design result%'; SELECT changes();
+SELECT lane_id, typeof(description), images_json, substr(description,-150) FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
+```
