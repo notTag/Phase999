@@ -13345,6 +13345,31 @@ UPDATE tickets SET move_to_lane_id = 'in-development', next_lane_rules_json = '[
 UPDATE tickets SET lane_id = 'in-pr' WHERE project_path LIKE '%test-board';
 ```
 
+## 2027-01-01 — Ticket #368 · Merge Request Review (session a9f98dc4)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = the main checkout path, `<ticket>` = `50eb14ba-b6e0-456c-a26d-cd71a7c4e299`.
+```sql
+SELECT lane_id, move_to_lane_id, pull_request_url, agent_run_json FROM tickets WHERE id = '<ticket>'; -- at start and before merging
+SELECT id, instr(agent_prompt, '<proposal line>') FROM swim_lanes WHERE project_path = '<repo>' AND id IN ('in-development', 'in-pr');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr'; SELECT changes();
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+Test app, on its own copy of the database, deleted after:
+```sql
+SELECT version FROM schema_meta;
+SELECT id, name, next_lane_id FROM swim_lanes WHERE project_path LIKE '%/test-board';
+SELECT path FROM projects WHERE path LIKE '%test-board';
+SELECT id, number, lane_id FROM tickets WHERE project_path LIKE '%/test-board';
+SELECT count(*) FROM tickets t WHERE EXISTS (SELECT 1 FROM ticket_lane_visits v WHERE v.ticket_id = t.id AND v.lane_id = t.move_to_lane_id AND v.left_at IS NOT NULL);
+SELECT count(*) FROM tickets WHERE next_lane_rules_json LIKE '%"rule":"_%';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, move_to_lane_id, next_lane_rules_json) VALUES (…);
+UPDATE swim_lanes SET next_lane_id = 'in-dev' WHERE project_path = '<test board>' AND id = 'in-pr'; SELECT changes();
+SELECT lane_id, move_to_lane_id, next_lane_rules_json FROM tickets WHERE id = 't368-test';
+UPDATE tickets SET lane_id = 'in-pr' WHERE id = 't368-test';
+PRAGMA integrity_check;
+```
+
 ## 2027-01-01 — Ticket #458 · Idea (session 2aecc4d6)
 Live database. `<repo>` = the main checkout path, `<ticket>` = `333104c1-741a-439c-8ecc-3849b37b364f`.
 ```sql
