@@ -12329,3 +12329,35 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='<ticket>' AND lane_id='8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id, story_points;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #343, PRD lane (session 5aec20a9)
+`<repo>` and `<ticket>` as in the Idea lane entry. The last update and the move run after this entry was committed.
+```sql
+-- live database
+.backup '<scratchpad>/probe/phase999.sqlite'   -- twice, for the probes below
+SELECT id,lane_id,move_to_lane_id,branch_name,worktree_path,length(description),updated_at FROM tickets WHERE id='<ticket>';
+SELECT id,name FROM swim_lanes WHERE project_path='<repo>' AND id IN ('prd','in-development');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = rtrim(description, char(10)) || CAST(readfile('<scratchpad>/t343-prd.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' AND instr(description,'## PRD')=0 RETURNING number, lane_id, move_to_lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='<ticket>' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+-- scratch copies only; lanes, a project and a ticket were also written through StateRepository
+SELECT count(*), sum(agent_runner='none') FROM swim_lanes;
+SELECT project_path||'|'||id FROM workflows LIMIT 1;
+SELECT count(*), sum(agent_runner<>'none' OR orchestrator_runner<>'none') FROM swim_lanes;
+SELECT count(*), sum(coalesce(json_extract(j.value,'$.agent_runner'),'')<>'none' OR coalesce(json_extract(j.value,'$.orchestrator_runner'),'')<>'none') FROM workflows w, json_each(w.lanes_json) j;
+SELECT count(*) FROM tickets WHERE start_request_json IS NOT NULL;
+SELECT count(*) FROM workflows WHERE locked=1;
+SELECT count(*) FROM projects WHERE path NOT IN (SELECT project_path FROM swim_lanes);
+SELECT count(*) FROM workflows w WHERE NOT EXISTS (SELECT 1 FROM json_each(w.lanes_json) j WHERE json_extract(j.value,'$.id')='unassigned');
+SELECT project_path||id||coalesce((SELECT group_concat(json_extract(j.value,'$.id')) FROM json_each(lanes_json) j),'') FROM workflows ORDER BY 1;
+SELECT w.project_path||w.id||'|'||json_extract(j.value,'$.id')||'|'||j.key||'|'||json_remove(j.value,'$.agent_runner','$.orchestrator_runner') FROM workflows w, json_each(w.lanes_json) j ORDER BY w.project_path,w.id,j.key;
+SELECT w.project_path||'|'||w.id FROM workflows w JOIN projects p ON p.path=w.project_path WHERE w.id<>p.active_workflow_id LIMIT 1;
+SELECT w.project_path||'|'||w.id FROM workflows w JOIN projects p ON p.path=w.project_path WHERE w.id<>p.active_workflow_id AND NOT EXISTS (SELECT 1 FROM json_each(w.lanes_json) j WHERE json_extract(j.value,'$.id')='unassigned') AND w.lanes_json<>'[]' LIMIT 1;
+UPDATE swim_lanes SET agent_runner='none', orchestrator_runner='none';
+UPDATE workflows SET lanes_json=(SELECT json_group_array(json(lane)) FROM (SELECT json_set(value,'$.agent_runner','none','$.orchestrator_runner','none') lane FROM json_each(workflows.lanes_json) ORDER BY key));
+UPDATE tickets SET start_request_json=NULL WHERE start_request_json IS NOT NULL;
+PRAGMA integrity_check;
+PRAGMA user_version;
+```
