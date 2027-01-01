@@ -13304,3 +13304,12 @@ SELECT lane_id, typeof(description), images_json, substr(description,-150) FROM 
 UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00'; SELECT changes();
 SELECT lane_id FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #437 · In Development (session 48cc77df)
+Live database, same `<repo>` and `<ticket>` as above. The test app used its own copy.
+```sql
+SELECT lane_id, move_to_lane_id, next_lane_rules_json, branch_name, worktree_path, pull_request_url FROM tickets WHERE id = '<ticket>'; SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url = '<pr-url>', pull_request_state = 'open', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development'; SELECT changes();
+SELECT lane_id, move_to_lane_id, pull_request_url, pull_request_state FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
+```

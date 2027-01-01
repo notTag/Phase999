@@ -122,6 +122,7 @@ Steps 1 to 4 go in one commit: a claim on top of the old checks makes Run refuse
 - Design kept the message as written here: it names the lane, says nothing started and what to do, and fits in three lines even with a long lane name
 - The app shows one notice at a time, so the other launch's own notice replaces the refusal when that launch ends. Left as is: every notice works this way, and the lane is free by then
 - No automatic retry of a refused Run. The ticket asks for a message
+- `orchestratorContextFor` takes the board's path (`boardContext.ts`): it read the open board, so leaving the board while Run prepares would have put the next board's lanes in the orchestrator's prompt
 
 ## Out of scope
 - Everything the ticket lists as out of scope
