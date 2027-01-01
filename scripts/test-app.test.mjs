@@ -10,11 +10,11 @@ import { appEnvironment, asSpaceId, parseArgs, resolveOriginSpace, testAppLine }
 
 describe('parseArgs', () => {
   it('reads ticket, port and dev', () => {
-    expect(parseArgs(['--ticket', 'abc', '--port', '9444', '--dev'])).toEqual({ ticketId: 'abc', port: 9444, dev: true })
+    expect(parseArgs(['--ticket', 'abc', '--port', '9444', '--dev'])).toEqual({ ticketId: 'abc', port: 9444, dev: true, noAgents: false })
   })
 
   it('leaves the port to the OS by default', () => {
-    expect(parseArgs([])).toEqual({ ticketId: undefined, port: undefined, dev: false })
+    expect(parseArgs([])).toEqual({ ticketId: undefined, port: undefined, dev: false, noAgents: false })
   })
 
   it('rejects a bad port', () => {
