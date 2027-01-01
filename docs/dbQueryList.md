@@ -12711,3 +12711,20 @@ INSERT INTO tickets (id, project_path, lane_id, number, title, description, crea
 SELECT number || ':' || lane_id FROM tickets WHERE project_path='<made-up project>' ORDER BY number;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-31 — ticket #465, Merge Request Review lane (session 9e11d407)
+Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = main checkout path.
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE project_path='<repo>' AND number=465;
+-- isolated test app only (bun run test-app: a backup of the live database in a scratch folder), made-up tickets on its throwaway board `<board>`
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT project_path, id, name, position FROM swim_lanes WHERE project_path='<board>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets'); SELECT name FROM pragma_table_info('swim_lanes'); SELECT name FROM pragma_table_info('workflows');
+INSERT INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position, is_unassigned, output_target) VALUES (<five lanes>);
+DELETE FROM tickets WHERE project_path='<board>';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) VALUES (<made-up tickets>);
+UPDATE tickets SET lane_id='<lane>' WHERE id='<made-up ticket>';
+CREATE TRIGGER t465 BEFORE UPDATE OF lane_id ON tickets BEGIN SELECT RAISE(ABORT,'t465'); END; DROP TRIGGER t465;
+SELECT lane_id FROM tickets WHERE id='<made-up ticket>'; SELECT lane_id, count(*) FROM tickets WHERE project_path='<board>' GROUP BY 1;
+SELECT lane_id, entered_at, left_at FROM ticket_lane_visits WHERE ticket_id='<made-up ticket>' ORDER BY entered_at;
+```

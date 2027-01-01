@@ -167,6 +167,7 @@ describe('useLaneChangeSlide (#465)', () => {
     card('a').append('agent running')
     await new Promise((resolve) => setTimeout(resolve))
     expect(copies()[0].textContent).toBe('agent running')
+    expect(copies()[0].querySelectorAll('.ticket-slide-lift')).toHaveLength(1)
     wrapper.unmount()
   })
 
@@ -192,7 +193,7 @@ describe('useLaneChangeSlide (#465)', () => {
   it('moves the other cards from where they were', async () => {
     const { wrapper, moveTo, card } = mountBoard([ticketIn('a', 'todo'), ticketIn('b', 'todo')])
     await moveTo('doing', 'a')
-    const [gapClosing] = animationsOf(card('b'), 'lane-change')
+    const [gapClosing] = animationsOf(card('b'), 'lane-change-make-room')
     expect(gapClosing.keyframes).toEqual([{ translate: '0 100px' }, { translate: '0 0' }])
     wrapper.unmount()
   })
@@ -254,7 +255,18 @@ describe('useLaneChangeSlide (#465)', () => {
     scrollTopByLaneId.set('todo', 200)
     await moveTo('doing', 'a')
     expect(copies()).toHaveLength(0)
-    expect(animationsOf(card('a'), 'lane-change')[0].options).toMatchObject({ delay: 150, duration: 150 })
+    expect(animationsOf(card('a'), 'lane-change-fade')[0].options).toMatchObject({ delay: 150, duration: 150 })
+    wrapper.unmount()
+  })
+
+  it('keeps a fade running when another ticket enters the lane', async () => {
+    const { wrapper, slide, moveTo, card } = mountBoard([ticketIn('a', 'todo'), ticketIn('b', 'done')])
+    scrollTopByLaneId.set('todo', 200)
+    await moveTo('doing', 'a')
+    await moveTo('doing', 'b')
+    expect(animationsOf(card('a'), 'lane-change-fade')).toHaveLength(1)
+    slide.finishMotion()
+    expect(animationsOf(card('a'), 'lane-change-fade')).toHaveLength(0)
     wrapper.unmount()
   })
 
@@ -263,7 +275,7 @@ describe('useLaneChangeSlide (#465)', () => {
     boardWidth = 400
     await moveTo('doing', 'a')
     expect(copies()).toHaveLength(0)
-    expect(animationsOf(card('a'), 'lane-change')).toHaveLength(0)
+    expect(animationsOf(card('a'), 'lane-change-fade')).toHaveLength(0)
     wrapper.unmount()
   })
 
@@ -319,7 +331,7 @@ describe('useLaneChangeSlide (#465)', () => {
     dragging.value = true
     await moveTo('doing', 'a')
     expect(copies()).toHaveLength(1)
-    expect(animationsOf(card('b'), 'lane-change')).toHaveLength(0)
+    expect(animationsOf(card('b'), 'lane-change-make-room')).toHaveLength(0)
     wrapper.unmount()
   })
 

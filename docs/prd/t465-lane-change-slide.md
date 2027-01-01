@@ -70,12 +70,14 @@ Today the card vanishes from one lane and appears in another in the same instant
 - **Development: a moved ticket's time in lane restarts in the same instant as the move.** It used to appear only once the save returned, which changed the card's height mid-slide. The database still writes the real visits
 - **Development: a hidden real card shows itself again after 600 ms at the latest**, so a slide that is cut short can't leave a ticket invisible
 - **Development: arrow keys skip the copies** when they look for the next card
+- **Review: the lift is an element, not `::after`.** #466 draws its agent glow on the card's `::after`, and the two would have replaced each other
+- **Review: the late fade-in and the make-room motion have separate ids**, so a second ticket entering the lane no longer ends the fade
 
 ## Design
 Working demo: `Design/t465-lane-change-slide.html`. Open it from the repo in a browser. It runs the technique below on the app's real CSS, with slow motion, Reduce Motion, dark, see-through cards and dragging. Filmstrip: "Design 1" on the ticket.
 
 - **Length and easing**: 300 ms (`motion.duration.navigation`), `ease-in-out` (`motion.easing.movement`), straight line, no scaling, no stagger
-- **The lift**: `.ticket-slide::after`, behind the card's own fill, holds a solid `--color-surface` back and the dragged lane's shadow, `0 8px 24px rgb(0 0 0 / 0.25)`. Its opacity goes 0 → 1 at 30%, holds to 60%, then → 0. Shadow and solid back both fade, so a see-through card doesn't pop on landing. Only opacity animates, not the shadow
+- **The lift**: `.ticket-slide-lift`, an element of its own in the copy (the demo uses `::after`), behind the card's own fill, holds a solid `--color-surface` back and the dragged lane's shadow, `0 8px 24px rgb(0 0 0 / 0.25)`. Its opacity goes 0 → 1 at 30%, holds to 60%, then → 0. Shadow and solid back both fade, so a see-through card doesn't pop on landing. Only opacity animates, not the shadow
 - **Border**: unchanged. The accent border stays for hover and focus
 - **Several dropped cards** spread from a pile at the release point, the dragged card on top. Append its copy last
 - **Landing under the pointer**: after a drop the pointer is over the real card, whose hover border and growth would pop in. `data-sliding` on the real card keeps it at rest; its normal hover eases in after landing. An attribute, as Vue rewrites `class`

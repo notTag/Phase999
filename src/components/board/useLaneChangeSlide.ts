@@ -16,6 +16,7 @@ type SlideStart = { place: Place; cuts: Cuts; liftOpacity: number }
 type Slide = {
   card: HTMLElement
   copy: HTMLElement
+  lift: HTMLElement
   clock: Animation
   hiding: Animation
   contentSync: MutationObserver
@@ -29,7 +30,8 @@ const SLIDE_EASING = 'ease-in-out'
 const LONGEST_HIDE_MS = SLIDE_MS * 2
 const SHADOW_ROOM_PX = 32
 const SMALLEST_VISIBLE_PX = 0.5
-const CARD_MOTION_ID = 'lane-change'
+const MAKE_ROOM_ID = 'lane-change-make-room'
+const FADE_ID = 'lane-change-fade'
 const EDGES: Edge[] = ['top', 'right', 'bottom', 'left']
 const NO_CUTS: Cuts = { top: -SHADOW_ROOM_PX, right: -SHADOW_ROOM_PX, bottom: -SHADOW_ROOM_PX, left: -SHADOW_ROOM_PX }
 
@@ -44,9 +46,9 @@ const mixCuts = (from: Cuts, to: Cuts, progress: number): Cuts => ({
 
 const motionIsAllowed = () => !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-const cancelCardMotion = (card: HTMLElement) => {
+const cancelAnimations = (card: HTMLElement, ids: string[]) => {
   for (const animation of card.getAnimations()) {
-    if (animation.id === CARD_MOTION_ID) animation.cancel()
+    if (ids.includes(animation.id)) animation.cancel()
   }
 }
 
@@ -133,23 +135,31 @@ export const useLaneChangeSlide = ({ boardElement, boardKey, tickets, isDragging
     return copy
   }
 
-  const keepContentInSync = (card: HTMLElement, copy: HTMLElement) => {
-    const contentSync = new MutationObserver(() => copy.replaceChildren(...card.cloneNode(true).childNodes))
+  const createLift = () => {
+    const lift = document.createElement('span')
+    lift.className = 'ticket-slide-lift'
+    return lift
+  }
+
+  const keepContentInSync = (card: HTMLElement, copy: HTMLElement, lift: HTMLElement) => {
+    const contentSync = new MutationObserver(() => copy.replaceChildren(lift, ...card.cloneNode(true).childNodes))
     contentSync.observe(card, { childList: true, characterData: true, subtree: true })
     return contentSync
   }
 
   const startSlide = (ticketId: string, card: HTMLElement, from: SlideStart) => {
     const copy = copyOfCard(card)
+    const lift = createLift()
+    copy.prepend(lift)
     boardElement.value?.append(copy)
     const timing = { duration: SLIDE_MS, easing: SLIDE_EASING, fill: 'both' } as const
     const clock = copy.animate([], timing)
-    const lift = [{ opacity: from.liftOpacity }, { opacity: 1, offset: 0.3 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }]
-    copy.animate(lift, { duration: SLIDE_MS, fill: 'both', pseudoElement: '::after' })
+    const liftKeyframes = [{ opacity: from.liftOpacity }, { opacity: 1, offset: 0.3 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }]
+    lift.animate(liftKeyframes, { duration: SLIDE_MS, fill: 'both' })
     const hiding = card.animate([{ opacity: 0 }, { opacity: 0 }], { duration: LONGEST_HIDE_MS })
     card.dataset.sliding = ''
-    const contentSync = keepContentInSync(card, copy)
-    const slide: Slide = { card, copy, clock, hiding, contentSync, from, cuts: from.cuts }
+    const contentSync = keepContentInSync(card, copy, lift)
+    const slide: Slide = { card, copy, lift, clock, hiding, contentSync, from, cuts: from.cuts }
     slides.set(ticketId, slide)
     drawSlide(ticketId, slide)
     if (!nextFrame) nextFrame = requestAnimationFrame(drawAllSlides)
@@ -157,7 +167,7 @@ export const useLaneChangeSlide = ({ boardElement, boardKey, tickets, isDragging
 
   const fadeInLate = (card: HTMLElement) =>
     card.animate([{ opacity: 0 }, { opacity: 1 }], {
-      id: CARD_MOTION_ID,
+      id: FADE_ID,
       duration: FADE_MS,
       delay: SLIDE_MS - FADE_MS,
       easing: SLIDE_EASING,
@@ -167,8 +177,8 @@ export const useLaneChangeSlide = ({ boardElement, boardKey, tickets, isDragging
   const slideStartOf = (ticketId: string): SlideStart | null => {
     const runningSlide = slides.get(ticketId)
     if (runningSlide) {
-      const { copy, cuts } = runningSlide
-      const liftOpacity = Number(getComputedStyle(copy, '::after').opacity)
+      const { copy, lift, cuts } = runningSlide
+      const liftOpacity = Number(getComputedStyle(lift).opacity)
       return { place: copy.getBoundingClientRect(), cuts, liftOpacity }
     }
     const releasePlace = releasePlaces.get(ticketId)
@@ -180,12 +190,12 @@ export const useLaneChangeSlide = ({ boardElement, boardKey, tickets, isDragging
 
   const makeRoom = (oldTopByCard: Map<HTMLElement, number>) => {
     const remainingCards = [...oldTopByCard].filter(([card]) => card.isConnected)
-    for (const [card] of remainingCards) cancelCardMotion(card)
+    for (const [card] of remainingCards) cancelAnimations(card, [MAKE_ROOM_ID])
     const distances = remainingCards.map(([card, oldTop]) => ({ card, distance: oldTop - card.getBoundingClientRect().top }))
     for (const { card, distance } of distances) {
       if (Math.abs(distance) < SMALLEST_VISIBLE_PX) continue
       const keyframes = [{ translate: `0 ${distance}px` }, { translate: '0 0' }]
-      card.animate(keyframes, { id: CARD_MOTION_ID, duration: SLIDE_MS, easing: SLIDE_EASING })
+      card.animate(keyframes, { id: MAKE_ROOM_ID, duration: SLIDE_MS, easing: SLIDE_EASING })
     }
   }
 
@@ -223,7 +233,8 @@ export const useLaneChangeSlide = ({ boardElement, boardKey, tickets, isDragging
 
   const finishMotion = () => {
     for (const ticketId of [...slides.keys()]) endSlide(ticketId)
-    boardElement.value?.querySelectorAll<HTMLElement>('.ticket').forEach(cancelCardMotion)
+    const cards = boardElement.value?.querySelectorAll<HTMLElement>('.ticket') ?? []
+    for (const card of cards) cancelAnimations(card, [MAKE_ROOM_ID, FADE_ID])
   }
 
   const releaseCards = (ticketIds: string[], place: Place) => {

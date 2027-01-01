@@ -746,8 +746,7 @@ button.workflow-lock[aria-pressed='true'] {
   transition: none;
 }
 
-.ticket-slide::after {
-  content: '';
+.ticket-slide-lift {
   position: absolute;
   inset: 0;
   z-index: -2;
@@ -757,7 +756,8 @@ button.workflow-lock[aria-pressed='true'] {
   opacity: 0;
 }
 
-.ticket[data-sliding]::before {
+.ticket[data-sliding]::before,
+.ticket[data-sliding]::after {
   top: 0 !important;
   bottom: 0 !important;
   border-color: var(--color-border) !important;
