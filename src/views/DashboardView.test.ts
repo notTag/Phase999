@@ -243,3 +243,91 @@ describe('Dashboard scan folders', () => {
     expect(useProjectsStore().error).toBe('disk gone')
   })
 })
+
+describe('#358 Dashboard archived projects', () => {
+  const ticketStub = (id: string) => ({ id, laneId: 'idea', title: id })
+  const archive = (...names: string[]) => {
+    const store = useProjectsStore()
+    const archivedProjects = names.map((name) => projectNamed(name, { archived: true }))
+    store.state.snapshot.projects = [...projects, ...archivedProjects]
+    store.state.boards = { '/code/old-web': { lanes: [], tickets: [ticketStub('t1')] } } as never
+    return store
+  }
+  const mountWithDirs = async () => {
+    mounted = await mountDashboard()
+    await mounted.findAll('button').find((button) => button.text() === 'Dirs')!.trigger('click')
+  }
+  const rows = () => mounted.findAll('.archived-row')
+  const restoreButton = (name: string) => mounted.get<HTMLButtonElement>(`button[aria-label="Restore ${name}"]`)
+  const unarchive = (path: string) => {
+    const project = useProjectsStore().state.snapshot.projects.find((entry) => entry.path === path)!
+    project.archived = false
+  }
+  const clickRestore = async (name: string) => {
+    restoreButton(name).element.focus()
+    const restoring = restoreButton(name).trigger('click')
+    restoreButton(name).element.blur()
+    await restoring
+    await flushPromises()
+  }
+
+  it('is left out when nothing is archived', async () => {
+    await mountWithDirs()
+    expect(mounted.find('.scan-paths').exists()).toBe(true)
+    expect(mounted.find('.archived-projects').exists()).toBe(false)
+  })
+
+  it('lists archived projects by name with path and ticket count', async () => {
+    archive('old-web', 'old-api')
+    await mountWithDirs()
+    expect(rows().map((row) => row.get('.archived-row-text').text())).toEqual([
+      'old-api 0 tickets/code/old-api',
+      'old-web 1 ticket/code/old-web'
+    ])
+  })
+
+  it('disables Restore while scanning', async () => {
+    const store = archive('old-web')
+    await mountWithDirs()
+    expect(restoreButton('old-web').element.disabled).toBe(false)
+    store.scanning = true
+    await flushPromises()
+    expect(restoreButton('old-web').element.disabled).toBe(true)
+    expect(restoreButton('old-web').attributes('title')).toBe('Scanning…')
+  })
+
+  it('moves focus to the next row, then to Dirs when the list is gone', async () => {
+    const store = archive('old-api', 'old-web')
+    vi.spyOn(store, 'restoreProject').mockImplementation(async (path) => {
+      unarchive(path)
+      return true
+    })
+    await mountWithDirs()
+
+    await clickRestore('old-api')
+    expect(document.activeElement).toBe(rows()[0].element)
+    expect(rows()[0].text()).toContain('old-web')
+
+    await clickRestore('old-web')
+    expect(mounted.find('.archived-projects').exists()).toBe(false)
+    expect(document.activeElement?.textContent).toBe('Dirs')
+  })
+
+  it('returns focus to the same Restore after a failure', async () => {
+    const store = archive('old-api', 'old-web')
+    vi.spyOn(store, 'restoreProject').mockResolvedValue(false)
+    await mountWithDirs()
+    await clickRestore('old-web')
+    expect(document.activeElement).toBe(restoreButton('old-web').element)
+    expect(restoreButton('old-web').text()).toBe('Restore')
+  })
+
+  it.each(['Restore old-web', 'Dirs', 'More actions'])('ignores a held Enter on %s, which can get focus after a restore', async (name) => {
+    archive('old-web')
+    await mountWithDirs()
+    const button = mounted.findAll('button').find((entry) => [entry.text(), entry.attributes('aria-label')].includes(name))!
+    const heldEnter = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true })
+    button.element.dispatchEvent(heldEnter)
+    expect(heldEnter.defaultPrevented).toBe(true)
+  })
+})
