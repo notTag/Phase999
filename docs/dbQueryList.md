@@ -13261,3 +13261,23 @@ UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at 
 SELECT lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #457 · Ticket Points (session fae61477)
+Live database. `<repo>` is the main checkout path, `<ticket>` is `484ae3b4-2a30-4b82-8844-40cf93266112`.
+```sql
+SELECT id, lane_id, number, title, story_points, length(description), updated_at FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.schema tickets
+SELECT number, story_points, substr(description, instr(lower(description), 'token') - 60, 160) FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL AND description LIKE '%token%' ORDER BY number DESC LIMIT 6;
+SELECT substr(description, instr(description, '*Added in Ticket Points') - 60) FROM tickets WHERE project_path = '<repo>' AND number IN (458,470);
+SELECT number, lane_id, story_points, title FROM tickets WHERE project_path = '<repo>' AND number IN (387,418,442,463);
+SELECT description FROM tickets WHERE project_path = '<repo>' AND number = 463;
+SELECT id, substr(prompt,1,2500) FROM swim_lanes WHERE project_path = '<repo>' AND id IN ('8e949f73-f138-4fe9-a3a2-586eec8bc9e0','prd'); -- failed: no such column
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND number <> 457 AND lane_id NOT IN ('in-production','in-dev') AND (title LIKE '%orchestrator%' OR description LIKE '%missingTitleMeansGone%');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET story_points = 2, description = description || CAST(readfile('<scratchpad>/est.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>'; SELECT changes();
+SELECT story_points, typeof(description), length(description), lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>';
+```
