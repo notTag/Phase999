@@ -13300,8 +13300,11 @@ SELECT 'run=' || coalesce(json_extract(agent_run_json, '$.spaceId'), '') FROM ti
 -- scratch copy only, through the app: seeded, edited and deleted lead_orchestrator_prompt and global agent rules on the test-board project
 -- finish
 .backup '<scratchpad>/db-backup.sqlite'
--- bun run pt ticket pr 369 --url <pr-url> --state open: SELECT and UPDATE of ticket 369
--- bun run pt ticket move 369 --to in-pr --from in-development: SELECT and UPDATE of ticket 369
-SELECT lane_id, number, title FROM tickets WHERE number = 369 AND project_path = '<repo>';
+-- bun run pt ticket pr 369: refused, schema 15 is older than this branch's 16
+SELECT lane_id, move_to_lane_id, pull_request_url, branch_name FROM tickets WHERE id = 'd7d342c1-e9dc-4574-a6e6-b0b18043633d';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pull%' OR name LIKE '%pr\_%' ESCAPE '\';
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url = '<pr>', pull_request_state = 'open', updated_at = '<now>' WHERE id = 'd7d342c1-e9dc-4574-a6e6-b0b18043633d' AND lane_id = 'in-development'; SELECT changes();
+SELECT lane_id, move_to_lane_id, pull_request_url, pull_request_state FROM tickets WHERE id = 'd7d342c1-e9dc-4574-a6e6-b0b18043633d';
 PRAGMA integrity_check;
 ```
