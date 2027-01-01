@@ -62,6 +62,11 @@ Not needed: no control, text or layout changes. The existing editors start worki
 - **No "Saving" or "Not saved" label.** The error banner already reports a failure
 - **The global rules save becomes a function prop, `saveGlobalRules`.** An event can't return the save's promise
 
+## Decisions (In Development agent)
+- **The helper takes an optional `asStored` step.** Blank Lead orchestrator text and the default text are the same stored value, and blank global rules are dropped. Comparing after that step avoids a save that changes nothing
+- **Undone typing in the Lead orchestrator's Rules view does not save.** That view rewrites headings and blank lines as bullets, so leaving the field would have rewritten a prompt nobody changed
+- **Known limit: pending saves are counted per open editor.** Reopening an editor while its two last saves are still landing can show the first one until the second lands
+
 ## Execution plan
 1. **Helper**, `src/components/useSavedCopy.ts` (the name is free to change). It takes a function that reads the stored value and one that saves. It gives back shown, typed, and functions to hold typing, save, and finish typing (the "leaves the field" rows). Compare lists by content, for example with `JSON.stringify`
 	- Lower the pending count in `finally`
