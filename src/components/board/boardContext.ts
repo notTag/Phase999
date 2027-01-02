@@ -80,6 +80,10 @@ export const useBoardContext = () => {
   const laneIsHidden = (laneId: string) => hiddenLaneIds.value.has(laneId)
   const toggleLaneVisibility = (laneId: string) =>
     savePreferences((current) => toggleHiddenLane(current, laneId))
+  const keepLaneHidden = (laneId: string) =>
+    savePreferences((current) =>
+      current.hiddenLaneIds.includes(laneId) ? current : toggleHiddenLane(current, laneId)
+    )
 
   const showsFilterControl = (control: BoardFilterControl) =>
     !preferences.value.hiddenFilterControls.includes(control)
@@ -149,6 +153,7 @@ export const useBoardContext = () => {
     autoRunDefaults,
     laneIsHidden,
     toggleLaneVisibility,
+    keepLaneHidden,
     showsFilterControl,
     laneTicketTotal,
     editLane,

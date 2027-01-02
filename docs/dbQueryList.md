@@ -13387,6 +13387,12 @@ SELECT substr(description, instr(description, '## Estimate')) FROM tickets WHERE
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET story_points = 2, description = description || CAST(readfile('<scratchpad>/t377-estimate.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND instr(description, '## Estimate') = 0; SELECT changes();
 SELECT story_points, typeof(description), length(description), lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0'; SELECT changes();
+SELECT lane_id, story_points FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
 ## 2027-01-01 — Ticket #368 · Product Requirements Document (session a9dea5a7)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `50eb14ba-b6e0-456c-a26d-cd71a7c4e299`.
 ```sql
@@ -13515,6 +13521,7 @@ UPDATE tickets SET lane_id = 'in-development', move_to_lane_id = NULL, updated_a
 SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
 ## 2027-01-01 — Ticket #458 · Product Requirements Document (session 1c56c2fb)
 Live database. `<repo>` = the main checkout path, `<ticket>` = `333104c1-741a-439c-8ecc-3849b37b364f`.
 ```sql
@@ -14077,3 +14084,22 @@ UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, updated_at = '<now
 PRAGMA integrity_check;
 ```
 The app check ran on a throwaway copy made by `test-app`, which did its own reads and writes.
+
+## 2027-01-01 — Ticket #377 · Merge Request Review (session 434c9ce3)
+Live database. `<repo>` is the main checkout path, `<ticket>` is `00b43beb-25f0-4456-914e-112aa3945b95`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT agent_run_json, pull_request_url, move_to_lane_id, lane_id FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT json_extract(agent_run_json, '$.sessionId'), json_extract(agent_run_json, '$.startedAt'), lane_id FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+On the copy made by `test-app`:
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board';
+SELECT name, sql FROM sqlite_master WHERE name LIKE '%pref%';
+SELECT name FROM sqlite_master WHERE type = 'table';
+SELECT name FROM pragma_table_info('board_preferences');
+```

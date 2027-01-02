@@ -109,7 +109,7 @@ Use `bun run test-app --ticket 377 --no-agents`, not the user's app. Toggle two 
 | Two different settings changed before the first is saved | Both kept |
 | Orchestrator starts, stops or ends during a preference save | Record and preference both correct |
 | Same checkbox clicked twice quickly | Back to where it started. Today the second click does nothing |
-| Hide chosen twice for the same control | Stays hidden |
+| Hide chosen twice for the same control, chip or lane | Stays hidden |
 | Hide chosen while Display is already hiding the same control | Stays hidden |
 | Two lanes resized quickly | Both sizes kept |
 | Resize whose save failed | Size stays on screen and is saved with the next resize, as in #350 |
@@ -128,7 +128,8 @@ The ticket's list stands, plus: choosing Hide twice before the first save lands 
 ## Decisions
 - PRD needed: the change touches saved data and nine callers.
 - Design not needed: nothing the user sees or interacts with changes. Existing controls stop losing changes.
-- Hide gets a guard in `BoardFilters.vue`, not a new shared helper: it is the only one-way action built on a toggle.
+- Hide gets its guard where it is built on a toggle, not in a new shared helper: `BoardFilters.vue` for controls and chips, and `keepLaneHidden` in `boardContext.ts` for a lane's right-click Hide, which the PR review found.
+- Unticking a Display checkbox while a right-click Hide of the same control is still saving shows it again. Accepted in review: a checkbox stays a toggle, and the result is visible and one click to change.
 - Toggles stay toggles. Two clicks on a checkbox cancelling out matches what the checkbox itself does.
 - A mismatched agent and model from two very quick picks is accepted. Dropping the second pick would break the ticket's own criterion.
 - No optimistic update: preferences still show once saved.
