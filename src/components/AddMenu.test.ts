@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AddMenu from '@/components/AddMenu.vue'
+import { isHeldEnterIgnored } from '@/heldEnterHarness'
 
 const runFirst = vi.fn()
 const runSecond = vi.fn()
@@ -27,11 +28,9 @@ const open = async () => {
   await trigger().trigger('click')
   await flushPromises()
 }
-const press = async (key: string, init: KeyboardEventInit = {}) => {
-  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
-  document.activeElement!.dispatchEvent(event)
+const press = async (key: string) => {
+  document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
   await flushPromises()
-  return event
 }
 
 beforeEach(() => {
@@ -103,9 +102,9 @@ describe('#470 AddMenu', () => {
 
   it('ignores a held Enter on the button and the items', async () => {
     trigger().element.focus()
-    expect((await press('Enter', { repeat: true })).defaultPrevented).toBe(true)
+    expect(isHeldEnterIgnored(document.activeElement!)).toBe(true)
     await open()
-    expect((await press('Enter', { repeat: true })).defaultPrevented).toBe(true)
+    expect(isHeldEnterIgnored(document.activeElement!)).toBe(true)
   })
 
   it('skips an item that gets disabled while open, and Escape still closes', async () => {

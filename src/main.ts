@@ -5,6 +5,7 @@ import { createApp } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 
 import App from './App.vue'
+import { ignoreHeldEnterOnButtons } from './heldEnter'
 import { showNavigationErrors } from './navigationErrors'
 import { webBridge } from './services/webBridge'
 import { applyUiDemo, closeSettingsOnNavigation } from './uiDemo'
@@ -28,5 +29,7 @@ const router = createRouter({
 
 closeSettingsOnNavigation(router)
 showNavigationErrors(router)
+
+ignoreHeldEnterOnButtons()
 
 createApp(App).use(createPinia()).use(router).mount('#app')

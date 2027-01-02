@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import { lockedControl } from '@/components/lockedAttributes'
 import {
   dismissPromptProposal,
@@ -213,7 +212,6 @@ const copyNewText = async (changeKey: string, change: PromptChange) => {
               type="button"
               class="secondary"
               v-bind="lockedControl(lockedReason)"
-              @keydown="ignoreHeldKey"
               @click="acceptChange(proposal, change, $event)"
             >
               Accept
@@ -237,13 +235,12 @@ const copyNewText = async (changeKey: string, change: PromptChange) => {
           </div>
         </div>
         <div class="prompt-proposal-actions">
-          <button type="button" class="secondary" @keydown="ignoreHeldKey" @click="dismissProposal(proposal, $event)">Dismiss</button>
+          <button type="button" class="secondary" @click="dismissProposal(proposal, $event)">Dismiss</button>
           <button
             v-if="readyCount > 1"
             type="button"
             class="secondary"
             v-bind="lockedControl(lockedReason)"
-            @keydown="ignoreHeldKey"
             @click="acceptAll(proposal, $event)"
           >
             Accept all {{ readyCount }}
@@ -264,7 +261,6 @@ const copyNewText = async (changeKey: string, change: PromptChange) => {
             type="button"
             class="secondary"
             :aria-label="`Dismiss ${fileName}`"
-            @keydown="ignoreHeldKey"
             @click="dismissFile(key, fileName, $event)"
           >
             Dismiss

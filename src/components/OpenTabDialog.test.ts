@@ -1,16 +1,14 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import ConfirmDeleteModal from '@/components/board/ConfirmDeleteModal.vue'
 import OpenTabDialog from '@/components/OpenTabDialog.vue'
+import { isHeldEnterIgnored } from '@/heldEnterHarness'
 
-const mountDialog = () => mount(OpenTabDialog, { props: { title: 'Scan directories' }, slots: { default: '<code>/Users/me/Code</code>' } })
-const heldEnterOn = (button: Element) => {
-  const heldEnter = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true })
-  button.dispatchEvent(heldEnter)
-  return heldEnter
-}
+const mountDialog = () => mount(OpenTabDialog, { attachTo: document.body, props: { title: 'Scan directories' }, slots: { default: '<code>/Users/me/Code</code>' } })
+
+enableAutoUnmount(afterEach)
 
 describe('#470 OpenTabDialog', () => {
   it('closes on a press and click on the backdrop', async () => {
@@ -28,11 +26,11 @@ describe('#470 OpenTabDialog', () => {
   })
 
   it('ignores the held Enter that opened it', () => {
-    expect(heldEnterOn(mountDialog().get('button[aria-label="Close"]').element).defaultPrevented).toBe(true)
+    expect(isHeldEnterIgnored(mountDialog().get('button[aria-label="Close"]').element)).toBe(true)
   })
 
   it('ignores the held Enter that opened a confirmation', () => {
-    const confirmation = mount(ConfirmDeleteModal, { props: { eyebrow: 'Remove', questionId: 'question' } })
-    expect(heldEnterOn(confirmation.get('button').element).defaultPrevented).toBe(true)
+    const confirmation = mount(ConfirmDeleteModal, { attachTo: document.body, props: { eyebrow: 'Remove', questionId: 'question' } })
+    expect(isHeldEnterIgnored(confirmation.get('button').element)).toBe(true)
   })
 })
