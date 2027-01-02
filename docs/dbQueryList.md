@@ -14040,3 +14040,19 @@ UPDATE tickets SET description = CAST(readfile('<scratchpad>/t474.md') AS TEXT),
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id;
 ```
+
+## #474 Ticket Points (2027-01-01)
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT lane_id, story_points, updated_at FROM tickets WHERE id = '<ticket>';
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%token%' OR name LIKE '%point%' OR name LIKE '%estimate%' OR name = 'move_to_lane_id';
+SELECT number, story_points, substr(description, max(1, instr(lower(description), 'estimate') - 5), 350) FROM tickets WHERE project_path = '<repo>' AND number IN (472, 475, 471, 465);
+SELECT name FROM pragma_table_info('swim_lanes');
+SELECT next_lane_id, next_lane_rules_json, full_auto, agent_prompt FROM swim_lanes WHERE project_path = '<repo>' AND id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT '-----', substr(description, instr(description, '## Estimate'), 1100) FROM tickets WHERE project_path = '<repo>' AND number IN (472);
+SELECT description FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET story_points = 2, description = CAST(readfile('<scratchpad>/t474.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND updated_at = '<last read>' RETURNING number, lane_id, story_points, typeof(description), length(description), instr(description, 'needs no schema change') > 0;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+```
