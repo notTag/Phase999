@@ -14065,3 +14065,15 @@ INSERT OR IGNORE INTO projects SELECT * FROM projects WHERE 0;
 SELECT sql FROM sqlite_master WHERE name = 'projects';
 SELECT path FROM projects WHERE path LIKE '<scratch>%';
 ```
+
+## 2027-01-01 — Ticket #377 · In Development (session 950eac55)
+Live database. `<repo>` is the main checkout path, `<ticket>` is `00b43beb-25f0-4456-914e-112aa3945b95`.
+```sql
+SELECT id, lane_id, move_to_lane_id, title, pull_request_url FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+The app check ran on a throwaway copy made by `test-app`, which did its own reads and writes.

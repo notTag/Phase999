@@ -17,6 +17,7 @@ import {
   orchestratorPromptContext,
   toggleHiddenLane,
   type BoardFilterControl,
+  type BoardPreferencesUpdate,
   GITHUB_IMPORT_LANE_ID,
   UNASSIGNED_LANE_ID,
   workflowLockedReason,
@@ -68,8 +69,7 @@ export const useBoardContext = () => {
   // board, so they persist alongside the board rather than in component state.
   const preferences = computed(() => store.boardPreferences(projectPath.value))
 
-  const savePreferences = (next: ReturnType<typeof store.boardPreferences>) =>
-    store.saveBoardPreferences(projectPath.value, next)
+  const savePreferences = (update: BoardPreferencesUpdate) => store.saveBoardPreferences(projectPath.value, update)
 
   const isKnownMachine = (machineRef: string) => !machines.loaded || machines.isKnown(machineRef)
   const autoRunDefaults = computed(() =>
@@ -78,7 +78,8 @@ export const useBoardContext = () => {
 
   const hiddenLaneIds = computed(() => new Set(preferences.value.hiddenLaneIds))
   const laneIsHidden = (laneId: string) => hiddenLaneIds.value.has(laneId)
-  const toggleLaneVisibility = (laneId: string) => savePreferences(toggleHiddenLane(preferences.value, laneId))
+  const toggleLaneVisibility = (laneId: string) =>
+    savePreferences((current) => toggleHiddenLane(current, laneId))
 
   const showsFilterControl = (control: BoardFilterControl) =>
     !preferences.value.hiddenFilterControls.includes(control)

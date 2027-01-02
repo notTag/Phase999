@@ -1,5 +1,5 @@
 import { ref, watch, type Ref, type ShallowRef } from 'vue'
-import { DEFAULT_LANE_WIDTH, clampLaneWidth, setLaneWidth, type BoardPreferences, type SwimLane } from '@/shared/projectTypes'
+import { DEFAULT_LANE_WIDTH, clampLaneWidth, setLaneWidth, type BoardPreferences, type BoardPreferencesUpdate, type SwimLane } from '@/shared/projectTypes'
 
 import { uiDemoValues } from '@/uiDemo'
 import { keepUntilSaved, type LaneSizes } from './useUnsavedLaneSizes'
@@ -10,7 +10,7 @@ type LaneResizeSources = {
   projectPath: Ref<string>
   unsavedWidths: ShallowRef<LaneSizes>
   preferences: Ref<BoardPreferences>
-  savePreferences: (next: BoardPreferences) => Promise<boolean>
+  savePreferences: (update: BoardPreferencesUpdate) => Promise<boolean>
   columnTopId: (laneId: string) => string
 }
 
@@ -19,7 +19,7 @@ const setLaneWidths = (preferences: BoardPreferences, widths: LaneSizes) =>
 
 export const useLaneResize = ({ projectPath, unsavedWidths, preferences, savePreferences, columnTopId }: LaneResizeSources) => {
   const laneResize = ref<{ laneId: string; startX: number; startWidth: number; width: number } | null>(null)
-  const saveWidths = (widths: LaneSizes) => savePreferences(setLaneWidths(preferences.value, widths))
+  const saveWidths = (widths: LaneSizes) => savePreferences((current) => setLaneWidths(current, widths))
   watch(projectPath, () => (laneResize.value = null), { flush: 'sync' })
 
   const laneWidth = (laneId: string) => {
