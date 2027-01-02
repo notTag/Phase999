@@ -302,6 +302,7 @@ From left to right:
 | **⇣ Pull issues** / **Pulling…** | Imports the repo's open GitHub issues (3.10). Disabled when the project has no GitHub URL; the tooltip explains why |
 | **+ Swim lane** | Opens the New swim lane modal (3.7) |
 | **☕ Support** | Opens the pay-what-you-want Stripe page ($20 suggested, $5 minimum) in the default browser (`src/components/SupportButton.vue`). Screen readers hear "Support" |
+| **Trash** (trash can icon) | Directly left of ⚙, the same size. Opens the trash (3.1c) from every view. Icon only: the tooltip is "See and restore deleted tickets" and screen readers hear "Trash". No count. Never moves into ⋯ |
 | **⚙ Settings** | Toggles the floating Settings panel (see Settings panel below). A sidebar lists, under a **Board Settings** heading, **Display** (3.5), **Metrics** (the Dashboard's panel (2.1) for this project only, inline) **Auto-Run** (3.5a), **Lead Orchestrator** (Lead orchestrator prompt, see 3.5a), **Standing Answers** (see 3.5a), **Variables** (see 3.5a) and **Workflows** (3.3), then under a **UI Settings** heading, **UI Settings**; the selected one shows on the right. Headings aren't clickable or focusable. The selection lasts for the app session, never saved |
 
 ### 3.1a Open Tab modal
@@ -354,7 +355,7 @@ Lists what this board's agents asked, takes the user's answer and shows whether 
 
 ### 3.1c Trash
 
-Lists this project's deleted tickets, to restore or delete forever (#357). Opened with **Trash** in the filter bar (3.3), in the desktop app and the browser build, also on a board with no lanes or tickets. Built like the Open Tab modal. Esc, × and a backdrop click close it, with focus back on **Trash**.
+Lists this project's deleted tickets, to restore or delete forever (#357). Opened with the trash can button in the title strip (3.1), in the desktop app and the browser build, also on a board with no lanes or tickets. Built like the Open Tab modal. Esc, × and a backdrop click close it, with focus back on the trash can button.
 
 - Newest deleted first. Each row: `#N`, title (two lines, full title on hover), the lane's name when it was deleted, and when that was. Read each time the trash opens
 - Empty: "The trash is empty." If it can't be read: the reason and **Try again**, never the empty text
@@ -436,7 +437,6 @@ From left to right:
 - The text box, Swim lane filter, Assigned to me and each column toggle can be hidden from Display → **Ticket Dashboard** (3.5). Hiding one with a filter set clears that filter. Hiding a column toggle hides only the button, not the column. With the text box hidden, ⌘⇧F does nothing.
 - **Right-click menu** on the text box, Swim lane filter, Assigned to me and every chip (or Shift+F10 / the ContextMenu key on it): one item, **Hide <control>** (chips read **Hide <lane> chip**). It hides that control exactly as unticking it in Display → Ticket Dashboard does; a picked lane chip is removed from the bar and its column stays. Header = control label, truncated with ellipsis. Opening it closes the Swim lane popover; after hiding, focus moves to the next control (else the previous). Same keyboard, close and viewport rules as the lane menu, and only one of the filter, lane and card menus is open at a time (`BoardFilters.vue`, `FloatingMenu.vue`). Hidden items come back only through Display.
 - **View switch**: a three-button slider for **Graph view**, **Swimlane view** (the default) and **Launch queue** (3.4a). Switching closes any open ticket. The view isn't remembered.
-- **Trash**: directly left of the view switch, on the same row as it. Opens the trash (3.1c). No count, and it can't be hidden.
 
 ### 3.4 Swimlane view
 
