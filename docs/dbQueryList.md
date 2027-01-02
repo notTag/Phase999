@@ -13259,3 +13259,19 @@ UPDATE tickets SET description = CAST(readfile('<scratchpad>/t459.md') AS TEXT),
 SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #459 · Idea, #467 combined into it (session 64ff0629)
+Live database, same `<repo>` and `<ticket>` as above. `<ticket467>` = `5f912527-2e54-44a0-8568-793c4896ef24`.
+```sql
+SELECT number, id, lane_id, title, updated_at, length(description), agent_run_json FROM tickets WHERE project_path = '<repo>' AND number IN (459,467);
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+UPDATE tickets SET title = '<title>', description = CAST(readfile('<scratchpad>/t459.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+UPDATE tickets SET description = description || char(10) || char(10) || '<combined line>', updated_at = '<now>' WHERE id = '<ticket467>' AND description NOT LIKE '%Combined into #459%'; SELECT changes();
+COMMIT;
+SELECT number, lane_id, title, typeof(description), length(description), substr(description,-110) FROM tickets WHERE id IN ('<ticket>','<ticket467>');
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```

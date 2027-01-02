@@ -161,6 +161,7 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 
 ## Ticket #459, Idea lane, 2027-01-01
 
-### Open
+### Answered
 
 - Combine #459 (holding Enter reopens the Open Tab dialog) into #467 (one app-wide rule for held keys), or build #459 on its own first? Recommended: combine, with #459's openers and tests moved into #467, because #467's single rule would replace the fix #459 builds
+	- Answer (user, relayed by the Lead Orchestrator): "yes but in the other direction. Combine 467 into 459". #459 stays and takes over #467's scope
