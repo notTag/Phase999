@@ -14180,7 +14180,7 @@ PRAGMA integrity_check;
 SELECT substr(description, instr(description,'## Design')) FROM tickets WHERE id = '<ticket>';
 UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
 PRAGMA integrity_check;
-
+```
 
 ## 2027-01-01 — Ticket #459 · Product Requirements Document (session 9ef21750)
 Live database. `<repo>` is the main checkout path, `<ticket>` = `78bb71e4-4a82-4ed0-a6eb-3a7cba84aa70`.
@@ -14251,6 +14251,17 @@ On the copy made by `test-app`:
 SELECT path FROM projects WHERE path LIKE '%test-board';
 DELETE FROM swim_lanes WHERE project_path = '<scratch>/projects/test-board';
 UPDATE workflows SET lanes_json = '[]' WHERE project_path = '<scratch>/projects/test-board';
+```
+
+## #477 Merge Request Review (2027-01-01)
+```sql
+PRAGMA table_info(tickets);
+SELECT lane_id, agent_run_json, pull_request_url, pull_request_state, move_to_lane_id, move_rules, updated_at FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT lane_id, json_extract(agent_run_json, '$.sessionId'), json_extract(agent_run_json, '$.startedAt') FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, pull_request_state = 'merged', pull_request_merged_at = '<merged-at>', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
 ```
 
 ## 2027-01-01 — Ticket #459 · Merge Request Review (session 47fc03a3)
