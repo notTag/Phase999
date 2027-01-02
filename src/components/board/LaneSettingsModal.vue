@@ -137,7 +137,7 @@ const rememberLaneSectionOpen = (section: LaneModalSection, event: Event) => {
   laneModalSectionsOpen[section] = details.open
 }
 const toggleLaneFieldInLane = (laneId: string, field: LaneModalField) =>
-  savePreferences(toggleLaneModalFieldInLane(preferences.value, laneId, field))
+  savePreferences((current) => toggleLaneModalFieldInLane(current, laneId, field))
 
 const laneFieldsMenuOpen = ref(false)
 const laneFieldsMenuRef = ref<HTMLElement | null>(null)
