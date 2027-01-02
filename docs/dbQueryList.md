@@ -13275,3 +13275,22 @@ UPDATE tickets SET title = '<title>', lane_id = '8e949f73-f138-4fe9-a3a2-586eec8
 SELECT lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #459 · Ticket Points (session 17042ccc)
+Live database. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `78bb71e4-4a82-4ed0-a6eb-3a7cba84aa70`, `<lane>` = `8e949f73-f138-4fe9-a3a2-586eec8bc9e0`.
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, story_points, title, length(description) FROM tickets WHERE project_path = '<repo>' AND number IN (425,440,358,459,467);
+SELECT number, story_points, lane_id, substr(description, instr(lower(description),'token')-80, 200) FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL AND lower(description) LIKE '%tokens%' ORDER BY updated_at DESC LIMIT 6;
+SELECT sql FROM sqlite_master WHERE name IN ('tickets','swim_lanes');
+SELECT next_lane_id, next_lane_rules_json, agent_prompt FROM swim_lanes WHERE project_path = '<repo>' AND id = '<lane>';
+SELECT substr(description, instr(description,'## Estimate')) FROM tickets WHERE project_path = '<repo>' AND number IN (377,457);
+SELECT next_lane_rules_json, move_rules, move_to_lane_id, ready_lane_id, updated_at FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET story_points = 2, description = description || CAST(readfile('<scratchpad>/estimate.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '<lane>' AND description NOT LIKE '%## Estimate%'; SELECT changes();
+SELECT lane_id, story_points, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '<lane>'; SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
