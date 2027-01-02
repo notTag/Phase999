@@ -72,6 +72,7 @@ import {
 import type { CompletedItem } from '../../src/shared/metricsReport.js'
 import { keptStandingAnswers, ticketLandedInLane } from '../../src/shared/moveRules.js'
 import { validVariables } from '../../src/shared/variables.js'
+import { baseLaneId, clonedLaneIds, siblingLaneId, withLaneIdsReplaced, type LaneIdMap } from '../../src/shared/laneIds.js'
 import { RELEASED_LANE_ID, RELEASE_LANE_ID } from '../../src/shared/release.js'
 import {
   asBool,
@@ -208,7 +209,7 @@ export interface WorkflowPromptFiles {
   keepWritten?: () => void
 }
 
-export type CopyLanePrompts = (lanes: SwimLane[], workflowName: string) => Record<string, CopiedPromptPaths>
+export type CopyLanePrompts = (lanes: SwimLane[], workflowName: string, clonedIds: LaneIdMap) => Record<string, CopiedPromptPaths>
 
 const noPromptCopies: CopyLanePrompts = () => ({})
 
@@ -278,6 +279,12 @@ const heldLaneTextRow = (patch: LaneWritePatch): Row => {
 
 const UNLINKED_LANE_COLUMNS: Row = { store_entry_id: null, synced_at: null, synced_fingerprint: null }
 const LANE_STORE_LINK_COLUMNS = Object.keys(UNLINKED_LANE_COLUMNS)
+const LANE_PROMPT_COLUMNS = [
+  'agent_prompt',
+  'orchestrator_prompt',
+  'orchestrator_prompt_override',
+  'current_agent_orchestrator_prompt'
+]
 const MACHINE_LANE_COLUMNS = ['auto_run_host', 'auto_run_remote_paths_json', 'orchestrator_host']
 const SCRIPT_PATH_COLUMNS = ['agent_script_path', 'orchestrator_script_path']
 const UNSHARED_LANE_COLUMNS = [...MACHINE_LANE_COLUMNS, ...SCRIPT_PATH_COLUMNS, ...LANE_STORE_LINK_COLUMNS]
@@ -912,14 +919,12 @@ export class StateRepository {
   }
 
   private moveReleasedTicketRow(projectPath: string, id: string, version: string, updatedAt: string): boolean {
-    const rowsInReleaseLane = this.select('SELECT 1 FROM tickets WHERE id = ? AND project_path = ? AND lane_id = ?', [
-      id,
-      projectPath,
-      RELEASE_LANE_ID
-    ])
-    if (rowsInReleaseLane.length === 0) return false
+    const [ticketRow] = this.select('SELECT lane_id FROM tickets WHERE id = ? AND project_path = ?', [id, projectPath])
+    const laneId = asText(ticketRow?.lane_id) ?? ''
+    if (baseLaneId(laneId) !== RELEASE_LANE_ID) return false
     const versioned = { ...this.readTicket(id), version }
-    this.updateTicketRow(projectPath, ticketLandedInLane(versioned, RELEASED_LANE_ID, updatedAt))
+    const releasedLaneId = siblingLaneId(laneId, RELEASED_LANE_ID)
+    this.updateTicketRow(projectPath, ticketLandedInLane(versioned, releasedLaneId, updatedAt))
     return true
   }
 
@@ -1297,14 +1302,42 @@ export class StateRepository {
       this.ensureActiveWorkflow(projectPath)
       this.assertWorkflowNameFree(projectPath, trimmedName)
       const laneRows = this.select('SELECT * FROM swim_lanes WHERE project_path = ? ORDER BY position, id', [projectPath])
-      const copiedPaths = copyPrompts(laneRows.map(laneFromRow), trimmedName)
+      const clonedIds = clonedLaneIds(laneRows.map((row) => String(row.id)))
+      this.assertLaneIdsUnused(projectPath, [...clonedIds.values()])
+      const copiedPaths = copyPrompts(laneRows.map(laneFromRow), trimmedName, clonedIds)
       const clonedRows = laneRows.map((row) => {
         const unlinkedRow = { ...row, ...UNLINKED_LANE_COLUMNS }
-        return withCopiedPromptPaths(unlinkedRow, copiedPaths[String(row.id)])
+        const copiedRow = withCopiedPromptPaths(unlinkedRow, copiedPaths[String(row.id)])
+        return this.withClonedLaneIds(projectPath, copiedRow, clonedIds)
       })
       this.insertWorkflowRow(projectPath, randomUUID(), trimmedName, JSON.stringify(clonedRows))
     })
     return this.getState()
+  }
+
+  private assertLaneIdsUnused(projectPath: string, laneIds: string[]) {
+    const usedLaneIds = this.laneNamesOf(projectPath)
+    if (laneIds.some((laneId) => usedLaneIds.has(laneId))) {
+      throw new Error('A new lane id is already used on this board. Nothing was cloned. Try again.')
+    }
+  }
+
+  private withClonedLaneIds(projectPath: string, laneRow: Row, clonedIds: LaneIdMap): Row {
+    const clonedIdOf = (laneId: string) => clonedIds.get(laneId) ?? laneId
+    const nextLaneId = asText(this.nextLaneOnBoard(projectPath, laneRow.next_lane_id, null))
+    const onBoardRules = nextLaneRulesFromJson(this.nextLaneRulesOnBoard(projectPath, laneRow.next_lane_rules_json))
+    const clonedRules = onBoardRules?.map(({ rule, laneId }) => ({
+      rule: withLaneIdsReplaced(rule, clonedIds),
+      laneId: clonedIdOf(laneId)
+    }))
+    const clonedPrompts = LANE_PROMPT_COLUMNS.map((column) => [column, withLaneIdsReplaced(asText(laneRow[column]) ?? '', clonedIds)])
+    return {
+      ...laneRow,
+      ...Object.fromEntries(clonedPrompts),
+      id: clonedIdOf(String(laneRow.id)),
+      next_lane_id: nextLaneId ? clonedIdOf(nextLaneId) : null,
+      next_lane_rules_json: nextLaneRulesJson(clonedRules)
+    }
   }
 
   setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Phase999State {

@@ -1,5 +1,6 @@
 import type { BoardAutoRunDefaults, HeadlessOrchestratorRun } from './autoRun.js'
 import { NO_WORKFLOW_LANE_ID } from './board.js'
+import type { LaneIdMap } from './laneIds.js'
 import type { Phase999State } from './projects.js'
 import type { SessionWindowChoice } from './sessionWindows.js'
 
@@ -234,6 +235,29 @@ export const getBoardPreferences = (state: Phase999State, projectPath: string): 
 
 export const clampLaneWidth = (width: number) =>
   Math.min(MAX_LANE_WIDTH, Math.max(MIN_LANE_WIDTH, Math.round(width)))
+
+const withCopiedEntries = <Value>(byLaneId: Record<string, Value>, laneIds: LaneIdMap): Record<string, Value> => {
+  const entries = Object.entries(byLaneId)
+  const copiedEntries = entries.flatMap(([laneId, value]): [string, Value][] => {
+    const clonedId = laneIds.get(laneId)
+    return clonedId ? [[clonedId, value]] : []
+  })
+  return Object.fromEntries([...entries, ...copiedEntries])
+}
+
+const withCopiedIds = (savedIds: string[], laneIds: LaneIdMap): string[] => [
+  ...savedIds,
+  ...savedIds.flatMap((laneId) => laneIds.get(laneId) ?? [])
+]
+
+export const copyLanePreferences = (preferences: BoardPreferences, laneIds: LaneIdMap): BoardPreferences => ({
+  ...preferences,
+  laneWidths: withCopiedEntries(preferences.laneWidths, laneIds),
+  laneHeightWeights: withCopiedEntries(preferences.laneHeightWeights, laneIds),
+  hiddenLaneIds: withCopiedIds(preferences.hiddenLaneIds, laneIds),
+  laneFilterChipIds: withCopiedIds(preferences.laneFilterChipIds, laneIds),
+  hiddenLaneModalFieldsByLane: withCopiedEntries(preferences.hiddenLaneModalFieldsByLane, laneIds)
+})
 
 const toggleInList = <T>(values: T[], value: T): T[] =>
   values.includes(value) ? values.filter((entry) => entry !== value) : [...values, value]

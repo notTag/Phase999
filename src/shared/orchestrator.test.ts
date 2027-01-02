@@ -995,6 +995,17 @@ const savedPromptIn = (prompt: string) => withoutAppSections(prompt).replace(/^P
         expect(promptFor({ ...review, fullAuto: false })).toContain('- The user or the Lead orchestrator asked you to start it.')
       })
 
+      it("knows a clone's Release lane and names its real hold lane (#471)", () => {
+        const cloneLanes = [lane('in-development--3f9a1c2e', 'Build', 'Build it.'), lane('in-dev--3f9a1c2e', 'Ship it', 'Release it.')]
+        expect(promptFor(cloneLanes[1], { lanes: cloneLanes })).toContain(releaseHeading)
+        for (const cliPath of [undefined, '/bin/pt']) {
+          const clonePrompt = promptFor(cloneLanes[0], { lanes: cloneLanes, cliPath })
+          expect(clonePrompt).not.toContain(releaseHeading)
+          expect(clonePrompt).toContain('(no value means in-development--3f9a1c2e)')
+          expect(clonePrompt).not.toContain('(no value means in-development)')
+        }
+      })
+
       it('gives the Release lane no command, only the rule that the user starts releases', () => {
         const releasePrompt = promptFor(lane('in-dev', 'Ship it', 'Release it.'))
         expect(releasePrompt).toContain(releaseHeading)

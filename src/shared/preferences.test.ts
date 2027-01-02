@@ -5,6 +5,7 @@ import {
   type Phase999State
 } from './projects'
 import {
+  copyLanePreferences,
   createDefaultBoardPreferences,
   dismissPromptProposal,
   getBoardPreferences,
@@ -24,6 +25,28 @@ import {
   toggleModalField,
   type BoardPreferences
 } from './preferences'
+
+describe("a clone's lane preferences (#471)", () => {
+  it('start as the source lanes and keep the source as it was', () => {
+    const source: BoardPreferences = {
+      ...createDefaultBoardPreferences(),
+      laneWidths: { idea: 300, gone: 400 },
+      laneHeightWeights: { prd: 2 },
+      hiddenLaneIds: ['unassigned', 'prd'],
+      laneFilterChipIds: ['idea'],
+      hiddenLaneModalFieldsByLane: { prd: ['agentFile'] }
+    }
+    const copied = copyLanePreferences(source, new Map([['idea', 'idea--1'], ['prd', 'prd--1']]))
+    expect(copied).toEqual({
+      ...source,
+      laneWidths: { idea: 300, gone: 400, 'idea--1': 300 },
+      laneHeightWeights: { prd: 2, 'prd--1': 2 },
+      hiddenLaneIds: ['unassigned', 'prd', 'prd--1'],
+      laneFilterChipIds: ['idea', 'idea--1'],
+      hiddenLaneModalFieldsByLane: { prd: ['agentFile'], 'prd--1': ['agentFile'] }
+    })
+  })
+})
 
 describe('board preferences', () => {
   const stateWith = (preferences: Partial<BoardPreferences>): Phase999State => ({

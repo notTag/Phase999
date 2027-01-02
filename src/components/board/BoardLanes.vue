@@ -31,7 +31,7 @@ import {
 } from '@/shared/projectTypes'
 import { autoRunStartsHeadless, orchestratorOnlyRunTooltip } from '@/shared/autoRun'
 import { isProposalWaiting } from '@/shared/promptProposals'
-import { RELEASE_LANE_ID } from '@/shared/release'
+import { isReleaseLane } from '@/shared/release'
 import { phase999Api } from '@/services/phase999Api'
 import { isWaitingToStart } from '@/stores/startQueue'
 import { useBoardContext } from './boardContext'
@@ -436,7 +436,7 @@ defineExpose({
             </svg>
           </button>
         </header>
-        <LaneReleaseButton v-if="lane.id === RELEASE_LANE_ID" :project-path="projectPath" @open="emit('release')" />
+        <LaneReleaseButton v-if="isReleaseLane(lane.id)" :project-path="projectPath" @open="emit('release')" />
 
         <LaneCardList
           v-slot="{ ticket }"

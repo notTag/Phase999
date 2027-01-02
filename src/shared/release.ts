@@ -1,7 +1,10 @@
 import type { PullRequestState } from './github.js'
+import { baseLaneId } from './laneIds.js'
 
 export const RELEASE_LANE_ID = 'in-dev'
 export const RELEASED_LANE_ID = 'in-production'
+
+export const isReleaseLane = (laneId: string): boolean => baseLaneId(laneId) === RELEASE_LANE_ID
 
 export type ReleasePosition = 'new-batch' | 'resume' | 'stamp-only' | 'needs-person'
 export type ReleaseStepId = 'preflight' | 'feature-map' | 'build' | 'publish' | 'move-tickets' | 'confirm'

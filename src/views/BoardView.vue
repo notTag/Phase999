@@ -48,7 +48,7 @@ import { phase999Api } from '@/services/phase999Api'
 import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import { errorMessage } from '@/shared/errorMessage'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
-import { RELEASE_LANE_ID } from '@/shared/release'
+import { isReleaseLane } from '@/shared/release'
 import { useMachinesStore } from '@/stores/machines'
 import { undeliveredTicketAgentAnswers } from '@/stores/questions'
 import { agentLaunchLabel, scriptLaunchOf, withRebuildAtTurn } from '@/stores/agentRuns'
@@ -190,9 +190,9 @@ const openTicketOfQuestion = (ticketId: string) => {
   questionsOpen.value = false
   openTicketId.value = ticketId
 }
-const releaseLane = computed(() => laneColumns.value.find((lane) => lane.id === RELEASE_LANE_ID))
+const releaseLane = computed(() => laneColumns.value.find((lane) => isReleaseLane(lane.id)))
 const releaseLaneTicketCount = computed(
-  () => board.value.tickets.filter((ticket) => ticket.laneId === RELEASE_LANE_ID).length
+  () => board.value.tickets.filter((ticket) => ticket.laneId === releaseLane.value?.id).length
 )
 watch(
   [projectPath, () => store.loaded],

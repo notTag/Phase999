@@ -269,10 +269,10 @@ describe('release service', { timeout: 30_000 }, () => {
       repository: {
         peekState: async () => ({ boards: { [projectPath]: { lanes, tickets } } }) as unknown as Phase999State,
         moveReleasedTickets: async (_path, ticketIds, version) => {
-          const isInLane = (id: string) => tickets.some((candidate) => candidate.id === id && candidate.laneId === 'in-dev')
+          const isInLane = (id: string) => tickets.some((candidate) => candidate.id === id && /^in-dev(--|$)/.test(candidate.laneId))
           if (!ticketIds.every(isInLane)) throw new Error('tickets left the lane')
           tickets = tickets.map((candidate) =>
-            ticketIds.includes(candidate.id) ? { ...candidate, laneId: 'in-production', version } : candidate
+            ticketIds.includes(candidate.id) ? { ...candidate, laneId: candidate.laneId.replace('in-dev', 'in-production'), version } : candidate
           )
         }
       },
@@ -1004,6 +1004,41 @@ describe('release service', { timeout: 30_000 }, () => {
     expect(failedStepOf(run)).toBe('move-tickets')
     expect(run.reached).toBe('published')
     expect(lanesOfTickets()).toEqual(['in-dev', 'idea'])
+  })
+
+  describe('a cloned workflow (#471)', () => {
+    const CLONE_SUFFIX = '--3f9a1c2e'
+    const cloneLanes = [
+      { id: `in-dev${CLONE_SUFFIX}`, name: 'Clone Dev' },
+      { id: `in-production${CLONE_SUFFIX}`, name: 'Clone Done' }
+    ]
+    const startWithOneTicketPerWorkflow = () => {
+      startWithTicketOneMerged()
+      mergeTicket(2)
+      lanes = cloneLanes
+      tickets = tickets.map((candidate) => (candidate.number === 1 ? { ...candidate, laneId: cloneLanes[0].id } : candidate))
+    }
+
+    it("releases only the clone's tickets, into the clone's own lane, also after a workflow switch", async () => {
+      startWithOneTicketPerWorkflow()
+      const sourceLanes = [{ id: 'in-dev', name: 'In Dev Env' }, { id: 'in-production', name: 'Done' }]
+      const service = createService()
+      const check = await service.check(projectPath)
+      expect(check.tickets.map(({ number }) => number)).toEqual([1])
+      expect(check.releasedLaneName).toBe('Clone Done')
+      const finished = service.start(projectPath, check.id)
+      lanes = sourceLanes
+      await finished
+      expect(service.status(projectPath).run?.status).toBe('released')
+      expect(lanesOfTickets()).toEqual([cloneLanes[1].id, 'in-dev'])
+    })
+
+    it("is refused when only another workflow's In Production lane is there", async () => {
+      startWithOneTicketPerWorkflow()
+      lanes = [cloneLanes[0], { id: 'in-production', name: 'Done' }]
+      const check = await createService().check(projectPath)
+      expect(blockerTitles(check)).toContain('This board has no "in-production" lane to move tickets to.')
+    })
   })
 
   it('refuses a start without a check and a second start', async () => {

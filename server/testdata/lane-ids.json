@@ -1,0 +1,326 @@
+[
+  {
+    "name": "an id next to a longer id that starts with it",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "in-dev, in-development",
+    "expected": "in-dev--3f9a1c2e, in-development--3f9a1c2e"
+  },
+  {
+    "name": "an id inside a longer word that is no lane",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "in-dev in-developer xin-dev in-dev_2",
+    "expected": "in-dev--3f9a1c2e in-developer xin-dev in-dev_2"
+  },
+  {
+    "name": "paths and branches",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "docs/in-dev.md feature/in-dev in-dev/basic ./in-pr a.in-pr in-pr.md",
+    "expected": "docs/in-dev.md feature/in-dev in-dev/basic ./in-pr a.in-pr in-pr.md"
+  },
+  {
+    "name": "the end of a sentence",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "Move it to in-pr. Then stop (in-pr).",
+    "expected": "Move it to in-pr--3f9a1c2e. Then stop (in-pr--3f9a1c2e)."
+  },
+  {
+    "name": "a uuid",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "--to 8e949f73-f138-4fe9-a3a2-586eec8bc9e0 and 8e949f73-f138-4fe9-a3a2-586eec8bc9e0.",
+    "expected": "--to 8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e and 8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e."
+  },
+  {
+    "name": "different case",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "IN-PR In-Dev Prd lane",
+    "expected": "IN-PR In-Dev Prd lane"
+  },
+  {
+    "name": "letters outside ASCII",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "éin-pr in-pré 🚀in-pr🚀",
+    "expected": "éin-pr in-pré 🚀in-pr--3f9a1c2e🚀"
+  },
+  {
+    "name": "a plain word outside a lane context",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "Didn't capture the idea clearly. An idea, a prd and idea's owner.",
+    "expected": "Didn't capture the idea clearly. An idea, a prd and idea's owner."
+  },
+  {
+    "name": "a plain word alone in quotes, backticks or parentheses",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "'prd' \"prd\" `prd` (prd) ‘prd’ “prd”",
+    "expected": "'prd--3f9a1c2e' \"prd--3f9a1c2e\" `prd--3f9a1c2e` (prd--3f9a1c2e) ‘prd--3f9a1c2e’ “prd--3f9a1c2e”"
+  },
+  {
+    "name": "a plain word with one quote only",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "'prd \"prd) the 'prd text'",
+    "expected": "'prd \"prd) the 'prd text'"
+  },
+  {
+    "name": "a plain word before lane",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "the prd lane, the prd swimlane, the idea swim lane, prd lanes, prd laned",
+    "expected": "the prd--3f9a1c2e lane, the prd--3f9a1c2e swimlane, the idea--3f9a1c2e swim lane, prd lanes, prd laned"
+  },
+  {
+    "name": "a plain word after lane",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "lane prd; lane id prd; lane_id = prd; laneId: prd; next_lane_id=idea; toLaneId: idea; swimlane idea",
+    "expected": "lane prd--3f9a1c2e; lane id prd--3f9a1c2e; lane_id = prd--3f9a1c2e; laneId: prd--3f9a1c2e; next_lane_id=idea--3f9a1c2e; toLaneId: idea--3f9a1c2e; swimlane idea--3f9a1c2e"
+  },
+  {
+    "name": "a plain word after lane that goes on as a sentence",
+    "laneIds": {
+      "review": "review--3f9a1c2e",
+      "prd": "prd--3f9a1c2e"
+    },
+    "text": "In this lane review the diff.\nWhen it enters the lane: review the code.",
+    "expected": "In this lane review the diff.\nWhen it enters the lane: review the code."
+  },
+  {
+    "name": "a plain word after to, in or from lane",
+    "laneIds": {
+      "review": "review--3f9a1c2e",
+      "prd": "prd--3f9a1c2e"
+    },
+    "text": "Move it to lane prd when done. Tickets in lane prd wait. Take it from swimlane review first. lane = prd now",
+    "expected": "Move it to lane prd--3f9a1c2e when done. Tickets in lane prd--3f9a1c2e wait. Take it from swimlane review--3f9a1c2e first. lane = prd--3f9a1c2e now"
+  },
+  {
+    "name": "a plain word after a word that ends in lane",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "the plane idea",
+    "expected": "the plane idea"
+  },
+  {
+    "name": "a plain word after a flag",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "--to prd --from=idea --lane prd --watch-lane prd --next-lane idea --hold-lane prd --title idea --into prd",
+    "expected": "--to prd--3f9a1c2e --from=idea--3f9a1c2e --lane prd--3f9a1c2e --watch-lane prd--3f9a1c2e --next-lane idea--3f9a1c2e --hold-lane prd--3f9a1c2e --title idea --into prd"
+  },
+  {
+    "name": "moving to a plain word",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "Move the ticket to prd.\nmoves it to idea\nMoved to prd, then to idea!",
+    "expected": "Move the ticket to prd--3f9a1c2e.\nmoves it to idea--3f9a1c2e\nMoved to prd--3f9a1c2e, then to idea--3f9a1c2e!"
+  },
+  {
+    "name": "moving to a plain word that goes on",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "Move on to idea work\nRemove the text to idea.\nListen to idea.",
+    "expected": "Move on to idea work\nRemove the text to idea.\nListen to idea."
+  },
+  {
+    "name": "move on another line",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "Move the ticket.\nIt goes to prd.",
+    "expected": "Move the ticket.\nIt goes to prd."
+  },
+  {
+    "name": "windows line ends",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "Move it to prd\r\nDone",
+    "expected": "Move it to prd--3f9a1c2e\r\nDone"
+  },
+  {
+    "name": "template tokens",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "{{lane_id}} {{next_lane_id}} {{ticket_numbers}}",
+    "expected": "{{lane_id}} {{next_lane_id}} {{ticket_numbers}}"
+  },
+  {
+    "name": "repeated ids",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "in-pr in-pr\nin-pr",
+    "expected": "in-pr--3f9a1c2e in-pr--3f9a1c2e\nin-pr--3f9a1c2e"
+  },
+  {
+    "name": "an empty text",
+    "laneIds": {
+      "idea": "idea--3f9a1c2e",
+      "prd": "prd--3f9a1c2e",
+      "in-dev": "in-dev--3f9a1c2e",
+      "in-development": "in-development--3f9a1c2e",
+      "in-pr": "in-pr--3f9a1c2e",
+      "8e949f73-f138-4fe9-a3a2-586eec8bc9e0": "8e949f73-f138-4fe9-a3a2-586eec8bc9e0--3f9a1c2e"
+    },
+    "text": "",
+    "expected": ""
+  },
+  {
+    "name": "a clone of a clone",
+    "laneIds": {
+      "in-dev--3f9a1c2e": "in-dev--b07d44e1",
+      "prd--3f9a1c2e": "prd--b07d44e1"
+    },
+    "text": "in-dev--3f9a1c2e is not in-dev; the prd--3f9a1c2e step",
+    "expected": "in-dev--b07d44e1 is not in-dev; the prd--b07d44e1 step"
+  },
+  {
+    "name": "a new id that equals another old id",
+    "laneIds": {
+      "a-1": "b-1",
+      "b-1": "c-1"
+    },
+    "text": "a-1 b-1",
+    "expected": "b-1 c-1"
+  },
+  {
+    "name": "an id with regex characters",
+    "laneIds": {
+      "a+b(1)": "x-1",
+      "a.b-2": "x-2"
+    },
+    "text": "go to a+b(1) or a.b-2",
+    "expected": "go to x-1 or x-2"
+  },
+  {
+    "name": "no lanes",
+    "laneIds": {},
+    "text": "in-dev",
+    "expected": "in-dev"
+  }
+]

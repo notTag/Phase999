@@ -49,6 +49,22 @@ describe("syncGithubIssuesToBoard", () => {
     { number: 2, title: 'Add export', body: '', htmlUrl: 'https://github.com/o/r/issues/2' }
   ]
 
+  it("files issues in a clone's own import lane (#471)", () => {
+    const importLane = { id: 'github-issues--3f9a1c2e', name: 'GitHub Issues', agentPrompt: '', agentFilePath: '' }
+    const source = boardWithTickets()
+    const { board } = syncGithubIssuesToBoard({ ...source, lanes: [...source.lanes, importLane] }, { open: issues, closed: [] })
+    expect(board.lanes).toHaveLength(3)
+    expect(board.tickets.slice(-2).map((ticket) => ticket.laneId)).toEqual([importLane.id, importLane.id])
+  })
+
+  it('adds an import lane with an id of its own when another workflow has github-issues (#471)', () => {
+    const importLane = { id: GITHUB_IMPORT_LANE_ID, name: 'GitHub Issues' }
+    const workflows = [{ id: 'default', name: 'Dev', lanes: [] }, { id: 'other', name: 'Other', lanes: [importLane] }]
+    const { board } = syncGithubIssuesToBoard({ ...boardWithTickets(), workflows, activeWorkflowId: 'default' }, { open: issues, closed: [] })
+    expect(board.lanes[0].id).toMatch(/^github-issues--[0-9a-f]{8}$/)
+    expect(board.tickets.at(-1)?.laneId).toBe(board.lanes[0].id)
+  })
+
   it('creates the import lane at the far left and files every issue in it', () => {
     const { board, added } = syncGithubIssuesToBoard(boardWithTickets(), { open: issues, closed: [] })
     expect(added).toBe(2)
@@ -115,6 +131,16 @@ describe('syncing imported tickets with closed GitHub issues', () => {
     expect(result.moved).toBe(1)
     expect(result.board.tickets[0].laneId).toBe('in-production')
     expect(result.board.tickets[0].updatedAt).toBe('2030-01-01T00:00:00.000Z')
+  })
+
+  it('leaves a completed ticket in the lane of a workflow that is not active (#471)', () => {
+    const cloneLanes = lanes.map((lane) => ({ ...lane, id: `${lane.id}--3f9a1c2e` }))
+    const workflows = [{ id: 'source', name: 'Source', lanes }, { id: 'clone', name: 'Clone', lanes: cloneLanes }]
+    const tickets = [importedTicket(1, { laneId: 'in-production' }), importedTicket(2, { laneId: 'in-dev--3f9a1c2e' })]
+    const board = { lanes: cloneLanes, tickets, workflows, activeWorkflowId: 'clone' }
+    const result = syncGithubIssuesToBoard(board, { open: [], closed: [closed(1, 'completed'), closed(2, 'completed')] })
+    expect(result.moved).toBe(1)
+    expect(result.board.tickets.map((ticket) => ticket.laneId)).toEqual(['in-production', 'in-production--3f9a1c2e'])
   })
 
   it('removes tickets closed as not planned, duplicate, or with no reason', () => {

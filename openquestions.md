@@ -159,6 +159,13 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 - When a save still fails after both retries, does its side effect stay? Criterion 2 runs the side effect right away, but criterion 3 tests that it did not run. Recommended: it stays, the failure is logged and the error banner shows, and criterion 3 becomes "the side effect ran once, the save was tried three times, the failure was logged"
 	- Answer (user): it stays, as recommended
 
+## Ticket #471, Idea lane, 2027-01-01
+
+### Answered
+
+- Should tickets in No status also belong to one workflow? Every workflow has that column, so its tickets show in all of them today. Recommended: yes, a No status ticket belongs to the workflow it was created in or moved from, and existing ones or ones added from outside the app go to the active workflow. Otherwise No status stays a shared inbox for the whole board and only tickets in lanes are separated
+	- Answer (user): yes, as recommended
+
 ## Ticket #459, Idea lane, 2027-01-01
 
 ### Answered

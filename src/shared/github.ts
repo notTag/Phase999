@@ -1,5 +1,14 @@
 import type { SwimLane, Ticket } from './tickets.js'
-import { activeWorkflow, type ProjectBoard, insertForPlacement, isInNoWorkflow, nextTicketNumber, UNASSIGNED_LANE_ID } from './board.js'
+import {
+  activeWorkflow,
+  type ProjectBoard,
+  insertForPlacement,
+  isInNoWorkflow,
+  lanesOnlyInInactiveWorkflows,
+  nextTicketNumber,
+  UNASSIGNED_LANE_ID
+} from './board.js'
+import { baseLaneId, laneWithBaseId, newWorkflowSuffix } from './laneIds.js'
 import { errorMessage } from './errorMessage.js'
 
 export interface GithubIssue {
@@ -24,6 +33,13 @@ export const githubIssueExternalId = (issue: GithubIssue) => `github:${issue.num
 export const GITHUB_IMPORT_LANE_ID = 'github-issues'
 
 export const GITHUB_IMPORT_LANE_NAME = 'GitHub Issues'
+
+export const isGithubImportLane = ({ id }: Pick<SwimLane, 'id'>): boolean => baseLaneId(id) === GITHUB_IMPORT_LANE_ID
+
+const unusedImportLaneId = (board: ProjectBoard): string => {
+  const isUsedElsewhere = lanesOnlyInInactiveWorkflows(board).has(GITHUB_IMPORT_LANE_ID)
+  return isUsedElsewhere ? `${GITHUB_IMPORT_LANE_ID}${newWorkflowSuffix()}` : GITHUB_IMPORT_LANE_ID
+}
 
 // Where tickets closed as completed on GitHub go: the rightmost lane that closes tickets.
 export const productionLane = (board: ProjectBoard): SwimLane | undefined =>
@@ -50,6 +66,7 @@ export const githubSyncChangeCount = (result: GithubSyncResult) => result.added 
 export const syncGithubIssuesToBoard = (board: ProjectBoard, issues: GithubIssueLists): GithubSyncResult => {
   const closedById = new Map(issues.closed.map((issue) => [githubIssueExternalId(issue), issue]))
   const targetLane = productionLane(board)
+  const otherWorkflowsLaneIds = lanesOnlyInInactiveWorkflows(board)
   const movedAt = new Date().toISOString()
   let moved = 0
   let removed = 0
@@ -64,7 +81,8 @@ export const syncGithubIssuesToBoard = (board: ProjectBoard, issues: GithubIssue
     }
     const isCompleted = closedIssue.stateReason === 'completed'
     if (isCompleted) {
-      const shouldMove = targetLane !== undefined && ticket.laneId !== targetLane.id
+      const isInOtherWorkflow = otherWorkflowsLaneIds.has(ticket.laneId)
+      const shouldMove = targetLane !== undefined && ticket.laneId !== targetLane.id && !isInOtherWorkflow
       if (shouldMove) moved += 1
       syncedTickets.push(shouldMove ? { ...ticket, laneId: targetLane.id, updatedAt: movedAt } : ticket)
       continue
@@ -80,11 +98,12 @@ export const syncGithubIssuesToBoard = (board: ProjectBoard, issues: GithubIssue
   const importedIds = new Set(board.tickets.map((ticket) => ticket.externalId).filter(Boolean))
   const newIssues = issues.open.filter((issue) => !importedIds.has(githubIssueExternalId(issue)))
   // ponytail: no new issues → no import lane, so a sync-only pull doesn't add an empty lane.
-  const importLaneExists = board.lanes.some((lane) => lane.id === GITHUB_IMPORT_LANE_ID)
+  const existingImportLane = laneWithBaseId(board.lanes, GITHUB_IMPORT_LANE_ID)
   const lanesAreLocked = Boolean(activeWorkflow(board).locked)
-  const needsImportLane = newIssues.length > 0 && !importLaneExists && !lanesAreLocked
-  const importLaneId = importLaneExists || needsImportLane ? GITHUB_IMPORT_LANE_ID : UNASSIGNED_LANE_ID
-  const importLane: SwimLane = { id: GITHUB_IMPORT_LANE_ID, name: GITHUB_IMPORT_LANE_NAME, agentPrompt: '', agentFilePath: '' }
+  const needsImportLane = newIssues.length > 0 && !existingImportLane && !lanesAreLocked
+  const addedLaneId = unusedImportLaneId(board)
+  const importLaneId = existingImportLane?.id ?? (needsImportLane ? addedLaneId : UNASSIGNED_LANE_ID)
+  const importLane: SwimLane = { id: addedLaneId, name: GITHUB_IMPORT_LANE_NAME, agentPrompt: '', agentFilePath: '' }
   const lanes = needsImportLane ? insertForPlacement(board.lanes, importLane, { kind: 'column', beforeLaneId: UNASSIGNED_LANE_ID }) ?? board.lanes : board.lanes
 
   const createdAt = new Date().toISOString()

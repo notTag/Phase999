@@ -1,6 +1,6 @@
 import { ref, watch, type Ref, type ShallowRef } from 'vue'
 import { setLaneHeightWeights, type BoardPreferences, type BoardPreferencesUpdate } from '@/shared/projectTypes'
-import { RELEASE_LANE_ID } from '@/shared/release'
+import { isReleaseLane } from '@/shared/release'
 import { keepUntilSaved, type LaneSizes } from './useUnsavedLaneSizes'
 
 const DEFAULT_HEIGHT_WEIGHT = 1
@@ -37,7 +37,7 @@ export const measureLaneElement = (element: HTMLElement): LaneHeight => {
   return { height: element.getBoundingClientRect().height, paddingAndBorder }
 }
 
-const minimumHeight = (laneId: string) => (laneId === RELEASE_LANE_ID ? MIN_RELEASE_LANE_HEIGHT : MIN_LANE_HEIGHT)
+const minimumHeight = (laneId: string) => (isReleaseLane(laneId) ? MIN_RELEASE_LANE_HEIGHT : MIN_LANE_HEIGHT)
 
 const pairHeight = ({ startUpper, startLower }: LaneHeightResize) => startUpper.height + startLower.height
 

@@ -6,6 +6,7 @@ import {
   isFinishedFor,
   isHeld,
   isWaiting,
+  laneWithBaseId,
   waitChain,
   waitExplanation,
   waitRemovedNotice,
@@ -41,11 +42,11 @@ const saveWait = async (patch: TicketPatch) => {
 }
 
 const waits = computed(() => isWaiting(props.ticket))
-const defaultHoldLane = computed(() => board.value.lanes.find((lane) => lane.id === DEFAULT_HOLD_LANE_ID))
+const defaultHoldLane = computed(() => laneWithBaseId(board.value.lanes, DEFAULT_HOLD_LANE_ID))
 const holdLaneId = computed(() => laneIdPickedFirst.value || (effectiveHoldLaneId(props.ticket, board.value.lanes) ?? ''))
 const pickableHoldLanes = computed(() =>
   board.value.lanes.filter((lane) => {
-    const isDefault = lane.id === DEFAULT_HOLD_LANE_ID
+    const isDefault = lane.id === defaultHoldLane.value?.id
     return !isDefault && (!lane.closesTicket || lane.id === holdLaneId.value)
   })
 )
@@ -92,7 +93,7 @@ const removeAwaitedTicket = async (number: number) => {
 }
 
 const changeHoldLane = (laneId: string) => {
-  if (waits.value) void saveWait({ holdLaneId: laneId === DEFAULT_HOLD_LANE_ID ? undefined : laneId })
+  if (waits.value) void saveWait({ holdLaneId: laneId === defaultHoldLane.value?.id ? undefined : laneId })
   else laneIdPickedFirst.value = laneId
 }
 </script>

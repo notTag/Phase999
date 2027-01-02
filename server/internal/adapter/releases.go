@@ -36,12 +36,13 @@ func (adapter *Adapter) ReleaseTickets(ctx context.Context, body Object) ([]Obje
 			if err != nil {
 				return err
 			}
-			if ticket["project_path"] != projectPath || ticket["lane_id"] != releaseLaneID {
+			laneID := textOf(ticket["lane_id"])
+			if ticket["project_path"] != projectPath || baseLaneID(laneID) != releaseLaneID {
 				unmovedCount++
 				continue
 			}
 			changes := Row{"version": version, "updated_at": releasedAt}
-			landInLane(ticket, changes, releasedLaneID)
+			landInLane(ticket, changes, siblingLaneID(laneID, releasedLaneID))
 			if err := board.tx.Update(ctx, "tickets", Row{"id": ticketID}, changes); err != nil {
 				return err
 			}

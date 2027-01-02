@@ -13,6 +13,7 @@ import (
 var (
 	storeLinkColumns   = []string{"store_entry_id", "synced_at", "synced_fingerprint"}
 	machineColumns     = []string{"auto_run_host", "auto_run_remote_paths_json", "orchestrator_host"}
+	lanePromptColumns  = []string{"agent_prompt", "orchestrator_prompt", "orchestrator_prompt_override", "current_agent_orchestrator_prompt"}
 	promptPathColumns  = []string{"agent_file_path", "orchestrator_file_path"}
 	scriptPathColumns  = []string{"agent_script_path", "orchestrator_script_path"}
 	unsharedColumns    = slices.Concat(machineColumns, scriptPathColumns, storeLinkColumns)

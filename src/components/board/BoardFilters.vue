@@ -4,7 +4,7 @@ import WorkflowPicker from '@/components/WorkflowPicker.vue'
 import {
   activeWorkflowTickets,
   getUnassignedLane,
-  GITHUB_IMPORT_LANE_ID,
+  isGithubImportLane,
   UNASSIGNED_LANE_ID,
   type BoardFilterControl,
   type SwimLane
@@ -50,9 +50,7 @@ const activeWorkflowTicketTotal = computed(() => activeWorkflowTickets(board.val
 const filterQueryInput = ref<HTMLInputElement | null>(null)
 const laneFilterMenuOpen = ref(false)
 
-const githubImportLane = computed(
-  () => board.value.lanes.find((lane) => lane.id === GITHUB_IMPORT_LANE_ID) ?? null
-)
+const githubImportLane = computed(() => board.value.lanes.find(isGithubImportLane) ?? null)
 const builtInChipLanes = computed(() =>
   [getUnassignedLane(board.value), githubImportLane.value].filter((lane): lane is SwimLane => Boolean(lane))
 )
