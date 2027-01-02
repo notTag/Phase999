@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<!-- #475: what happens to locked copies, in Republish → Overwrite and History → Restore, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#475 Locked copy texts</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Copied unchanged from RepublishChoiceDialog.vue. No new CSS. */
+  .republish-option .republish-warning { --warning-pole: black; color: color-mix(in srgb, var(--color-text) 75%, var(--warning-pole)); opacity: 1; }
+  [data-theme-type='dark'] .republish-option .republish-warning { --warning-pole: white; }
+</style>
+<style>
+  /* Copied unchanged from RepublishChoiceDialog.vue. Comes first in the component. */
+  .republish-eyebrow { margin: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
+  .republish-lead { margin-top: 0; opacity: 0.75; }
+  .republish-options { display: grid; gap: 0.6rem; }
+  .republish-option { display: grid; gap: 0.25rem; padding: 0.8rem 1rem; text-align: left; }
+  .republish-option span { font-weight: 400; opacity: 0.75; }
+  .modal-actions { align-items: center; }
+  kbd { padding: 0.1rem 0.35rem; border: 1px solid currentColor; border-radius: 4px; font-size: 0.75rem; opacity: 0.6; }
+</style>
+<style>
+  /* Mock layout only */
+  body { width: 1240px; padding: 24px; }
+  .frames { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .stage { padding: 20px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); }
+  .stage .modal { width: 100%; }
+  .native-tooltip { width: 420px; margin: 8px 0 0 auto; padding: 5px 8px; border: 1px solid #b9b9b9; background: #f3f3f3; color: #222; font: 11px/1.4 -apple-system, sans-serif; }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-hover: #073642cc; color-scheme: dark;
+  }
+  .contrast {
+    --color-surface: #000; --color-surface-raised: #0a0a0a; --color-surface-overlay: #111; --color-text: #fff; --color-text-muted: #ccc;
+    --color-accent: #ffd700; --color-border: #6fc3df; --color-hover: #333; color-scheme: dark;
+  }
+</style>
+</head>
+<body>
+<div class="frames"></div>
+<script>
+  const WARNING = '<span class="republish-warning">Unpublished edits to this workflow in those projects are lost.</span>'
+  const NOW_TEXT = `<span>Update the shared entry and every project linked to it, except where this workflow is locked.</span>
+    ${WARNING}`
+  const NEW_TEXT = `<span>Update the shared entry and every project linked to it.</span>
+    ${WARNING}
+    <span>A project where this workflow is locked also keeps its current version, edits included, as a locked clone.</span>`
+  const RESTORE_TITLE = "Make this the current store version. Replaces this board's lanes and prompt files now. Other linked boards are updated too and lose their unpublished edits to it. A board where this workflow is locked also keeps its current version, edits included, as a locked clone."
+
+  const dialog = (overwriteText) => `<section class="modal republish-choice">
+    <p class="republish-eyebrow">Republish</p>
+    <h2>“Development Workflow” is already in Published Workflows</h2>
+    <p class="republish-lead">Choose how to publish your changes.</p>
+    <div class="republish-options">
+      <button type="button" class="secondary republish-option"><strong>Overwrite existing workflow?</strong>${overwriteText}</button>
+      <button type="button" class="secondary republish-option"><strong>Publish as a new workflow</strong>
+        <span>Add a separate entry from this project. The original stays as it is.</span></button>
+    </div>
+    <div class="modal-actions"><kbd>Esc</kbd><button type="button" class="secondary">Cancel</button></div>
+  </section>`
+
+  const historyRow = `<ul class="swimlane-store-list workflow-history"><li class="swimlane-store-row">
+    <span class="swimlane-store-name">v3 <span class="field-hint swimlane-store-origin">Dec 30, 2026, 4:12 PM · acme-web</span></span>
+    <button type="button" class="secondary workflow-row-button">Restore</button>
+    <button type="button" class="secondary workflow-row-button">Copy to board</button></li></ul>
+    <div class="native-tooltip">${RESTORE_TITLE}</div>`
+
+  const frame = (name, content, theme = '', type = 'light') =>
+    `<div><p class="frame-name">${name}</p><div class="stage ${theme}" data-theme-type="${type}">${content}</div></div>`
+
+  document.querySelector('.frames').innerHTML = [
+    frame('Now', dialog(NOW_TEXT)),
+    frame('New', dialog(NEW_TEXT)),
+    frame('New, dark', dialog(NEW_TEXT), 'dark', 'dark'),
+    frame('New, high contrast', dialog(NEW_TEXT), 'contrast', 'dark'),
+    frame('History: Restore tooltip (native)', historyRow),
+  ].join('')
+</script>
+</body>
+</html>

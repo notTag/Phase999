@@ -45,8 +45,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', cancelOnEscape, true
       >
         <button type="button" class="secondary republish-option" @click="emit('choose', 'overwrite')">
           <strong>Overwrite existing workflow?</strong>
-          <span>Update the shared entry and every project linked to it, except where this workflow is locked.</span>
+          <span>Update the shared entry and every project linked to it.</span>
           <span class="republish-warning">Unpublished edits to this workflow in those projects are lost.</span>
+          <span>A project where this workflow is locked also keeps its current version, edits included, as a locked clone.</span>
         </button>
         <button type="button" class="secondary republish-option" @click="emit('choose', 'new')">
           <strong>Publish as a new workflow</strong>

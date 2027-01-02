@@ -214,7 +214,8 @@ All of these run in APP. Those `pt` also uses are listed above. Method names are
 | S63 | `UPDATE workflows SET store_entry_id=?, synced_at=?, synced_fingerprint=? WHERE project_path=? AND id=?` | `markWorkflowSynced` | write | workflows | Link a workflow | inside E36, E39–E41 |
 | S64 | `DELETE FROM workflow_store WHERE id=?`, `UPDATE workflows SET store_entry_id=NULL, … WHERE store_entry_id=?` | `deleteWorkflowStoreEntry` | write | workflow_store, workflows | Delete an entry and unlink | E37 |
 | S65 | `SELECT id, published_by_project_path, published_at FROM workflow_store_versions WHERE entry_id=? ORDER BY rowid`, `SELECT lanes_json, prompts_json FROM workflow_store_versions WHERE id=?` | `listWorkflowStoreHistory`, `workflowVersionPayload` | read | workflow_store_versions | History | E38; inside E39, E40 |
-| S66 | `SELECT DISTINCT workflow.project_path` (or `workflow.*` for one board) `FROM workflows JOIN workflow_store … WHERE locked=0 AND (synced_at IS NULL OR updated_at > synced_at)` | `boardsWithWorkflowUpdates`, `pullWorkflowUpdates` | read | workflows, workflow_store | What has an update waiting | E42; inside E41 |
+| S66 | `SELECT DISTINCT workflow.project_path` (or `workflow.*` for one board) `FROM workflows JOIN workflow_store … WHERE (synced_at IS NULL OR updated_at > synced_at)`, for one board also `AND locked=?` | `boardsWithWorkflowUpdates`, `outdatedLinkedWorkflowIds`, `outdatedLockedWorkflowIds` | read | workflows, workflow_store | What has an update waiting | E42, E47; inside E41, E46 |
+| S78 | `UPDATE workflows SET name=?, lanes_json=?, display_number=?, position=…, store_entry_id=NULL, … WHERE project_path=? AND id=?`, `UPDATE swim_lanes SET store_entry_id=NULL, … WHERE project_path=?`, `UPDATE workflows SET position=?, display_number=? WHERE project_path=? AND id=?` | `cloneLockedWorkflow` | write | workflows, swim_lanes | Turn a locked copy into a clone and add the updated original | inside E46 |
 | S67 | `SELECT name FROM workflows WHERE project_path=? AND store_entry_id=?` | `assertWorkflowNotOnBoard` | read | workflows | Already on this board? | inside E39 |
 
 ### Metrics
@@ -303,6 +304,7 @@ This gives three permission groups for later: *read board*, *edit tickets* and *
 |---|---|
 | Refuse with 409 | E10–E13, E25, E26, E31, E40; E24 for a rename; E32 and E41 with `force` |
 | Skip quietly | E16 skips the board's lane changes and saves the rest; E32 and E41 without `force` do nothing |
+| The only case it acts on; skips an unlocked one | E46 |
 | Not checked | E14, E19, E20, E22, E23, E28–E30, E36, E37, E39; E24 for lock and unlock |
 
 ### Tickets filed from this audit
@@ -362,6 +364,8 @@ Projects are identified by path, sent as `project` in the query or body. "From" 
 | E43 | `GET /v1/metrics/closed` | Closed counts | S68 |
 | E44 | `GET /v1/metrics/completed` | Completed work of one project | S69 |
 | E45 | `POST /v1/projects/members` | Add a member. Only tests call it today, so build it with multi-user | S9, S37 |
+| E46 | `POST /v1/workflows/{id}/store-clone` | Keep a locked copy that is behind as a clone and add the updated original | S19, S24, S25, S63, S66, S78 |
+| E47 | `GET /v1/workflow-store/locked-updates` | Boards and locked workflows with an update waiting, apart from E42 because older apps would try a normal update | S66 |
 
 ### `StateRepository` methods the app and `pt` call
 
@@ -375,7 +379,7 @@ Projects are identified by path, sent as `project` in the query or body. "From" 
 | `readSetting`, `setSetting` | E20 |
 | `workflowSummaries`, `inactiveWorkflowLanes`, `isActiveWorkflowLocked`; `createEmptyWorkflow`, `cloneWorkflow`, `ensureWorkflow`; `activateWorkflow`; `renameWorkflow`, `setWorkflowLocked`; `deleteWorkflow`; `updateWorkflowLane` | E21; E22; E23; E24; E25; E26 |
 | `listLaneStore`; `publishLane`; `deleteLaneStoreEntry`; `restoreLaneStoreVersion`; `addLaneFromStore`; `pullLaneUpdate`, `forceLaneUpdate`; `laneStoreHistory`; `boardsWithLaneUpdates`, `outdatedLinkedLaneIds` | E27; E28; E29; E30; E31; E32; E33; E34 |
-| `listWorkflowStore`; `publishWorkflow`; `deleteWorkflowStoreEntry`; `listWorkflowStoreHistory`; `addWorkflowFromStore`; `restoreWorkflowStoreVersion`; `pullWorkflowUpdates`, `forceWorkflowUpdate`; `boardsWithWorkflowUpdates` | E35; E36; E37; E38; E39; E40; E41; E42 |
+| `listWorkflowStore`; `publishWorkflow`; `deleteWorkflowStoreEntry`; `listWorkflowStoreHistory`; `addWorkflowFromStore`; `restoreWorkflowStoreVersion`; `pullWorkflowUpdate`, `forceWorkflowUpdate`; `boardsWithWorkflowUpdates`, `outdatedLinkedWorkflowIds`; `cloneLockedWorkflow`; `outdatedLockedWorkflowIds` | E35; E36; E37; E38; E39; E40; E41; E42; E46; E47 |
 | `closedTicketMetrics`; `completedWorkOf` | E43; E44 |
 | `backUpNow`, `snapshotsDirectory`, `hasBaseline`, `close` | none: backups are `pg_dump`, the rest is client state |
 | `upsertProject`, `addProjectMember` | E16, E45; only evals and tests call them |

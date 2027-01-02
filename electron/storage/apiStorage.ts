@@ -84,6 +84,11 @@ const isMissing = (error: unknown) => error instanceof ApiError && error.status 
 
 const isGuardMiss = (error: unknown) => error instanceof ApiError && error.status === 409
 
+const ROUTE_MISSING_STATUSES = [404, 405]
+
+const isUnknownRoute = (error: unknown) =>
+  error instanceof ApiError && error.status !== undefined && ROUTE_MISSING_STATUSES.includes(error.status)
+
 const mayHaveSaved = (error: unknown) => error instanceof ApiError && error.mayHaveSaved
 
 export class ApiStorage implements StateStorage {
@@ -478,12 +483,23 @@ export class ApiStorage implements StateStorage {
   }
 
   async boardsWithWorkflowUpdates() {
-    return Object.keys(await this.read<UpdatesByProject>('/v1/workflow-store/updates'))
+    const updates = await this.read<UpdatesByProject>('/v1/workflow-store/updates')
+    const lockedUpdates = await this.lockedWorkflowUpdates()
+    return Object.keys({ ...updates, ...lockedUpdates })
   }
 
   async outdatedLinkedWorkflowIds(projectPath: string) {
     const updates = await this.read<UpdatesByProject>('/v1/workflow-store/updates')
     return updates[projectPath] ?? []
+  }
+
+  async outdatedLockedWorkflowIds(projectPath: string) {
+    const lockedUpdates = await this.lockedWorkflowUpdates()
+    return lockedUpdates[projectPath] ?? []
+  }
+
+  cloneLockedWorkflow(projectPath: string, workflowId: string, promptFiles: WorkflowPromptFiles) {
+    return this.write(() => this.writePrompts(pathOf('workflows', workflowId, 'store-clone'), { project: projectPath }, promptFiles))
   }
 
   pullWorkflowUpdate(projectPath: string, workflowId: string, promptFiles: WorkflowPromptFiles) {
@@ -571,6 +587,15 @@ export class ApiStorage implements StateStorage {
   private async read<Answer>(apiPath: string, query?: Record<string, string | string[]>) {
     await this.earlierWrites()
     return this.client.get<Answer>(apiPath, query)
+  }
+
+  private async lockedWorkflowUpdates(): Promise<UpdatesByProject> {
+    try {
+      return await this.read<UpdatesByProject>('/v1/workflow-store/locked-updates')
+    } catch (error) {
+      if (isUnknownRoute(error)) return {}
+      throw error
+    }
   }
 
   private markChanged() {

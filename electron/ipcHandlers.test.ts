@@ -20,7 +20,7 @@ import { UP_CHECK_INTERVAL_MS } from './startQueue.js'
 import { ApiClient } from './storage/apiClient.js'
 import { StateRepository } from './storage/stateRepository.js'
 import type { StateStorage } from './storage/storage.js'
-import { openStorage, usesApi } from './storage/testing/backends.js'
+import { openStorage, queryRows, usesApi } from './storage/testing/backends.js'
 
 vi.mock('./metrics.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./metrics.js')>()
@@ -488,22 +488,6 @@ describe('workflow-store:* handlers (#204)', () => {
       expect(updatedBoard.tickets.map(({ id, closedAt }) => [id, closedAt])).toEqual([['t1', undefined]])
     })
 
-    it('leaves a locked copy behind, and updates it on the next load after unlocking', async () => {
-      const boards = await linkedBoards()
-      const { call, targetPath, workflowId, targetWorkflowId } = boards
-      const setLocked = (locked: boolean) => call('workflow:setLocked', { projectPath: targetPath, workflowId: targetWorkflowId, locked })
-      await setLocked(true)
-
-      const published = await publishPrompt(boards, workflowId, '# Review agent v2')
-      expect(reviewFlowOf(published, targetPath)?.updatePending).toBe(true)
-      expect(targetPromptOf(targetPath)).toBe('# Review agent')
-
-      await setLocked(false)
-      const loaded = (await call('project-state:get')) as State
-      expect(reviewFlowOf(loaded, targetPath)?.updatePending).toBe(false)
-      expect(targetPromptOf(targetPath)).toBe('# Review agent v2')
-    })
-
     it('leaves a clone unchanged', async () => {
       const boards = await linkedBoards('active')
       const { call, repository, targetPath, workflowId } = boards
@@ -661,6 +645,313 @@ describe('workflow-store:* handlers (#204)', () => {
 
       expect(existsSync(targetPath)).toBe(false)
       expect(reviewFlowOf(published, targetPath)?.updatePending).toBe(true)
+    })
+
+    describe('cloning a locked copy (#475)', () => {
+      const CLONE_NAME = 'Review Flow - Target'
+
+      const setTargetLocked = ({ call, targetPath }: Boards, workflowId: string, locked: boolean) =>
+        call('workflow:setLocked', { projectPath: targetPath, workflowId, locked })
+
+      const lockedBoards = async (kind: 'active' | 'inactive' = 'inactive') => {
+        const boards = await linkedBoards(kind)
+        await setTargetLocked(boards, boards.targetWorkflowId, true)
+        return boards
+      }
+
+      const targetWorkflowsOf = (state: State, projectPath: string) => state.boards?.[projectPath].workflows ?? []
+
+      const targetWorkflowNamed = (state: State, projectPath: string, name: string) =>
+        targetWorkflowsOf(state, projectPath).find((workflow) => workflow.name === name)
+
+      const workflowNamesOf = (state: State, projectPath: string) =>
+        targetWorkflowsOf(state, projectPath).map((workflow) => workflow.name)
+
+      const clonePromptOf = targetPromptOf
+      const originalPromptOf = (projectPath: string) => readFileSync(reviewFlowCopy(projectPath, 'AgentPrompt.md'), 'utf8')
+
+      const waitingCopyOf = (state: State, { targetPath, targetWorkflowId }: Awaited<ReturnType<typeof linkedBoards>>) => {
+        const copy = targetWorkflowsOf(state, targetPath).find((workflow) => workflow.id === targetWorkflowId)
+        return { name: copy?.name, locked: copy?.locked, updatePending: copy?.updatePending }
+      }
+      const STILL_WAITING = { name: 'Review Flow', locked: true, updatePending: true }
+
+      it.each(['active', 'inactive'] as const)('keeps an %s locked copy as a clone beside the updated original', async (kind) => {
+        const boards = await lockedBoards(kind)
+        const { call, repository, targetPath, workflowId, targetWorkflowId, entry } = boards
+        const before = await repository.getState()
+        const numberBefore = reviewFlowOf(before, targetPath)?.displayNumber
+        await addFirstLane(boards, workflowId)
+
+        const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+
+        const clone = targetWorkflowNamed(published, targetPath, CLONE_NAME)
+        const original = targetWorkflowNamed(published, targetPath, 'Review Flow')
+        expect(workflowNamesOf(published, targetPath)).toEqual(['Development Workflow', 'Review Flow', CLONE_NAME])
+        expect(clone).toMatchObject({ id: targetWorkflowId, locked: true })
+        expect(clone?.storeEntryId).toBeUndefined()
+        expect(clone?.lanes.map((lane) => lane.id)).toEqual(['review'])
+        expect(original).toMatchObject({ storeEntryId: entry.id, updatePending: false, displayNumber: numberBefore })
+        expect(original?.locked).toBeUndefined()
+        expect(original?.lanes.map((lane) => lane.id)).toEqual(['first', 'review'])
+        expect(clone?.displayNumber).not.toBe(numberBefore)
+        expect(clonePromptOf(targetPath)).toBe('# Review agent')
+        expect(originalPromptOf(targetPath)).toBe('# Review agent v2')
+        expect(published.boards?.[targetPath].activeWorkflowId).toBe(before.boards?.[targetPath].activeWorkflowId)
+        expect(published.boards?.[targetPath].lanes).toEqual(before.boards?.[targetPath].lanes)
+
+        const switched = (await call('workflow:activate', { projectPath: targetPath, workflowId: original?.id })) as State
+        expect(switched.boards?.[targetPath].lanes.map((lane) => lane.id)).toEqual(['first', 'review'])
+        expect(reviewFlowOf(switched, targetPath)?.updatePending).toBe(false)
+      })
+
+      it('keeps the tickets and closed dates of an active locked copy', async () => {
+        const boards = await linkedBoards('active')
+        const { repository, targetPath, userDataPath, workflowId, targetWorkflowId } = boards
+        const ticketRows = () => queryRows(userDataPath, 'SELECT id, lane_id, closed_at FROM tickets')
+        const state = await repository.getState()
+        const ticket = { id: 't1', number: 1, laneId: 'review', title: 'T', description: '', createdAt: '2026-01-01T00:00:00.000Z' }
+        const targetBoard = { ...state.boards![targetPath], tickets: [ticket] }
+        await repository.saveState({ ...state, boards: { ...state.boards, [targetPath]: targetBoard } })
+        await repository.updateSwimLane(targetPath, 'review', { closesTicket: true })
+        await setTargetLocked(boards, targetWorkflowId, true)
+        const before = (await repository.getState()).boards![targetPath]
+        const ticketRowsBefore = await ticketRows()
+        expect(ticketRowsBefore).toEqual([{ id: 't1', lane_id: 'review', closed_at: expect.any(String) }])
+
+        const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+
+        expect(targetWorkflowNamed(published, targetPath, CLONE_NAME)).toBeDefined()
+        expect(await ticketRows()).toEqual(ticketRowsBefore)
+        expect(published.boards![targetPath].tickets).toEqual(before.tickets)
+        expect(published.boards![targetPath].lanes).toEqual(before.lanes)
+      })
+
+      it('keeps unpublished lane and prompt edits in the clone, and board-only settings in both', async () => {
+        const boards = await linkedBoards('active')
+        const { call, repository, targetPath, workflowId, targetWorkflowId } = boards
+        const boardOnly = { agentScriptPath: 'scripts/mine.sh', autoRunHost: 'box' }
+        await call('lane:update', { projectPath: targetPath, laneId: 'review', patch: { autoRunModel: 'haiku', ...boardOnly } })
+        writeTargetPrompt(targetPath, '# Target edit')
+        await setTargetLocked(boards, targetWorkflowId, true)
+
+        const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+
+        expect(clonePromptOf(targetPath)).toBe('# Target edit')
+        expect(originalPromptOf(targetPath)).toBe('# Review agent v2')
+        expect(await repository.lane(targetPath, 'review')).toMatchObject({ autoRunModel: 'haiku', ...boardOnly })
+        const originalId = reviewFlowOf(published, targetPath)?.id
+        await call('workflow:activate', { projectPath: targetPath, workflowId: originalId })
+        expect(await repository.lane(targetPath, 'review')).toMatchObject({ autoRunModel: 'opus', ...boardOnly })
+      })
+
+      it('gives each workflow its own file, also when the prompt text is the same', async () => {
+        const boards = await lockedBoards()
+        const { targetPath, workflowId } = boards
+
+        await publishPrompt(boards, workflowId, '# Review agent')
+
+        expect(clonePromptOf(targetPath)).toBe('# Review agent')
+        expect(originalPromptOf(targetPath)).toBe('# Review agent')
+      })
+
+      it('creates no folder for a lane without prompt text', async () => {
+        const boards = await setUp()
+        const { call, sourcePath, targetPath } = boards
+        const entry = await publishedWorkflow(call, sourcePath)
+        const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
+        await setTargetLocked(boards, reviewFlowOf(added, targetPath)?.id ?? '', true)
+        await nextMillisecond()
+
+        const published = (await call('workflow-store:publish', { projectPath: sourcePath, workflowId: entry.workflowId })) as State
+
+        expect(targetWorkflowNamed(published, targetPath, CLONE_NAME)).toBeDefined()
+        expect(existsSync(path.dirname(reviewFlowCopy(targetPath, 'AgentPrompt.md')))).toBe(false)
+      })
+
+      it('adds a number when the clone name is taken, in any letter case', async () => {
+        const boards = await lockedBoards()
+        const { call, targetPath, workflowId } = boards
+        await call('workflow:createEmpty', { projectPath: targetPath, name: CLONE_NAME.toUpperCase() })
+        await call('workflow:createEmpty', { projectPath: targetPath, name: `${CLONE_NAME} 2` })
+
+        const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+
+        expect(targetWorkflowNamed(published, targetPath, `${CLONE_NAME} 3`)?.locked).toBe(true)
+      })
+
+      it('uses the folder name when the project has a blank name', async () => {
+        const boards = await lockedBoards()
+        const { repository, targetPath, workflowId } = boards
+        const state = await repository.getState()
+        const projects = state.snapshot.projects.map((project) => (project.path === targetPath ? { ...project, name: ' ' } : project))
+        await repository.saveState({ ...state, snapshot: { ...state.snapshot, projects } })
+
+        const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+
+        expect(targetWorkflowNamed(published, targetPath, 'Review Flow - target')).toBeDefined()
+      })
+
+      it('leaves the default on the clone', async () => {
+        const boards = await lockedBoards()
+        const { call, targetPath, workflowId, targetWorkflowId } = boards
+        await call('workflow:setDefault', { projectPath: targetPath, workflowId: targetWorkflowId })
+
+        const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+
+        const clone = targetWorkflowNamed(published, targetPath, CLONE_NAME)
+        expect(published.boards?.[targetPath].defaultWorkflowId).toBe(clone?.id)
+      })
+
+      it('makes no second clone on the next publish, and one more once the original is locked again', async () => {
+        const boards = await lockedBoards()
+        const { targetPath, workflowId } = boards
+        await publishPrompt(boards, workflowId, '# Review agent v2')
+
+        const secondPublish = await publishPrompt(boards, workflowId, '# Review agent v3')
+        expect(workflowNamesOf(secondPublish, targetPath)).toEqual(['Development Workflow', 'Review Flow', CLONE_NAME])
+        expect(clonePromptOf(targetPath)).toBe('# Review agent')
+        expect(originalPromptOf(targetPath)).toBe('# Review agent v3')
+
+        await setTargetLocked(boards, reviewFlowOf(secondPublish, targetPath)?.id ?? '', true)
+        const thirdPublish = await publishPrompt(boards, workflowId, '# Review agent v4')
+        expect(workflowNamesOf(thirdPublish, targetPath)).toEqual([
+          'Development Workflow',
+          'Review Flow',
+          CLONE_NAME,
+          `${CLONE_NAME} 2`
+        ])
+        expect(originalPromptOf(targetPath)).toBe('# Review agent v3')
+      })
+
+      it('clones on a restore from History', async () => {
+        const boards = await linkedBoards()
+        const { call, sourcePath, targetPath, workflowId, targetWorkflowId, entry } = boards
+        await publishPrompt(boards, workflowId, '# Review agent v2')
+        await setTargetLocked(boards, targetWorkflowId, true)
+        const history = (await call('workflow-store:history', { entryId: entry.id })) as { id: string }[]
+        await nextMillisecond()
+
+        const restored = (await call('workflow-store:restore', { projectPath: sourcePath, workflowId, versionId: history[1].id })) as State
+
+        expect(targetWorkflowNamed(restored, targetPath, CLONE_NAME)?.locked).toBe(true)
+        expect(clonePromptOf(targetPath)).toBe('# Review agent v2')
+        expect(originalPromptOf(targetPath)).toBe('# Review agent')
+      })
+
+      it('changes nothing when the save fails, still publishes, and clones on the next load', async () => {
+        const boards = await lockedBoards('active')
+        const { call, repository, sourcePath, targetPath, workflowId } = boards
+        const boardBefore = (await repository.getState()).boards![targetPath]
+        const separateFolder = path.dirname(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
+        const cloneLockedWorkflow = repository.cloneLockedWorkflow
+        const failedSteps: string[] = []
+        vi.spyOn(repository, 'cloneLockedWorkflow').mockImplementationOnce(async (...args) => {
+          const failure = failNextSaveAfterPrompts(() => {
+            failedSteps.push(readFileSync(path.join(separateFolder, 'AgentPrompt.md'), 'utf8'))
+            throw new Error('disk full')
+          })
+          try {
+            return await cloneLockedWorkflow.apply(repository, args)
+          } finally {
+            failure.mockRestore()
+          }
+        })
+
+        const failed = await publishPrompt(boards, workflowId, '# Review agent v2')
+
+        expect(failedSteps).toEqual(['# Review agent v2'])
+        expect(reviewFlowOf(failed, sourcePath)?.updatePending).toBe(false)
+        expect(waitingCopyOf(failed, boards)).toEqual(STILL_WAITING)
+        expect(workflowNamesOf(failed, targetPath)).toEqual(['Development Workflow', 'Review Flow'])
+        expect(failed.boards![targetPath].lanes).toEqual(boardBefore.lanes)
+        expect(existsSync(separateFolder)).toBe(false)
+        expect(clonePromptOf(targetPath)).toBe('# Review agent')
+
+        const loaded = (await call('project-state:get')) as State
+        expect(targetWorkflowNamed(loaded, targetPath, CLONE_NAME)?.locked).toBe(true)
+        expect(originalPromptOf(targetPath)).toBe('# Review agent v2')
+      })
+
+      it('leaves the copy waiting when a lane points at a prompt outside the scan directories', async () => {
+        const boards = await linkedBoards('active')
+        const { repository, targetPath, workflowId, targetWorkflowId } = boards
+        await repository.updateSwimLane(targetPath, 'review', { agentFilePath: '/elsewhere/AgentPrompt.md' })
+        await setTargetLocked(boards, targetWorkflowId, true)
+
+        const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+
+        expect(waitingCopyOf(published, boards)).toEqual(STILL_WAITING)
+        expect(existsSync(path.dirname(reviewFlowCopy(targetPath, 'AgentPrompt.md')))).toBe(false)
+      })
+
+      it('skips a missing project folder, and clones once it is back', async () => {
+        const boards = await lockedBoards()
+        const { call, targetPath, workflowId } = boards
+        rmSync(targetPath, { recursive: true })
+
+        const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+        expect(existsSync(targetPath)).toBe(false)
+        expect(waitingCopyOf(published, boards)).toEqual(STILL_WAITING)
+
+        mkdirSync(targetPath)
+        const loaded = (await call('project-state:get')) as State
+        expect(targetWorkflowNamed(loaded, targetPath, CLONE_NAME)?.locked).toBe(true)
+      })
+
+      it('opens the clone when the user switches to a locked copy that is behind', async () => {
+        const boards = await lockedBoards()
+        const { call, repository, sourcePath, targetPath, workflowId, targetWorkflowId } = boards
+        await addFirstLane(boards, workflowId)
+        vi.spyOn(repository, 'boardsWithWorkflowUpdates').mockRejectedValueOnce(new Error('unreadable'))
+        const published = await publishPrompt(boards, workflowId, '# Review agent v2')
+        expect(reviewFlowOf(published, sourcePath)?.updatePending).toBe(false)
+        expect(waitingCopyOf(published, boards)).toEqual(STILL_WAITING)
+
+        const switched = (await call('workflow:activate', { projectPath: targetPath, workflowId: targetWorkflowId })) as State
+
+        expect(targetWorkflowNamed(switched, targetPath, CLONE_NAME)?.id).toBe(targetWorkflowId)
+        expect(switched.boards?.[targetPath].activeWorkflowId).toBe(targetWorkflowId)
+        expect(switched.boards?.[targetPath].lanes.map((lane) => lane.id)).toEqual(['review'])
+      })
+
+      it('updates without a clone when the copy is unlocked before the catch-up', async () => {
+        const boards = await lockedBoards()
+        const { call, repository, targetPath, workflowId, targetWorkflowId } = boards
+        vi.spyOn(repository, 'boardsWithWorkflowUpdates').mockRejectedValueOnce(new Error('unreadable'))
+        await publishPrompt(boards, workflowId, '# Review agent v2')
+        await setTargetLocked(boards, targetWorkflowId, false)
+
+        const loaded = (await call('project-state:get')) as State
+
+        expect(workflowNamesOf(loaded, targetPath)).toEqual(['Development Workflow', 'Review Flow'])
+        expect(targetPromptOf(targetPath)).toBe('# Review agent v2')
+      })
+
+      it('makes one clone when two windows catch up at once', async () => {
+        const boards = await lockedBoards()
+        const { call, callFrom, repository, targetPath, userDataPath, workflowId } = boards
+        vi.spyOn(repository, 'boardsWithWorkflowUpdates').mockRejectedValueOnce(new Error('unreadable'))
+        await publishPrompt(boards, workflowId, '# Review agent v2')
+
+        const otherWindow = openStorage(userDataPath)
+        await Promise.all([call('project-state:get'), callFrom(otherWindow, 'project-state:get')])
+
+        const loaded = (await call('project-state:get')) as State
+        expect(workflowNamesOf(loaded, targetPath)).toEqual(['Development Workflow', 'Review Flow', CLONE_NAME])
+        const [updated] = (await repository.inactiveWorkflowLanes(targetPath)).filter((workflow) => workflow.name === 'Review Flow')
+        expect(readFileSync(updated.lanes[0].agentFilePath, 'utf8')).toBe('# Review agent v2')
+      })
+
+      it('makes no clone when publishing as a new workflow, or when the locked copy itself is published', async () => {
+        const boards = await lockedBoards()
+        const { call, sourcePath, targetPath, workflowId, targetWorkflowId } = boards
+        await nextMillisecond()
+        await call('workflow-store:publish', { projectPath: targetPath, workflowId: targetWorkflowId })
+        const published = (await call('workflow-store:publish', { projectPath: sourcePath, workflowId, mode: 'new' })) as State
+
+        expect(workflowNamesOf(published, targetPath)).toEqual(['Development Workflow', 'Review Flow'])
+      })
     })
   })
 
@@ -1746,7 +2037,7 @@ describe('lane text across a workflow switch (#308)', () => {
   })
 
   it('workflow:activate replaces prompt edits when an update waits, and keeps the ones made after it (#472)', async () => {
-    const { call, sourcePath, targetPath } = await setUp()
+    const { call, repository, sourcePath, targetPath } = await setUp()
     await call('workflow:rename', { projectPath: sourcePath, workflowId: 'default', name: 'Shared Flow' })
     const published = await call('workflow-store:publish', { projectPath: sourcePath, workflowId: 'default' }) as State
     expect(published.boards?.[sourcePath].workflows?.[0].storeEntryId).toBeTruthy()
@@ -1758,14 +2049,11 @@ describe('lane text across a workflow switch (#308)', () => {
     const updateReview = (projectPath: string, agentPrompt: string, workflowId: string | undefined) =>
       call('lane:update', { projectPath, laneId: 'review', patch: { agentPrompt }, workflowId })
 
-    const setLocked = (locked: boolean) => call('workflow:setLocked', { projectPath: targetPath, workflowId: linkedId, locked })
-
     await updateReview(targetPath, 'local edit', linkedId)
     await updateReview(sourcePath, 'store edit', 'default')
-    await setLocked(true)
+    vi.spyOn(repository, 'boardsWithWorkflowUpdates').mockRejectedValueOnce(new Error('unreadable'))
     await nextMillisecond()
     await call('workflow-store:publish', { projectPath: sourcePath, workflowId: 'default' })
-    await setLocked(false)
 
     expect(promptOf(await activate(linkedId), targetPath)).toBe('store edit')
     await updateReview(targetPath, 'later edit', linkedId)

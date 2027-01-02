@@ -316,6 +316,59 @@ func TestWorkflowsArePublishedAddedUpdatedAndRestored(t *testing.T) {
 	server.equal("the links", server.text("SELECT count(*)::text FROM workflows WHERE store_entry_id = $1", entryID), "0")
 }
 
+func TestALockedCopyBecomesACloneBesideTheUpdatedOriginal(t *testing.T) {
+	server := newWorkflowServer(t)
+	entryID := server.publishHeld("overwrite", "one")["id"].(string)
+	first := prompts("one", "", "prd", "ship")
+	added := server.saveAdded("/v1/workflow-store/"+entryID+"/add", object{"project": "/repo-b"}, first)
+	lockedID := added["id"].(string)
+	server.post("/v1/workflows/"+lockedID+"/activate", object{"project": "/repo-b"})
+	server.exec("UPDATE projects SET default_workflow_id = $1, name = 'Shop' WHERE path = '/repo-b'", lockedID)
+	server.exec("UPDATE swim_lanes SET store_entry_id = 'lane-entry', synced_at = '2025', synced_fingerprint = 'f', agent_prompt = 'edited' WHERE project_path = '/repo-b' AND id = 'prd'")
+	server.exec("INSERT INTO workflows (id, project_path, name, position, lanes_json, display_number) VALUES ('taken', '/repo-b', 'HELD - shop', 7, '[]', '00000009')")
+	clone := "/v1/workflows/" + lockedID + "/store-clone"
+	body := object{"project": "/repo-b"}
+	server.skips(clone, body, "unlocked")
+	server.lock(lockedID)
+	server.skips(clone, body, "up-to-date")
+	server.refusesPost("/v1/workflows/none/store-clone", body, 404, "Workflow none does not exist.")
+
+	server.publishHeld("overwrite", "two")
+	var unlockedUpdates, lockedUpdates map[string][]string
+	server.accepts("GET", "/v1/workflow-store/updates", "", &unlockedUpdates)
+	server.accepts("GET", "/v1/workflow-store/locked-updates", "", &lockedUpdates)
+	if len(unlockedUpdates) != 0 || len(lockedUpdates) != 1 || lockedUpdates["/repo-b"][0] != lockedID {
+		t.Errorf("#475: got %v and %v", unlockedUpdates, lockedUpdates)
+	}
+
+	prepared := server.prepare(clone, body)
+	if prepared["workflowName"] != "Held" || len(prepared["replacedLanes"].([]any)) != 0 {
+		t.Errorf("#475: got %v", prepared)
+	}
+	second := prompts("two", "", "prd", "ship")
+	save := body.with(object{"revision": prepared["revision"], "written": second,
+		"paths": object{"prd": object{"agentFilePath": "/new.md", "orchestratorFilePath": ""}}})
+	server.exec("UPDATE swim_lanes SET agent_prompt = 'meanwhile' WHERE project_path = '/repo-b' AND id = 'prd'")
+	server.refusesPost(clone, save, 409, "Nothing was saved.")
+	server.exec("UPDATE swim_lanes SET agent_prompt = 'edited' WHERE project_path = '/repo-b' AND id = 'prd'")
+	before := server.text("SELECT concat_ws(':', position, display_number) FROM workflows WHERE id = $1", lockedID)
+	original := server.post(clone, save)
+	originalID := original["id"].(string)
+	if original["name"] != "Held" || original["storeEntryId"] != entryID || original["updatePending"] != false || original["locked"] != nil || originalID == lockedID {
+		t.Errorf("#475: got %v", original)
+	}
+
+	server.equal("the original's place", server.text("SELECT concat_ws(':', position, display_number) FROM workflows WHERE id = $1", originalID), before)
+	server.equal("the clone", server.text("SELECT concat_ws(':', name, locked, position, store_entry_id, synced_at, synced_fingerprint) FROM workflows WHERE id = $1", lockedID), "Held - Shop 2:1:8")
+	server.equal("the active and default workflow", server.text("SELECT concat_ws(',', active_workflow_id, default_workflow_id) FROM projects WHERE path = '/repo-b'"), lockedID+","+lockedID)
+	storedLanes := "SELECT string_agg(concat_ws(':', lane->>'id', lane->>'agent_prompt', lane->>'agent_file_path', lane->>'store_entry_id'), ',') FROM workflows, json_array_elements(lanes_json::json) lane WHERE lane->>'id' <> 'unassigned' AND workflows.id = $1"
+	server.equal("the clone's lanes", server.text(storedLanes, lockedID), "prd:edited:,ship::")
+	server.equal("the original's lanes", server.text(storedLanes, originalID), "prd:p:/new.md:lane-entry,ship::")
+	server.equal("the live lanes", server.text("SELECT string_agg(concat_ws(':', id, agent_prompt, store_entry_id), ',' ORDER BY position) FROM swim_lanes WHERE project_path = '/repo-b' AND is_unassigned = 0"), "prd:edited,ship:")
+	server.skips(clone, body, "up-to-date")
+	server.skips("/v1/workflows/"+originalID+"/store-clone", body, "unlocked")
+}
+
 func TestAnUnreadableStoredWorkflowLeavesTheBoardAlone(t *testing.T) {
 	server := newWorkflowServer(t)
 	entryID := server.publishHeld("overwrite", "one")["id"].(string)

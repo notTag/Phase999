@@ -181,7 +181,7 @@ describe('WorkflowHistoryList (#205)', () => {
     expect(html).toContain('>Current</span>')
     expect(html).not.toContain('aria-label="Restore v2"')
     expect(html).toMatch(/aria-label="Restore v1" title="Make this the current store version\.[^"]*"(?! disabled)/)
-    expect(html).toContain('Other linked boards are updated too, except where this workflow is locked, and lose their unpublished edits to it.')
+    expect(html).toContain('Other linked boards are updated too and lose their unpublished edits to it. A board where this workflow is locked also keeps its current version, edits included, as a locked clone.')
     expect(html).toMatch(/aria-label="Copy v2 to this board" title="Add this version to this board as a new workflow"(?! disabled)/)
   })
 

@@ -268,7 +268,12 @@ describe('WorkflowsSettings republish choice', () => {
     await settings.get('button[aria-label="Republish Release Flow"]').trigger('click')
 
     const overwriteOption = optionNamed('Overwrite existing workflow?')
-    expect(overwriteOption.textContent).toContain('every project linked to it, except where this workflow is locked.')
+    const optionLines = [...overwriteOption.querySelectorAll('span')].map((line) => line.textContent)
+    expect(optionLines).toEqual([
+      'Update the shared entry and every project linked to it.',
+      'Unpublished edits to this workflow in those projects are lost.',
+      'A project where this workflow is locked also keeps its current version, edits included, as a locked clone.'
+    ])
     expect(overwriteOption.querySelector('.republish-warning')?.textContent).toBe(
       'Unpublished edits to this workflow in those projects are lost.'
     )
