@@ -14048,3 +14048,26 @@ UPDATE tickets SET description = CAST(readfile('<file>') AS TEXT), updated_at = 
 UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — ticket #482 Ticket Points lane (session 16cebf19)
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, story_points, title FROM tickets WHERE project_path = '<repo>' AND number IN (400, 471, 478, 479, 480, 482);
+SELECT name FROM pragma_table_info('tickets');
+SELECT number, lane_id, story_points, title, length(description), full_auto FROM tickets WHERE project_path = '<repo>' AND (story_points >= 3 OR number >= 470) ORDER BY number DESC LIMIT 30;
+SELECT number, substr(description, <from>, 1100) FROM tickets WHERE project_path = '<repo>' AND number = 471;
+SELECT * FROM swim_lanes WHERE id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT substr(description, instr(description, '## Estimate')) FROM tickets WHERE project_path = '<repo>' AND number = <471 | 475>;
+SELECT description FROM tickets WHERE project_path = '<repo>' AND number = 480;
+SELECT substr(description, <from>, 1800) FROM tickets WHERE project_path = '<repo>' AND number = 463;
+SELECT number, labels_json, branch_name, full_auto, model FROM tickets WHERE project_path = '<repo>' AND number IN (478, 480, 482);
+SELECT sql FROM sqlite_master WHERE name = 'tickets';
+SELECT lane_id, move_to_lane_id, move_on_complete, next_lane_rules_json, move_rules, full_auto, updated_at, length(description), waits_for_json, hold_lane_id FROM tickets WHERE id = '<ticket>';
+SELECT next_lane_id, next_lane_rules_json FROM swim_lanes WHERE id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' AND project_path LIKE '%electron-app';
+SELECT project_path FROM swim_lanes WHERE id = 'no-workflow' OR name LIKE 'no workflow';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = CAST(readfile('<file>') AS TEXT), story_points = 3, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' AND length(description) = 5675 RETURNING number, lane_id, story_points, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+```
