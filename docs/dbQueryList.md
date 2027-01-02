@@ -14120,3 +14120,28 @@ INSERT OR IGNORE INTO projects SELECT * FROM projects WHERE 0;
 SELECT sql FROM sqlite_master WHERE name = 'projects';
 SELECT path FROM projects WHERE path LIKE '<scratch>%';
 ```
+
+## 2027-01-01 — ticket #471, Product Requirements Document lane (session 12dff9ab)
+Live database. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `86744afc-9e82-40ee-87fe-9619a1e66503`.
+```sql
+SELECT number, lane_id, waits_for_json, hold_lane_id, move_to_lane_id, story_points, title FROM tickets WHERE project_path = '<repo>' AND number IN (471, 472, 474, 475, 478, 479, 480, 481);
+SELECT description FROM tickets WHERE project_path = '<repo>' AND number = 474; -- also 478
+SELECT number, lane_id, title, updated_at, description FROM tickets WHERE project_path = '<repo>' AND number = 482;
+SELECT sql FROM sqlite_master WHERE name IN ('swim_lanes', 'workflows');
+SELECT name FROM sqlite_master WHERE type = 'table';
+SELECT id, name, next_lane_id, length(agent_prompt), length(next_lane_rules_json) FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT project_path, name, lanes_json FROM workflows; -- three read-only scans for lane ids in prompts
+PRAGMA table_info(projects);
+SELECT path, <global_agent_rules_json, global_orchestrator_rules_json, standing_answers_json, variables_json, lead_orchestrator_prompt> FROM projects; -- one query per column
+SELECT key, length(value) FROM user_settings LIMIT 40;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT writefile('<old file>', description), branch_name, worktree_path, waits_for_json, hold_lane_id, lane_id FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = CAST(readfile('<new file>') AS TEXT), waits_for_json = '[474]', hold_lane_id = 'in-development', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = '<ticket>' AND lane_id = 'prd' AND description = CAST(readfile('<old file>') AS TEXT);
+SELECT changes();
+SELECT typeof(description), length(description), waits_for_json, hold_lane_id, lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET move_to_lane_id = 'in-development', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = '<ticket>' AND lane_id = 'prd';
+UPDATE tickets SET lane_id = 'in-development', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = '<ticket>' AND lane_id = 'prd';
+SELECT changes(), lane_id, move_to_lane_id, waits_for_json, hold_lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
