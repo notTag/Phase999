@@ -14030,3 +14030,16 @@ INSERT OR IGNORE INTO projects SELECT * FROM projects WHERE 0;
 SELECT sql FROM sqlite_master WHERE name = 'projects';
 SELECT path FROM projects WHERE path LIKE '<scratch>%';
 ```
+
+## #477 Idea (2027-01-01)
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND (title LIKE '%trash%' OR title LIKE '%header%' OR title LIKE '%titlebar%') ORDER BY number;
+SELECT number, description FROM tickets WHERE project_path = '<repo>' AND number IN (243, 357);
+SELECT number, lane_id, branch_name, worktree_path, pull_request_url, pull_request_state, description FROM tickets WHERE project_path = '<repo>' AND number IN (459, 470);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<file>') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id, typeof(description), length(description);
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
