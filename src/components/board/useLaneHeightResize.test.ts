@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 import { useLaneHeightResize } from './useLaneHeightResize'
 import { useUnsavedLaneSizes } from './useUnsavedLaneSizes'
-import { createDefaultBoardPreferences, type BoardPreferences } from '@/shared/projectTypes'
+import { createDefaultBoardPreferences, type BoardPreferences, type BoardPreferencesUpdate } from '@/shared/projectTypes'
 import { failEverySave } from '@/stores/failingSaves'
 import { useProjectsStore } from '@/stores/projects'
 
@@ -19,8 +19,8 @@ const key = (name: string, modifiers = {}) =>
 
 const stack = ({ laneIds = ['a', 'b', 'c'], columnHeight = 924, weights = {} as Record<string, number> } = {}) => {
   const preferences = ref<BoardPreferences>({ ...createDefaultBoardPreferences(), laneHeightWeights: weights })
-  const savePreferences = vi.fn(async (next: BoardPreferences) => {
-    preferences.value = next
+  const savePreferences = vi.fn(async (update: BoardPreferencesUpdate) => {
+    preferences.value = update(preferences.value)
     return true
   })
   const projectPath = ref('/project')
@@ -124,9 +124,9 @@ describe('useLaneHeightResize', () => {
   it('keeps a resize whose save is still running when the next one starts', async () => {
     const { startLaneHeightDrag, drag, endLaneHeightResize, heightOf, preferences, savePreferences } = stack()
     const finishSaves: (() => void)[] = []
-    savePreferences.mockImplementation(async (next) => {
+    savePreferences.mockImplementation(async (update) => {
       await new Promise<void>((resolve) => finishSaves.push(resolve))
-      preferences.value = next
+      preferences.value = update(preferences.value)
       return true
     })
     const firstResize = drag('a', 'b', 60)
@@ -149,7 +149,7 @@ describe('useLaneHeightResize', () => {
     setActivePinia(createPinia())
     const store = useProjectsStore()
     const { drag, heightOf, preferences, savePreferences } = stack({ laneIds: ['a', 'b', 'c', 'd'], columnHeight: 1236 })
-    savePreferences.mockImplementationOnce((next) => store.saveBoardPreferences('/project', next))
+    savePreferences.mockImplementationOnce((update) => store.saveBoardPreferences('/project', update))
     const { expectTriedThriceAndLoggedOnce } = failEverySave()
 
     await drag('a', 'b', 60)

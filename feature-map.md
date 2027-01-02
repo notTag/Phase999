@@ -541,6 +541,7 @@ From left to right:
 - No workflow controls: switching and the default live in Settings → Workflows (3.3). Ticket Dashboard, Swimlane (the columns list), Ticket Card and Swim lane Settings are each a collapsible section (summary row = title + ⓘ; clicking ⓘ doesn't toggle it), collapsed by default. Each section's open/closed state is saved separately in `localStorage` `display-settings-open:<dashboard|swimlane|ticketCard|laneSettings>` (`1`/`0`), per machine and not per board, so it survives closing the panel, switching boards and restarting the app.
 - Toggles apply live; the section has no Done button.
 - These settings are per user and per board. They're kept separate from the board, which is shared.
+- Board preference changes made before an earlier one is saved are all kept, including an orchestrator's run record (#377, `saveBoardPreferences` in `src/stores/projects.ts`). Clicking the same checkbox twice quickly returns it to where it started.
 
 #### Settings panel (⚙ Settings) — `src/components/UiSettingsPanel.vue`, `src/uiDemo.ts`
 
