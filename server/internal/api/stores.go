@@ -70,6 +70,10 @@ func (handlers handlers) workflowUpdates(request *http.Request, _ adapter.User) 
 	return handlers.adapter.WorkflowUpdates(request.Context())
 }
 
+func (handlers handlers) lockedWorkflowUpdates(request *http.Request, _ adapter.User) (any, error) {
+	return handlers.adapter.LockedWorkflowUpdates(request.Context())
+}
+
 func (handlers handlers) deleteWorkflowStoreEntry(request *http.Request, _ adapter.User) (any, error) {
 	return nil, handlers.adapter.DeleteWorkflowStoreEntry(request.Context(), request.PathValue("id"))
 }
@@ -100,4 +104,12 @@ func (handlers handlers) updateWorkflowFromStore(request *http.Request, _ adapte
 		return nil, err
 	}
 	return handlers.adapter.UpdateWorkflowFromStore(request.Context(), request.PathValue("id"), body)
+}
+
+func (handlers handlers) cloneLockedWorkflow(request *http.Request, _ adapter.User) (any, error) {
+	body, err := objectIn(request)
+	if err != nil {
+		return nil, err
+	}
+	return handlers.adapter.CloneLockedWorkflow(request.Context(), request.PathValue("id"), body)
 }

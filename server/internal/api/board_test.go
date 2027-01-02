@@ -40,6 +40,7 @@ func TestBoardAndStoreRoutesNeedTheToken(t *testing.T) {
 		"POST /v1/lanes/x/store-update", "GET /v1/lane-store", "POST /v1/lane-store", "GET /v1/lane-store/updates",
 		"DELETE /v1/lane-store/x", "POST /v1/lane-store/x/add", "GET /v1/lane-store/x/versions",
 		"POST /v1/lane-store/x/versions/y/restore", "POST /v1/workflows/x/store-restore", "POST /v1/workflows/x/store-update",
+		"POST /v1/workflows/x/store-clone", "GET /v1/workflow-store/locked-updates",
 		"GET /v1/workflow-store", "POST /v1/workflow-store", "GET /v1/workflow-store/updates", "DELETE /v1/workflow-store/x",
 		"POST /v1/workflow-store/x/add", "GET /v1/workflow-store/x/versions",
 		"GET /v1/metrics/closed", "GET /v1/metrics/completed",

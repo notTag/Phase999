@@ -211,12 +211,15 @@ func (board boardReader) requireFreeWorkflowName(ctx context.Context, name, exce
 	if err != nil {
 		return err
 	}
-	for _, workflow := range workflows {
-		if workflow["id"] != exceptWorkflowID && sameName(textOf(workflow["name"]), name) {
-			return Refuse(ErrGuardFailed, "A workflow named \"%s\" already exists on this board.", name)
-		}
+	otherWorkflows := slices.DeleteFunc(workflows, func(workflow Row) bool { return workflow["id"] == exceptWorkflowID })
+	if isNameTaken(otherWorkflows, name) {
+		return Refuse(ErrGuardFailed, "A workflow named \"%s\" already exists on this board.", name)
 	}
 	return nil
+}
+
+func isNameTaken(workflows []Row, name string) bool {
+	return slices.ContainsFunc(workflows, func(workflow Row) bool { return sameName(textOf(workflow["name"]), name) })
 }
 
 func (adapter *Adapter) changeWorkflow(ctx context.Context, projectPath string, change func(board) (workflowID string, err error)) (WorkflowSummary, error) {

@@ -2754,7 +2754,7 @@ describe('workflow store (#204)', () => {
     expect(summaryOf(updated, otherPath, 'Release Flow')?.updatePending).toBe(false)
   })
 
-  it('skips a locked workflow on the automatic pull, still updates an unlocked one, and catches up once unlocked', async () => {
+  it('lists a locked workflow apart from the unlocked ones, and clones it once (#475)', async () => {
     const userDataPath = freshUserDataPath()
     const { repository, sourcePath, otherPath, releaseId, prdId, sourceFiles, otherFiles } = await sharedBoards(userDataPath)
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T00:00:00.000Z') })
@@ -2779,11 +2779,64 @@ describe('workflow store (#204)', () => {
       (await repository.getState()).boards![otherPath].workflows!.find((workflow) => workflow.id === workflowId)?.updatePending
     expect(await pendingOf(lockedId)).toBe(true)
     expect(await pendingOf(unlockedId)).toBe(false)
-    expect(await repository.boardsWithWorkflowUpdates()).toEqual([])
+    expect(await repository.boardsWithWorkflowUpdates()).toEqual([otherPath])
+    expect(await repository.outdatedLinkedWorkflowIds(otherPath)).toEqual([])
+    expect(await repository.outdatedLockedWorkflowIds(otherPath)).toEqual([lockedId])
 
-    await repository.setWorkflowLocked(otherPath, lockedId, false)
-    await pullWorkflowUpdates(repository, otherPath, otherFiles)
-    expect(await pendingOf(lockedId)).toBe(false)
+    await repository.cloneLockedWorkflow(otherPath, lockedId, otherFiles)
+    await repository.cloneLockedWorkflow(otherPath, lockedId, otherFiles)
+    const { workflows } = (await repository.getState()).boards![otherPath]
+    const clones = workflows!.filter((workflow) => workflow.name.startsWith('Release Flow - '))
+    expect(clones.map(({ id, locked, storeEntryId }) => ({ id, locked, storeEntryId }))).toEqual([{ id: lockedId, locked: true }])
+    expect(workflows!.filter((workflow) => workflow.name === 'Release Flow')).toHaveLength(1)
+    expect(await repository.boardsWithWorkflowUpdates()).toEqual([])
+  })
+
+  it('leaves a locked workflow with unreadable lanes waiting (#475)', async () => {
+    if (usesApi) return
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherFiles } = await sharedBoards(userDataPath)
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T00:00:00.000Z') })
+    await repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    const [entry] = await repository.listWorkflowStore()
+    await repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
+    const lockedId = summaryOf(await repository.getState(), otherPath, 'Release Flow')!.id
+    await repository.setWorkflowLocked(otherPath, lockedId, true)
+    vi.setSystemTime(new Date('2026-12-02T00:00:00.000Z'))
+    await repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    const database = new DatabaseSync(path.join(userDataPath, 'phase999.sqlite'))
+    database.prepare("UPDATE workflows SET lanes_json = '{}' WHERE id = ?").run(lockedId)
+    database.close()
+
+    await expect(repository.cloneLockedWorkflow(otherPath, lockedId, otherFiles)).rejects.toThrow('Workflow lanes are not a list.')
+
+    expect(await repository.outdatedLockedWorkflowIds(otherPath)).toEqual([lockedId])
+    const [stored] = await queryRows(userDataPath, 'SELECT name, lanes_json FROM workflows WHERE id = ?', [lockedId])
+    expect(stored).toEqual({ name: 'Release Flow', lanes_json: '{}' })
+  })
+
+  it('clears the swimlane links of the clone and keeps them on the original (#475)', async () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherFiles } = await sharedBoards(userDataPath)
+    await repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    const [entry] = await repository.listWorkflowStore()
+    await repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
+    const lockedId = summaryOf(await repository.getState(), otherPath, 'Release Flow')!.id
+    await repository.activateWorkflow(otherPath, lockedId)
+    await repository.publishLane(otherPath, 'prd', otherFiles)
+    await repository.setWorkflowLocked(otherPath, lockedId, true)
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    await repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+
+    await repository.cloneLockedWorkflow(otherPath, lockedId, otherFiles)
+
+    const cloned = await repository.getState()
+    expect(cloned.boards![otherPath].laneStoreLinks ?? {}).toEqual({})
+    const originalId = summaryOf(cloned, otherPath, 'Release Flow')!.id
+    const switched = await repository.activateWorkflow(otherPath, originalId)
+    expect(Object.keys(switched.boards![otherPath].laneStoreLinks ?? {})).toEqual(['prd'])
+    const switchedBack = await repository.activateWorkflow(otherPath, lockedId)
+    expect(switchedBack.boards![otherPath].laneStoreLinks ?? {}).toEqual({})
   })
 
   it('lets any linked board republish the same entry, and the publisher pulls it into its active workflow', async () => {

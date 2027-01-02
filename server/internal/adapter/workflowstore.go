@@ -3,6 +3,7 @@ package adapter
 import (
 	"context"
 	"fmt"
+	"path"
 	"slices"
 )
 
@@ -89,6 +90,10 @@ func workflowStoreHistory(ctx context.Context, reader Reader, entryID string) ([
 
 func (adapter *Adapter) WorkflowUpdates(ctx context.Context) (map[string][]string, error) {
 	return adapter.waitingUpdates(ctx, "workflows", workflowStoreTable, Row{"locked": int64(0)})
+}
+
+func (adapter *Adapter) LockedWorkflowUpdates(ctx context.Context) (map[string][]string, error) {
+	return adapter.waitingUpdates(ctx, "workflows", workflowStoreTable, Row{"locked": int64(1)})
 }
 
 func (board boardReader) workflowStoreRow(ctx context.Context, entryID any) (Row, error) {
@@ -534,4 +539,117 @@ func (board board) workflowToUpdate(ctx context.Context, workflowID string, isAc
 		return nil, skippedEdited, nil
 	}
 	return workflow, "", nil
+}
+
+func (adapter *Adapter) CloneLockedWorkflow(ctx context.Context, workflowID string, body Object) (any, error) {
+	request, err := promptWriteRequestFrom(body)
+	if err != nil {
+		return nil, err
+	}
+	return adapter.writeWorkflowPrompts(ctx, workflowID, "", request, func(board board) (*promptWritePlan, string, error) {
+		activeID, err := board.ensureActiveWorkflow(ctx)
+		if err != nil {
+			return nil, "", err
+		}
+		if err := board.saveActiveWorkflow(ctx); err != nil {
+			return nil, "", err
+		}
+		lockedWorkflow, err := board.workflow(ctx, workflowID)
+		if err != nil {
+			return nil, "", err
+		}
+		if !isSet(lockedWorkflow["locked"]) {
+			return nil, skippedUnlocked, nil
+		}
+		isWaiting, err := board.hasWaitingUpdate(ctx, lockedWorkflow)
+		if err != nil {
+			return nil, "", err
+		}
+		if !isWaiting {
+			return nil, skippedUpToDate, nil
+		}
+		plan, err := board.cloneLockedPlan(ctx, lockedWorkflow, workflowID == activeID, request.written)
+		return plan, "", err
+	})
+}
+
+func (board board) cloneLockedPlan(ctx context.Context, lockedWorkflow Row, isActive bool, written PromptsByLane) (*promptWritePlan, error) {
+	entry, err := board.requiredWorkflowStoreRow(ctx, lockedWorkflow["store_entry_id"])
+	if err != nil {
+		return nil, err
+	}
+	lockedLanes, err := storedLanes(lockedWorkflow["lanes_json"])
+	if err != nil {
+		return nil, err
+	}
+	name := textOf(lockedWorkflow["name"])
+	plan, err := board.workflowWritePlan(entry, name, lockedLanes, func(writtenLanes []Row) (any, error) {
+		if err := board.turnIntoClone(ctx, lockedWorkflow, lockedLanes, isActive); err != nil {
+			return nil, err
+		}
+		originalID := newID()
+		if err := board.insertWorkflow(ctx, originalID, name, writtenLanes); err != nil {
+			return nil, err
+		}
+		keptPlace := onlyColumns(lockedWorkflow, "position", "display_number")
+		if err := board.tx.Update(ctx, "workflows", board.workflowMatch(originalID), keptPlace); err != nil {
+			return nil, err
+		}
+		if err := board.linkWorkflow(ctx, originalID, entry, writtenLanes, written); err != nil {
+			return nil, err
+		}
+		return board.workflowSummary(ctx, originalID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	plan.replacedLanes = nil
+	return plan, nil
+}
+
+func (board board) turnIntoClone(ctx context.Context, workflow Row, lanes []Row, isActive bool) error {
+	workflows, err := board.workflows(ctx)
+	if err != nil {
+		return err
+	}
+	cloneName, err := board.freeCloneName(ctx, workflows, textOf(workflow["name"]))
+	if err != nil {
+		return err
+	}
+	displayNumber, err := board.unusedDisplayNumber(ctx)
+	if err != nil {
+		return err
+	}
+	unlinked := storeLink(nil, nil, nil)
+	unlinkedLanes := mapRows(lanes, func(lane Row) Row { return withColumns(lane, unlinked) })
+	clone := withColumns(unlinked, Row{
+		"name":           cloneName,
+		"position":       nextPosition(workflows),
+		"display_number": displayNumber,
+		"lanes_json":     lanesJSON(unlinkedLanes),
+	})
+	if err := board.tx.Update(ctx, "workflows", board.workflowMatch(textOf(workflow["id"])), clone); err != nil {
+		return err
+	}
+	if !isActive {
+		return nil
+	}
+	return board.tx.Update(ctx, "swim_lanes", Row{"project_path": board.projectPath}, unlinked)
+}
+
+func (board boardReader) freeCloneName(ctx context.Context, workflows []Row, workflowName string) (string, error) {
+	project, err := board.project(ctx)
+	if err != nil {
+		return "", err
+	}
+	projectName := trimSpace(textOf(project["name"]))
+	if projectName == "" {
+		projectName = path.Base(board.projectPath)
+	}
+	baseName := workflowName + " - " + projectName
+	cloneName := baseName
+	for suffix := 2; isNameTaken(workflows, cloneName); suffix++ {
+		cloneName = fmt.Sprintf("%s %d", baseName, suffix)
+	}
+	return cloneName, nil
 }

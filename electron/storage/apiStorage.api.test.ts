@@ -110,6 +110,23 @@ describe('the app on the API (#341)', () => {
     expect([cleared.waitsFor, cleared.holdLaneId]).toEqual([undefined, undefined])
   })
 
+  it.each([404, 405])('#475 treats a server without the locked list (HTTP %i) as having no locked copies', async (status) => {
+    const { url, interception } = await openProxy()
+    const { window, projectPath } = await seededWindow(url)
+    interception.intercept = (request, response, pass) => {
+      if (request.url === '/v1/workflow-store/updates') {
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ [projectPath]: ['behind'] }))
+        return
+      }
+      if (request.url !== '/v1/workflow-store/locked-updates') return pass()
+      response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: { message: 'no such route' } }))
+    }
+
+    expect(await window.boardsWithWorkflowUpdates()).toEqual([projectPath])
+    expect(await window.outdatedLinkedWorkflowIds(projectPath)).toEqual(['behind'])
+    expect(await window.outdatedLockedWorkflowIds(projectPath)).toEqual([])
+  })
+
   describe('#441 start requests', () => {
     const firstRequest = { id: 'request-1', laneId: 'unassigned' }
     const secondRequest = { id: 'request-2', laneId: 'unassigned' }

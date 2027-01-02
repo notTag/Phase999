@@ -10,6 +10,7 @@ import (
 
 const (
 	skippedLocked   = "locked"
+	skippedUnlocked = "unlocked"
 	skippedUpToDate = "up-to-date"
 	skippedEdited   = "edited"
 )
