@@ -3,10 +3,14 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
-import { createDefaultBoardPreferences, type BoardPreferences } from '@/shared/projectTypes'
+import { createDefaultBoardPreferences, type BoardPreferences, type BoardPreferencesUpdate } from '@/shared/projectTypes'
 import AutoRunDefaultsSettings from './AutoRunDefaultsSettings.vue'
 
 const preferences = ref<BoardPreferences>(createDefaultBoardPreferences())
+const applyUpdate = (update: BoardPreferencesUpdate) => {
+  preferences.value = update(preferences.value)
+}
+const savePreferences = vi.fn(applyUpdate)
 
 vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
@@ -16,9 +20,7 @@ vi.mock('./boardContext', () => ({
     ]),
     preferences,
     autoRunDefaults: computed(() => preferences.value.autoRunDefaults ?? {}),
-    savePreferences: (next: BoardPreferences) => {
-      preferences.value = next
-    }
+    savePreferences: (update: BoardPreferencesUpdate) => savePreferences(update)
   })
 }))
 
@@ -35,6 +37,7 @@ describe('AutoRunDefaultsSettings', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     preferences.value = createDefaultBoardPreferences()
+    savePreferences.mockReset().mockImplementation(applyUpdate)
   })
 
   it('shows the ticket agent and orchestrator columns, the orchestrator still there when the shell is Headless', async () => {
@@ -69,5 +72,17 @@ describe('AutoRunDefaultsSettings', () => {
     const wrapper = mount(AutoRunDefaultsSettings)
     await selectLabelled(wrapper, 'Agent', 1).setValue('codex')
     expect(preferences.value.autoRunDefaults).toEqual({ agentId: 'claude-code', model: 'opus', orchestratorAgentId: 'codex' })
+  })
+
+  it('keeps both of two picks made before the first is saved (#377)', async () => {
+    const queuedUpdates: BoardPreferencesUpdate[] = []
+    savePreferences.mockImplementation((update) => void queuedUpdates.push(update))
+    const wrapper = mount(AutoRunDefaultsSettings)
+
+    await selectLabelled(wrapper, 'Shell').setValue('headless')
+    await selectLabelled(wrapper, 'Agent', 1).setValue('codex')
+    queuedUpdates.forEach(applyUpdate)
+
+    expect(preferences.value.autoRunDefaults).toEqual({ terminalId: 'headless', orchestratorAgentId: 'codex' })
   })
 })

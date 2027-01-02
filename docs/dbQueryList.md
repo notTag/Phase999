@@ -13365,6 +13365,34 @@ PRAGMA integrity_check;
 ```
 Test app started with `bun run test-app --ticket 311 --no-agents`, which backs up the live database and reads the ticket's space. No other queries on the copy.
 
+## 2027-01-01 — Ticket #377 · Idea (session 990c61f8)
+Live database. `<repo>` is the main checkout path, `<ticket>` is `00b43beb-25f0-4456-914e-112aa3945b95`.
+```sql
+SELECT * FROM tickets WHERE project_path = '<repo>' AND number = 377; SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t377-description.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>'; SELECT changes();
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+## 2027-01-01 — Ticket #377 · Ticket Points (session cb0e7a82)
+Live database, same `<repo>` and `<ticket>` as above.
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT number, story_points, lane_id, title, substr(description, max(1, instr(lower(description), 'token') - 500), 800) AS estimate FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL ORDER BY updated_at DESC LIMIT 4;
+SELECT substr(description, instr(description, '## Estimate')) FROM tickets WHERE project_path = '<repo>' AND number = 369;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET story_points = 2, description = description || CAST(readfile('<scratchpad>/t377-estimate.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND instr(description, '## Estimate') = 0; SELECT changes();
+SELECT story_points, typeof(description), length(description), lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0'; SELECT changes();
+SELECT lane_id, story_points FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
 ## 2027-01-01 — Ticket #368 · Product Requirements Document (session a9dea5a7)
 Live database: `~/Library/Application Support/Phase999/phase999.sqlite`. `<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `50eb14ba-b6e0-456c-a26d-cd71a7c4e299`.
 ```sql
@@ -13477,6 +13505,20 @@ SELECT story_points, typeof(story_points), typeof(description), length(descripti
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0'; SELECT changes();
 SELECT lane_id, story_points FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
+
+## 2027-01-01 — Ticket #377 · Product Requirements Document (session d7322aba)
+Live database, same `<repo>` and `<ticket>` as above. Two throwaway store tests used the mocked API, no database.
+```sql
+SELECT id, lane_id, move_to_lane_id, title, length(description), branch_name, worktree_path FROM tickets WHERE project_path = '<repo>' AND number = 377; SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/t377-prd-section.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND instr(description, '## PRD') = 0; SELECT changes();
+SELECT typeof(description), length(description), lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET move_to_lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+UPDATE tickets SET lane_id = 'in-development', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd'; SELECT changes();
+SELECT lane_id, move_to_lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
 
@@ -14089,4 +14131,35 @@ SELECT id, lane_id, title FROM tickets WHERE id = '<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET lane_id = 'in-pr', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
+```
+
+## 2027-01-01 — Ticket #377 · In Development (session 950eac55)
+Live database. `<repo>` is the main checkout path, `<ticket>` is `00b43beb-25f0-4456-914e-112aa3945b95`.
+```sql
+SELECT id, lane_id, move_to_lane_id, title, pull_request_url FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+The app check ran on a throwaway copy made by `test-app`, which did its own reads and writes.
+
+## 2027-01-01 — Ticket #377 · Merge Request Review (session 434c9ce3)
+Live database. `<repo>` is the main checkout path, `<ticket>` is `00b43beb-25f0-4456-914e-112aa3945b95`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT agent_run_json, pull_request_url, move_to_lane_id, lane_id FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT json_extract(agent_run_json, '$.sessionId'), json_extract(agent_run_json, '$.startedAt'), lane_id FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+On the copy made by `test-app`:
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board';
+SELECT name, sql FROM sqlite_master WHERE name LIKE '%pref%';
+SELECT name FROM sqlite_master WHERE type = 'table';
+SELECT name FROM pragma_table_info('board_preferences');
 ```

@@ -76,13 +76,18 @@ const isBuiltInChip = (laneId: string) => builtInChipLanes.value.some((lane) => 
 
 const hideControl = (control: BoardFilterControl) => {
   emit('filterControlHidden', control)
-  return savePreferences(toggleFilterControl(preferences.value, control))
+  return savePreferences((current) =>
+    current.hiddenFilterControls.includes(control) ? current : toggleFilterControl(current, control)
+  )
 }
 
+const hidePickedChip = (laneId: string) =>
+  savePreferences((current) =>
+    current.laneFilterChipIds.includes(laneId) ? toggleLaneFilterChip(current, laneId) : current
+  )
+
 const hideChip = (laneId: string) =>
-  isBuiltInChip(laneId)
-    ? hideControl(columnToggleControl(laneId))
-    : savePreferences(toggleLaneFilterChip(preferences.value, laneId))
+  isBuiltInChip(laneId) ? hideControl(columnToggleControl(laneId)) : hidePickedChip(laneId)
 
 const controlMenuEntry = (control: BoardFilterControl): FilterMenuEntry => [
   control,

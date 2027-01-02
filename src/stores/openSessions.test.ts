@@ -158,7 +158,7 @@ describe('startLeadOrchestrator', () => {
 
   it('follows the saved Lead window choice', async () => {
     const store = useProjectsStore()
-    await store.saveBoardPreferences(PROJECT_PATH, { ...store.boardPreferences(PROJECT_PATH), sessionWindows: { leadSeparate: true } })
+    await store.saveBoardPreferences(PROJECT_PATH, (current) => ({ ...current, sessionWindows: { leadSeparate: true } }))
     await store.startLeadOrchestrator(PROJECT_PATH, tabLaunch)
     expect(api.autoRunLane.mock.calls[0][8]).toEqual({ leadSeparate: true })
   })

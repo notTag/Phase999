@@ -31,14 +31,14 @@ const {
 const toggleFilterControlOnBoard = (control: BoardFilterControl) => {
   const hiding = showsFilterControl(control)
   if (hiding) emit('filterControlHidden', control)
-  return savePreferences(toggleFilterControl(preferences.value, control))
+  return savePreferences((current) => toggleFilterControl(current, control))
 }
 
 const showsLaneChip = (laneId: string) => preferences.value.laneFilterChipIds.includes(laneId)
-const toggleLaneChip = (laneId: string) => savePreferences(toggleLaneFilterChip(preferences.value, laneId))
+const toggleLaneChip = (laneId: string) => savePreferences((current) => toggleLaneFilterChip(current, laneId))
 
 const showsField = (field: TicketCardField) => preferences.value.cardFields.includes(field)
-const toggleField = (field: TicketCardField) => savePreferences(toggleCardField(preferences.value, field))
+const toggleField = (field: TicketCardField) => savePreferences((current) => toggleCardField(current, field))
 
 type DisplaySection = 'dashboard' | 'swimlane' | 'ticketCard' | 'laneSettings'
 
@@ -72,7 +72,8 @@ const rememberSectionOpen = (section: DisplaySection, event: Event) => {
 }
 
 const laneFieldShownOnBoard = (field: LaneModalField) => !preferences.value.hiddenLaneModalFields.includes(field)
-const toggleLaneFieldOnBoard = (field: LaneModalField) => savePreferences(toggleLaneModalField(preferences.value, field))
+const toggleLaneFieldOnBoard = (field: LaneModalField) =>
+  savePreferences((current) => toggleLaneModalField(current, field))
 </script>
 
 <template>

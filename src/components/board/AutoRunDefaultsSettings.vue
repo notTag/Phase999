@@ -13,7 +13,7 @@ import {
 } from '@/shared/autoRun'
 import { useBoardContext } from './boardContext'
 
-const { agents, autoRunDefaults, preferences, savePreferences } = useBoardContext()
+const { agents, autoRunDefaults, savePreferences } = useBoardContext()
 
 const isHeadless = computed(() => autoRunDefaults.value.terminalId === HEADLESS_AUTO_RUN_ID)
 const ticketAgent = computed(() => findAgent(agents.value, autoRunDefaults.value.agentId))
@@ -22,21 +22,16 @@ const orchestratorAgent = computed(() => findAgent(agents.value, orchestratorAge
 const orchestratorAgentOptions = computed(() => (isHeadless.value ? agents.value.filter(canRunInBackground) : agents.value))
 const runsOrchestrator = computed(() => !isHeadless.value || orchestratorAgentOptions.value.some((agent) => agent.id === orchestratorAgentId.value))
 
-const savedDefaults = computed(() => preferences.value.autoRunDefaults ?? {})
-const saveDefaults = (next: BoardAutoRunDefaults) => savePreferences({ ...preferences.value, autoRunDefaults: next })
-const setDefault = (key: keyof AutoRunPicks, value: string) => {
-  const next = withAutoRunDefault(savedDefaults.value, key, value)
-  saveDefaults(next)
-}
-const setTicketAgent = (agentId: string) => {
-  const next = withAutoRunDefaultAgent(savedDefaults.value, agentId)
-  saveDefaults(next)
-}
-const setOrchestratorAgent = (agentId: string) => {
-  const withAgent = withAutoRunDefault(savedDefaults.value, 'orchestratorAgentId', agentId)
-  const next = withAutoRunDefault(withAgent, 'orchestratorModel', '')
-  saveDefaults(next)
-}
+const saveDefaults = (change: (defaults: BoardAutoRunDefaults) => BoardAutoRunDefaults) =>
+  savePreferences((current) => ({ ...current, autoRunDefaults: change(current.autoRunDefaults ?? {}) }))
+const setDefault = (key: keyof AutoRunPicks, value: string) =>
+  saveDefaults((defaults) => withAutoRunDefault(defaults, key, value))
+const setTicketAgent = (agentId: string) => saveDefaults((defaults) => withAutoRunDefaultAgent(defaults, agentId))
+const setOrchestratorAgent = (agentId: string) =>
+  saveDefaults((defaults) => {
+    const withAgent = withAutoRunDefault(defaults, 'orchestratorAgentId', agentId)
+    return withAutoRunDefault(withAgent, 'orchestratorModel', '')
+  })
 const selectedValue = (event: Event) => (event.target as HTMLSelectElement).value
 </script>
 
