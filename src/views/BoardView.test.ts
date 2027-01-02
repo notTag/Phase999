@@ -8,6 +8,9 @@ import NewTicketModal from '@/components/board/NewTicketModal.vue'
 import TicketModal from '@/components/board/TicketModal.vue'
 import TicketCard from '@/components/TicketCard.vue'
 import OpenTabModal from '@/components/board/OpenTabModal.vue'
+import QuestionsModal from '@/components/board/QuestionsModal.vue'
+import TrashModal from '@/components/board/TrashModal.vue'
+import { isHeldEnterIgnored } from '@/heldEnterHarness'
 import { phase999Api } from '@/services/phase999Api'
 import { HEADLESS_AUTO_RUN_ID } from '@/shared/autoRun'
 import { autoRunKey, launchKey } from '@/shared/launchProblem'
@@ -501,4 +504,28 @@ it('keeps a lane width that could not be saved while another view is open (#350)
   await mounted.get('[aria-label="Graph view"]').trigger('click')
   await mounted.get('[aria-label="Swimlane view"]').trigger('click')
   expect(laneColumnStyle()).toBe(styleAfterResize)
+})
+
+describe('#459 a held Enter on the button a dialog gives focus back to', () => {
+  const overflowButton = (board: Board) => board.get('[aria-label="More actions"]')
+  const collapseTitlebar = () => vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(1)
+
+  const openers = [
+    { name: '>_ in a lane', dialog: OpenTabModal, press: (board: Board) => laneButton(board, 'prd'), focused: (board: Board) => laneButton(board, 'prd') },
+    { name: 'Active Sessions', dialog: OpenTabModal, press: headerButton, focused: headerButton },
+    { name: '⋯', dialog: OpenTabModal, press: headerButton, focused: overflowButton, prepare: collapseTitlebar },
+    { name: 'Questions', dialog: QuestionsModal, press: (board: Board) => board.get('.questions-button'), focused: (board: Board) => board.get('.questions-button') },
+    { name: 'Trash', dialog: TrashModal, press: (board: Board) => board.get('.board-trash'), focused: (board: Board) => board.get('.board-trash') }
+  ]
+
+  it.each(openers)('is ignored on $name', async ({ dialog, press, focused, prepare }) => {
+    prepare?.()
+    mounted = await mountBoard({ QuestionsModal: true, TrashModal: true })
+    await press(mounted).trigger('click')
+    mounted.getComponent(dialog).vm.$emit('close')
+    await flushPromises()
+    expect(mounted.findComponent(dialog).exists()).toBe(false)
+    expect(document.activeElement).toBe(focused(mounted).element)
+    expect(isHeldEnterIgnored(document.activeElement!)).toBe(true)
+  })
 })

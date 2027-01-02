@@ -11,7 +11,6 @@ import { contextFileError, markdownFileTip } from './markdownFileField'
 import PromptProposals from './PromptProposals.vue'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
 import LockIcon from '@/components/icons/LockIcon.vue'
-import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import { lockedControl, lockedText } from '@/components/lockedAttributes'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
 import TrashIcon from '@/components/icons/TrashIcon.vue'
@@ -579,7 +578,6 @@ defineExpose({
               v-bind="lockedControl(activeWorkflowLockedReason)"
               @click="confirmLaneUpdate($event, lane)"
               @vue:mounted="focusMountedButton"
-              @keydown="ignoreHeldKey"
               @blur="getUpdateConfirm.cancel"
               @keydown.escape.stop="getUpdateConfirm.cancel"
             >

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId } from 'vue'
-import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import { phase999Api } from '@/services/phase999Api'
 import { errorMessage } from '@/shared/errorMessage'
 import { plural, type TrashedTicket } from '@/shared/projectTypes'
@@ -244,7 +243,6 @@ onBeforeUnmount(() => (isClosed = true))
               class="secondary trash-button trash-restore"
               :aria-label="`${restoreLabel(ticket.id)} #${ticket.number}`"
               :aria-disabled="isRowBusy(ticket.id) || undefined"
-              @keydown="ignoreHeldKey"
               @click="restore(ticket)"
             >
               {{ restoreLabel(ticket.id) }}
