@@ -117,10 +117,11 @@ export const describeTicketCli = (cliName, openCli) => {
         await expectRefusal(['ticket', 'get', '1', '--fields', 'pr_url'], /Unknown field pr_url.*pullRequestUrl/)
       })
 
-      it('lists lanes in board order, with the row-less unassigned lane first', async () => {
+      it('lists lanes in board order, with the row-less No Workflow and No status lanes first', async () => {
         const lanes = await pt('lanes', 'list')
-        expect(lanes.map(({ id }) => id)).toEqual(['unassigned', 'prd', 'dev', 'in-dev', 'release', 'twin-2'])
-        expect(lanes[1]).toEqual({ id: 'prd', name: 'PRD', position: 0 })
+        expect(lanes.map(({ id }) => id)).toEqual(['no-workflow', 'unassigned', 'prd', 'dev', 'in-dev', 'release', 'twin-2'])
+        expect(lanes[0]).toEqual({ id: 'no-workflow', name: 'No Workflow', position: -2 })
+        expect(lanes[2]).toEqual({ id: 'prd', name: 'PRD', position: 0 })
       })
 
       it('reads an agent run, or one value in it', async () => {
@@ -156,6 +157,44 @@ export const describeTicketCli = (cliName, openCli) => {
       it('matches ids before names and accepts the unassigned lane', async () => {
         expect((await pt('ticket', 'move', '1', '--to', 'release')).to).toBe('release')
         expect(await pt('ticket', 'move', '1', '--to', 'unassigned')).toMatchObject({ laneId: 'unassigned', laneName: 'No status' })
+      })
+
+      it('#482 clears the next lane and the wait of a ticket moved to No Workflow, and lets it out again', async () => {
+        await pt('ticket', 'update', '1', '--waits-for', '2', '--hold-lane', 'dev')
+        await query(`UPDATE tickets SET next_lane_rules_json = '[{"rule":"has UI","laneId":"dev"}]' WHERE id = 'a1'`)
+        const moved = await pt('ticket', 'move', '1', '--to', 'no workflow')
+        expect(moved).toMatchObject({ laneId: 'no-workflow', laneName: 'No Workflow', nextLaneId: null })
+        expect(await ticketRow('a1')).toMatchObject({
+          move_to_lane_id: null,
+          next_lane_rules_json: null,
+          waits_for_json: null,
+          hold_lane_id: null,
+          ready_lane_id: null
+        })
+        expect(await pt('ticket', 'move', '1', '--to', 'prd')).toMatchObject({ laneId: 'prd', nextLaneId: 'dev' })
+      })
+
+      it('#482 refuses a next lane or a wait in No Workflow, and No Workflow as a next lane', async () => {
+        await expectRefusal(['ticket', 'update', '2', '--next-lane', 'no-workflow'], "No Workflow can't be a Next Lane.")
+        await expectRefusal(['ticket', 'update', '2', '--waits-for', '1', '--hold-lane', 'no-workflow'], 'Lane no-workflow does not exist.')
+        await expectRefusal(['ticket', 'update', '2', '--to', 'no-workflow', '--waits-for', '1'], "Tickets in No Workflow can't wait for other tickets.")
+        await pt('ticket', 'move', '2', '--to', 'no-workflow')
+        await expectRefusal(['ticket', 'update', '2', '--next-lane', 'prd'], "Tickets in No Workflow can't have a Next Lane.")
+        await expectRefusal(['ticket', 'update', '2', '--waits-for', '1'], "Tickets in No Workflow can't wait for other tickets.")
+        expect(await pt('ticket', 'update', '2', '--next-lane', '', '--waits-for', '', '--branch', 'notes')).toMatchObject({ branchName: 'notes' })
+      })
+
+      it('#482 ignores a next lane written by SQL that leads in or out of No Workflow', async () => {
+        await query("UPDATE tickets SET move_to_lane_id = 'no-workflow', next_lane_rules_json = NULL WHERE id = 'a1'")
+        expect(await pt('ticket', 'get', '1')).toMatchObject({ laneId: 'prd', nextLaneId: 'dev' })
+        await query("UPDATE tickets SET lane_id = 'no-workflow', move_to_lane_id = 'dev' WHERE id = 'a1'")
+        expect(await pt('ticket', 'get', '1')).toMatchObject({ laneId: 'no-workflow', nextLaneId: null })
+      })
+
+      it('#482 creates a ticket in No Workflow, and calls a lane of the same name ambiguous', async () => {
+        expect(await pt('ticket', 'create', '--title', 'Note', '--lane', 'no-workflow')).toMatchObject({ laneId: 'no-workflow', fullAuto: false })
+        await query("UPDATE swim_lanes SET name = 'No Workflow' WHERE id = 'release'")
+        await expectRefusal(['ticket', 'move', '1', '--to', 'No Workflow'], 'Ambiguous lane "No Workflow"')
       })
 
       it('moves a ticket out of a lane the board no longer has', async () => {

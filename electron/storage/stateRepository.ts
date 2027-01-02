@@ -23,6 +23,13 @@ import {
   SEEDED_CLOSING_LANE_IDS,
   UNASSIGNED_LANE_ID,
   UNASSIGNED_LANE_NAME,
+  NO_WORKFLOW_LANE_ID,
+  NO_WORKFLOW_LANE_NAME,
+  isBuiltInLane,
+  isInNoWorkflow,
+  nextLaneTargetRefusal,
+  noWorkflowNextStepRefusal,
+  withoutNextStepsInNoWorkflow,
   LAST_WORKFLOW_MESSAGE,
   laneFolderName,
   CURRENT_ORCHESTRATOR_DEFAULT_PROMPT,
@@ -163,6 +170,17 @@ export interface TicketMove {
 const patchFor = (source: TicketPatchSource, current: Ticket): TicketWritePatch => {
   const patch = typeof source === 'function' ? source(current) : source
   return patch.startRequest ? { ...patch, startRefusal: null } : patch
+}
+
+const assertNextStepsAllowed = (next: Ticket, current: Ticket, endsInNoWorkflow: boolean) => {
+  const changes = changedFields(next, current)
+  const refusal = nextLaneTargetRefusal(changes) ?? (endsInNoWorkflow ? noWorkflowNextStepRefusal(changes) : undefined)
+  if (refusal) throw new Error(refusal)
+}
+
+const assertNextLaneAllowed = ({ nextLaneId, nextLaneRules }: Pick<LaneWritePatch, 'nextLaneId' | 'nextLaneRules'>) => {
+  const refusal = nextLaneTargetRefusal({ moveToLaneId: nextLaneId ?? undefined, nextLaneRules: nextLaneRules ?? undefined })
+  if (refusal) throw new Error(refusal)
 }
 
 export interface LanePrompts {
@@ -775,8 +793,9 @@ export class StateRepository {
     const created = this.transaction(() => {
       if (this.isTrashed(ticket.id)) throw new Error(`Ticket ${ticket.id} is in the trash.`)
       const numbered = { ...ticket, number: this.nextTicketNumber(projectPath) }
-      this.assertWaitAllowed(projectPath, numbered)
-      this.insertTicketRow(projectPath, numbered)
+      const landed = withoutNextStepsInNoWorkflow(numbered)
+      this.assertWaitAllowed(projectPath, landed)
+      this.insertTicketRow(projectPath, landed)
       return this.readTicket(ticket.id)
     })
     this.patchBaseline((baseline) => withStoredTicket(baseline, projectPath, created))
@@ -792,8 +811,11 @@ export class StateRepository {
       const patch = patchFor(patchSource, current)
       const stamp = 'updatedAt' in patch ? {} : { updatedAt: new Date().toISOString() }
       const merged = { ...current, ...patch, ...stamp } as Ticket
-      this.assertWaitAllowed(projectPath, merged, current)
-      this.updateTicketRow(projectPath, merged)
+      const staysInNoWorkflow = isInNoWorkflow(current) && isInNoWorkflow(merged)
+      assertNextStepsAllowed(merged, current, staysInNoWorkflow)
+      const landed = withoutNextStepsInNoWorkflow(merged)
+      this.assertWaitAllowed(projectPath, landed, current)
+      this.updateTicketRow(projectPath, landed)
       return { ticket: this.readTicket(id), projectPath }
     })
     this.patchBaseline((baseline) => withStoredTicket(baseline, updated.projectPath, updated.ticket))
@@ -857,9 +879,10 @@ export class StateRepository {
       if (current.laneId === toLaneId) {
         throw new Error(`Ticket #${current.number} is already in lane "${toLaneId}". Nothing was changed.`)
       }
-      const laneExists = toLaneId === UNASSIGNED_LANE_ID || this.lane(projectPath, toLaneId) !== undefined
+      const laneExists = isBuiltInLane(toLaneId) || this.lane(projectPath, toLaneId) !== undefined
       if (!laneExists) throw new Error(`Lane ${toLaneId} does not exist.`)
       const patched = { ...current, ...patchFor(patch, current) } as Ticket
+      assertNextStepsAllowed(patched, current, toLaneId === NO_WORKFLOW_LANE_ID)
       this.assertWaitAllowed(projectPath, patched, current)
       const landed = ticketLandedInLane(patched, toLaneId, new Date().toISOString())
       this.updateTicketRow(projectPath, landed)
@@ -1077,6 +1100,7 @@ export class StateRepository {
   // says. An existing id throws rather than upserting, so a stale renderer copy
   // can't wipe another writer's lane config; the store's failure path re-reads.
   createSwimLane(projectPath: string, lane: SwimLane): SwimLane {
+    assertNextLaneAllowed(lane)
     const created = this.transaction(() => {
       this.assertActiveWorkflowUnlocked(projectPath)
       const existing = this.select('SELECT 1 FROM swim_lanes WHERE project_path = ? AND id = ?', [projectPath, lane.id])
@@ -1096,6 +1120,7 @@ export class StateRepository {
   // The unassigned column has no row until it is first configured, so it
   // starts from the default instead of failing.
   updateSwimLane(projectPath: string, laneId: string, patch: LaneWritePatch): SwimLane {
+    assertNextLaneAllowed(patch)
     const updated = this.transaction(() => {
       this.assertActiveWorkflowUnlocked(projectPath)
       return this.patchLiveLane(projectPath, laneId, patch)
@@ -1105,6 +1130,7 @@ export class StateRepository {
   }
 
   updateWorkflowLane(projectPath: string, workflowId: string, laneId: string, patch: LaneWritePatch): SwimLane | null {
+    assertNextLaneAllowed(patch)
     const liveLane = this.transaction(() => {
       this.assertWorkflowUnlocked(projectPath, workflowId)
       const isLive = workflowId === this.activeWorkflowId(projectPath)
@@ -1386,7 +1412,7 @@ export class StateRepository {
     const liveLanes = this.select('SELECT id, name FROM swim_lanes WHERE project_path = ?', [projectPath])
     const lanesLiveLast = [...storedLanes, ...liveLanes]
     const laneNames = new Map(lanesLiveLast.map((lane) => [String(lane.id), String(lane.name)]))
-    return laneNames.set(UNASSIGNED_LANE_ID, UNASSIGNED_LANE_NAME)
+    return laneNames.set(UNASSIGNED_LANE_ID, UNASSIGNED_LANE_NAME).set(NO_WORKFLOW_LANE_ID, NO_WORKFLOW_LANE_NAME)
   }
 
   private liveLaneIds(projectPath: string): string[] {
@@ -2772,7 +2798,8 @@ export class StateRepository {
     return asBool(lane?.full_auto)
   }
 
-  private insertTicketRow(projectPath: string, ticket: Ticket) {
+  private insertTicketRow(projectPath: string, newTicket: Ticket) {
+    const ticket = withoutNextStepsInNoWorkflow(newTicket)
     this.ensureAssignee(ticket)
     const fullAuto = ticket.fullAuto ?? this.laneFullAuto(projectPath, ticket.laneId)
     const ticketWithFullAuto = { ...ticket, fullAuto }
@@ -2789,7 +2816,8 @@ export class StateRepository {
     )
   }
 
-  private updateTicketRow(projectPath: string, ticket: Ticket) {
+  private updateTicketRow(projectPath: string, updatedTicket: Ticket) {
+    const ticket = withoutNextStepsInNoWorkflow(updatedTicket)
     this.ensureAssignee(ticket)
     this.run(
       `UPDATE tickets SET

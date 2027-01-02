@@ -10,7 +10,9 @@ import {
   activeWorkflowId,
   hasUnseenAgentResult,
   isFullAuto,
+  isBuiltInLane,
   isHeld,
+  isInNoWorkflow,
   isWaiting,
   laneOverridesFullAuto,
   isReadyToMove,
@@ -18,6 +20,7 @@ import {
   laneOrchestratorPrompt,
   laneScriptPath,
   scriptFileName,
+  NO_WORKFLOW_LANE_ID,
   UNASSIGNED_LANE_ID,
   waitExplanation,
   waitLabel,
@@ -87,7 +90,7 @@ const {
 
 const { isLaunching, launchProblemOf, startLaneAgent, leaveStartQueue } = useLaunchProblems()
 const waitOf = (ticket: Ticket) => {
-  if (!isWaiting(ticket)) return undefined
+  if (!isWaiting(ticket) || isInNoWorkflow(ticket)) return undefined
   const held = isHeld(ticket, board.value)
   return { held, label: waitLabel(ticket, held), explanation: waitExplanation(ticket, board.value) }
 }
@@ -118,11 +121,11 @@ const titleOnlyWhenTruncated = (event: MouseEvent, fullName: string) => {
 
 const visibleColumns = computed(() => {
   const visibleLaneById = new Map(props.visibleLanes.map((lane) => [lane.id, lane]))
-  const unassignedColumns = props.visibleLanes.filter((lane) => lane.id === UNASSIGNED_LANE_ID).map((lane) => [lane])
+  const builtInColumns = props.visibleLanes.filter((lane) => isBuiltInLane(lane.id)).map((lane) => [lane])
   const visibleBoardColumns = boardColumns.value
     .map((column) => column.flatMap((lane) => visibleLaneById.get(lane.id) ?? []))
     .filter((column) => column.length > 0)
-  return [...unassignedColumns, ...visibleBoardColumns]
+  return [...builtInColumns, ...visibleBoardColumns]
 })
 
 const { laneResize, laneWidth, startLaneResize, trackLaneResize, endLaneResize } = useLaneResize({
@@ -165,7 +168,7 @@ const laneHeightStyle = (laneId: string, column: SwimLane[]) => {
 // ambiguous against the full order — and with one lane, "before nothing" would
 // send it to the end.
 const laneCanMove = (laneId: string) =>
-  laneId !== UNASSIGNED_LANE_ID && !props.lanesNarrowed && !activeWorkflowLockedReason.value
+  !isBuiltInLane(laneId) && !props.lanesNarrowed && !activeWorkflowLockedReason.value
 
 const {
   laneDrag,
@@ -350,6 +353,7 @@ defineExpose({
         :data-lane-id="lane.id"
         :class="{
           'lane-unassigned': lane.id === UNASSIGNED_LANE_ID,
+          'lane-no-workflow': lane.id === NO_WORKFLOW_LANE_ID,
           'lane-dragging': laneDrag?.active && laneDrag.laneId === lane.id
         }"
         :style="[laneHeightStyle(lane.id, column), laneDragStyle(lane.id)]"
@@ -381,7 +385,7 @@ defineExpose({
           <h2 @mouseenter="titleOnlyWhenTruncated($event, lane.name)">{{ lane.name }}</h2>
           <span class="lane-count">{{ ticketsInLane(lane.id).length }}</span>
           <span
-            v-if="unseenAgentResultCount(lane.id) > 0"
+            v-if="lane.id !== NO_WORKFLOW_LANE_ID && unseenAgentResultCount(lane.id) > 0"
             class="lane-unseen-count"
             role="img"
             :aria-label="`${unseenAgentResultCount(lane.id)} unseen agent results`"
@@ -398,6 +402,7 @@ defineExpose({
             <span class="open-tab-glyph" aria-hidden="true">&gt;_</span>
           </button>
           <button
+            v-if="lane.id !== NO_WORKFLOW_LANE_ID"
             class="icon-button auto-run-button"
             :title="autoRunTooltip(lane)"
             :aria-label="autoRunLabel(lane)"
@@ -410,6 +415,7 @@ defineExpose({
             </svg>
           </button>
           <button
+            v-if="lane.id !== NO_WORKFLOW_LANE_ID"
             class="icon-button lane-settings-button"
             :title="settingsTooltip(lane)"
             :aria-label="settingsLabel(lane)"
@@ -446,7 +452,7 @@ defineExpose({
             :carried="isCarriedBehind(ticket.id)"
             :agent-running="Boolean(store.agentRunning[ticket.id])"
             :full-auto="isFullAuto(ticket, lane)"
-            :overriding-lane-name="laneOverridesFullAuto(ticket, lane) ? lane.name : undefined"
+            :overriding-lane-name="!isInNoWorkflow(ticket) && laneOverridesFullAuto(ticket, lane) ? lane.name : undefined"
             :ready-lane-name="readyLaneNameByTicketId.get(ticket.id)"
             :assignee-name="assigneeName(ticket.assigneeId)"
             :launching="isLaunching(ticket)"

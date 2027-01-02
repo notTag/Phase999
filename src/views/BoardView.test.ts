@@ -161,7 +161,7 @@ describe('lane right-click menu', () => {
 
     expect(queuedUpdates).toHaveLength(2)
     const preferencesAfterBoth = queuedUpdates.reduce((current, update) => update(current), store.boardPreferences(PROJECT_PATH))
-    expect(preferencesAfterBoth.hiddenLaneIds).toEqual(['dev'])
+    expect(preferencesAfterBoth.hiddenLaneIds).toEqual(['no-workflow', 'dev'])
   })
 })
 

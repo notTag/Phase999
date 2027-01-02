@@ -123,6 +123,10 @@ Test names and windows include the ticket number. Close any window afterwards.
 - **No filter bar chip:** the user asked for display settings as the only way to add the lane
 - **Full auto setting kept:** the ticket lists only Next Lane, rules and wait to clear
 
+- **Every app write clears leftovers:** the stores clear at the row write, so no path, the whole-board save included, can store a Next Lane or wait in the lane
+- **A lane edit that names it as Next Lane is refused too:** in both stores, so the refusal is the same for tickets and lanes
+- **No unseen-result count in the column header:** the design gives the header only name, count and `>_`
+
 ## Related tickets
 - **#471** (PRD at `c3676bd3`) leaves room for an exception so a clone keeps this lane's id. None is needed, in the app or in the server's `laneIds` checks: the lane is in no workflow's lane list, so a clone never sees it. A Next Lane that points at it is dropped by #471's existing step
 - **#478, #479**: the same holds, they only change ids of workflow lanes

@@ -38,3 +38,5 @@ export const isTextFieldPaste = (event: ClipboardEvent) => {
 }
 
 export const trimmedInputValue = (event: Event) => (event.target as HTMLInputElement).value.trim() || undefined
+
+export const NO_WORKFLOW_TICKET_HINT = 'Nothing runs in this lane, and tickets here have no Next Lane.'

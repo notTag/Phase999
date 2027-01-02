@@ -14,9 +14,11 @@ type field struct {
 }
 
 const (
-	UnassignedLaneID = "unassigned"
-	LaneVisitsColumn = "lane_visits_json"
-	agentRunPrefix   = "agentRun."
+	UnassignedLaneID   = "unassigned"
+	NoWorkflowLaneID   = "no-workflow"
+	NoWorkflowLaneName = "No Workflow"
+	LaneVisitsColumn   = "lane_visits_json"
+	agentRunPrefix     = "agentRun."
 )
 
 var ticketFields = []field{

@@ -1,4 +1,5 @@
 import type { BoardAutoRunDefaults, HeadlessOrchestratorRun } from './autoRun.js'
+import { NO_WORKFLOW_LANE_ID } from './board.js'
 import type { Phase999State } from './projects.js'
 import type { SessionWindowChoice } from './sessionWindows.js'
 
@@ -94,6 +95,7 @@ export interface BoardPreferences {
   laneWidths: Record<string, number>
   laneHeightWeights: Record<string, number>
   hiddenLaneIds: string[]
+  knownDefaultHiddenLaneIds?: string[]
   cardFields: TicketCardField[]
   // Every card field that existed when these preferences were saved. A field
   // missing from it shipped later, so it starts shown rather than looking
@@ -119,6 +121,8 @@ export interface BoardPreferences {
 }
 
 export type BoardPreferencesUpdate = (current: BoardPreferences) => BoardPreferences
+
+const LANE_IDS_HIDDEN_BY_DEFAULT = [NO_WORKFLOW_LANE_ID]
 
 const ALL_CARD_FIELDS = TICKET_CARD_FIELDS.map((field) => field.id)
 
@@ -147,7 +151,8 @@ const CARD_FIELDS_BEFORE_TRACKING: TicketCardField[] = [
 export const createDefaultBoardPreferences = (): BoardPreferences => ({
   laneWidths: {},
   laneHeightWeights: {},
-  hiddenLaneIds: [],
+  hiddenLaneIds: [...LANE_IDS_HIDDEN_BY_DEFAULT],
+  knownDefaultHiddenLaneIds: [...LANE_IDS_HIDDEN_BY_DEFAULT],
   cardFields: [...ALL_CARD_FIELDS],
   knownCardFields: [...ALL_CARD_FIELDS],
   hiddenModalFields: [...MODAL_FIELDS_HIDDEN_BY_DEFAULT],
@@ -173,6 +178,12 @@ const hideNewDefaultHidden = <Id>(
 }
 
 const withNewDefaultHidden = (preferences: BoardPreferences, saved: Partial<BoardPreferences>): BoardPreferences => {
+  const lanes = hideNewDefaultHidden(
+    saved.hiddenLaneIds,
+    saved.knownDefaultHiddenLaneIds,
+    LANE_IDS_HIDDEN_BY_DEFAULT,
+    LANE_IDS_HIDDEN_BY_DEFAULT
+  )
   const modalFields = hideNewDefaultHidden(
     saved.hiddenModalFields,
     saved.knownModalFields,
@@ -193,6 +204,7 @@ const withNewDefaultHidden = (preferences: BoardPreferences, saved: Partial<Boar
   )
   return {
     ...preferences,
+    ...(lanes.hidden && { hiddenLaneIds: lanes.hidden, knownDefaultHiddenLaneIds: lanes.known }),
     ...(modalFields.hidden && { hiddenModalFields: modalFields.hidden, knownModalFields: modalFields.known }),
     ...(laneModalFields.hidden && {
       hiddenLaneModalFields: laneModalFields.hidden,

@@ -75,6 +75,7 @@ import {
   heldTicketsText,
   isAgentRunningOn,
   isHeld,
+  isInNoWorkflow,
   isRemoteMachine,
   isTicketOnActiveWorkflow,
   joinNotices,
@@ -91,6 +92,7 @@ import {
   ticketsToRun,
   workflowMoveSplit,
   TICKET_DESCRIPTION_TEMPLATE,
+  NO_WORKFLOW_LANE_ID,
   UNASSIGNED_LANE_ID,
   UNASSIGNED_LANE_NAME,
   type Agent,
@@ -269,9 +271,11 @@ const openTicketNeighbours = computed(() => {
   return neighbourIds(laneTicketIds, ticket.id)
 })
 
+const withoutNoWorkflow = (lanes: SwimLane[]) => lanes.filter((lane) => lane.id !== NO_WORKFLOW_LANE_ID)
+
 const openLaneNeighbours = computed(() => {
   if (lanePendingDeletion.value) return NO_NEIGHBOURS
-  const boardLaneIds = visibleLanes.value.map((lane) => lane.id)
+  const boardLaneIds = withoutNoWorkflow(visibleLanes.value).map((lane) => lane.id)
   return neighbourIds(boardLaneIds, openLaneId.value)
 })
 
@@ -735,7 +739,7 @@ const autoRunPlan = (lane: SwimLane) => laneLaunchPlan(lane, autoRunTicketCount(
 const autoRunConfirmSplit = (lane: SwimLane) => {
   const ticketIds = autoRunConfirmRequest.value?.ticketIds
   if (!ticketIds) return autoRunSplit(lane)
-  const requestedTickets = board.value.tickets.filter((ticket) => ticketIds.includes(ticket.id))
+  const requestedTickets = board.value.tickets.filter((ticket) => ticketIds.includes(ticket.id) && !isInNoWorkflow(ticket))
   return { ...splitRunnable(requestedTickets, lane.id), held: [], waiting: [] }
 }
 
@@ -843,7 +847,9 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
     if (!hasLeftQueue) return false
     const waitsEnded = await endWaitsOf(boardPath, requestedTickets)
     if (!waitsEnded) return false
-    const runnable = currentTickets(boardPath, requestedTickets)
+    const runnable = currentTickets(boardPath, requestedTickets).filter((ticket) => !isInNoWorkflow(ticket))
+    const allLeftForNoWorkflow = requestedTickets.length > 0 && runnable.length === 0
+    if (allLeftForNoWorkflow) return false
     const scripts = scriptLaunchOf(lane.id, plan, startsOrchestratorOnly ? split.runnable : runnable)
     deselectTickets(runnable.map((ticket) => ticket.id))
     return picks.terminalId === HEADLESS_AUTO_RUN_ID
@@ -1077,8 +1083,8 @@ const launchTerminalAutoRun = async (
     <TicketGraph
       v-if="boardView === 'graph'"
       :project-name="projectName"
-      :lanes="visibleLanes"
-      :board-lanes="laneColumns"
+      :lanes="withoutNoWorkflow(visibleLanes)"
+      :board-lanes="withoutNoWorkflow(laneColumns)"
       :tickets="visibleTickets"
       :ticket-open="Boolean(openTicket)"
       @selection="openTicketId = null"
@@ -1086,7 +1092,7 @@ const launchTerminalAutoRun = async (
       @add-lane="startLaneDraftAt"
     />
     <LaunchQueue v-else-if="boardView === 'queue'" @open-ticket="openTicketId = $event" />
-    <section v-else-if="board.lanes.length === 0" class="board-empty">
+    <section v-else-if="board.lanes.length === 0 && laneIsHidden(NO_WORKFLOW_LANE_ID)" class="board-empty">
       <p>No swim lanes yet.</p>
       <button v-bind="lockedControl(activeWorkflowLockedReason)" @click="laneDraftName = ''">Create swim lane</button>
     </section>
