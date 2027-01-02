@@ -391,7 +391,7 @@ const freePromptCopyFolder = (
   return defaultLaneFolderPath(projectPath, folderName)
 }
 
-type SharedPrompts = 'overwrite-shared' | 'keep-shared'
+type SharedPrompts = 'overwrite-shared' | 'keep-shared' | 'separate-shared'
 
 const workflowPromptFiles = async (repository: StateStorage, projectPath: string, sharedPrompts: SharedPrompts) => {
   const scanDirectories = await scanDirectoriesOf(repository)
@@ -487,8 +487,8 @@ const workflowPromptFiles = async (repository: StateStorage, projectPath: string
     const clashes = (lane: SwimLane, kind: LaneMarkdownKind) => {
       const content = publishedPromptsOf(lane)[kind]
       const promptPath = promptPathOf(lane, kind)
-      const isKept = sharedPrompts === 'keep-shared' && isUsedByAnotherWorkflow(promptPath, replacedLanes)
-      if (isKept && wouldChangePrompt(lane, kind, content)) return true
+      const isShared = sharedPrompts !== 'overwrite-shared' && isUsedByAnotherWorkflow(promptPath, replacedLanes)
+      if (isShared && (sharedPrompts === 'separate-shared' || wouldChangePrompt(lane, kind, content))) return true
       const claimedContent = claimedContentByPath.get(promptPath)
       if (claimedContent !== undefined) return claimedContent !== content
       return wouldReplaceExistingPrompt(lane, kind, content)
@@ -630,6 +630,11 @@ const pullEachWorkflowUpdate = async (repository: StateStorage, projectPath: str
   await updateEach(workflowIds, (workflowId) => {
     const pullUpdate = (promptFiles: WorkflowPromptFiles) => repository.pullWorkflowUpdate(projectPath, workflowId, promptFiles)
     return withPromptFiles(repository, projectPath, pullUpdate, 'keep-shared')
+  })
+  const lockedWorkflowIds = await repository.outdatedLockedWorkflowIds(projectPath)
+  await updateEach(lockedWorkflowIds, (workflowId) => {
+    const cloneLocked = (promptFiles: WorkflowPromptFiles) => repository.cloneLockedWorkflow(projectPath, workflowId, promptFiles)
+    return withPromptFiles(repository, projectPath, cloneLocked, 'separate-shared')
   })
 }
 

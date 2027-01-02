@@ -222,6 +222,12 @@ const parseLaneRows = (lanesJson: string): Row[] => {
   return Array.isArray(rows) ? (rows as Row[]).map(withLegacyOrchestratorDefaultFolded) : []
 }
 
+const requiredLaneRows = (lanesJson: string): Row[] => {
+  const rows = JSON.parse(lanesJson) as Row[]
+  if (!Array.isArray(rows)) throw new Error('Workflow lanes are not a list.')
+  return rows.map(withLegacyOrchestratorDefaultFolded)
+}
+
 const parsedLaneRow = (laneJson: string): Row => withLegacyOrchestratorDefaultFolded(JSON.parse(laneJson) as Row)
 
 const byPositionThenId = (first: Row, second: Row) =>
@@ -1464,11 +1470,16 @@ export class StateRepository {
   }
 
   private assertWorkflowNameFree(projectPath: string, name: string, exceptWorkflowId: string | null = null) {
-    const nameTaken = this.select(
+    const isTaken = this.isWorkflowNameTaken(projectPath, name, exceptWorkflowId)
+    if (isTaken) throw new Error(`A workflow named "${name}" already exists on this board.`)
+  }
+
+  private isWorkflowNameTaken(projectPath: string, name: string, exceptWorkflowId: string | null = null): boolean {
+    const workflowsOfThatName = this.select(
       'SELECT 1 FROM workflows WHERE project_path = ? AND lower(name) = lower(?) AND id IS NOT ?',
       [projectPath, name, exceptWorkflowId]
     )
-    if (nameTaken.length > 0) throw new Error(`A workflow named "${name}" already exists on this board.`)
+    return workflowsOfThatName.length > 0
   }
 
   // Stores the virtual Default on first use, and recreates the active row if an
@@ -1529,9 +1540,7 @@ export class StateRepository {
   // let into the SQL: lanes_json is plain text an outside writer could edit.
   private insertLaneRows(projectPath: string, lanesJson: string, keptColumnsByLaneId: Map<string, Row>) {
     // ponytail: JSON.parse throws on corrupt text, rolling the swap back instead of emptying the board.
-    const rows = JSON.parse(lanesJson) as Row[]
-    if (!Array.isArray(rows)) throw new Error('Workflow lanes are not a list.')
-    for (const row of rows.map(withLegacyOrchestratorDefaultFolded)) {
+    for (const row of requiredLaneRows(lanesJson)) {
       const keptColumns = keptColumnsByLaneId.get(String(row.id))
       this.insertLaneRow({ ...row, ...keptColumns, project_path: projectPath })
     }
@@ -2123,17 +2132,25 @@ export class StateRepository {
     const rows = this.select(
       `SELECT DISTINCT workflow.project_path FROM workflows workflow
        JOIN workflow_store entry ON entry.id = workflow.store_entry_id
-       WHERE workflow.locked = 0 AND (workflow.synced_at IS NULL OR entry.updated_at > workflow.synced_at)`
+       WHERE workflow.synced_at IS NULL OR entry.updated_at > workflow.synced_at`
     )
     return rows.map((row) => String(row.project_path))
   }
 
   outdatedLinkedWorkflowIds(projectPath: string): string[] {
+    return this.outdatedWorkflowIds(projectPath, { locked: false })
+  }
+
+  outdatedLockedWorkflowIds(projectPath: string): string[] {
+    return this.outdatedWorkflowIds(projectPath, { locked: true })
+  }
+
+  private outdatedWorkflowIds(projectPath: string, { locked }: { locked: boolean }): string[] {
     const outdatedWorkflows = this.select(
       `SELECT workflow.id FROM workflows workflow JOIN workflow_store entry ON entry.id = workflow.store_entry_id
-       WHERE workflow.project_path = ? AND workflow.locked = 0
+       WHERE workflow.project_path = ? AND workflow.locked = ?
          AND (workflow.synced_at IS NULL OR entry.updated_at > workflow.synced_at)`,
-      [projectPath]
+      [projectPath, Number(locked)]
     )
     return outdatedWorkflows.map((row) => String(row.id))
   }
@@ -2146,6 +2163,66 @@ export class StateRepository {
       const workflow = this.workflowRow(projectPath, workflowId)
       this.applyWorkflowStoreEntry(projectPath, workflow, workflowId === activeId, promptFiles)
     })
+  }
+
+  cloneLockedWorkflow(projectPath: string, workflowId: string, promptFiles: WorkflowPromptFiles) {
+    this.transaction(() => {
+      if (!this.outdatedLockedWorkflowIds(projectPath).includes(workflowId)) return
+      const activeId = this.ensureActiveWorkflow(projectPath)
+      this.autoSaveActiveWorkflow(projectPath)
+      const lockedWorkflow = this.workflowRow(projectPath, workflowId)
+      const lockedRows = requiredLaneRows(String(lockedWorkflow.lanes_json))
+      const name = String(lockedWorkflow.name)
+      const entry = this.workflowStoreEntryRow(String(lockedWorkflow.store_entry_id))
+      const publishedLanesJson = this.boardLanesJson(projectPath, entry, lockedRows)
+      const written = this.writePromptsFromEntry(projectPath, entry, publishedLanesJson, [], name, promptFiles)
+
+      this.turnIntoClone(projectPath, lockedWorkflow, lockedRows)
+      if (workflowId === activeId) this.unlinkLiveLanes(projectPath)
+
+      const originalId = randomUUID()
+      this.insertWorkflowRow(projectPath, originalId, name, written.lanesJson)
+      this.run('UPDATE workflows SET position = ?, display_number = ? WHERE project_path = ? AND id = ?', [
+        Number(lockedWorkflow.position),
+        asText(lockedWorkflow.display_number) ?? null,
+        projectPath,
+        originalId
+      ])
+      this.markWorkflowSynced(projectPath, originalId, String(entry.id), String(entry.updated_at), written.fingerprint)
+    })
+  }
+
+  private turnIntoClone(projectPath: string, workflow: Row, laneRows: Row[]) {
+    const unlinkedRows = laneRows.map((row) => ({ ...row, ...UNLINKED_LANE_COLUMNS }))
+    this.run(
+      `UPDATE workflows SET name = ?, lanes_json = ?, display_number = ?,
+         position = (SELECT MAX(position) + 1 FROM workflows WHERE project_path = ?),
+         store_entry_id = NULL, synced_at = NULL, synced_fingerprint = NULL
+       WHERE project_path = ? AND id = ?`,
+      [
+        this.freeCloneName(projectPath, String(workflow.name)),
+        JSON.stringify(unlinkedRows),
+        this.unusedWorkflowDisplayNumber(),
+        projectPath,
+        projectPath,
+        String(workflow.id)
+      ]
+    )
+  }
+
+  private unlinkLiveLanes(projectPath: string) {
+    this.run('UPDATE swim_lanes SET store_entry_id = NULL, synced_at = NULL, synced_fingerprint = NULL WHERE project_path = ?', [
+      projectPath
+    ])
+  }
+
+  private freeCloneName(projectPath: string, workflowName: string): string {
+    const [project] = this.select('SELECT name FROM projects WHERE path = ?', [projectPath])
+    const projectName = String(project.name).trim() || path.basename(projectPath)
+    const baseName = `${workflowName} - ${projectName}`
+    let cloneName = baseName
+    for (let suffix = 2; this.isWorkflowNameTaken(projectPath, cloneName); suffix++) cloneName = `${baseName} ${suffix}`
+    return cloneName
   }
 
   forceWorkflowUpdate(projectPath: string, workflowId: string, promptFiles: WorkflowPromptFiles): Phase999State {

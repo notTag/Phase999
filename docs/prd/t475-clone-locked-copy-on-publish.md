@@ -87,6 +87,7 @@ Why:
 - **No new notice in project B.** The user asked for it to happen automatically, and both workflows show in the list
 - **The clone keeps its lock and default; the original gets neither** (from the ticket)
 - **Locked copies get their own list on the API**, because older apps read `/v1/workflow-store/updates` and would try a normal update
+- **A 405 on the new list also means an empty list**, not only a 404. An older server has `DELETE /v1/workflow-store/{id}`, so it answers `GET /v1/workflow-store/locked-updates` with 405
 - **No schema change**, so the app and server versions stay compatible
 
 ## Design
