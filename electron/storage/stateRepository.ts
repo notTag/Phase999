@@ -253,6 +253,7 @@ const heldLaneTextRow = (patch: LaneWritePatch): Row => {
 }
 
 const LANE_STORE_LINK_COLUMNS = ['store_entry_id', 'synced_at', 'synced_fingerprint']
+const UNLINKED_LANE_COLUMNS: Row = { store_entry_id: null, synced_at: null, synced_fingerprint: null }
 const MACHINE_LANE_COLUMNS = ['auto_run_host', 'auto_run_remote_paths_json', 'orchestrator_host']
 const SCRIPT_PATH_COLUMNS = ['agent_script_path', 'orchestrator_script_path']
 const UNSHARED_LANE_COLUMNS = [...MACHINE_LANE_COLUMNS, ...SCRIPT_PATH_COLUMNS, ...LANE_STORE_LINK_COLUMNS]
@@ -1265,7 +1266,10 @@ export class StateRepository {
       this.assertWorkflowNameFree(projectPath, trimmedName)
       const laneRows = this.select('SELECT * FROM swim_lanes WHERE project_path = ? ORDER BY position, id', [projectPath])
       const copiedPaths = copyPrompts(laneRows.map(laneFromRow), trimmedName)
-      const clonedRows = laneRows.map((row) => withCopiedPromptPaths(row, copiedPaths[String(row.id)]))
+      const clonedRows = laneRows.map((row) => {
+        const unlinkedRow = { ...row, ...UNLINKED_LANE_COLUMNS }
+        return withCopiedPromptPaths(unlinkedRow, copiedPaths[String(row.id)])
+      })
       this.insertWorkflowRow(projectPath, randomUUID(), trimmedName, JSON.stringify(clonedRows))
     })
     return this.getState()
@@ -1811,11 +1815,24 @@ export class StateRepository {
     const linkedEntryId = asText(laneRow.store_entry_id)
     const [linkedEntry] = this.select('SELECT id FROM lane_store WHERE id = ?', [linkedEntryId ?? null])
     if (linkedEntry) return String(linkedEntry.id)
-    const [savedBeforeLinking] = this.select('SELECT id FROM lane_store WHERE origin_project_path = ? AND lane_id = ?', [
-      projectPath,
-      String(laneRow.id)
-    ])
+    const entriesOfSameLane = this.select(
+      'SELECT id FROM lane_store WHERE origin_project_path = ? AND lane_id = ? ORDER BY created_at, id',
+      [projectPath, String(laneRow.id)]
+    )
+    const linkedEntryIds = this.entryIdsLinkedOnBoard(projectPath)
+    const savedBeforeLinking = entriesOfSameLane.find((entry) => !linkedEntryIds.has(String(entry.id)))
     return savedBeforeLinking ? String(savedBeforeLinking.id) : undefined
+  }
+
+  private entryIdsLinkedOnBoard(projectPath: string): Set<string> {
+    const inactiveWorkflows = this.select('SELECT lanes_json FROM workflows WHERE project_path = ? AND id <> ?', [
+      projectPath,
+      this.activeWorkflowId(projectPath)
+    ])
+    const storedLanes = inactiveWorkflows.flatMap((workflow) => parseLaneRows(String(workflow.lanes_json)))
+    const boardLanes = [...this.liveLaneRows(projectPath), ...storedLanes]
+    const linkedLanes = boardLanes.filter((lane) => asText(lane.store_entry_id))
+    return new Set(linkedLanes.map((lane) => String(lane.store_entry_id)))
   }
 
   private writeLaneStorePayload(entryId: string, laneJson: string, prompts: LanePrompts, updatedAt: string) {
@@ -1857,7 +1874,7 @@ export class StateRepository {
     for (const workflow of workflowRows) {
       const storedRows = parseLaneRows(String(workflow.lanes_json))
       const unlinkedRows = storedRows.map((row) =>
-        row.store_entry_id === entryId ? { ...row, store_entry_id: null, synced_at: null, synced_fingerprint: null } : row
+        row.store_entry_id === entryId ? { ...row, ...UNLINKED_LANE_COLUMNS } : row
       )
       this.run('UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?', [
         JSON.stringify(unlinkedRows),

@@ -263,7 +263,12 @@ func TestWorkflowsAreCreatedEmptyClonedOrByDefault(t *testing.T) {
 	clone := `{"project":"/repo-a","mode":"clone","name":"Clone","promptPaths":{"unassigned":null,"prd":{"agentFilePath":"/a.md","orchestratorFilePath":"/o.md"},"dev":null%s}}`
 	server.rejects("POST", "/v1/workflows", strings.Replace(clone, "%s", "", 1), 409, "Nothing was cloned.")
 	server.rejects("POST", "/v1/workflows", strings.Replace(clone, "%s", `,"pr":null,"extra":null`, 1), 409, "Nothing was cloned.")
+	server.exec("UPDATE swim_lanes SET store_entry_id = 'entry', synced_at = 'then', synced_fingerprint = 'print' WHERE project_path = '/repo-a' AND id IN ('prd', 'dev')")
 	server.accepts("POST", "/v1/workflows", strings.Replace(clone, "%s", `,"pr":null`, 1), &workflow)
+	server.equal("the clone's swimlane links", server.text(`SELECT count(*)::text FROM workflows, json_array_elements(lanes_json::json) lane
+		WHERE workflows.id = $1 AND concat(lane->>'store_entry_id', lane->>'synced_at', lane->>'synced_fingerprint') <> ''`, workflow.ID), "0")
+	server.equal("the source's swimlane links", server.text("SELECT string_agg(id || store_entry_id || synced_at || synced_fingerprint, ',' ORDER BY id) FROM swim_lanes WHERE project_path = '/repo-a'"),
+		"deventrythenprint,prdentrythenprint")
 	server.equal("the cloned paths", server.text(`SELECT string_agg(concat(lane->>'agent_file_path', lane->>'orchestrator_file_path'), ',')
 		FROM workflows, json_array_elements(lanes_json::json) lane WHERE workflows.id = $1`, workflow.ID), "/no.md,/a.md/o.md,,")
 

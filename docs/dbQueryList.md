@@ -14067,3 +14067,26 @@ UPDATE tickets SET description = CAST(readfile('<scratchpad>/t474.md') AS TEXT),
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'in-development', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, lane_id;
 ```
+
+## #474 A cloned workflow keeps no links to published swimlanes (2027-01-01)
+App, SQLite (`electron/storage/stateRepository.ts`), run when a lane without a link is published:
+```sql
+SELECT id FROM lane_store WHERE origin_project_path = ? AND lane_id = ? ORDER BY created_at, id;
+SELECT lanes_json FROM workflows WHERE project_path = ? AND id <> ?;
+SELECT active_workflow_id FROM projects WHERE path = ?;
+SELECT * FROM swim_lanes WHERE project_path = ?;
+```
+API (`server/internal/adapter/lanestore.go`), for the same step:
+```sql
+SELECT * FROM lane_store WHERE origin_project_path = $1 AND lane_id = $2 ORDER BY created_at, id;
+SELECT * FROM swim_lanes WHERE project_path = $1 ORDER BY position, id;
+SELECT * FROM workflows WHERE project_path = $1 ORDER BY position, id;
+SELECT * FROM projects WHERE path = $1;
+```
+Ticket store, by the In Development agent:
+```sql
+SELECT id, lane_id, title FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
