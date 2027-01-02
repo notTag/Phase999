@@ -1916,6 +1916,99 @@ describe('swimlane store (#146, #206)', () => {
     expect(await repository.laneStoreHistory((await onlyEntry(repository)).id)).toHaveLength(2)
   })
 
+  const clonedBoards = async (userDataPath: string) => {
+    const boards = await publishedBoards(userDataPath)
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles } = boards
+    await repository.publishLane(sourcePath, 'prd', sourceFiles)
+    const original = await onlyEntry(repository)
+    await repository.addLaneFromStore(otherPath, original.id, otherFiles)
+    const clonedState = await cloneAndSwitch(repository, sourcePath, 'Copy')
+    return { ...boards, original, clonedState }
+  }
+  const linkedEntryIdOf = async (repository: StateStorage, projectPath: string) =>
+    (await repository.getState()).boards?.[projectPath]?.laneStoreLinks?.prd?.storeEntryId
+  const publishedModelOf = async (userDataPath: string, entryId: string) =>
+    JSON.parse(String((await storedEntryRow(userDataPath, entryId)).lane_json)).auto_run_model
+
+  it('leaves a clone alone when its source swimlane is republished, and still updates the source (#474)', async () => {
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles, original, clonedState } = await clonedBoards(freshUserDataPath())
+    expect(clonedState.boards?.[sourcePath]?.laneStoreLinks).toBeUndefined()
+    const clonedLane = await repository.lane(sourcePath, 'prd')
+
+    advanceClock()
+    await repository.updateSwimLane(otherPath, 'prd', { autoRunModel: 'haiku' })
+    await repository.publishLane(otherPath, 'prd', otherFiles)
+    expect(await repository.outdatedLinkedLaneIds(sourcePath)).toEqual([])
+    await pullLaneUpdates(repository, sourcePath, sourceFiles)
+    expect(await repository.lane(sourcePath, 'prd')).toEqual(clonedLane)
+
+    const sourceState = await repository.activateWorkflow(sourcePath, 'default')
+    expect(sourceState.boards?.[sourcePath]?.laneStoreLinks?.prd).toMatchObject({ storeEntryId: original.id, updatePending: true })
+    await pullLaneUpdates(repository, sourcePath, sourceFiles)
+    expect((await repository.lane(sourcePath, 'prd'))?.autoRunModel).toBe('haiku')
+  })
+
+  it("publishes a clone's lane into its own entry, leaving the original and its links alone (#474)", async () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, sourceFiles, original } = await clonedBoards(userDataPath)
+    const originalRow = await storedEntryRow(userDataPath, original.id)
+    const originalHistory = await repository.laneStoreHistory(original.id)
+
+    advanceClock()
+    await repository.updateSwimLane(sourcePath, 'prd', { autoRunModel: 'haiku' })
+    await repository.publishLane(sourcePath, 'prd', sourceFiles)
+
+    const cloneEntryId = (await linkedEntryIdOf(repository, sourcePath))!
+    expect(cloneEntryId).not.toBe(original.id)
+    expect(await repository.listLaneStore()).toHaveLength(2)
+    expect(await repository.laneStoreHistory(cloneEntryId)).toHaveLength(1)
+    expect(await storedEntryRow(userDataPath, original.id)).toEqual(originalRow)
+    expect(await repository.laneStoreHistory(original.id)).toEqual(originalHistory)
+    expect(await linkedEntryIdOf(repository, otherPath)).toBe(original.id)
+    expect(await repository.boardsWithLaneUpdates()).toEqual([])
+
+    advanceClock()
+    await repository.publishLane(sourcePath, 'prd', sourceFiles)
+    expect(await repository.listLaneStore()).toHaveLength(2)
+    expect(await repository.laneStoreHistory(cloneEntryId)).toHaveLength(2)
+
+    await repository.activateWorkflow(sourcePath, 'default')
+    expect(await linkedEntryIdOf(repository, sourcePath)).toBe(original.id)
+    await repository.updateSwimLane(sourcePath, 'prd', { autoRunModel: 'sonnet' })
+    await repository.publishLane(sourcePath, 'prd', sourceFiles)
+    expect(await publishedModelOf(userDataPath, original.id)).toBe('sonnet')
+    expect(await publishedModelOf(userDataPath, cloneEntryId)).toBe('haiku')
+  })
+
+  it('unlinks a clone of a published clone, which then publishes an entry of its own (#474)', async () => {
+    const { repository, sourcePath, sourceFiles } = await clonedBoards(freshUserDataPath())
+    await repository.publishLane(sourcePath, 'prd', sourceFiles)
+
+    await cloneAndSwitch(repository, sourcePath, 'Copy of copy')
+    expect(await linkedEntryIdOf(repository, sourcePath)).toBeUndefined()
+    await repository.publishLane(sourcePath, 'prd', sourceFiles)
+
+    expect(await repository.listLaneStore()).toHaveLength(3)
+  })
+
+  it.skipIf(usesApi)('republishes an unlinked lane into the oldest unlinked entry, ignoring the stale active copy (#474)', async () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, sourceFiles, original } = await clonedBoards(userDataPath)
+    await repository.publishLane(sourcePath, 'prd', sourceFiles)
+    const cloneEntryId = (await linkedEntryIdOf(repository, sourcePath))!
+    const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    database.prepare("UPDATE lane_store SET created_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(cloneEntryId)
+    database.prepare("UPDATE workflows SET lanes_json = '[]' WHERE project_path = ? AND id = 'default'").run(sourcePath)
+    database.prepare('UPDATE swim_lanes SET store_entry_id = NULL WHERE project_path = ?').run(sourcePath)
+    database.close()
+
+    await repository.publishLane(sourcePath, 'prd', sourceFiles)
+
+    expect(await linkedEntryIdOf(repository, sourcePath)).toBe(cloneEntryId)
+    expect(await repository.laneStoreHistory(original.id)).toHaveLength(1)
+    expect(await repository.listLaneStore()).toHaveLength(2)
+  })
+
   it.skipIf(usesApi)('backfills one version per pre-history entry, once', async () => {
     const userDataPath = freshUserDataPath()
     const legacy = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))

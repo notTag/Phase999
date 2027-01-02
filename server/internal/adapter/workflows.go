@@ -335,12 +335,14 @@ func clonedLanes(liveLanes []Row, promptPaths map[string]*PromptPaths) ([]Row, e
 	if !holdsExactly(promptPaths, laneIDsOf(liveLanes)) {
 		return nil, Refuse(ErrGuardFailed, "The board's lanes changed while their prompts were copied. Nothing was cloned.")
 	}
+	unlinked := storeLink(nil, nil, nil)
 	return mapRows(liveLanes, func(lane Row) Row {
+		clonedLane := withColumns(lane, unlinked)
 		copiedPaths := promptPaths[textOf(lane["id"])]
 		if copiedPaths == nil {
-			return lane
+			return clonedLane
 		}
-		return withColumns(lane, copiedPaths.columns())
+		return withColumns(clonedLane, copiedPaths.columns())
 	}), nil
 }
 
