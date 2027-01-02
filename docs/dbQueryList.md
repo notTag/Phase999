@@ -14243,7 +14243,7 @@ SELECT name FROM pragma_table_info('board_preferences');
 SELECT id, name, position, next_lane_id FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
 SELECT lane_id, move_to_lane_id, move_on_complete, next_lane_rules_json FROM tickets WHERE id = '<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
-UPDATE tickets SET lane_id = '<next lane>', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development' RETURNING number, lane_id;
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
 On the copy made by `test-app`:
