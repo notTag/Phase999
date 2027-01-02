@@ -49,4 +49,20 @@ describe('adding a workflow', () => {
     expect(store.state.boards?.[PROJECT_PATH].activeWorkflowId).toBe('default')
     expect(store.notice).toBe(`${verb} “Hotfix”. Board stays on Dev Flow.`)
   })
+
+  const cloneWithHiddenLane = async () => {
+    const store = seededStore()
+    const lanes = store.board(PROJECT_PATH).lanes.map(({ id, name }) => ({ id: `${id}--3f9a1c2e`, name }))
+    const clonedState = boardWith([workflow('default', 'Dev Flow'), { ...workflow('hotfix', 'Hotfix'), lanes }])
+    api.cloneWorkflow.mockImplementation(async () => ({ ...clonedState, boardPreferences: store.state.boardPreferences }))
+    const hiddenLaneId = store.board(PROJECT_PATH).lanes[0].id
+    await store.saveBoardPreferences(PROJECT_PATH, (current) => ({ ...current, hiddenLaneIds: [hiddenLaneId] }))
+    return { store, hiddenLaneId, cloned: () => store.cloneWorkflow(PROJECT_PATH, ' Hotfix ') }
+  }
+
+  it("copies the lanes' display preferences to the clone (#471)", async () => {
+    const { store, hiddenLaneId, cloned } = await cloneWithHiddenLane()
+    await cloned()
+    expect(store.boardPreferences(PROJECT_PATH).hiddenLaneIds).toEqual([hiddenLaneId, `${hiddenLaneId}--3f9a1c2e`])
+  })
 })

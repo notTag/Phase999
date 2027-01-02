@@ -28,6 +28,7 @@ import {
   type WorkflowStoreVersion,
   type WorkflowSummary
 } from '../../src/shared/projectTypes.js'
+import { clonedLaneIds } from '../../src/shared/laneIds.js'
 import { ApiClient, ApiError, type ApiClientOptions, type ApiConnection } from './apiClient.js'
 import { ApiEvents } from './apiEvents.js'
 import { SETTING_VERSION } from './schema.js'
@@ -330,10 +331,12 @@ export class ApiStorage implements StateStorage {
   cloneWorkflow(projectPath: string, name: string, copyPrompts?: CopyLanePrompts, whenSaved?: () => void) {
     return this.write(async () => {
       const lanes = await this.fetchLanes(projectPath)
-      const copiedPaths = copyPrompts?.(lanes.map(({ lane }) => lane), name.trim()) ?? {}
+      const clonedIds = clonedLaneIds(lanes.map(({ lane }) => lane.id))
+      const copiedPaths = copyPrompts?.(lanes.map(({ lane }) => lane), name.trim(), clonedIds) ?? {}
       const promptPaths = Object.fromEntries(lanes.map(({ lane }) => [lane.id, copiedPaths[lane.id] ?? null]))
       try {
-        await this.client.send('POST', '/v1/workflows', { body: { project: projectPath, mode: 'clone', name, promptPaths } })
+        const body = { project: projectPath, mode: 'clone', name, promptPaths, laneIds: Object.fromEntries(clonedIds) }
+        await this.client.send('POST', '/v1/workflows', { body })
       } catch (error) {
         if (mayHaveSaved(error) && (await this.usesAnyPrompt(projectPath, Object.values(copiedPaths)))) whenSaved?.()
         throw error

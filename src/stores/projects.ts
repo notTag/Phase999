@@ -45,6 +45,8 @@ import {
   cloneTicketOnBoard,
   createSeedState,
   getBoard,
+  boardWorkflows,
+  copyLanePreferences,
   getBoardPreferences,
   keepParkedLaneIds,
   knownSessionWindows,
@@ -776,7 +778,17 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async cloneWorkflow(projectPath: string, name: string) {
-      return this.addWorkflow(projectPath, `Cloned “${name}”`, () => phase999Api.cloneWorkflow(projectPath, name))
+      const cloned = await this.addWorkflow(projectPath, `Cloned “${name}”`, () => phase999Api.cloneWorkflow(projectPath, name))
+      if (cloned) await this.copyLanePreferencesToWorkflow(projectPath, name.trim())
+      return cloned
+    },
+
+    async copyLanePreferencesToWorkflow(projectPath: string, workflowName: string) {
+      const board = this.board(projectPath)
+      const clonedLanes = boardWorkflows(board).find((workflow) => workflow.name === workflowName)?.lanes ?? []
+      if (clonedLanes.length !== board.lanes.length) return
+      const clonedIds = new Map(board.lanes.map((lane, position) => [lane.id, clonedLanes[position].id]))
+      await this.saveBoardPreferences(projectPath, (current) => copyLanePreferences(current, clonedIds))
     },
 
     async addWorkflow(projectPath: string, doneMessage: string, send: () => Promise<Phase999State>) {

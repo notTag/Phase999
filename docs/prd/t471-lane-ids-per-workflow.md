@@ -88,7 +88,7 @@ The source workflow, its tickets, its prompt files and its lane ids. The clone s
 
 1. **Shared helpers**, new `src/shared/laneIds.ts`
 	- `baseLaneId(id)`, `laneWithBaseId(lanes, baseId)`, `siblingLaneId(laneId, baseId)` (same suffix, other base)
-	- `clonedLaneIds(lanes)`: map of source id to new id. One named check decides which lanes keep their id; today that is only `unassigned` (see #482 below)
+	- `clonedLaneIds(lanes)`: map of source id to new id. One named check decides which lanes keep their id: only `unassigned`
 	- `withLaneIdsReplaced(text, laneIds)`: the prompt rules above
 2. **SQLite clone**, `cloneWorkflow` in `electron/storage/stateRepository.ts`
 	- Make the id map first, pass it to `copyPrompts`, then write the new ids, prompt columns, `next_lane_id` and `next_lane_rules_json`
@@ -127,12 +127,15 @@ Names include the ticket number. Close any test window afterwards.
 - **All four fixed lanes are in scope:** the ticket names only GitHub Issues, but without the rest a clone would lose Release and "Waits for", which work in clones today
 - **Display preferences are copied:** clones have them today because the ids are shared. Without the copy, hidden lanes would reappear
 - **Design not needed:** no control, text or layout changes
+- **A wait without a picked hold lane, on a workflow without a default one:** ignored while an inactive workflow has that lane, as before
+- **Tests that need two workflows with shared lane ids** make one with Copy to board, which keeps the ids until #478
+- **A release whose workflow is switched away meanwhile:** its tickets get their closed date when that workflow is opened again, as with any ticket moved to a workflow that isn't open
 
 ## Related tickets
 - **#474** first: it clears the swimlane links in the same function
 - **#478, #479** reuse the helpers of step 1. Both must give a workflow's lanes one common suffix, or a release can't find its target lane
 - **#480** No status per workflow. **#481** tickets of the automatic clone
-- **#482 "No Workflow" lane** (still in Idea, may change): one lane whose tickets show in every workflow of a project. It is the intended exception to "no lane id is in more than one workflow". #471 builds nothing for it, but leaves room: the check in step 1 that decides which lanes keep their id is the one place #482 extends, so a clone shares that lane instead of copying it. The server's checks on `laneIds` need the same exception then. #482 says its tickets have no next lane, so nothing in a prompt or rule needs to change for it
+- **#482 "No Workflow" lane:** nothing to do here. Its lane has the fixed id `no-workflow`, no database row, and is in no workflow's lane list, so a clone never sees it
 
 ## Out of scope
 Everything the ticket lists, and lane ids inside script files or board-wide rules.

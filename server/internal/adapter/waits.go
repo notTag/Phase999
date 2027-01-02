@@ -169,7 +169,11 @@ func requireHoldLane(ctx context.Context, tx Transaction, projectPath string, cu
 	if !addsNumbers || hasPickedLane {
 		return nil
 	}
-	hasDefaultLane, err := isOnBoard(defaultHoldLaneID)
+	boardLanes, err := tx.Rows(ctx, Selection{Table: "swim_lanes", Columns: []string{"id"}, Match: Row{"project_path": projectPath}})
+	if err != nil {
+		return err
+	}
+	hasDefaultLane, err := isOnBoard(laneIDWithBase(laneIDsOf(boardLanes), defaultHoldLaneID))
 	if err != nil || hasDefaultLane {
 		return err
 	}

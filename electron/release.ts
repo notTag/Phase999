@@ -21,6 +21,7 @@ import {
   type ReleaseStepId,
   type ReleaseTicket
 } from '../src/shared/release.js'
+import { baseLaneId, laneWithBaseId, siblingLaneId } from '../src/shared/laneIds.js'
 import type { Ticket } from '../src/shared/tickets.js'
 
 export const RELEASE_COMMANDS = {
@@ -316,8 +317,9 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
   }
 
   const laneTicketsOf = async (projectPath: string) => {
-    const { tickets } = await boardOf(projectPath)
-    const laneTickets = tickets.filter((ticket) => ticket.laneId === RELEASE_LANE_ID)
+    const { lanes, tickets } = await boardOf(projectPath)
+    const releaseLane = laneWithBaseId(lanes, RELEASE_LANE_ID)
+    const laneTickets = tickets.filter((ticket) => ticket.laneId === releaseLane?.id)
     return laneTickets.sort((first, second) => second.number - first.number)
   }
 
@@ -432,7 +434,9 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
 
   const releasedLaneNameOf = async (projectPath: string) => {
     const { lanes } = await boardOf(projectPath)
-    return lanes.find((lane) => lane.id === RELEASED_LANE_ID)?.name
+    const releaseLaneId = laneWithBaseId(lanes, RELEASE_LANE_ID)?.id ?? RELEASE_LANE_ID
+    const releasedLaneId = siblingLaneId(releaseLaneId, RELEASED_LANE_ID)
+    return lanes.find((lane) => lane.id === releasedLaneId)?.name
   }
 
   const missingLaneProblem = async (projectPath: string): Promise<ReleaseProblem | undefined> =>
@@ -800,7 +804,8 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     const ticketById = new Map(board.tickets.map((ticket) => [ticket.id, ticket]))
     const unmoved = shippingTickets(run).filter((shippedTicket) => {
       const boardTicket = ticketById.get(shippedTicket.id)
-      return boardTicket?.laneId !== RELEASED_LANE_ID || boardTicket.version !== stampedVersion(shippedTicket, run)
+      const isInReleasedLane = baseLaneId(boardTicket?.laneId ?? '') === RELEASED_LANE_ID
+      return !isInReleasedLane || boardTicket?.version !== stampedVersion(shippedTicket, run)
     })
     if (unmoved.length === 0) return
     const isMixed = hasMixedVersions(run)

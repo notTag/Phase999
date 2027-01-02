@@ -18,7 +18,7 @@ import {
   toggleHiddenLane,
   type BoardFilterControl,
   type BoardPreferencesUpdate,
-  GITHUB_IMPORT_LANE_ID,
+  isGithubImportLane,
   UNASSIGNED_LANE_ID,
   workflowLockedReason,
   type Agent,
@@ -56,7 +56,7 @@ export const useBoardContext = () => {
   // so it carries its own agent prompt without ever becoming deletable.
   const laneColumns = computed(() => boardLaneColumns(board.value))
   const optionalChipLanes = computed(() =>
-    laneColumns.value.filter((lane) => lane.id !== UNASSIGNED_LANE_ID && lane.id !== GITHUB_IMPORT_LANE_ID)
+    laneColumns.value.filter((lane) => lane.id !== UNASSIGNED_LANE_ID && !isGithubImportLane(lane))
   )
 
   const users = computed<User[]>(() => store.state.users ?? [])

@@ -11,6 +11,7 @@ import {
   updateLaneInBoard,
   type Phase999State
 } from '../../src/shared/projectTypes.js'
+import { baseLaneId, laneWithBaseId, type LaneIdMap } from '../../src/shared/laneIds.js'
 import { SCHEMA_SQL } from './schema.js'
 import type { StateStorage } from './storage.js'
 import { clockTime, openStorage, queryRows, usesApi, type StoredRow } from './testing/backends.js'
@@ -33,6 +34,11 @@ const switchToNamed = (repository: StateStorage, projectPath: string, name: stri
 const cloneAndSwitch = async (repository: StateStorage, projectPath: string, name: string) =>
   switchToNamed(repository, projectPath, name, await repository.cloneWorkflow(projectPath, name))
 
+const workflowLaneId = (state: Phase999State, projectPath: string, workflowName: string, baseId: string) => {
+  const workflow = state.boards?.[projectPath]?.workflows?.find(({ name }) => name === workflowName)
+  return laneWithBaseId(workflow?.lanes ?? [], baseId)?.id ?? ''
+}
+
 const createAndSwitch = async (repository: StateStorage, projectPath: string, name: string) =>
   switchToNamed(repository, projectPath, name, await repository.createEmptyWorkflow(projectPath, name))
 
@@ -52,6 +58,14 @@ beforeAll(() => {
 })
 
 afterAll(() => rmSync(seededFolder, { recursive: true, force: true }))
+
+const copySharingLaneIds = async (repository: StateStorage, projectPath: string, workflowId: string) => {
+  const promptFiles = memoryPromptFiles(new Map())
+  await repository.publishWorkflow(projectPath, workflowId, promptFiles)
+  const [entry] = await repository.listWorkflowStore()
+  const [version] = await repository.listWorkflowStoreHistory(entry.id)
+  return repository.addWorkflowFromStore(projectPath, entry.id, promptFiles, version.id)
+}
 
 const openSeededDatabaseFile = (userDataPath: string) => {
   const databasePath = path.join(userDataPath, DATABASE_FILE_NAME)
@@ -606,16 +620,18 @@ describe('row-level writes', () => {
     const setUpCopy = async () => {
       const userDataPath = freshUserDataPath()
       const { repository, projectPath } = await seededRepository(userDataPath)
-      const copyId = workflowIdNamed(await repository.cloneWorkflow(projectPath, 'Copy'), projectPath, 'Copy')
-      const ideaLane = async () => (await reopenedBoard(userDataPath, projectPath)).lanes.find((lane) => lane.id === 'idea')
-      return { userDataPath, repository, projectPath, copyId, ideaLane }
+      const cloned = await repository.cloneWorkflow(projectPath, 'Copy')
+      const copyId = workflowIdNamed(cloned, projectPath, 'Copy')
+      const copyIdeaId = workflowLaneId(cloned, projectPath, 'Copy', 'idea')
+      const ideaLane = async () => laneWithBaseId((await reopenedBoard(userDataPath, projectPath)).lanes, 'idea')
+      return { userDataPath, repository, projectPath, copyId, copyIdeaId, ideaLane }
     }
 
     it("keeps each workflow's saved text across A → B → A → B", async () => {
-      const { repository, projectPath, copyId, ideaLane } = await setUpCopy()
+      const { repository, projectPath, copyId, copyIdeaId, ideaLane } = await setUpCopy()
       await repository.updateSwimLane(projectPath, 'idea', laneText('A'))
       await repository.activateWorkflow(projectPath, copyId)
-      await repository.updateSwimLane(projectPath, 'idea', laneText('B'))
+      await repository.updateSwimLane(projectPath, copyIdeaId, laneText('B'))
       await repository.activateWorkflow(projectPath, 'default')
       expect(await ideaLane()).toMatchObject(laneText('A'))
       await repository.activateWorkflow(projectPath, copyId)
@@ -653,14 +669,14 @@ describe('row-level writes', () => {
     })
 
     it('refuses a missing workflow, a missing lane and any other field, changing nothing', async () => {
-      const { userDataPath, repository, projectPath, copyId } = await setUpCopy()
+      const { userDataPath, repository, projectPath, copyId, copyIdeaId } = await setUpCopy()
       const boardBefore = await reopenedBoard(userDataPath, projectPath)
       const save = (workflowId: string, laneId: string, patch: object) =>
         repository.updateWorkflowLane(projectPath, workflowId, laneId, patch)
       await expect(save('gone', 'idea', laneText('A'))).rejects.toThrow('Workflow gone does not exist.')
       await expect(save(copyId, 'gone', laneText('A'))).rejects.toThrow('Lane gone does not exist.')
       await expect(save('default', 'gone', laneText('A'))).rejects.toThrow('Lane gone does not exist.')
-      await expect(save(copyId, 'idea', { name: 'Ideas' })).rejects.toThrow('Lane field "name" can\'t be changed')
+      await expect(save(copyId, copyIdeaId, { name: 'Ideas' })).rejects.toThrow('Lane field "name" can\'t be changed')
       expect(await reopenedBoard(userDataPath, projectPath)).toEqual(boardBefore)
     })
   })
@@ -683,8 +699,9 @@ describe('row-level writes', () => {
   it("keeps the machines of a lane the other workflow doesn't have across a swap", async () => {
     const userDataPath = freshUserDataPath()
     const { repository, projectPath } = await seededRepository(userDataPath)
-    const hotfixId = (await cloneAndSwitch(repository, projectPath, 'Hotfix')).boards?.[projectPath].activeWorkflowId ?? ''
-    await repository.deleteSwimLane(projectPath, 'idea')
+    const hotfix = await cloneAndSwitch(repository, projectPath, 'Hotfix')
+    const hotfixId = hotfix.boards?.[projectPath].activeWorkflowId ?? ''
+    await repository.deleteSwimLane(projectPath, workflowLaneId(hotfix, projectPath, 'Hotfix', 'idea'))
     await repository.activateWorkflow(projectPath, 'default')
     await repository.updateSwimLane(projectPath, 'idea', { autoRunHost: 'pc' })
 
@@ -712,8 +729,8 @@ describe('row-level writes', () => {
     const hotfixId = createdBoard?.activeWorkflowId ?? ''
     expect(createdBoard?.workflows?.map((workflow) => workflow.name)).toEqual(['Development Workflow', 'Hotfix'])
     await expect(repository.cloneWorkflow(projectPath, ' hotfix ')).rejects.toThrow('already exists')
-    await repository.updateSwimLane(projectPath, 'prd', { name: 'Spec', agentPrompt: 'Write the spec.' })
-    await repository.deleteSwimLane(projectPath, 'idea')
+    await repository.updateSwimLane(projectPath, workflowLaneId(created, projectPath, 'Hotfix', 'prd'), { name: 'Spec', agentPrompt: 'Write the spec.' })
+    await repository.deleteSwimLane(projectPath, workflowLaneId(created, projectPath, 'Hotfix', 'idea'))
     await repository.createSwimLane(projectPath, { id: 'triage', name: 'Triage', agentPrompt: '', agentFilePath: '' })
     const hotfixLanes = await laneRows()
 
@@ -738,12 +755,13 @@ describe('row-level writes', () => {
 
     const cloned = await repository.cloneWorkflow(projectPath, 'Copy', copyPrompts)
 
-    expect(copyPrompts).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'idea' })]), 'Copy')
+    expect(copyPrompts).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'idea' })]), 'Copy', expect.any(Map))
     expect(cloned.boards?.[projectPath].lanes).toEqual(sourceLanes)
     const cloneLanes = (await switchToNamed(repository, projectPath, 'Copy', cloned)).boards?.[projectPath].lanes ?? []
-    expect(cloneLanes.find((lane) => lane.id === 'idea')).toMatchObject(copiedIdeaPaths)
-    const otherCloneLanes = cloneLanes.filter((lane) => lane.id !== 'idea')
-    expect(otherCloneLanes).toEqual(sourceLanes.filter((lane) => lane.id !== 'idea'))
+    expect(laneWithBaseId(cloneLanes, 'idea')).toMatchObject(copiedIdeaPaths)
+    const otherCloneLanes = cloneLanes.filter((lane) => baseLaneId(lane.id) !== 'idea')
+    const sourceSettings = sourceLanes.filter((lane) => lane.id !== 'idea').map(({ id: _id, ...settings }) => settings)
+    expect(otherCloneLanes.map(({ id: _id, ...settings }) => settings)).toEqual(sourceSettings)
     expect((await repository.activateWorkflow(projectPath, 'default')).boards?.[projectPath].lanes).toEqual(sourceLanes)
   })
 
@@ -872,15 +890,113 @@ describe('row-level writes', () => {
     const { repository, projectPath } = await seededRepository(userDataPath)
     await repository.updateSwimLane(projectPath, 'idea', { name: 'Ideas', nextLaneId: 'prd' })
 
-    const cloneId = (await cloneAndSwitch(repository, projectPath, 'Copy')).boards?.[projectPath]?.activeWorkflowId ?? ''
-    const cloneIdea = (await reopenedBoard(userDataPath, projectPath)).lanes.find((lane) => lane.id === 'idea')
-    expect(cloneIdea).toMatchObject({ name: 'Ideas', nextLaneId: 'prd' })
+    const cloned = await cloneAndSwitch(repository, projectPath, 'Copy')
+    const cloneId = cloned.boards?.[projectPath]?.activeWorkflowId ?? ''
+    const cloneIdeaId = workflowLaneId(cloned, projectPath, 'Copy', 'idea')
+    const cloneIdea = (await reopenedBoard(userDataPath, projectPath)).lanes.find((lane) => lane.id === cloneIdeaId)
+    expect(cloneIdea).toMatchObject({ name: 'Ideas', nextLaneId: workflowLaneId(cloned, projectPath, 'Copy', 'prd') })
 
-    await repository.updateSwimLane(projectPath, 'idea', { name: 'Clone ideas' })
+    await repository.updateSwimLane(projectPath, cloneIdeaId, { name: 'Clone ideas' })
     await repository.activateWorkflow(projectPath, 'default')
     expect((await reopenedBoard(userDataPath, projectPath)).lanes.find((lane) => lane.id === 'idea')?.name).toBe('Ideas')
     await repository.activateWorkflow(projectPath, cloneId)
-    expect((await reopenedBoard(userDataPath, projectPath)).lanes.find((lane) => lane.id === 'idea')?.name).toBe('Clone ideas')
+    expect((await reopenedBoard(userDataPath, projectPath)).lanes.find((lane) => lane.id === cloneIdeaId)?.name).toBe('Clone ideas')
+  })
+
+  describe('lane ids of a clone (#471)', () => {
+    const PRD_RULES = [
+      { rule: 'move to idea, unless in-dev is red', laneId: 'idea' },
+      { rule: 'dropped', laneId: 'gone' },
+      { rule: 'park it', laneId: UNASSIGNED_LANE_ID }
+    ]
+    const clonedBoard = async () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath } = await seededRepository(userDataPath)
+      await repository.createSwimLane(projectPath, { id: 'in-dev', name: 'In Dev', agentPrompt: '', agentFilePath: '' })
+      await repository.createSwimLane(projectPath, { id: 'in-production', name: 'In Production', agentPrompt: '', agentFilePath: '', closesTicket: true })
+      const prompts = { agentPrompt: 'Use --to in-dev, not in-development.', orchestratorPrompt: 'Watch the prd lane.', currentAgentOrchestratorPrompt: "lane_id = 'idea'" }
+      await repository.updateSwimLane(projectPath, 'prd', { ...prompts, nextLaneId: 'in-dev', nextLaneRules: PRD_RULES })
+      await repository.updateSwimLane(projectPath, 'idea', { nextLaneId: 'gone' })
+      const source = (await repository.getState()).boards![projectPath]
+      const cloned = await repository.cloneWorkflow(projectPath, 'Copy')
+      const copied = (baseId: string) => workflowLaneId(cloned, projectPath, 'Copy', baseId)
+      return { userDataPath, repository, projectPath, source, cloned, copied }
+    }
+
+    it('gives every lane its own id and points Next Lane, rules and prompts at the clone', async () => {
+      const { repository, projectPath, source, cloned, copied } = await clonedBoard()
+      const suffix = copied('in-dev').slice('in-dev'.length)
+      expect(suffix).toMatch(/^--[0-9a-f]{8}$/)
+      expect(cloned.boards![projectPath].workflows!.find(({ name }) => name === 'Copy')!.lanes.map(({ id }) => id)).toEqual(
+        source.lanes.map(({ id }) => `${id}${suffix}`)
+      )
+      expect(cloned.boards![projectPath].lanes).toEqual(source.lanes)
+
+      const board = (await switchToNamed(repository, projectPath, 'Copy', cloned)).boards![projectPath]
+      expect(board.tickets).toEqual(source.tickets)
+      expect(board.tickets.filter(({ laneId }) => board.lanes.some(({ id }) => id === laneId))).toEqual([])
+      expect(board.lanes.find(({ id }) => id === copied('idea'))?.nextLaneId).toBeUndefined()
+      expect(board.lanes.find(({ id }) => id === copied('prd'))).toMatchObject({
+        name: 'PRD',
+        agentPrompt: `Use --to ${copied('in-dev')}, not in-development.`,
+        orchestratorPrompt: `Watch the ${copied('prd')} lane.`,
+        currentAgentOrchestratorPrompt: `lane_id = '${copied('idea')}'`,
+        nextLaneId: copied('in-dev'),
+        nextLaneRules: [
+          { rule: `move to ${copied('idea')}, unless ${copied('in-dev')} is red`, laneId: copied('idea') },
+          { rule: 'park it', laneId: UNASSIGNED_LANE_ID }
+        ]
+      })
+      const restored = (await repository.activateWorkflow(projectPath, 'default')).boards![projectPath]
+      expect(restored.lanes).toEqual(source.lanes)
+      expect(restored.tickets).toEqual(source.tickets)
+    })
+
+    it('gives a clone of a clone new ids, and a lane with a taken base id a random one', async () => {
+      const { repository, projectPath, cloned, copied } = await clonedBoard()
+      await switchToNamed(repository, projectPath, 'Copy', cloned)
+      await repository.createSwimLane(projectPath, { id: 'idea', name: 'Second idea', agentPrompt: '', agentFilePath: '' })
+      const again = await repository.cloneWorkflow(projectPath, 'Copy of copy')
+      const copyIds = again.boards![projectPath].workflows!.find(({ name }) => name === 'Copy of copy')!.lanes.map(({ id }) => id)
+      const usedIds = [...again.boards![projectPath].lanes.map(({ id }) => id), 'prd', 'in-dev', 'in-production']
+      expect(copyIds.filter((id) => usedIds.includes(id))).toEqual([])
+      expect(copyIds[0]).toMatch(/^idea--[0-9a-f]{8}$/)
+      expect(copyIds[0]).not.toBe(copied('idea'))
+      expect(copyIds.at(-1)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-/)
+    })
+
+    it('hands the prompt copier the new ids it saves', async () => {
+      const { repository, projectPath } = await seededRepository(freshUserDataPath())
+      let sentIds: LaneIdMap = new Map()
+      const cloned = await repository.cloneWorkflow(projectPath, 'Copy', (_lanes, _name, clonedIds) => {
+        sentIds = clonedIds
+        return {}
+      })
+      const savedIds = ['idea', 'prd'].map((baseId): [string, string] => [baseId, workflowLaneId(cloned, projectPath, 'Copy', baseId)])
+      expect([...sentIds]).toEqual(savedIds)
+    })
+
+    it('releases a ticket into its own workflow while another one is on the board', async () => {
+      const { userDataPath, repository, projectPath, source, copied } = await clonedBoard()
+      const [{ id: shippedId }] = source.tickets
+      await repository.updateTicket(shippedId, { laneId: copied('in-dev') })
+      expect((await repository.getState()).boards![projectPath].activeWorkflowId).toBe('default')
+      await repository.moveReleasedTickets(projectPath, [shippedId], '1.2.0')
+      const shipped = (await reopenedBoard(userDataPath, projectPath)).tickets.find(({ id }) => id === shippedId)
+      expect(shipped).toMatchObject({ laneId: copied('in-production'), version: '1.2.0' })
+    })
+
+    it("accepts a wait with the clone's own default hold lane", async () => {
+      const { repository, projectPath, source } = await clonedBoard()
+      await repository.createSwimLane(projectPath, { id: 'in-development', name: 'In Development', agentPrompt: '', agentFilePath: '' })
+      const cloned = await cloneAndSwitch(repository, projectPath, 'With hold lane')
+      const [awaited] = source.tickets
+      const laneId = workflowLaneId(cloned, projectPath, 'With hold lane', 'idea')
+      const waitingTicket = await repository.createTicket(projectPath, { id: 'waiting', laneId, title: 'Wait', description: '', createdAt: '2026-01-03T00:00:00.000Z' })
+      await repository.updateTicket(waitingTicket.id, { waitsFor: [awaited.number] })
+      const saved = (await repository.getState()).boards![projectPath].tickets.find(({ id }) => id === 'waiting')
+      expect(saved?.waitsFor).toEqual([awaited.number])
+    })
   })
 
   it('moves a ticket into another workflow’s lane, changing its lane id and clearing its used next lane', async () => {
@@ -910,7 +1026,8 @@ describe('row-level writes', () => {
       const opsId = clonedState.boards?.[projectPath]?.activeWorkflowId ?? ''
       await repository.createSwimLane(projectPath, { id: 'ops-queue', name: 'Ops queue', agentPrompt: '', agentFilePath: '' })
       await repository.createTicket(projectPath, { id: 'ops-ticket', laneId: 'ops-queue', title: 'Ops', description: '', createdAt: '2026-01-03T00:00:00.000Z' })
-      await repository.createTicket(projectPath, { id: 'idea-ticket', laneId: 'idea', title: 'Idea', description: '', createdAt: '2026-01-03T00:00:00.000Z' })
+      await repository.createTicket(projectPath, { id: 'idea-ticket', laneId: 'ops-queue', title: 'Idea', description: '', createdAt: '2026-01-03T00:00:00.000Z' })
+      await repository.updateTicket('idea-ticket', { laneId: 'idea' })
       return { repository, projectPath, opsId }
     }
 
@@ -952,7 +1069,7 @@ describe('row-level writes', () => {
       const board = (await repository.deleteWorkflow(projectPath, opsId)).boards?.[projectPath]
 
       expect(board?.activeWorkflowId).toBe(copyId)
-      expect(board?.lanes.map((lane) => lane.id)).toContain('ops-queue')
+      expect(board?.lanes.map((lane) => baseLaneId(lane.id))).toContain('ops-queue')
     })
 
     it('switches to the first remaining workflow when the active one is also the starred one', async () => {
@@ -1149,7 +1266,7 @@ describe('row-level writes', () => {
     it('keeps tickets whose lane another workflow still has', async () => {
       const userDataPath = freshUserDataPath()
       const { repository, projectPath, opsId } = await opsBoard(userDataPath)
-      await cloneAndSwitch(repository, projectPath, 'Ops copy')
+      await copySharingLaneIds(repository, projectPath, opsId)
 
       await repository.deleteWorkflow(projectPath, opsId)
 
@@ -1215,9 +1332,10 @@ describe('row-level writes', () => {
 
     it('refuses text saved into a locked workflow that is off the board, and allows the active one', async () => {
       const { repository, projectPath } = await lockedBoard()
-      await cloneAndSwitch(repository, projectPath, 'Ops')
+      const cloned = await cloneAndSwitch(repository, projectPath, 'Ops')
+      const opsPrdId = workflowLaneId(cloned, projectPath, 'Ops', 'prd')
       await expect(repository.updateWorkflowLane(projectPath, 'default', 'prd', { agentPrompt: 'typed' })).rejects.toThrow(LOCKED_MESSAGE)
-      expect((await repository.updateSwimLane(projectPath, 'prd', { agentPrompt: 'typed' }))?.agentPrompt).toBe('typed')
+      expect((await repository.updateSwimLane(projectPath, opsPrdId, { agentPrompt: 'typed' }))?.agentPrompt).toBe('typed')
     })
 
     it('keeps switching, starring, cloning and publishing open, with the clone unlocked', async () => {
@@ -1393,8 +1511,9 @@ describe('row-level writes', () => {
     const { repository, projectPath } = await seededRepository(userDataPath)
     const closedCount = async () =>
       (await queryRows(userDataPath, 'SELECT COUNT(*) AS n FROM tickets WHERE project_path = ? AND closed_at IS NOT NULL', [projectPath]))[0]?.n
-    const created = await cloneAndSwitch(repository, projectPath, 'Closing')
-    const closingId = created.boards?.[projectPath]?.activeWorkflowId ?? ''
+    const copied = await copySharingLaneIds(repository, projectPath, 'default')
+    const closingId = copied.boards![projectPath].workflows!.at(-1)!.id
+    await repository.activateWorkflow(projectPath, closingId)
     await repository.updateSwimLane(projectPath, 'idea', { closesTicket: true })
     const closedInClosing = await closedCount()
     expect(closedInClosing).toBeGreaterThan(0)
@@ -1850,7 +1969,7 @@ describe('swimlane store (#146, #206)', () => {
     await repository.publishLane(sourcePath, 'prd', sourceFiles)
     const entry = await onlyEntry(repository)
     await repository.addLaneFromStore(otherPath, entry.id, otherFiles)
-    await cloneAndSwitch(repository, otherPath, 'Second')
+    const second = await cloneAndSwitch(repository, otherPath, 'Second')
 
     const state = await repository.deleteLaneStoreEntry(entry.id)
 
@@ -1858,7 +1977,7 @@ describe('swimlane store (#146, #206)', () => {
     expect(await repository.laneStoreHistory(entry.id)).toEqual([])
     expect(state.boards?.[sourcePath]?.laneStoreLinks).toBeUndefined()
     expect(state.boards?.[otherPath]?.laneStoreLinks).toBeUndefined()
-    expect((await repository.lane(otherPath, 'prd'))?.autoRunModel).toBe('opus')
+    expect((await repository.lane(otherPath, workflowLaneId(second, otherPath, 'Second', 'prd')))?.autoRunModel).toBe('opus')
     expect(otherPrompts.get('PRD')).toEqual(markdown)
     const workflowLanes = await queryRows(userDataPath, 'SELECT lanes_json FROM workflows')
     for (const workflow of workflowLanes) expect(String(workflow.lanes_json)).not.toContain(entry.id)
@@ -1923,24 +2042,25 @@ describe('swimlane store (#146, #206)', () => {
     const original = await onlyEntry(repository)
     await repository.addLaneFromStore(otherPath, original.id, otherFiles)
     const clonedState = await cloneAndSwitch(repository, sourcePath, 'Copy')
-    return { ...boards, original, clonedState }
+    return { ...boards, original, clonedState, clonePrdId: workflowLaneId(clonedState, sourcePath, 'Copy', 'prd') }
   }
   const linkedEntryIdOf = async (repository: StateStorage, projectPath: string) =>
-    (await repository.getState()).boards?.[projectPath]?.laneStoreLinks?.prd?.storeEntryId
+    Object.values((await repository.getState()).boards?.[projectPath]?.laneStoreLinks ?? {})[0]?.storeEntryId
   const publishedModelOf = async (userDataPath: string, entryId: string) =>
     JSON.parse(String((await storedEntryRow(userDataPath, entryId)).lane_json)).auto_run_model
 
   it('leaves a clone alone when its source swimlane is republished, and still updates the source (#474)', async () => {
-    const { repository, sourcePath, otherPath, sourceFiles, otherFiles, original, clonedState } = await clonedBoards(freshUserDataPath())
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles, original, clonedState, clonePrdId } = await clonedBoards(freshUserDataPath())
     expect(clonedState.boards?.[sourcePath]?.laneStoreLinks).toBeUndefined()
-    const clonedLane = await repository.lane(sourcePath, 'prd')
+    const clonedLane = await repository.lane(sourcePath, clonePrdId)
+    expect(clonedLane?.autoRunModel).toBe('opus')
 
     advanceClock()
     await repository.updateSwimLane(otherPath, 'prd', { autoRunModel: 'haiku' })
     await repository.publishLane(otherPath, 'prd', otherFiles)
     expect(await repository.outdatedLinkedLaneIds(sourcePath)).toEqual([])
     await pullLaneUpdates(repository, sourcePath, sourceFiles)
-    expect(await repository.lane(sourcePath, 'prd')).toEqual(clonedLane)
+    expect(await repository.lane(sourcePath, clonePrdId)).toEqual(clonedLane)
 
     const sourceState = await repository.activateWorkflow(sourcePath, 'default')
     expect(sourceState.boards?.[sourcePath]?.laneStoreLinks?.prd).toMatchObject({ storeEntryId: original.id, updatePending: true })
@@ -1950,13 +2070,13 @@ describe('swimlane store (#146, #206)', () => {
 
   it("publishes a clone's lane into its own entry, leaving the original and its links alone (#474)", async () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, otherPath, sourceFiles, original } = await clonedBoards(userDataPath)
+    const { repository, sourcePath, otherPath, sourceFiles, original, clonePrdId } = await clonedBoards(userDataPath)
     const originalRow = await storedEntryRow(userDataPath, original.id)
     const originalHistory = await repository.laneStoreHistory(original.id)
 
     advanceClock()
-    await repository.updateSwimLane(sourcePath, 'prd', { autoRunModel: 'haiku' })
-    await repository.publishLane(sourcePath, 'prd', sourceFiles)
+    await repository.updateSwimLane(sourcePath, clonePrdId, { autoRunModel: 'haiku' })
+    await repository.publishLane(sourcePath, clonePrdId, sourceFiles)
 
     const cloneEntryId = (await linkedEntryIdOf(repository, sourcePath))!
     expect(cloneEntryId).not.toBe(original.id)
@@ -1968,7 +2088,7 @@ describe('swimlane store (#146, #206)', () => {
     expect(await repository.boardsWithLaneUpdates()).toEqual([])
 
     advanceClock()
-    await repository.publishLane(sourcePath, 'prd', sourceFiles)
+    await repository.publishLane(sourcePath, clonePrdId, sourceFiles)
     expect(await repository.listLaneStore()).toHaveLength(2)
     expect(await repository.laneStoreHistory(cloneEntryId)).toHaveLength(2)
 
@@ -1981,20 +2101,20 @@ describe('swimlane store (#146, #206)', () => {
   })
 
   it('unlinks a clone of a published clone, which then publishes an entry of its own (#474)', async () => {
-    const { repository, sourcePath, sourceFiles } = await clonedBoards(freshUserDataPath())
-    await repository.publishLane(sourcePath, 'prd', sourceFiles)
+    const { repository, sourcePath, sourceFiles, clonePrdId } = await clonedBoards(freshUserDataPath())
+    await repository.publishLane(sourcePath, clonePrdId, sourceFiles)
 
-    await cloneAndSwitch(repository, sourcePath, 'Copy of copy')
+    const copyOfCopy = await cloneAndSwitch(repository, sourcePath, 'Copy of copy')
     expect(await linkedEntryIdOf(repository, sourcePath)).toBeUndefined()
-    await repository.publishLane(sourcePath, 'prd', sourceFiles)
+    await repository.publishLane(sourcePath, workflowLaneId(copyOfCopy, sourcePath, 'Copy of copy', 'prd'), sourceFiles)
 
     expect(await repository.listLaneStore()).toHaveLength(3)
   })
 
   it.skipIf(usesApi)('republishes an unlinked lane into the oldest unlinked entry, ignoring the stale active copy (#474)', async () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, sourceFiles, original } = await clonedBoards(userDataPath)
-    await repository.publishLane(sourcePath, 'prd', sourceFiles)
+    const { repository, sourcePath, sourceFiles, original, clonePrdId } = await clonedBoards(userDataPath)
+    await repository.publishLane(sourcePath, clonePrdId, sourceFiles)
     const cloneEntryId = (await linkedEntryIdOf(repository, sourcePath))!
     const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
     database.prepare("UPDATE lane_store SET created_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(cloneEntryId)
@@ -2002,7 +2122,7 @@ describe('swimlane store (#146, #206)', () => {
     database.prepare('UPDATE swim_lanes SET store_entry_id = NULL WHERE project_path = ?').run(sourcePath)
     database.close()
 
-    await repository.publishLane(sourcePath, 'prd', sourceFiles)
+    await repository.publishLane(sourcePath, clonePrdId, sourceFiles)
 
     expect(await linkedEntryIdOf(repository, sourcePath)).toBe(cloneEntryId)
     expect(await repository.laneStoreHistory(original.id)).toHaveLength(1)
@@ -2361,6 +2481,8 @@ describe('workflow store (#204)', () => {
       sourcePath,
       otherPath,
       releaseId,
+      ideaId: workflowLaneId(releaseState, sourcePath, 'Release Flow', 'idea'),
+      prdId: workflowLaneId(releaseState, sourcePath, 'Release Flow', 'prd'),
       sourcePrompts,
       otherPrompts,
       sourceFiles: memoryPromptFiles(sourcePrompts),
@@ -2379,7 +2501,7 @@ describe('workflow store (#204)', () => {
 
   it('publishes stored lanes and prompts, then republishes into the same entry', async () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, releaseId, sourcePrompts, sourceFiles } = await sharedBoards(userDataPath)
+    const { repository, sourcePath, releaseId, ideaId, prdId, sourcePrompts, sourceFiles } = await sharedBoards(userDataPath)
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-01T00:00:00.000Z'))
 
@@ -2398,11 +2520,11 @@ describe('workflow store (#204)', () => {
       updated_at: clockTime('2026-12-02T00:00:00.000Z')
     })
     const lanes = JSON.parse(String(rows[0].lanes_json))
-    expect(lanes.map((lane: { id: string }) => lane.id)).toEqual(['idea', 'prd'])
+    expect(lanes.map((lane: { id: string }) => lane.id)).toEqual([ideaId, prdId])
     expect(lanes[1]).toMatchObject({ auto_run_model: 'opus', agent_file_path: '', orchestrator_file_path: '' })
     expect(lanes[1]).not.toHaveProperty('project_path')
     expect(lanes[1]).not.toHaveProperty('auto_run_host')
-    expect(JSON.parse(String(rows[0].prompts_json)).prd).toEqual({ agent: '# PRD agent v2', orchestrator: '' })
+    expect(JSON.parse(String(rows[0].prompts_json))[prdId]).toEqual({ agent: '# PRD agent v2', orchestrator: '' })
     expect(summaryOf(published, sourcePath, 'Release Flow')?.storeEntryId).toBe(rows[0].id)
     expect(summaryOf(republished, sourcePath, 'Release Flow')).toMatchObject({
       storeEntryId: rows[0].id,
@@ -2500,9 +2622,9 @@ describe('workflow store (#204)', () => {
 
   it('publishes lane edits straight away, with no Save step', async () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, releaseId, sourceFiles } = await sharedBoards(userDataPath)
+    const { repository, sourcePath, releaseId, prdId, sourceFiles } = await sharedBoards(userDataPath)
 
-    await repository.updateSwimLane(sourcePath, 'prd', { autoRunModel: 'sonnet' })
+    await repository.updateSwimLane(sourcePath, prdId, { autoRunModel: 'sonnet' })
     await repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
 
     const [entry] = await storeRows(userDataPath)
@@ -2521,7 +2643,7 @@ describe('workflow store (#204)', () => {
 
   it('adds a published workflow to another board with its lanes and prompts, keeping the active workflow', async () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherPrompts, otherFiles } = await sharedBoards(userDataPath)
+    const { repository, sourcePath, otherPath, releaseId, ideaId, prdId, sourceFiles, otherPrompts, otherFiles } = await sharedBoards(userDataPath)
     await repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
     const [entry] = await repository.listWorkflowStore()
 
@@ -2532,8 +2654,8 @@ describe('workflow store (#204)', () => {
     expect(otherBoard?.lanes.map((lane) => lane.id)).toEqual(['idea'])
     expect(summaryOf(added, otherPath, 'Release Flow')).toMatchObject({
       lanes: [
-        { id: 'idea', name: 'Idea' },
-        { id: 'prd', name: 'PRD' }
+        { id: ideaId, name: 'Idea' },
+        { id: prdId, name: 'PRD' }
       ],
       storeEntryId: entry.id,
       updatePending: false
@@ -2562,7 +2684,7 @@ describe('workflow store (#204)', () => {
 
   it('deletes an entry and unlinks every board, keeping their lanes', async () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherFiles } = await sharedBoards(userDataPath)
+    const { repository, sourcePath, otherPath, releaseId, ideaId, prdId, sourceFiles, otherFiles } = await sharedBoards(userDataPath)
     await repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
     const [entry] = await repository.listWorkflowStore()
     await repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
@@ -2573,13 +2695,13 @@ describe('workflow store (#204)', () => {
     for (const projectPath of [sourcePath, otherPath]) {
       const release = summaryOf(afterDelete, projectPath, 'Release Flow')
       expect(release?.storeEntryId).toBeUndefined()
-      expect(release?.lanes.map((lane) => lane.id)).toEqual(['idea', 'prd'])
+      expect(release?.lanes.map((lane) => lane.id)).toEqual([ideaId, prdId])
     }
   })
 
   it('pulls a republish into a linked board, and only after a republish', async () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, otherPath, releaseId, sourcePrompts, sourceFiles, otherPrompts, otherFiles } =
+    const { repository, sourcePath, otherPath, releaseId, prdId, sourcePrompts, sourceFiles, otherPrompts, otherFiles } =
       await sharedBoards(userDataPath)
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-01T00:00:00.000Z'))
@@ -2588,7 +2710,7 @@ describe('workflow store (#204)', () => {
     await repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
 
     sourcePrompts.set('PRD', { agent: '# PRD agent v2', orchestrator: '# PRD orchestrator' })
-    await repository.updateSwimLane(sourcePath, 'prd', { autoRunModel: 'sonnet' })
+    await repository.updateSwimLane(sourcePath, prdId, { autoRunModel: 'sonnet' })
     expect(await repository.boardsWithWorkflowUpdates()).toEqual([])
     await pullWorkflowUpdates(repository, otherPath, otherFiles)
     expect(otherPrompts.get('PRD')?.agent).toBe('# PRD agent')
@@ -2602,7 +2724,7 @@ describe('workflow store (#204)', () => {
     expect(await repository.boardsWithWorkflowUpdates()).toEqual([])
     const otherReleaseId = summaryOf(await repository.getState(), otherPath, 'Release Flow')?.id ?? ''
     const switched = await repository.activateWorkflow(otherPath, otherReleaseId)
-    expect(switched.boards?.[otherPath].lanes.find((lane) => lane.id === 'prd')?.autoRunModel).toBe('sonnet')
+    expect(switched.boards?.[otherPath].lanes.find((lane) => lane.id === prdId)?.autoRunModel).toBe('sonnet')
   })
 
   it('replaces unpublished prompt edits on pull, and so does Get update (#472)', async () => {
@@ -2634,7 +2756,7 @@ describe('workflow store (#204)', () => {
 
   it('skips a locked workflow on the automatic pull, still updates an unlocked one, and catches up once unlocked', async () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherFiles } = await sharedBoards(userDataPath)
+    const { repository, sourcePath, otherPath, releaseId, prdId, sourceFiles, otherFiles } = await sharedBoards(userDataPath)
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T00:00:00.000Z') })
     await repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
     await repository.renameWorkflow(sourcePath, 'default', 'Main Flow')
@@ -2647,7 +2769,7 @@ describe('workflow store (#204)', () => {
     await repository.setWorkflowLocked(otherPath, lockedId, true)
 
     vi.setSystemTime(new Date('2026-12-02T00:00:00.000Z'))
-    await repository.updateWorkflowLane(sourcePath, releaseId, 'prd', { agentPrompt: 'v2' })
+    await repository.updateWorkflowLane(sourcePath, releaseId, prdId, { agentPrompt: 'v2' })
     await repository.updateWorkflowLane(sourcePath, 'default', 'prd', { agentPrompt: 'v2' })
     await repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
     await repository.publishWorkflow(sourcePath, 'default', sourceFiles)
@@ -2715,7 +2837,7 @@ describe('workflow store (#204)', () => {
 
   it('replaces unpublished lane edits of the active workflow on pull (#472)', async () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherFiles } = await sharedBoards(userDataPath)
+    const { repository, sourcePath, otherPath, releaseId, ideaId, sourceFiles, otherFiles } = await sharedBoards(userDataPath)
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-01T00:00:00.000Z'))
     await repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
@@ -2725,35 +2847,35 @@ describe('workflow store (#204)', () => {
     vi.setSystemTime(new Date('2026-12-02T00:00:00.000Z'))
     await repository.publishWorkflow(otherPath, otherReleaseId, otherFiles)
 
-    await repository.updateSwimLane(sourcePath, 'idea', { autoRunModel: 'haiku' })
+    await repository.updateSwimLane(sourcePath, ideaId, { autoRunModel: 'haiku' })
     await pullWorkflowUpdates(repository, sourcePath, sourceFiles)
 
     const updated = await repository.getState()
     expect(summaryOf(updated, sourcePath, 'Release Flow')).toMatchObject({ updatePending: false })
-    expect(updated.boards?.[sourcePath].lanes.find((lane) => lane.id === 'idea')?.autoRunModel).not.toBe('haiku')
+    expect(updated.boards?.[sourcePath].lanes.find((lane) => lane.id === ideaId)?.autoRunModel).not.toBe('haiku')
 
-    await repository.updateSwimLane(sourcePath, 'idea', { autoRunModel: 'sonnet' })
+    await repository.updateSwimLane(sourcePath, ideaId, { autoRunModel: 'sonnet' })
     await repository.pullWorkflowUpdate(sourcePath, releaseId, sourceFiles)
-    expect((await repository.lane(sourcePath, 'idea'))?.autoRunModel).toBe('sonnet')
+    expect((await repository.lane(sourcePath, ideaId))?.autoRunModel).toBe('sonnet')
   })
 
   it.skipIf(usesApi)('keeps a board-only path that an outside writer set on the active workflow (#472)', async () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherFiles } = await sharedBoards(userDataPath)
+    const { repository, sourcePath, otherPath, releaseId, prdId, sourceFiles, otherFiles } = await sharedBoards(userDataPath)
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T00:00:00.000Z') })
     await repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
     const [entry] = await repository.listWorkflowStore()
     await repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
     const otherReleaseId = summaryOf(await repository.getState(), otherPath, 'Release Flow')?.id ?? ''
     const outsideWriter = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
-    outsideWriter.prepare("UPDATE swim_lanes SET agent_script_path = 'mine.sh' WHERE project_path = ? AND id = 'prd'").run(sourcePath)
+    outsideWriter.prepare("UPDATE swim_lanes SET agent_script_path = 'mine.sh' WHERE project_path = ? AND id = ?").run(sourcePath, prdId)
     outsideWriter.close()
     vi.setSystemTime(new Date('2026-12-02T00:00:00.000Z'))
     await repository.publishWorkflow(otherPath, otherReleaseId, otherFiles)
 
     await pullWorkflowUpdates(repository, sourcePath, sourceFiles)
 
-    expect((await repository.lane(sourcePath, 'prd'))?.agentScriptPath).toBe('mine.sh')
+    expect((await repository.lane(sourcePath, prdId))?.agentScriptPath).toBe('mine.sh')
   })
 
   describe('publish history (#205)', () => {
@@ -2776,7 +2898,7 @@ describe('workflow store (#204)', () => {
 
     it('keeps every publish as a version, newest first, marking the current one', async () => {
       const userDataPath = freshUserDataPath()
-      const { repository, sourcePath, entry } = await publishTwice(userDataPath)
+      const { repository, sourcePath, prdId, entry } = await publishTwice(userDataPath)
 
       expect(await repository.listWorkflowStoreHistory(entry.id)).toEqual([
         expect.objectContaining({
@@ -2787,7 +2909,7 @@ describe('workflow store (#204)', () => {
         }),
         expect.objectContaining({ versionNumber: 1, publishedAt: clockTime('2026-12-01T00:00:00.000Z'), isCurrent: false })
       ])
-      const prompts = (await versionRows(userDataPath)).map((row) => JSON.parse(String(row.prompts_json)).prd.agent)
+      const prompts = (await versionRows(userDataPath)).map((row) => JSON.parse(String(row.prompts_json))[prdId].agent)
       expect(prompts).toEqual(['# PRD agent', '# PRD agent v2'])
     })
 
@@ -2814,7 +2936,7 @@ describe('workflow store (#204)', () => {
 
     it('refuses to restore the current version, a foreign version, or over unpublished edits', async () => {
       const userDataPath = freshUserDataPath()
-      const { repository, sourcePath, releaseId, sourcePrompts, sourceFiles, first, second } = await publishTwice(userDataPath)
+      const { repository, sourcePath, releaseId, prdId, sourcePrompts, sourceFiles, first, second } = await publishTwice(userDataPath)
       const restore = (versionId: string) =>
         repository.restoreWorkflowStoreVersion(sourcePath, releaseId, versionId, sourceFiles)
 
@@ -2825,7 +2947,7 @@ describe('workflow store (#204)', () => {
       await expect(restore(first.id)).rejects.toThrow('Publish this workflow')
       sourcePrompts.set('PRD', { agent: '# PRD agent v2', orchestrator: '' })
 
-      await repository.updateSwimLane(sourcePath, 'prd', { autoRunModel: 'sonnet' })
+      await repository.updateSwimLane(sourcePath, prdId, { autoRunModel: 'sonnet' })
       await expect(restore(first.id)).rejects.toThrow('Publish this workflow')
       expect(await versionRows(userDataPath)).toHaveLength(2)
     })
@@ -2846,12 +2968,12 @@ describe('workflow store (#204)', () => {
 
     it('copies a version onto a board as a new unlinked workflow', async () => {
       const userDataPath = freshUserDataPath()
-      const { repository, sourcePrompts, otherPath, otherPrompts, otherFiles, entry, first } = await publishTwice(userDataPath)
+      const { repository, ideaId, prdId, sourcePrompts, otherPath, otherPrompts, otherFiles, entry, first } = await publishTwice(userDataPath)
 
       const copied = await repository.addWorkflowFromStore(otherPath, entry.id, otherFiles, first.id)
 
       const copy = summaryOf(copied, otherPath, 'Release Flow (v1)')
-      expect(copy?.lanes.map((lane) => lane.id)).toEqual(['idea', 'prd'])
+      expect(copy?.lanes.map((lane) => lane.id)).toEqual([ideaId, prdId])
       expect(copy?.storeEntryId).toBeUndefined()
       expect(otherPrompts.get('PRD')?.agent).toBe('# PRD agent')
       expect(sourcePrompts.get('PRD')?.agent).toBe('# PRD agent v2')
@@ -2943,10 +3065,11 @@ describe('Next Lane rules (#218)', () => {
   it('keeps each workflow its own lane rules through a clone and switch', async () => {
     const userDataPath = freshUserDataPath()
     const { repository, projectPath } = await seededRepository(userDataPath)
-    const ideaRules = async () => (await reopenedBoard(userDataPath, projectPath)).lanes.find((lane) => lane.id === 'idea')?.nextLaneRules
+    const ideaRules = async () => laneWithBaseId((await reopenedBoard(userDataPath, projectPath)).lanes, 'idea')?.nextLaneRules
     await repository.updateSwimLane(projectPath, 'idea', { nextLaneRules: rows })
-    const cloneId = (await cloneAndSwitch(repository, projectPath, 'Copy')).boards?.[projectPath]?.activeWorkflowId ?? ''
-    await repository.updateSwimLane(projectPath, 'idea', { nextLaneRules: null })
+    const cloned = await cloneAndSwitch(repository, projectPath, 'Copy')
+    const cloneId = cloned.boards?.[projectPath]?.activeWorkflowId ?? ''
+    await repository.updateSwimLane(projectPath, workflowLaneId(cloned, projectPath, 'Copy', 'idea'), { nextLaneRules: null })
 
     await repository.activateWorkflow(projectPath, 'default')
     expect(await ideaRules()).toEqual(rows)

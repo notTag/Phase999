@@ -2,11 +2,11 @@ import type { SwimLane } from './tickets.js'
 import { type BoardVariable, type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } from './board.js'
 import { isFullAuto, laneHasAgentWork, promptRules, rulesToPrompt, withGlobalRules } from './moveRules.js'
 import { type Agent, type LaneMarkdownContext, type TicketTracker, agentShellCommand, filledMarkdownContext, filledStandingAnswersSection, fillTokens, fillVariables, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, NOTES_FOLDER_TOKENS, notesFolderMeaning, notesFolderReference, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, trackerCliCommand, trackerCliNotice, trackerDatabaseReference, withAdditionalContext, withDatabasePathReplaced } from './agents.js'
-import { DEFAULT_HOLD_LANE_ID } from './ticketWaits.js'
+import { DEFAULT_HOLD_LANE_ID, defaultHoldLaneId } from './ticketWaits.js'
 import { plural } from './github.js'
 import { laneRunner } from './laneRunner.js'
 import { type AskingSession, questionSection } from './questionPrompt.js'
-import { RELEASE_LANE_ID } from './release.js'
+import { isReleaseLane } from './release.js'
 import { laneStartRefusal } from './startRequests.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
 import { type AutoRunLaunchEntry, type HeadlessOrchestratorLaunch, type TerminalTab, HEADLESS_AUTO_RUN_ID, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
@@ -266,7 +266,7 @@ const laneTicketsWhere = (projectPath: string, laneId: string, belongsToLane: st
 
 const watchedTicketsWhere = (projectPath: string, laneId: string): string => {
   const startedOrMerged = `(${startedInLane(laneId)} OR pull_request_state = 'merged')`
-  const belongsToLane = laneId === RELEASE_LANE_ID ? startedOrMerged : startedInLane(laneId)
+  const belongsToLane = isReleaseLane(laneId) ? startedOrMerged : startedInLane(laneId)
   return laneTicketsWhere(projectPath, laneId, belongsToLane)
 }
 
@@ -283,7 +283,7 @@ const RELEASE_LANE_CLI_NOTE =
 const watchedTicketsCliQuery = (cliPath: string, projectPath: string, laneId: string, fields: string): string => {
   const watchedOptions = { 'watch-lane': laneId, numbers: FOLLOWED_TICKETS_PLACEHOLDER, fields }
   const watchedLines = [trackerCliCommand(cliPath, 'ticket list', projectPath, watchedOptions), NO_FOLLOWED_TICKETS_NOTE]
-  if (laneId !== RELEASE_LANE_ID) return watchedLines.join('\n')
+  if (!isReleaseLane(laneId)) return watchedLines.join('\n')
   const laneOptions = { lane: laneId, fields: `${fields},pullRequestState` }
   return [...watchedLines, RELEASE_LANE_CLI_NOTE, trackerCliCommand(cliPath, 'ticket list', projectPath, laneOptions)].join('\n')
 }
@@ -463,27 +463,27 @@ export const ticketStateSection = (
 ): string => {
   if (orchestratorIsRemote(placement)) return `Ticket state: ${reachableFromOrchestrator(placement)}`
   const ticketState = ticketStateQuery(watchedTicketsWhere(projectPath, laneId), quotedDatabasePath, extraColumns)
-  return laneId === RELEASE_LANE_ID ? [ticketState, MERGED_WITHOUT_RUN_NOTE].join('\n') : ticketState
+  return isReleaseLane(laneId) ? [ticketState, MERGED_WITHOUT_RUN_NOTE].join('\n') : ticketState
 }
 
-const heldTicketsRule = (waitsFor: string, holdLane: string): string =>
-  `Held tickets: a ticket whose ${waitsFor} is set doesn't start in its ${holdLane} lane (no value means ${DEFAULT_HOLD_LANE_ID}) or any later lane. It has no agent there on purpose. The app starts it once the tickets it waits for are finished, so don't report it as missing an agent, start it, or ask the user to move it.`
+const heldTicketsRule = (waitsFor: string, holdLane: string, lanes: SwimLane[]): string =>
+  `Held tickets: a ticket whose ${waitsFor} is set doesn't start in its ${holdLane} lane (no value means ${defaultHoldLaneId(lanes) ?? DEFAULT_HOLD_LANE_ID}) or any later lane. It has no agent there on purpose. The app starts it once the tickets it waits for are finished, so don't report it as missing an agent, start it, or ask the user to move it.`
 
 const CLI_FIELD_NAMES_NOTE =
   'Other steps may use the database names for these fields: laneId is lane_id, branchName is branch_name, pullRequestUrl is pull_request_url and agentRun.tabTitle is tab_title.'
 
-const cliTicketState = (cliPath: string, projectPath: string, laneId: string): string => {
+const cliTicketState = (cliPath: string, projectPath: string, laneId: string, lanes: SwimLane[]): string => {
   const fields = 'number,id,title,laneId,branchName,pullRequestUrl,agentRun.tabTitle,version,waitsFor,holdLaneId,startRequest,startRefusal,description'
   const stateLines = ['Ticket state (read-only):', watchedTicketsCliQuery(cliPath, projectPath, laneId, fields), CLI_FIELD_NAMES_NOTE]
-  const releaseLines = laneId === RELEASE_LANE_ID ? [MERGED_WITHOUT_RUN_NOTE] : []
-  return [...stateLines, ...releaseLines, heldTicketsRule('waitsFor', 'holdLaneId')].join('\n')
+  const releaseLines = isReleaseLane(laneId) ? [MERGED_WITHOUT_RUN_NOTE] : []
+  return [...stateLines, ...releaseLines, heldTicketsRule('waitsFor', 'holdLaneId', lanes)].join('\n')
 }
 
-const ticketStateWithWaits = (laneId: string, { projectPath, placement, databasePath, cliPath }: OrchestratorPromptContext): string => {
-  if (cliPath && !orchestratorIsRemote(placement)) return cliTicketState(cliPath, projectPath, laneId)
+const ticketStateWithWaits = (laneId: string, { projectPath, placement, databasePath, cliPath, lanes }: OrchestratorPromptContext): string => {
+  if (cliPath && !orchestratorIsRemote(placement)) return cliTicketState(cliPath, projectPath, laneId, lanes)
   const extraColumns = ['version', 'waits_for_json', 'hold_lane_id', 'start_request_json', 'start_refusal_json']
   const ticketState = ticketStateSection(laneId, projectPath, quotedTrackerDatabasePath(databasePath), placement, extraColumns)
-  return orchestratorIsRemote(placement) ? ticketState : [ticketState, heldTicketsRule('waits_for_json', 'hold_lane_id')].join('\n')
+  return orchestratorIsRemote(placement) ? ticketState : [ticketState, heldTicketsRule('waits_for_json', 'hold_lane_id', lanes)].join('\n')
 }
 
 const orchestratorDatabaseReference = (context: OrchestratorPromptContext): string =>
@@ -721,14 +721,14 @@ const sqlStartRequestStore = (context: OrchestratorPromptContext, laneId: string
     listNotes: [],
     requestCommand: `sqlite3 ${quotedDatabasePath} ${shellQuote(requestSql)}`,
     requestNotes: ['If it prints nothing, the ticket has left this lane and nothing was requested.'],
-    heldRule: heldTicketsRule('waits_for_json', 'hold_lane_id'),
+    heldRule: heldTicketsRule('waits_for_json', 'hold_lane_id', context.lanes),
     fullAutoReason: '- Its full_auto and lane_full_auto are both 1 in the list.',
     restoredRule: restoredTicketsRule('whose parked_after_restore is 1 in the list'),
     takenOutRule: takenOutTicketsRule('start_refusal_json')
   }
 }
 
-const cliStartRequestStore = (cliPath: string, projectPath: string, laneId: string): StartRequestStore => {
+const cliStartRequestStore = (cliPath: string, projectPath: string, laneId: string, lanes: SwimLane[]): StartRequestStore => {
   const fields = 'number,id,title,fullAuto,agentRun.laneId,agentRun.startedAt,waitsFor,holdLaneId,startRequest,startRefusal,restoredAt,laneVisits'
   const laneFullAutoCommand = trackerCliCommand(cliPath, 'lanes list', projectPath, { lane: laneId, fields: 'id,fullAuto' })
   return {
@@ -738,7 +738,7 @@ const cliStartRequestStore = (cliPath: string, projectPath: string, laneId: stri
     ],
     requestCommand: trackerCliCommand(cliPath, 'ticket update <N>', projectPath, { 'request-start': laneId }),
     requestNotes: [],
-    heldRule: heldTicketsRule('waitsFor', 'holdLaneId'),
+    heldRule: heldTicketsRule('waitsFor', 'holdLaneId', lanes),
     fullAutoReason: `- Its fullAuto is true, and so is the lane's. Check the lane first: ${laneFullAutoCommand}`,
     restoredRule: restoredTicketsRule(
       "with a restoredAt, whose open laneVisits entry (the one with no leftAt) has an enteredAt no later than that, and whose agentRun.startedAt, if any, isn't later either,"
@@ -770,9 +770,9 @@ const canRequestStarts = (lane: SwimLane, context: OrchestratorPromptContext): b
 
 const startRequestSection = (context: OrchestratorPromptContext, lane: SwimLane): string => {
   if (!canRequestStarts(lane, context)) return ''
-  if (lane.id === RELEASE_LANE_ID) return RELEASE_LANE_START_RULE
+  if (isReleaseLane(lane.id)) return RELEASE_LANE_START_RULE
   const store = context.cliPath
-    ? cliStartRequestStore(context.cliPath, context.projectPath, lane.id)
+    ? cliStartRequestStore(context.cliPath, context.projectPath, lane.id, context.lanes)
     : sqlStartRequestStore(context, lane.id)
   return [
     START_REQUEST_HEADING,

@@ -193,6 +193,7 @@ import {
   laneFolderName,
   workflowBlockedTitle
 } from '../src/shared/projectTypes.js'
+import { withLaneIdsReplaced, type LaneIdMap } from '../src/shared/laneIds.js'
 
 const realPathOrSelf = (directory: string) => {
   try {
@@ -567,13 +568,13 @@ const lanePromptCopier = async (repository: StateStorage, projectPath: string) =
 
   const readCopyable = (lane: SwimLane, kind: LaneMarkdownKind) => readLanePrompt(scanDirectories, projectPath, lane, kind, 'clone')
 
-  const copyPrompt = (kind: LaneMarkdownKind, prompt: string, folderPath: string) => {
+  const copyPrompt = (kind: LaneMarkdownKind, prompt: string, folderPath: string, clonedIds: LaneIdMap) => {
     const copyPath = path.join(folderPath, PROMPT_FILE_NAMES[kind])
-    if (prompt) writeFileSync(copyPath, prompt, 'utf8')
+    if (prompt) writeFileSync(copyPath, withLaneIdsReplaced(prompt, clonedIds), 'utf8')
     return copyPath
   }
 
-  const copyLane = (lane: SwimLane, workflowName: string): CopiedPromptPaths | undefined => {
+  const copyLane = (lane: SwimLane, workflowName: string, clonedIds: LaneIdMap): CopiedPromptPaths | undefined => {
     const agentPrompt = readCopyable(lane, 'agent')
     const orchestratorPrompt = readCopyable(lane, 'orchestrator')
     if (!agentPrompt && !orchestratorPrompt) return undefined
@@ -581,13 +582,13 @@ const lanePromptCopier = async (repository: StateStorage, projectPath: string) =
     const createdFolder = mkdirSync(folderPath, { recursive: true })
     if (createdFolder) createdFolders.push(createdFolder)
     return {
-      agentFilePath: copyPrompt('agent', agentPrompt, folderPath),
-      orchestratorFilePath: copyPrompt('orchestrator', orchestratorPrompt, folderPath)
+      agentFilePath: copyPrompt('agent', agentPrompt, folderPath, clonedIds),
+      orchestratorFilePath: copyPrompt('orchestrator', orchestratorPrompt, folderPath, clonedIds)
     }
   }
 
-  const copyPrompts: CopyLanePrompts = (lanes, workflowName) => {
-    const copies = lanes.map((lane): [string, CopiedPromptPaths | undefined] => [lane.id, copyLane(lane, workflowName)])
+  const copyPrompts: CopyLanePrompts = (lanes, workflowName, clonedIds) => {
+    const copies = lanes.map((lane): [string, CopiedPromptPaths | undefined] => [lane.id, copyLane(lane, workflowName, clonedIds)])
     const copiedLanes = copies.filter((copy): copy is [string, CopiedPromptPaths] => copy[1] !== undefined)
     return Object.fromEntries(copiedLanes)
   }

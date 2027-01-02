@@ -42,6 +42,20 @@ describe('#392 held tickets', () => {
     expect(isHeld(waiting, boardOf([], [lane('design')]))).toBe(true)
   })
 
+  it("use the clone's own default hold lane (#471)", () => {
+    const cloneLanes = LANES.map(({ id, ...settings }) => ({ id: `${id}--3f9a1c2e`, ...settings }))
+    const otherWorkflow = { id: 'source', name: 'Source', lanes: LANES.map(({ id, name }) => ({ id, name })) }
+    const clone = { id: 'clone', name: 'Clone', lanes: [] }
+    const waiting = ticket(2, 'review--3f9a1c2e', { waitsFor: [1] })
+    const awaited = ticket(1, 'done--3f9a1c2e')
+    const board = { ...boardOf([awaited, waiting], cloneLanes), workflows: [otherWorkflow, clone], activeWorkflowId: 'clone' }
+    expect(isHeld(waiting, board)).toBe(true)
+    expect(isHeld({ ...waiting, laneId: 'design--3f9a1c2e' }, board)).toBe(false)
+    expect(settledNumbers(board)).toEqual([{ number: 2, finished: [1], remaining: [] }])
+    const change = { ticketNumber: 2, previous: {}, next: { waitsFor: [1] }, tickets: [awaited, waiting], projectPath: '/code/app' }
+    expect(waitRefusal({ ...change, lanes: cloneLanes })).toBeUndefined()
+  })
+
   it('are labelled with what they wait for', () => {
     const waiting = ticket(3, 'review', { waitsFor: [1, 2] })
     expect(waitLabel(waiting, true)).toBe('held · waits for #1, #2')

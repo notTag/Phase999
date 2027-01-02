@@ -8,6 +8,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
 import { createSeedState, UNASSIGNED_LANE_ID, type MachineSettings, type Phase999State, type SwimLane, type Ticket } from '../src/shared/projectTypes.js'
+import { baseLaneId, laneWithBaseId } from '../src/shared/laneIds.js'
 import type { AutoRunLaunchResult } from '../src/shared/bridgeApi.js'
 import type { StartQueueEvent } from '../src/shared/startQueue.js'
 import { localProcessHost } from './agentSessionKill.js'
@@ -130,15 +131,16 @@ describe('workflow-store:* handlers (#204)', () => {
     writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent', 'utf8')
     writeFileSync(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'), '# Review orchestrator', 'utf8')
     const entry = await publishedWorkflow(call, sourcePath)
-    return { entry, workflowId: entry.workflowId }
+    return { entry, workflowId: entry.workflowId, reviewId: entry.reviewId }
   }
 
   const publishedWorkflow = async (call: Awaited<ReturnType<typeof setUp>>['call'], sourcePath: string) => {
     const cloned = await call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' }) as State
     const workflowId = reviewFlowOf(cloned, sourcePath)?.id ?? ''
+    const reviewId = reviewFlowOf(cloned, sourcePath)?.lanes[0].id ?? ''
     await call('workflow-store:publish', { projectPath: sourcePath, workflowId })
     const [entry] = await call('workflow-store:list') as { id: string; laneCount: number }[]
-    return { ...entry, workflowId }
+    return { ...entry, workflowId, reviewId }
   }
 
   const reviewFlowOf = (state: State, projectPath: string) =>
@@ -148,7 +150,7 @@ describe('workflow-store:* handlers (#204)', () => {
     (await repository
       .inactiveWorkflowLanes(projectPath))
       .find((workflow) => workflow.name === 'Review Flow')
-      ?.lanes.find((lane) => lane.id === 'review')
+      ?.lanes.find((lane) => baseLaneId(lane.id) === 'review')
 
   const writeTargetPrompt = (targetPath: string, content: string) => {
     mkdirSync(path.dirname(laneFile(targetPath, 'AgentPrompt.md')), { recursive: true })
@@ -223,7 +225,7 @@ describe('workflow-store:* handlers (#204)', () => {
 
   it('leaves the clashing lane of the active workflow on its own file (#351)', async () => {
     const { call, repository, sourcePath, targetPath } = await setUp()
-    const { entry } = await publishedReviewFlow(call, sourcePath)
+    const { entry, reviewId } = await publishedReviewFlow(call, sourcePath)
     const lane = { id: 'own-review', name: 'In Review', agentPrompt: '', agentFilePath: '' }
     await call('lane:create', { projectPath: targetPath, lane })
     writeTargetPrompt(targetPath, 'hand-written')
@@ -235,7 +237,7 @@ describe('workflow-store:* handlers (#204)', () => {
     expect(existsSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'))).toBe(false)
 
     await call('workflow:activate', { projectPath: targetPath, workflowId: reviewFlowOf(added, targetPath)?.id })
-    expect((await repository.lane(targetPath, 'review'))?.agentFilePath).toBe(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
+    expect((await repository.lane(targetPath, reviewId))?.agentFilePath).toBe(reviewFlowCopy(targetPath, 'AgentPrompt.md'))
   })
 
   it('writes only the prompt with text into a separate folder (#401)', async () => {
@@ -294,14 +296,14 @@ describe('workflow-store:* handlers (#204)', () => {
 
   it.each(['active', 'inactive'])('republishes into the separate folder of an %s workflow, also after a rename (#351)', async (kind) => {
     const { call, repository, sourcePath, targetPath } = await setUp()
-    const { entry, workflowId } = await publishedReviewFlow(call, sourcePath)
+    const { entry, workflowId, reviewId } = await publishedReviewFlow(call, sourcePath)
     writeTargetPrompt(targetPath, 'hand-written')
     const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
     const targetWorkflowId = reviewFlowOf(added, targetPath)?.id
     if (kind === 'active') await call('workflow:activate', { projectPath: targetPath, workflowId: targetWorkflowId })
 
     await call('workflow:activate', { projectPath: sourcePath, workflowId })
-    await call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'Checked' } })
+    await call('lane:update', { projectPath: sourcePath, laneId: reviewId, patch: { name: 'Checked' } })
     const sameNameLane = { id: 'second', name: 'In Review', agentPrompt: '', agentFilePath: 'second.md' }
     writeFileSync(path.join(sourcePath, 'second.md'), '# Second agent', 'utf8')
     await call('lane:create', { projectPath: sourcePath, lane: sameNameLane })
@@ -322,22 +324,22 @@ describe('workflow-store:* handlers (#204)', () => {
 
   it('never writes a new lane over the default file a renamed lane still points to (#351)', async () => {
     const { call, repository, sourcePath, targetPath } = await setUp()
-    const { entry, workflowId } = await publishedReviewFlow(call, sourcePath)
+    const { entry, workflowId, reviewId } = await publishedReviewFlow(call, sourcePath)
     const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
     await call('workflow:activate', { projectPath: targetPath, workflowId: reviewFlowOf(added, targetPath)?.id })
-    await call('lane:ensure-markdown-files', { projectPath: targetPath, laneId: 'review' })
+    await call('lane:ensure-markdown-files', { projectPath: targetPath, laneId: reviewId })
 
     await call('workflow:activate', { projectPath: sourcePath, workflowId })
-    await call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'Checked' } })
+    await call('lane:update', { projectPath: sourcePath, laneId: reviewId, patch: { name: 'Checked' } })
     writeFileSync(path.join(sourcePath, 'second.md'), '# Review agent', 'utf8')
     const secondLane = { id: 'second', name: 'In Review', agentPrompt: '', agentFilePath: 'second.md' }
     await call('lane:create', { projectPath: sourcePath, lane: secondLane })
-    await call('lane:reorder', { projectPath: sourcePath, laneIds: ['second', 'review'] })
+    await call('lane:reorder', { projectPath: sourcePath, laneIds: ['second', reviewId] })
     writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '', 'utf8')
     await republish(call, sourcePath, workflowId)
     await call('project-state:get')
 
-    const renamedPath = (await repository.lane(targetPath, 'review'))?.agentFilePath ?? ''
+    const renamedPath = (await repository.lane(targetPath, reviewId))?.agentFilePath ?? ''
     const secondPath = (await repository.lane(targetPath, 'second'))?.agentFilePath ?? ''
     expect(renamedPath).toBe(laneFile(targetPath, 'AgentPrompt.md'))
     expect(readFileSync(renamedPath, 'utf8')).toBe('')
@@ -377,7 +379,7 @@ describe('workflow-store:* handlers (#204)', () => {
 
   it('allows adding over an identical prompt', async () => {
     const { call, sourcePath, targetPath } = await setUp()
-    const { entry } = await publishedReviewFlow(call, sourcePath)
+    const { entry, reviewId } = await publishedReviewFlow(call, sourcePath)
     mkdirSync(path.dirname(laneFile(targetPath, 'AgentPrompt.md')), { recursive: true })
     writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), '# Review agent', 'utf8')
 
@@ -386,7 +388,7 @@ describe('workflow-store:* handlers (#204)', () => {
   })
 
   describe('updating linked copies (#472)', () => {
-    type Boards = Awaited<ReturnType<typeof setUp>>
+    type Boards = Awaited<ReturnType<typeof setUp>> & { reviewId: string }
 
     const writeSourcePrompt = (sourcePath: string, content: string) =>
       writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), content, 'utf8')
@@ -396,11 +398,11 @@ describe('workflow-store:* handlers (#204)', () => {
     const linkedBoards = async (kind: 'active' | 'inactive' = 'inactive') => {
       const boards = await setUp()
       const { call, sourcePath, targetPath } = boards
-      const { entry, workflowId } = await publishedReviewFlow(call, sourcePath)
+      const { entry, workflowId, reviewId } = await publishedReviewFlow(call, sourcePath)
       const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
       const targetWorkflowId = reviewFlowOf(added, targetPath)?.id ?? ''
       if (kind === 'active') await call('workflow:activate', { projectPath: targetPath, workflowId: targetWorkflowId })
-      return { ...boards, entry, workflowId, targetWorkflowId }
+      return { ...boards, entry, workflowId, targetWorkflowId, reviewId }
     }
 
     const publishPrompt = async ({ call, sourcePath }: Boards, workflowId: string, content: string) => {
@@ -409,44 +411,44 @@ describe('workflow-store:* handlers (#204)', () => {
       return (await call('workflow-store:publish', { projectPath: sourcePath, workflowId })) as State
     }
 
-    const addFirstLane = async ({ call, sourcePath }: Boards, workflowId: string) => {
+    const addFirstLane = async ({ call, sourcePath, reviewId }: Boards, workflowId: string) => {
       await call('workflow:activate', { projectPath: sourcePath, workflowId })
       writeFileSync(path.join(sourcePath, 'first.md'), '# First agent', 'utf8')
       const firstLane = { id: 'first', name: 'First', agentPrompt: '', agentFilePath: 'first.md' }
       await call('lane:create', { projectPath: sourcePath, lane: firstLane })
-      await call('lane:reorder', { projectPath: sourcePath, laneIds: ['first', 'review'] })
+      await call('lane:reorder', { projectPath: sourcePath, laneIds: ['first', reviewId] })
     }
 
     it.each(['active', 'inactive'] as const)('publishes lanes and prompts into an %s linked copy', async (kind) => {
       const boards = await linkedBoards(kind)
-      const { call, sourcePath, targetPath, workflowId, targetWorkflowId } = boards
+      const { call, sourcePath, targetPath, workflowId, targetWorkflowId, reviewId } = boards
       await addFirstLane(boards, workflowId)
-      await call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { autoRunModel: 'sonnet' } })
+      await call('lane:update', { projectPath: sourcePath, laneId: reviewId, patch: { autoRunModel: 'sonnet' } })
 
       const published = await publishPrompt(boards, workflowId, '# Review agent v2')
 
       const targetFlow = reviewFlowOf(published, targetPath)
       expect(targetFlow?.updatePending).toBe(false)
-      expect(targetFlow?.lanes.map((lane) => lane.id)).toEqual(['first', 'review'])
+      expect(targetFlow?.lanes.map((lane) => lane.id)).toEqual(['first', reviewId])
       expect(targetPromptOf(targetPath)).toBe('# Review agent v2')
       expect(published.boards?.[targetPath].activeWorkflowId).toBe(kind === 'active' ? targetWorkflowId : 'default')
       const liveLaneIds = published.boards?.[targetPath].lanes.map((lane) => lane.id)
-      expect(liveLaneIds).toEqual(kind === 'active' ? ['first', 'review'] : ['idea'])
+      expect(liveLaneIds).toEqual(kind === 'active' ? ['first', reviewId] : ['idea'])
       const switched = (await call('workflow:activate', { projectPath: targetPath, workflowId: targetWorkflowId })) as State
-      expect(switched.boards?.[targetPath].lanes.find((lane) => lane.id === 'review')?.autoRunModel).toBe('sonnet')
+      expect(switched.boards?.[targetPath].lanes.find((lane) => lane.id === reviewId)?.autoRunModel).toBe('sonnet')
     })
 
     it('replaces unpublished lane and prompt edits but keeps board-only settings', async () => {
       const boards = await linkedBoards('active')
-      const { call, repository, targetPath, workflowId } = boards
+      const { call, repository, targetPath, workflowId, reviewId } = boards
       const boardOnly = { agentScriptPath: 'scripts/mine.sh', autoRunHost: 'box' }
-      await call('lane:update', { projectPath: targetPath, laneId: 'review', patch: { autoRunModel: 'haiku', ...boardOnly } })
+      await call('lane:update', { projectPath: targetPath, laneId: reviewId, patch: { autoRunModel: 'haiku', ...boardOnly } })
       writeTargetPrompt(targetPath, '# Target edit')
 
       await publishPrompt(boards, workflowId, '# Review agent v2')
 
       expect(targetPromptOf(targetPath)).toBe('# Review agent v2')
-      expect(await repository.lane(targetPath, 'review')).toMatchObject({ autoRunModel: 'opus', ...boardOnly })
+      expect(await repository.lane(targetPath, reviewId)).toMatchObject({ autoRunModel: 'opus', ...boardOnly })
     })
 
     it('updates a project with running agents, while its swimlane update still waits', async () => {
@@ -472,13 +474,13 @@ describe('workflow-store:* handlers (#204)', () => {
 
     it('keeps a ticket whose lane the publish removed', async () => {
       const boards = await linkedBoards('active')
-      const { call, repository, sourcePath, targetPath, workflowId } = boards
-      const ticket = { id: 't1', number: 1, laneId: 'review', title: 'T', description: '', createdAt: '2026-01-01T00:00:00.000Z' }
+      const { call, repository, sourcePath, targetPath, workflowId, reviewId } = boards
+      const ticket = { id: 't1', number: 1, laneId: reviewId, title: 'T', description: '', createdAt: '2026-01-01T00:00:00.000Z' }
       const state = await repository.getState()
       const targetBoard = state.boards![targetPath]
       await repository.saveState({ ...state, boards: { ...state.boards, [targetPath]: { ...targetBoard, tickets: [ticket] } } })
       await addFirstLane(boards, workflowId)
-      await call('lane:delete', { projectPath: sourcePath, laneId: 'review' })
+      await call('lane:delete', { projectPath: sourcePath, laneId: reviewId })
 
       await nextMillisecond()
       const published = (await call('workflow-store:publish', { projectPath: sourcePath, workflowId })) as State
@@ -510,7 +512,7 @@ describe('workflow-store:* handlers (#204)', () => {
       await call('workflow:clone', { projectPath: targetPath, name: 'My Flow' })
       const cloneOf = async () => (await repository.inactiveWorkflowLanes(targetPath)).find((workflow) => workflow.name === 'My Flow')
       const cloneBefore = await cloneOf()
-      const clonePromptPath = cloneBefore?.lanes.find((lane) => lane.id === 'review')?.agentFilePath ?? ''
+      const clonePromptPath = cloneBefore?.lanes[0]?.agentFilePath ?? ''
       await addFirstLane(boards, workflowId)
 
       await publishPrompt(boards, workflowId, '# Review agent v2')
@@ -587,15 +589,16 @@ describe('workflow-store:* handlers (#204)', () => {
       'puts a failed copy back, updates the other copies and retries on the next load',
       async () => {
         const boards = await linkedBoards()
-        const { call, sourcePath, targetPath, workflowId } = boards
+        const { call, sourcePath, targetPath, workflowId, reviewId } = boards
         const qaFileOf = (projectPath: string) => path.join(projectPath, 'SwimlaneAgentPrompt', 'QA', 'AgentPrompt.md')
         const cloned = (await call('workflow:clone', { projectPath: sourcePath, name: 'QA Flow' })) as State
         const qaFlowOf = (state: State, projectPath: string) =>
           state.boards?.[projectPath].workflows?.find((workflow) => workflow.name === 'QA Flow')
         const qaWorkflowId = qaFlowOf(cloned, sourcePath)?.id ?? ''
+        const qaLaneId = qaFlowOf(cloned, sourcePath)?.lanes[0].id
         await call('workflow:activate', { projectPath: sourcePath, workflowId: qaWorkflowId })
         writeFileSync(path.join(sourcePath, 'qa.md'), '# QA agent', 'utf8')
-        await call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'QA', agentFilePath: 'qa.md' } })
+        await call('lane:update', { projectPath: sourcePath, laneId: qaLaneId, patch: { name: 'QA', agentFilePath: 'qa.md' } })
         await call('workflow-store:publish', { projectPath: sourcePath, workflowId: qaWorkflowId })
         const entries = (await call('workflow-store:list')) as { id: string; name: string }[]
         const qaEntryId = entries.find((entry) => entry.name === 'QA Flow')?.id
@@ -606,7 +609,7 @@ describe('workflow-store:* handlers (#204)', () => {
         const failed = await publishPrompt(boards, workflowId, '# Review agent v2')
         expect(reviewFlowOf(failed, sourcePath)?.updatePending).toBe(false)
         expect(reviewFlowOf(failed, targetPath)?.updatePending).toBe(true)
-        expect(reviewFlowOf(failed, targetPath)?.lanes.map((lane) => lane.id)).toEqual(['review'])
+        expect(reviewFlowOf(failed, targetPath)?.lanes.map((lane) => lane.id)).toEqual([reviewId])
         expect(targetPromptOf(targetPath)).toBe('# Review agent')
         expect(existsSync(path.join(targetPath, 'SwimlaneAgentPrompt', 'First'))).toBe(false)
 
@@ -724,14 +727,14 @@ describe('workflow-store:* handlers (#204)', () => {
 
   it('applies a rename onto a taken prompt folder by giving the lane its own (#351)', async () => {
     const { call, repository, sourcePath, targetPath } = await setUp()
-    const { entry, workflowId } = await publishedReviewFlow(call, sourcePath)
+    const { entry, workflowId, reviewId } = await publishedReviewFlow(call, sourcePath)
     await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
     const ideaPrompt = path.join(targetPath, 'SwimlaneAgentPrompt', 'Idea', 'AgentPrompt.md')
     mkdirSync(path.dirname(ideaPrompt), { recursive: true })
     writeFileSync(ideaPrompt, '# Target idea agent', 'utf8')
 
     await call('workflow:activate', { projectPath: sourcePath, workflowId })
-    await call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'Idea' } })
+    await call('lane:update', { projectPath: sourcePath, laneId: reviewId, patch: { name: 'Idea' } })
     await republish(call, sourcePath, workflowId)
     const loaded = (await call('project-state:get')) as State
 
@@ -1627,7 +1630,7 @@ describe('workflow:clone prompt copies (#295)', () => {
     const cloned = await call('workflow:clone', { projectPath: sourcePath, name }) as State
     const workflowId = cloned.boards?.[sourcePath].workflows?.find((workflow) => workflow.name === name)?.id
     const activated = (await call('workflow:activate', { projectPath: sourcePath, workflowId })) as State
-    return activated.boards?.[sourcePath].lanes.find((lane) => lane.id === reviewLane.id)
+    return laneWithBaseId(activated.boards?.[sourcePath].lanes ?? [], reviewLane.id)
   }
 
   it('gives the clone its own copy of each prompt file, with the same text', async () => {
@@ -1647,6 +1650,25 @@ describe('workflow:clone prompt copies (#295)', () => {
     expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
     writeFileSync(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'), '# Edited in the source', 'utf8')
     expect(readFileSync(orchestratorCopy, 'utf8')).toBe('# Review orchestrator')
+  })
+
+  it("writes the clone's lane ids into the copied files and leaves the source files as they were (#471)", async () => {
+    const lanes: SwimLane[] = [{ id: 'prd', name: 'PRD', agentPrompt: '', agentFilePath: '' }, reviewLane]
+    const { call, sourcePath } = await setUp(lanes)
+    const agentPrompt = "Read docs/review.md. Move the ticket to prd.\r\nlane_id = 'review' — {{next_lane_id}}\n"
+    mkdirSync(path.dirname(laneFile(sourcePath, 'AgentPrompt.md')), { recursive: true })
+    writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), agentPrompt, 'utf8')
+    writeFileSync(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'), 'ticket list --watch-lane review', 'utf8')
+
+    const clonedLane = await cloneLane(call, sourcePath, 'Review Flow')
+
+    const suffix = clonedLane!.id.slice('review'.length)
+    expect(readFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe(
+      `Read docs/review.md. Move the ticket to prd${suffix}.\r\nlane_id = 'review${suffix}' — {{next_lane_id}}\n`
+    )
+    expect(readFileSync(reviewFlowCopy(sourcePath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe(`ticket list --watch-lane review${suffix}`)
+    expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe(agentPrompt)
+    expect(readFileSync(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('ticket list --watch-lane review')
   })
 
   it('suffixes the copy folder when the name is taken and copies only the files that exist', async () => {
@@ -1674,9 +1696,9 @@ describe('workflow:clone prompt copies (#295)', () => {
 
   it('keeps the source prompt folder when the cloned lane is deleted', async () => {
     const { call, sourcePath } = await setUpReviewPrompts()
-    await cloneLane(call, sourcePath, 'Review Flow')
+    const clonedLane = await cloneLane(call, sourcePath, 'Review Flow')
 
-    const status = await call('lane:prompt-folder-status', { projectPath: sourcePath, laneId: reviewLane.id })
+    const status = await call('lane:prompt-folder-status', { projectPath: sourcePath, laneId: clonedLane?.id })
 
     expect(status).toMatchObject({ folder: 'SwimlaneAgentPrompt/In-Review/', sharedWith: { kind: 'workflow' } })
   })
@@ -1686,7 +1708,7 @@ describe('workflow:clone prompt copies (#295)', () => {
     const workflowNames = async () => (await repository.getState()).boards?.[sourcePath].workflows?.map((workflow) => workflow.name)
     const namesBefore = await workflowNames()
     vi.spyOn(repository, 'cloneWorkflow').mockImplementationOnce(async (projectPath, name, copyPrompts) => {
-      copyPrompts?.((await repository.getState()).boards?.[projectPath].lanes ?? [], name)
+      copyPrompts?.((await repository.getState()).boards?.[projectPath].lanes ?? [], name, new Map())
       throw new Error('insert failed')
     })
 
@@ -1721,7 +1743,7 @@ describe('workflow:clone prompt copies (#295)', () => {
 describe('lane text across a workflow switch (#308)', () => {
   type State = Phase999State
   const promptOf = (state: State, projectPath: string) =>
-    state.boards?.[projectPath].lanes.find((lane) => lane.id === 'review')?.agentPrompt
+    laneWithBaseId(state.boards?.[projectPath].lanes ?? [], 'review')?.agentPrompt
   const setUpCopy = async () => {
     const context = await setUp()
     const { call, sourcePath } = context
@@ -1733,12 +1755,13 @@ describe('lane text across a workflow switch (#308)', () => {
   }
 
   it('lane:update writes to the named workflow, or to the board without one', async () => {
-    const { call, sourcePath, copyId, activate } = await setUpCopy()
+    const { call, repository, sourcePath, copyId, activate } = await setUpCopy()
     await activate(copyId)
-    const update = (agentPrompt: string, workflowId?: unknown) =>
-      call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { agentPrompt }, workflowId })
+    const copyReviewId = (await repository.workflowSummaries(sourcePath)).find(({ id }) => id === copyId)?.lanes[0].id
+    const update = (agentPrompt: string, workflowId?: unknown, laneId = 'review') =>
+      call('lane:update', { projectPath: sourcePath, laneId, patch: { agentPrompt }, workflowId })
     await update('typed in A', 'default')
-    await update('typed in B')
+    await update('typed in B', undefined, copyReviewId)
     expect(promptOf(await activate('default'), sourcePath)).toBe('typed in A')
     expect(promptOf(await activate(copyId), sourcePath)).toBe('typed in B')
     await expect(update('x', 7)).rejects.toThrow('Invalid lane update payload.')

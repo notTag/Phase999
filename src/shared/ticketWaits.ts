@@ -1,11 +1,14 @@
 import { isFullAuto, isParkedAfterRestore } from './moveRules.js'
 import type { SwimLane, Ticket } from './tickets.js'
 import { type ProjectBoard, boardLaneById, lanesOnlyInInactiveWorkflows, UNASSIGNED_LANE_ID } from './board.js'
+import { baseLaneId, laneWithBaseId } from './laneIds.js'
 
 export const DEFAULT_HOLD_LANE_ID = 'in-development'
 
 type Wait = Pick<Ticket, 'waitsFor' | 'holdLaneId'>
 type LaneList = Pick<SwimLane, 'id'>[]
+
+export const defaultHoldLaneId = (lanes: LaneList): string | undefined => laneWithBaseId(lanes, DEFAULT_HOLD_LANE_ID)?.id
 
 export const isTicketNumberList = (value: unknown): value is number[] =>
   Array.isArray(value) && value.every((entry) => Number.isSafeInteger(entry) && entry > 0)
@@ -14,7 +17,7 @@ export const isWaiting = ({ waitsFor }: Wait): boolean => Boolean(waitsFor?.leng
 
 export const effectiveHoldLaneId = ({ holdLaneId }: Wait, lanes: LaneList): string | undefined => {
   const isOnBoard = (laneId: string) => laneId === UNASSIGNED_LANE_ID || lanes.some((lane) => lane.id === laneId)
-  return [holdLaneId, DEFAULT_HOLD_LANE_ID].find((laneId) => laneId !== undefined && isOnBoard(laneId))
+  return [holdLaneId, defaultHoldLaneId(lanes)].find((laneId) => laneId !== undefined && isOnBoard(laneId))
 }
 
 const heldLaneIds = (wait: Wait, lanes: LaneList): Set<string> => {
@@ -52,8 +55,10 @@ const waitingTicketsOnView = (board: ProjectBoard): Ticket[] => {
   const waitingTickets = board.tickets.filter(isWaiting)
   if (waitingTickets.length === 0) return []
   const hiddenLaneIds = lanesOnlyInInactiveWorkflows(board)
+  const isHiddenDefault = (laneId: string) => baseLaneId(laneId) === DEFAULT_HOLD_LANE_ID
+  const defaultLaneId = defaultHoldLaneId(board.lanes) ?? [...hiddenLaneIds].find(isHiddenDefault) ?? DEFAULT_HOLD_LANE_ID
   return waitingTickets.filter(
-    ({ laneId, holdLaneId = DEFAULT_HOLD_LANE_ID }) => !hiddenLaneIds.has(laneId) && !hiddenLaneIds.has(holdLaneId)
+    ({ laneId, holdLaneId = defaultLaneId }) => !hiddenLaneIds.has(laneId) && !hiddenLaneIds.has(holdLaneId)
   )
 }
 

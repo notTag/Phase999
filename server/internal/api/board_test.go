@@ -260,7 +260,7 @@ func TestWorkflowsAreCreatedEmptyClonedOrByDefault(t *testing.T) {
 	server.rejects("POST", "/v1/workflows", `{"project":"/repo-a","mode":"empty","name":" "}`, 400, "A workflow needs a name.")
 	server.rejects("POST", "/v1/workflows", `{"project":"/repo-a","mode":"other"}`, 400, "mode must be one of")
 
-	clone := `{"project":"/repo-a","mode":"clone","name":"Clone","promptPaths":{"unassigned":null,"prd":{"agentFilePath":"/a.md","orchestratorFilePath":"/o.md"},"dev":null%s}}`
+	clone := `{"project":"/repo-a","mode":"clone","name":"Clone","promptPaths":{"unassigned":null,"prd":{"agentFilePath":"/a.md","orchestratorFilePath":"/o.md"},"dev":null%s},"laneIds":{"prd":"prd--1","dev":"dev--1","pr":"pr--1"}}`
 	server.rejects("POST", "/v1/workflows", strings.Replace(clone, "%s", "", 1), 409, "Nothing was cloned.")
 	server.rejects("POST", "/v1/workflows", strings.Replace(clone, "%s", `,"pr":null,"extra":null`, 1), 409, "Nothing was cloned.")
 	server.exec("UPDATE swim_lanes SET store_entry_id = 'entry', synced_at = 'then', synced_fingerprint = 'print' WHERE project_path = '/repo-a' AND id IN ('prd', 'dev')")
@@ -279,6 +279,61 @@ func TestWorkflowsAreCreatedEmptyClonedOrByDefault(t *testing.T) {
 	}
 	server.equal("the closing lanes", server.text("SELECT string_agg(id, ',' ORDER BY position) FROM swim_lanes WHERE project_path = '/repo-b' AND closes_ticket = 1"),
 		"in-dev,in-qa,in-production")
+}
+
+func TestAClonePointsAtItsOwnLanes(t *testing.T) {
+	server := newWorkflowServer(t)
+	server.exec(`UPDATE swim_lanes SET next_lane_id = 'dev', agent_prompt = 'Move the ticket to dev.', orchestrator_prompt = 'the pr lane',
+		next_lane_rules_json = '[{"rule":"the pr lane is red","laneId":"pr"},{"rule":"x","laneId":"gone"},{"rule":"y","laneId":"unassigned"}]' WHERE id = 'prd'`)
+	server.exec("UPDATE swim_lanes SET next_lane_id = 'gone' WHERE id = 'dev'")
+	clone := func(laneIDs string) string {
+		return `{"project":"/repo-a","mode":"clone","name":"Clone","promptPaths":{"prd":null,"dev":null,"pr":null}` + laneIDs + `}`
+	}
+	before := server.text(allTables)
+	refusals := []struct {
+		laneIDs string
+		status  int
+		message string
+	}{
+		{"", 400, "Update the app to clone workflows."},
+		{`,"laneIds":[]`, 400, "laneIds must be an object"},
+		{`,"laneIds":{"prd":"a","dev":"a","pr":"b"}`, 400, "a new id of its own"},
+		{`,"laneIds":{"prd":" ","dev":"a","pr":"b"}`, 400, "a new id of its own"},
+		{`,"laneIds":{"prd":"a","dev":"b"}`, 409, "Nothing was cloned."},
+		{`,"laneIds":{"prd":"a","dev":"b","pr":"c","unassigned":"d"}`, 409, "Nothing was cloned."},
+		{`,"laneIds":{"prd":"a","dev":"b","pr":"dev"}`, 409, "already used on this board"},
+		{`,"laneIds":{"prd":"a","dev":"b","pr":"ship"}`, 409, "already used on this board"},
+		{`,"laneIds":{"prd":"a","dev":"b","pr":"unassigned"}`, 409, "already used on this board"},
+	}
+	for _, refusal := range refusals {
+		server.rejects("POST", "/v1/workflows", clone(refusal.laneIDs), refusal.status, refusal.message)
+	}
+	if server.text(allTables) != before {
+		t.Error("#471: a refused clone changed something")
+	}
+	var workflow workflowSummary
+	server.accepts("POST", "/v1/workflows", clone(`,"laneIds":{"prd":"prd--1","dev":"dev--1","pr":"pr--1"}`), &workflow)
+	lane := func(column, laneID string) string {
+		return server.text(`SELECT coalesce(lane->>$2, '') FROM workflows, json_array_elements(lanes_json::json) lane
+			WHERE workflows.id = $1 AND lane->>'id' = $3`, workflow.ID, column, laneID)
+	}
+	server.equal("#471 the clone's lanes", server.text(heldLanes+"$1", workflow.ID), "prd--1,dev--1,pr--1")
+	server.equal("#471 the board's lanes", server.text(laneIDs), "prd,dev,pr")
+	server.equal("#471 Next Lane", lane("next_lane_id", "prd--1"), "dev--1")
+	server.equal("#471 a missing Next Lane", lane("next_lane_id", "dev--1"), "")
+	server.equal("#471 the agent prompt", lane("agent_prompt", "prd--1"), "Move the ticket to dev--1.")
+	server.equal("#471 the orchestrator prompt", lane("orchestrator_prompt", "prd--1"), "the pr--1 lane")
+	server.equal("#471 the rules", lane("next_lane_rules_json", "prd--1"), `[{"rule":"the pr--1 lane is red","laneId":"pr--1"},{"rule":"y","laneId":"unassigned"}]`)
+}
+
+func TestACloneReleasesAndHoldsInItsOwnLanes(t *testing.T) {
+	server := newMemberServer(t)
+	server.exec("UPDATE tickets SET lane_id = 'in-dev--3f9a1c2e' WHERE id = 'a1'")
+	var tickets []map[string]any
+	server.accepts("POST", "/v1/releases", `{"project":"/repo-a","ticketIds":["a1"],"version":"1.2.0"}`, &tickets)
+	server.equal("#471 the released ticket", server.text("SELECT lane_id FROM tickets WHERE id = 'a1'"), "in-production--3f9a1c2e")
+	server.exec("UPDATE swim_lanes SET id = 'in-development--3f9a1c2e' WHERE project_path = '/repo-a' AND id = 'dev'")
+	server.accepts("PATCH", "/v1/tickets/a2", `{"waitsFor":[3]}`, &map[string]any{})
 }
 
 func TestActivatingAWorkflowSwapsTheBoard(t *testing.T) {

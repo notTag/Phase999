@@ -1,6 +1,7 @@
 package adapter
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -254,21 +255,28 @@ func (adapter *Adapter) CreateWorkflow(ctx context.Context, body Object) (Workfl
 		}
 		return adapter.createNamedWorkflow(ctx, projectPath, fields, noStatusLanesOnly)
 	case "clone":
-		if err := requireOnly(fields, "mode", "name", "promptPaths"); err != nil {
+		if err := requireOnly(fields, "mode", "name", "promptPaths", "laneIds"); err != nil {
 			return WorkflowSummary{}, err
 		}
 		promptPaths, err := copiedPromptPathsFrom(fields["promptPaths"])
 		if err != nil {
 			return WorkflowSummary{}, err
 		}
-		return adapter.createNamedWorkflow(ctx, projectPath, fields, func(lanes []Row) ([]Row, error) {
-			return clonedLanes(lanes, promptPaths)
+		clonedIDs, err := clonedLaneIDsFrom(fields["laneIds"])
+		if err != nil {
+			return WorkflowSummary{}, err
+		}
+		return adapter.createNamedWorkflow(ctx, projectPath, fields, func(board board, lanes []Row) ([]Row, error) {
+			if err := board.requireUsableClonedIDs(ctx, lanes, clonedIDs); err != nil {
+				return nil, err
+			}
+			return clonedLanes(lanes, promptPaths, clonedIDs)
 		})
 	}
 	return WorkflowSummary{}, Refuse(ErrInvalid, "mode must be one of empty, clone, default.")
 }
 
-func (adapter *Adapter) createNamedWorkflow(ctx context.Context, projectPath string, fields Object, lanesFrom func(liveLanes []Row) ([]Row, error)) (WorkflowSummary, error) {
+func (adapter *Adapter) createNamedWorkflow(ctx context.Context, projectPath string, fields Object, lanesFrom func(board board, liveLanes []Row) ([]Row, error)) (WorkflowSummary, error) {
 	name, err := workflowNameFrom(fields["name"])
 	if err != nil {
 		return WorkflowSummary{}, err
@@ -284,7 +292,7 @@ func (adapter *Adapter) createNamedWorkflow(ctx context.Context, projectPath str
 		if err != nil {
 			return "", err
 		}
-		lanes, err := lanesFrom(liveLanes)
+		lanes, err := lanesFrom(board, liveLanes)
 		if err != nil {
 			return "", err
 		}
@@ -293,7 +301,7 @@ func (adapter *Adapter) createNamedWorkflow(ctx context.Context, projectPath str
 	})
 }
 
-func noStatusLanesOnly(liveLanes []Row) ([]Row, error) {
+func noStatusLanesOnly(_ board, liveLanes []Row) ([]Row, error) {
 	return noStatusLanes(liveLanes), nil
 }
 
@@ -331,13 +339,75 @@ func (paths PromptPaths) columns() Row {
 	return Row{"agent_file_path": paths.AgentFilePath, "orchestrator_file_path": paths.OrchestratorFilePath}
 }
 
-func clonedLanes(liveLanes []Row, promptPaths map[string]*PromptPaths) ([]Row, error) {
+func clonedLaneIDsFrom(value json.RawMessage) (map[string]string, error) {
+	if value == nil {
+		return nil, Refuse(ErrInvalid, "Update the app to clone workflows.")
+	}
+	clonedIDs, isTextByLane := decode[map[string]string](value)
+	if !isTextByLane {
+		return nil, Refuse(ErrInvalid, "laneIds must be an object with the new id of each lane.")
+	}
+	distinctIDs := map[string]bool{}
+	for _, clonedID := range clonedIDs {
+		if isBlank(clonedID) || distinctIDs[clonedID] {
+			return nil, Refuse(ErrInvalid, "Each lane needs a new id of its own.")
+		}
+		distinctIDs[clonedID] = true
+	}
+	return clonedIDs, nil
+}
+
+var errLanesChangedWhileCloning = Refuse(ErrGuardFailed, "The board's lanes changed while their prompts were copied. Nothing was cloned.")
+
+func (board board) requireUsableClonedIDs(ctx context.Context, liveLanes []Row, clonedIDs map[string]string) error {
+	renamedLaneIDs := slices.DeleteFunc(laneIDsOf(liveLanes), keepsIDInClone)
+	if !holdsExactly(clonedIDs, renamedLaneIDs) {
+		return errLanesChangedWhileCloning
+	}
+	workflows, err := board.workflows(ctx)
+	if err != nil {
+		return err
+	}
+	usedLaneIDs := append(laneIDsOf(liveLanes), UnassignedLaneID)
+	for _, workflow := range workflows {
+		usedLaneIDs = append(usedLaneIDs, laneIDsOf(readableStoredLanes(workflow["lanes_json"]))...)
+	}
+	for _, clonedID := range clonedIDs {
+		if slices.Contains(usedLaneIDs, clonedID) {
+			return Refuse(ErrGuardFailed, "A new lane id is already used on this board. Nothing was cloned. Try again.")
+		}
+	}
+	return nil
+}
+
+func withClonedLaneIDs(lane Row, liveLanes []Row, clonedIDs map[string]string) Row {
+	clonedIDOf := func(laneID string) string { return cmp.Or(clonedIDs[laneID], laneID) }
+	cloned := withColumns(lane, Row{"id": clonedIDOf(textOf(lane["id"])), "next_lane_id": nil, "next_lane_rules_json": nil})
+	for _, column := range lanePromptColumns {
+		if prompt, isText := lane[column].(string); isText {
+			cloned[column] = withLaneIDsReplaced(prompt, clonedIDs)
+		}
+	}
+	if nextLaneID, isOnBoard := nextLaneOnBoard(lane["next_lane_id"], liveLanes); isOnBoard {
+		cloned["next_lane_id"] = clonedIDOf(textOf(nextLaneID))
+	}
+	rules, _, _ := nextLaneRulesFrom(readJSON(nextLaneRulesOnBoard(lane["next_lane_rules_json"], liveLanes)))
+	for index, rule := range rules {
+		rules[index] = nextLaneRule{Rule: withLaneIDsReplaced(rule.Rule, clonedIDs), LaneID: clonedIDOf(rule.LaneID)}
+	}
+	if len(rules) > 0 {
+		cloned["next_lane_rules_json"] = string(encodeJSON(rules))
+	}
+	return cloned
+}
+
+func clonedLanes(liveLanes []Row, promptPaths map[string]*PromptPaths, clonedIDs map[string]string) ([]Row, error) {
 	if !holdsExactly(promptPaths, laneIDsOf(liveLanes)) {
-		return nil, Refuse(ErrGuardFailed, "The board's lanes changed while their prompts were copied. Nothing was cloned.")
+		return nil, errLanesChangedWhileCloning
 	}
 	unlinked := storeLink(nil, nil, nil)
 	return mapRows(liveLanes, func(lane Row) Row {
-		clonedLane := withColumns(lane, unlinked)
+		clonedLane := withColumns(withClonedLaneIDs(lane, liveLanes, clonedIDs), unlinked)
 		copiedPaths := promptPaths[textOf(lane["id"])]
 		if copiedPaths == nil {
 			return clonedLane
