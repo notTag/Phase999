@@ -14404,3 +14404,19 @@ UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = '<ticket>
 PRAGMA integrity_check;
 ```
 The running-app check used only the app's own calls, on the copy made by `test-app`.
+
+## 2027-01-01 — Ticket #475 · In Development (session 21be7feb)
+Live database. `<repo>` is the main checkout path, `<ticket>` = `add106ae-acf6-4baf-9df1-3143b8ceb210`.
+```sql
+SELECT lane_id, move_to_lane_id, pull_request_url FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url = '<pr-url>', pull_request_state = 'open', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Throwaway profile of the running-app check, made-up data, read only. Its other queries were the app's own.
+```sql
+SELECT name, substr(id, 1, 8), position, display_number, locked, store_entry_id IS NOT NULL FROM workflows WHERE project_path LIKE '%shop' ORDER BY position;
+SELECT substr(active_workflow_id, 1, 8), substr(default_workflow_id, 1, 8) FROM projects WHERE path LIKE '%shop';
+PRAGMA integrity_check;
+```
