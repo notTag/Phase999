@@ -1,5 +1,5 @@
 import { ref, watch, type Ref, type ShallowRef } from 'vue'
-import { setLaneHeightWeights, type BoardPreferences } from '@/shared/projectTypes'
+import { setLaneHeightWeights, type BoardPreferences, type BoardPreferencesUpdate } from '@/shared/projectTypes'
 import { RELEASE_LANE_ID } from '@/shared/release'
 import { keepUntilSaved, type LaneSizes } from './useUnsavedLaneSizes'
 
@@ -26,7 +26,7 @@ type LaneHeightResizeSources = {
   projectPath: Ref<string>
   unsavedWeights: ShallowRef<LaneSizes>
   preferences: Ref<BoardPreferences>
-  savePreferences: (next: BoardPreferences) => Promise<boolean>
+  savePreferences: (update: BoardPreferencesUpdate) => Promise<boolean>
   measureLane: (laneId: string) => LaneHeight
 }
 
@@ -72,7 +72,7 @@ export const useLaneHeightResize = ({
   measureLane
 }: LaneHeightResizeSources) => {
   const laneHeightResize = ref<LaneHeightResize | null>(null)
-  const saveWeights = (weights: LaneSizes) => savePreferences(setLaneHeightWeights(preferences.value, weights))
+  const saveWeights = (weights: LaneSizes) => savePreferences((current) => setLaneHeightWeights(current, weights))
   watch(projectPath, () => (laneHeightResize.value = null), { flush: 'sync' })
 
   const heightWeight = (laneId: string) => {

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useLingeringReveal } from '@/components/board/lingeringReveal'
-import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import { lockedControl } from '@/components/lockedAttributes'
 import LaneCardList from '@/components/LaneCardList.vue'
 import TicketCard from '@/components/TicketCard.vue'
@@ -414,7 +413,6 @@ defineExpose({
             class="icon-button lane-settings-button"
             :title="settingsTooltip(lane)"
             :aria-label="settingsLabel(lane)"
-            @keydown="ignoreHeldKey"
             @click="emit('openLane', lane.id)"
             @dblclick.stop
           >

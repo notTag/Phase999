@@ -8,7 +8,6 @@ export const CHECK_FAILED = "Couldn't check. Reopen this window to try again."
 import { onMounted, ref, useId } from 'vue'
 
 import { useBackdropPress } from '@/components/board/backdropPress'
-import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 
 defineProps<{ title: string }>()
 const emit = defineEmits<{ close: [] }>()
@@ -38,7 +37,6 @@ onMounted(focusClose)
           class="secondary icon-button"
           title="Close (Esc)"
           aria-label="Close"
-          @keydown="ignoreHeldKey"
           @click="emit('close')"
         >
           ×

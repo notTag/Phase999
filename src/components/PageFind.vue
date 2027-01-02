@@ -187,8 +187,8 @@ onBeforeUnmount(() => {
       @keydown.enter.prevent="step(!$event.shiftKey)"
     />
     <span aria-live="polite">{{ query ? `${result.activeMatchOrdinal} of ${result.matches}` : '' }}</span>
-    <button class="secondary" title="Previous match (Shift+Enter)" aria-label="Previous match" :disabled="!result.matches" @click="step(false)">↑</button>
-    <button class="secondary" title="Next match (Enter)" aria-label="Next match" :disabled="!result.matches" @click="step(true)">↓</button>
+    <button data-repeats-while-held class="secondary" title="Previous match (Shift+Enter)" aria-label="Previous match" :disabled="!result.matches" @click="step(false)">↑</button>
+    <button data-repeats-while-held class="secondary" title="Next match (Enter)" aria-label="Next match" :disabled="!result.matches" @click="step(true)">↓</button>
     <button class="secondary" title="Close (Escape)" aria-label="Close search" @click="close">×</button>
   </section>
 </template>

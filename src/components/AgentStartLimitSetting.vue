@@ -45,7 +45,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', loadSavedLimit))
     <p id="agents-heading" class="eyebrow">Agents</p>
     <div class="agent-start-limit-row">
       <label id="agent-start-limit-caption" for="agent-start-limit">Agents starting at once</label>
-      <div class="poll-stepper" role="group" aria-labelledby="agent-start-limit-caption">
+      <div class="poll-stepper" role="group" data-repeats-while-held aria-labelledby="agent-start-limit-caption">
         <button
           type="button"
           aria-label="Decrease agents starting at once"

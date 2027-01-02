@@ -4,14 +4,18 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRoute } from 'vue-router'
 import AutoRunConfirmModal from '@/components/board/AutoRunConfirmModal.vue'
+import LaneContextMenu from '@/components/board/LaneContextMenu.vue'
 import NewTicketModal from '@/components/board/NewTicketModal.vue'
 import TicketModal from '@/components/board/TicketModal.vue'
 import TicketCard from '@/components/TicketCard.vue'
 import OpenTabModal from '@/components/board/OpenTabModal.vue'
+import QuestionsModal from '@/components/board/QuestionsModal.vue'
+import TrashModal from '@/components/board/TrashModal.vue'
+import { isHeldEnterIgnored } from '@/heldEnterHarness'
 import { phase999Api } from '@/services/phase999Api'
 import { HEADLESS_AUTO_RUN_ID } from '@/shared/autoRun'
 import { autoRunKey, launchKey } from '@/shared/launchProblem'
-import { UNASSIGNED_LANE_ID } from '@/shared/projectTypes'
+import { UNASSIGNED_LANE_ID, type BoardPreferencesUpdate } from '@/shared/projectTypes'
 import { failEverySave } from '@/stores/failingSaves'
 import { useProjectsStore } from '@/stores/projects'
 import { PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
@@ -133,6 +137,31 @@ describe('#470 board menus', () => {
     const reason = mounted.get('.add-menu-reason')
     expect(reason.text()).toBe(createLane.attributes('title'))
     expect(reason.attributes('id')).toBe(createLane.attributes('aria-describedby'))
+  })
+})
+
+describe('lane right-click menu', () => {
+  const hideFromMenu = async (laneId: string) => {
+    await mounted.get(`[data-lane-id="${laneId}"] .lane-heading`).trigger('contextmenu')
+    mounted.getComponent(LaneContextMenu).vm.$emit('hide')
+    await flushPromises()
+  }
+
+  it('keeps a lane hidden when Hide is chosen twice before the first save lands (#377)', async () => {
+    const store = useProjectsStore()
+    const queuedUpdates: BoardPreferencesUpdate[] = []
+    vi.spyOn(store, 'saveBoardPreferences').mockImplementation(async (_projectPath, update) => {
+      queuedUpdates.push(update)
+      return true
+    })
+    mounted = await mountBoard()
+
+    await hideFromMenu('dev')
+    await hideFromMenu('dev')
+
+    expect(queuedUpdates).toHaveLength(2)
+    const preferencesAfterBoth = queuedUpdates.reduce((current, update) => update(current), store.boardPreferences(PROJECT_PATH))
+    expect(preferencesAfterBoth.hiddenLaneIds).toEqual(['dev'])
   })
 })
 
@@ -501,4 +530,28 @@ it('keeps a lane width that could not be saved while another view is open (#350)
   await mounted.get('[aria-label="Graph view"]').trigger('click')
   await mounted.get('[aria-label="Swimlane view"]').trigger('click')
   expect(laneColumnStyle()).toBe(styleAfterResize)
+})
+
+describe('#459 a held Enter on the button a dialog gives focus back to', () => {
+  const overflowButton = (board: Board) => board.get('[aria-label="More actions"]')
+  const collapseTitlebar = () => vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(1)
+
+  const openers = [
+    { name: '>_ in a lane', dialog: OpenTabModal, press: (board: Board) => laneButton(board, 'prd'), focused: (board: Board) => laneButton(board, 'prd') },
+    { name: 'Active Sessions', dialog: OpenTabModal, press: headerButton, focused: headerButton },
+    { name: '⋯', dialog: OpenTabModal, press: headerButton, focused: overflowButton, prepare: collapseTitlebar },
+    { name: 'Questions', dialog: QuestionsModal, press: (board: Board) => board.get('.questions-button'), focused: (board: Board) => board.get('.questions-button') },
+    { name: 'Trash', dialog: TrashModal, press: (board: Board) => board.get('.board-trash'), focused: (board: Board) => board.get('.board-trash') }
+  ]
+
+  it.each(openers)('is ignored on $name', async ({ dialog, press, focused, prepare }) => {
+    prepare?.()
+    mounted = await mountBoard({ QuestionsModal: true, TrashModal: true })
+    await press(mounted).trigger('click')
+    mounted.getComponent(dialog).vm.$emit('close')
+    await flushPromises()
+    expect(mounted.findComponent(dialog).exists()).toBe(false)
+    expect(document.activeElement).toBe(focused(mounted).element)
+    expect(isHeldEnterIgnored(document.activeElement!)).toBe(true)
+  })
 })

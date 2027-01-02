@@ -419,7 +419,7 @@ describe('full auto handoff', () => {
     store.state = stateWithTicketIn('prd')
     api.saveProjectState.mockResolvedValue(stateWithTicketIn('dev'))
 
-    await store.saveBoardPreferences(PROJECT_PATH, store.boardPreferences(PROJECT_PATH))
+    await store.saveBoardPreferences(PROJECT_PATH, (current) => current)
     await flushLaunches()
 
     expect(ticketLaunches()).toHaveLength(1)
