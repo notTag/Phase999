@@ -6,7 +6,6 @@ import { moveFocusWithArrow } from '@/arrowNavigation'
 
 import AddMenu, { type AddMenuItem } from '@/components/AddMenu.vue'
 import CardMetrics from '@/components/CardMetrics.vue'
-import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import DashboardOpenTabModal from '@/components/DashboardOpenTabModal.vue'
 import MetricsPanel from '@/components/MetricsPanel.vue'
 import OfflineBadge from '@/components/OfflineBadge.vue'
@@ -472,7 +471,7 @@ const renderMarkdown = (markdown: string | null) => {
         >
           <span class="open-tab-glyph" aria-hidden="true">&gt;_</span> Active Sessions
         </button>
-        <button ref="dirsButton" class="secondary" @keydown="ignoreHeldKey" @click="dirsModalOpen = true">Dirs</button>
+        <button ref="dirsButton" class="secondary" @click="dirsModalOpen = true">Dirs</button>
         <SupportButton />
       </Teleport>
       <ScanProgress v-if="store.scanning" />

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 import LaneSettingsModal from '@/components/board/LaneSettingsModal.vue'
 import NewTicketModal from '@/components/board/NewTicketModal.vue'
+import { isHeldEnterIgnored } from '@/heldEnterHarness'
 import { phase999Api } from '@/services/phase999Api'
 import { UNASSIGNED_LANE_ID } from '@/shared/projectTypes'
 import type { PromptProposalFile } from '@/shared/promptProposals'
@@ -144,15 +145,10 @@ describe('Lane prompt change marker (#440)', () => {
     expect(document.activeElement).toBe(settingsButton('dev').element)
   })
 
-  it('ignores a held key on the settings button, so closing with Enter does not open them again', async () => {
+  it('ignores a held Enter on the settings button, so closing with Enter does not open them again', async () => {
     await openBoardWith()
-    const pressEnter = (repeat: boolean) => {
-      const keydown = new KeyboardEvent('keydown', { key: 'Enter', repeat, cancelable: true })
-      settingsButton('dev').element.dispatchEvent(keydown)
-      return keydown
-    }
-    expect(pressEnter(true).defaultPrevented).toBe(true)
-    expect(pressEnter(false).defaultPrevented).toBe(false)
+    expect(isHeldEnterIgnored(settingsButton('dev').element)).toBe(true)
+    expect(isHeldEnterIgnored(settingsButton('dev').element, { repeat: false })).toBe(false)
   })
 
   it('reads once per open, step and close, and on focus only with no settings open', async () => {

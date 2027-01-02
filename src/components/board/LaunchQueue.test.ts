@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { isHeldEnterIgnored } from '@/heldEnterHarness'
 import { phase999Api } from '@/services/phase999Api'
 import type { ListedStart, StartQueueList } from '@/shared/startQueue'
 import { useModelsStore } from '@/stores/models'
@@ -134,9 +135,7 @@ describe('LaunchQueue (#463)', () => {
     await openQueue([listed(1, 'ticket-1'), listed(2, 'ticket-2')])
     const nextButton = leaveButton(8).element
     nextButton.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))
-    const heldEnter = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true })
-    nextButton.dispatchEvent(heldEnter)
-    expect(heldEnter.defaultPrevented).toBe(true)
+    expect(isHeldEnterIgnored(nextButton)).toBe(true)
     expect(useProjectsStore().leaveStartQueue).not.toHaveBeenCalled()
   })
 

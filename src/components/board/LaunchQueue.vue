@@ -111,10 +111,6 @@ const leaveOnSingleClick = (event: MouseEvent, row: QueueRow) => {
   if (!isRepeatedClick) void leaveQueue(row)
 }
 
-const ignoreHeldKey = (event: KeyboardEvent) => {
-  if (event.repeat) event.preventDefault()
-}
-
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   void refreshQueue()
@@ -162,7 +158,6 @@ onBeforeUnmount(() => {
           :aria-label="`Don't start #${row.ticket.number}`"
           :aria-disabled="leavingStartIds.has(row.id) || undefined"
           :data-start-id="row.id"
-          @keydown.enter="ignoreHeldKey"
           @click="leaveOnSingleClick($event, row)"
         >
           Don't start
