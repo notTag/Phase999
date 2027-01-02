@@ -14071,3 +14071,19 @@ UPDATE tickets SET description = CAST(readfile('<file>') AS TEXT), story_points 
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
 ```
+
+## 2027-01-01 — ticket #482 PRD lane (session cfb4b3c7)
+```sql
+SELECT lane_id, story_points, move_to_lane_id, next_lane_rules_json, move_rules, length(description), branch_name FROM tickets WHERE id = '<ticket>';
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND number IN (400, 471, 478, 479, 480, 481, 482);
+SELECT ticket_number, state, question, answer FROM questions WHERE ticket_number IN (471, 480, 482);
+SELECT description FROM tickets WHERE project_path = '<repo>' AND number = 480;
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT count(*) FROM swim_lanes WHERE id = 'no-workflow' OR lower(trim(name)) = 'no workflow';
+SELECT lane_id, length(description), updated_at FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = CAST(readfile('<file>') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' AND length(description) = 7982 RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, lane_id;
+```
