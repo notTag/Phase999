@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import DashboardOpenTabModal from '@/components/DashboardOpenTabModal.vue'
 import MetricsPanel from '@/components/MetricsPanel.vue'
+import { isHeldEnterIgnored } from '@/heldEnterHarness'
 import { phase999Api } from '@/services/phase999Api'
 import { createSeedState, type ProjectRecord } from '@/shared/projectTypes'
 import { failEverySave } from '@/stores/failingSaves'
@@ -109,6 +110,7 @@ describe('Dashboard Active Sessions', () => {
     expect(uiDemoPanelOpen.value).toBe(true)
     expect(mounted.find('.project-card.expanded').exists()).toBe(true)
     expect(document.activeElement).toBe(openTabButton(mounted)!.element)
+    expect(isHeldEnterIgnored(document.activeElement!)).toBe(true)
   })
 
   it('lets Escape close a confirmation first and keeps the modal open', async () => {
@@ -327,9 +329,7 @@ describe('#358 Dashboard archived projects', () => {
     archive('old-web')
     await mountWithDirs()
     const button = mounted.findAll('button').find((entry) => [entry.text(), entry.attributes('aria-label')].includes(name))!
-    const heldEnter = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true })
-    button.element.dispatchEvent(heldEnter)
-    expect(heldEnter.defaultPrevented).toBe(true)
+    expect(isHeldEnterIgnored(button.element)).toBe(true)
   })
 })
 

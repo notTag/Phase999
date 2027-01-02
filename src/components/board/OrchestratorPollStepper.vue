@@ -21,7 +21,7 @@ const saveTypedMinutes = (input: HTMLInputElement) => {
 <template>
   <div class="orchestrator-poll-row">
     <label :id="`${idPrefix}-poll-caption`" :for="polls ? `${idPrefix}-poll-minutes` : undefined">Poll (minutes)</label>
-    <div class="poll-stepper" role="group" :aria-labelledby="`${idPrefix}-poll-caption`" :title="tooltip">
+    <div class="poll-stepper" role="group" data-repeats-while-held :aria-labelledby="`${idPrefix}-poll-caption`" :title="tooltip">
       <button type="button" :aria-label="`Decrease ${poller} poll`" :aria-disabled="!polls" v-bind="lockedControl(lockedReason)" @click="emit('step', -1)">−</button>
       <span class="poll-stepper-value">
         <input

@@ -159,6 +159,13 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 - When a save still fails after both retries, does its side effect stay? Criterion 2 runs the side effect right away, but criterion 3 tests that it did not run. Recommended: it stays, the failure is logged and the error banner shows, and criterion 3 becomes "the side effect ran once, the save was tried three times, the failure was logged"
 	- Answer (user): it stays, as recommended
 
+## Ticket #459, Idea lane, 2027-01-01
+
+### Answered
+
+- Combine #459 (holding Enter reopens the Open Tab dialog) into #467 (one app-wide rule for held keys), or build #459 on its own first? Recommended: combine, with #459's openers and tests moved into #467, because #467's single rule would replace the fix #459 builds
+	- Answer (user, relayed by the Lead Orchestrator): "yes but in the other direction. Combine 467 into 459". #459 stays and takes over #467's scope
+
 ## Ticket #472, Idea lane, 2027-01-01
 
 ### Answered
