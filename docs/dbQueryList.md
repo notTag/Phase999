@@ -14030,3 +14030,21 @@ INSERT OR IGNORE INTO projects SELECT * FROM projects WHERE 0;
 SELECT sql FROM sqlite_master WHERE name = 'projects';
 SELECT path FROM projects WHERE path LIKE '<scratch>%';
 ```
+
+## #482 Idea (2027-01-01)
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND (title LIKE '%<term>%' OR description LIKE '%No Workflow%');
+SELECT sql FROM sqlite_master WHERE name IN ('swim_lanes', 'workflows');
+SELECT description, branch_name, pull_request_url FROM tickets WHERE project_path = '<repo>' AND number = 480;
+SELECT question, answer, state FROM questions WHERE ticket_number = 480 AND project_path = '<repo>';
+SELECT id, name, position, locked, display_number, substr(lanes_json, 1, 150) FROM workflows WHERE project_path = '<repo>';
+SELECT description FROM tickets WHERE project_path = '<repo>' AND number = 449;
+SELECT number, lane_id, title, substr(description, 1, 7000) FROM tickets WHERE project_path = '<repo>' AND number IN (400, 471, 480);
+SELECT ticket_number, state, question, recommendation, answer FROM questions WHERE ticket_number IN (471, 480, 482);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<file>') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' AND length(description) = <length read> RETURNING number, lane_id, typeof(description), length(description);
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
