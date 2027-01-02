@@ -14074,3 +14074,20 @@ UPDATE tickets SET move_to_lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', upd
 UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## #477 Design (2027-01-01)
+```sql
+SELECT id, name, position, next_lane_id FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT lane_id, move_to_lane_id, length(description) FROM tickets WHERE id = '<ticket>';
+SELECT name, type FROM pragma_table_info('tickets');
+SELECT number, substr(description, instr(description,'## Design'), 1800) FROM tickets WHERE project_path = '<repo>' AND number IN (470) AND instr(description,'## Design') > 0;
+SELECT number, length(images_json), substr(images_json,1,400) FROM tickets WHERE number = 470 AND project_path LIKE '%Phase999/electron-app';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT lane_id, move_to_lane_id, move_on_complete, full_auto, hold_lane_id, move_rules, next_lane_rules_json, ready_lane_id, waits_for_json, images_json, substr(description,-200) FROM tickets WHERE id = '<ticket>';
+SELECT next_lane_id, next_lane_rules_json FROM swim_lanes WHERE project_path = '<repo>' AND id = '85cbe823-60ff-4ab2-9268-6e025800da00';
+UPDATE tickets SET description = description || rtrim(CAST(readfile('<scratchpad>/t477-design.md') AS TEXT), char(10)), images_json = json_array('<attachments>/Design 1.png'), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' AND instr(description,'t477-trash-in-header.html') = 0 AND (images_json IS NULL OR images_json IN ('','[]')) RETURNING number, typeof(description), length(description), images_json;
+PRAGMA integrity_check;
+SELECT substr(description, instr(description,'## Design')) FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
