@@ -43,6 +43,7 @@ import {
   hasKillableAgentRun,
   headlessOrchestratorEntries,
   isFullAuto,
+  isInNoWorkflow,
   joinNotices,
   LANE_NOT_IN_WORKFLOW_REASON,
   laneHasAgentWork,
@@ -1794,6 +1795,8 @@ export async function reconcileAgentRuns(store: ProjectsStore): Promise<void> {
 export async function resumeTicketAgent(store: ProjectsStore, projectPath: string, ticket: Ticket): Promise<void> {
   const run = ticket.agentRun
   const agent = findAgent(availableAgents(store.state), run?.agentId ?? ticket.agentId)
+  const storedTicket = () => store.board(projectPath).tickets.find(({ id }) => id === ticket.id) ?? ticket
+  if (isInNoWorkflow(storedTicket())) return
   // Held across the openIn await (and disables Resume): a double click would
   // otherwise open two tabs resuming the same session.
   if (!run || !canResume(ticket, agent) || store.agentRunning[ticket.id]) return
@@ -1805,7 +1808,7 @@ export async function resumeTicketAgent(store: ProjectsStore, projectPath: strin
       return
     }
     const hasLeftQueue = await leaveStartQueueToRun(store, projectPath, ticket)
-    if (!hasLeftQueue) return
+    if (!hasLeftQueue || isInNoWorkflow(storedTicket())) return
     const trackerNotice = run.host ? '' : trackerCliNotice(store.ticketTracker ?? {})
     const resumePrompt = [RESUME_PROMPT, trackerNotice].filter(Boolean).join('\n\n')
     const command = agentResumeCommand(agent, run, resumePrompt)

@@ -1,6 +1,6 @@
 import { isFullAuto, isParkedAfterRestore } from './moveRules.js'
 import type { SwimLane, Ticket } from './tickets.js'
-import { type ProjectBoard, boardLaneById, lanesOnlyInInactiveWorkflows, UNASSIGNED_LANE_ID } from './board.js'
+import { type ProjectBoard, boardLaneById, isInNoWorkflow, lanesOnlyInInactiveWorkflows, UNASSIGNED_LANE_ID } from './board.js'
 
 export const DEFAULT_HOLD_LANE_ID = 'in-development'
 
@@ -49,7 +49,7 @@ export interface WaitSettlement {
 }
 
 const waitingTicketsOnView = (board: ProjectBoard): Ticket[] => {
-  const waitingTickets = board.tickets.filter(isWaiting)
+  const waitingTickets = board.tickets.filter((ticket) => isWaiting(ticket) && !isInNoWorkflow(ticket))
   if (waitingTickets.length === 0) return []
   const hiddenLaneIds = lanesOnlyInInactiveWorkflows(board)
   return waitingTickets.filter(

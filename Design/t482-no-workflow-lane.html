@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<!-- #482: the "No Workflow" lane on the board, in display settings, menus and the ticket windows,
+     on the app's real CSS. Open from the repo so ../src/styles resolves. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#482 No Workflow lane</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS: board.css, after .lane-unassigned */
+  .lane-no-workflow { background: transparent; }
+  /* NEW CSS: board.css, after the .card-field-list label rule. Lines up with the lane's name */
+  .card-field-list .field-hint { display: block; margin: 2px 0 4px 28px; }
+</style>
+<style>
+  /* Mock layout only */
+  html, body { height: auto; overflow: visible; }
+  body { width: 1592px; margin: 0; padding: 24px; box-sizing: border-box; }
+  main { display: grid; grid-template-columns: repeat(2, 760px); gap: 28px 24px; align-items: start; }
+  .wide { grid-column: 1 / -1; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .stage { box-sizing: border-box; padding: 16px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); }
+  .stage.flat { padding: 0; border: 0; }
+  .row { display: flex; gap: 20px; align-items: flex-start; }
+  .stage .board { overflow: visible; padding: 0; justify-content: flex-start; }
+  .stage .lane-column > .lane { box-sizing: border-box; flex: 1 0 auto; min-height: 190px; }
+  .stage .lane-column:hover { width: var(--lane-width); }
+  .stage .lane-add-zone { min-height: 190px; opacity: 1; }
+  .stage .modal { width: 760px; max-width: none; max-height: none; margin: 0; box-sizing: border-box; }
+  .stage .ui-demo-panel { position: static; width: 370px; min-width: 0; height: auto; min-height: 0; max-height: none; }
+  .stage .filter-popover.ticket-context-menu { position: relative; inset: auto; z-index: 1; }
+  .menu-space { width: 430px; }
+  .solarized-dark { --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847; --color-text: #839496; --color-text-muted: #657B83; --color-text-on-accent: #FFFFFF; --color-accent: #2AA198; --color-border: #2b3c41; --color-destructive: #DC322F; --color-hover: #073642cc; color-scheme: dark; }
+  .hc-dark { --color-surface: #000000; --color-surface-raised: #0a0a0a; --color-surface-overlay: #0a0a0a; --color-text: #FFFFFF; --color-text-muted: #CCCCCC; --color-text-on-accent: #FFFFFF; --color-accent: #FFA500; --color-border: #6FC3DF; --color-destructive: #FF0000; --color-hover: #264F7880; color-scheme: dark; }
+</style>
+</head>
+<body>
+<main></main>
+<script>
+  const LANE_HINT = 'Nothing runs in this lane, and tickets here have no Next Lane.'
+  const SETTINGS_HINT = 'For notes and ideas. Shown in every workflow, and nothing runs there.'
+
+  const AUTO_RUN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5v13a1 1 0 0 0 1.55.83L13 13.2V18.5a1 1 0 0 0 1.55.83l9-6.5a1 1 0 0 0 0-1.66l-9-6.5A1 1 0 0 0 13 5.5v5.3L4.55 4.67A1 1 0 0 0 3 5.5z"/></svg>'
+  const TRASH = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/></svg>'
+
+  const card = ({ number, title, badge = '', running, preview }) => `<article class="ticket"><input type="checkbox" class="ticket-select" aria-label="Select #${number}">
+    <h3>${running ? '<span class="agent-status agent-status-running" role="img" aria-label="Agent running"></span> ' : ''}<span class="ticket-number">#${number}</span> ${title}${badge ? ` <span class="full-auto-badge">${badge}</span>` : ''}</h3>
+    ${preview ? `<p class="ticket-preview">${preview}</p>` : ''}</article>`
+
+  const LANE_CLASSES = { 'No Workflow': ' lane-no-workflow', 'No status': ' lane-unassigned' }
+  const lane = ({ name, count, cards = [], width = 260 }) => {
+    const runControls = name === 'No Workflow' ? '' : `<button class="icon-button auto-run-button" aria-label="Auto Run in ${name}">${AUTO_RUN}</button><button class="icon-button lane-settings-button" aria-label="Lane settings for ${name}">⚙</button>`
+    return `<div class="lane-column" style="--lane-width:${width}px"><section class="lane${LANE_CLASSES[name] ?? ''}"><header class="lane-heading"><h2>${name}</h2><span class="lane-count">${count}</span>
+      <button class="icon-button lane-open-tab-button" aria-label="Active sessions in ${name}"><span class="open-tab-glyph" aria-hidden="true">&gt;_</span></button>${runControls}</header>${cards.map(card).join('')}</section></div>`
+  }
+  const board = (lanes, addZone = '') => `<section class="board">${lanes.map(lane).join('')}${addZone}</section>`
+
+  const NOTES = [
+    { number: 31, title: 'Questions for the next planning call', preview: 'Ask about the release date and who owns the docs.' },
+    { number: 44, title: 'Idea: keyboard map for the board' },
+    { number: 52, title: 'Check the old invoices export', running: true }
+  ]
+  const BOARD_LANES = [
+    { name: 'No Workflow', count: 3, cards: NOTES },
+    { name: 'No status', count: 1, cards: [{ number: 9, title: 'Investigate slow page load' }] },
+    { name: 'Idea', count: 2, cards: [{ number: 3, title: 'Write onboarding copy' }, { number: 4, title: 'Dark mode toggle', badge: 'auto' }] },
+    { name: 'In Development', count: 2, cards: [{ number: 12, title: 'Offline mode', running: true, badge: 'auto' }, { number: 41, title: 'Retry failed loads' }] },
+    { name: 'Done', count: 0 }
+  ]
+
+  const settings = (checked) => `<section class="ui-demo-panel"><header class="ui-demo-titlebar"><strong>⚙ Settings</strong></header><div class="settings-layout"><div class="ui-demo-body">
+    <details class="modal-section" open><summary class="eyebrow">Swimlane</summary><div class="modal-section-body"><ul class="card-field-list">
+      <li><label><input type="checkbox" ${checked ? 'checked' : ''}> No Workflow (3)</label><span class="field-hint">${SETTINGS_HINT}</span></li>
+      ${['No status (1)', 'Idea (2)', 'In Development (2)', 'Done (0)'].map((name) => `<li><label><input type="checkbox" checked> ${name}</label></li>`).join('')}
+    </ul></div></details></div></div></section>`
+
+  const item = (name, { disabled, arrow } = {}) => `<button type="button" role="menuitem" class="theme-option" ${disabled ? 'disabled' : ''}><span class="theme-name">${name}</span>${arrow ? '<span aria-hidden="true">▸</span>' : ''}</button>`
+  const COLUMN_MENU = `<div class="filter-popover ticket-context-menu" role="menu"><p class="context-menu-header">No Workflow</p>${item('New ticket')}${item('Hide No Workflow')}</div>`
+  const ticketMenu = (lanes) => `<div class="menu-space"><div class="filter-popover ticket-context-menu" role="menu" style="width:190px"><p class="context-menu-header">#4 Dark mode toggle</p>
+    <div class="context-menu-parent">${item('Move to lane', { arrow: true })}<div class="filter-popover context-submenu" role="menu">${lanes.map((name) => item(name, { disabled: name.includes('current') })).join('')}</div></div>${item('Move to workflow', { arrow: true })}${item('Open')}</div></div>`
+
+  const select = (label, value, hint = '') => `<label>${label}<select><option>${value}</option></select>${hint ? `<span class="field-hint">${hint}</span>` : ''}</label>`
+  const closedSection = (name) => `<details class="modal-section"><summary class="eyebrow">${name}</summary></details>`
+  const ticketWindow = ({ number, title, running }) => `<section class="modal ticket-modal"><div class="ticket-modal-header ticket-modal-actions-header"><div class="ticket-modal-header-group"><p class="eyebrow">#${number}</p></div>
+      <div class="ticket-modal-header-group is-actions">${running ? '<button class="secondary">↗ Go to tab</button>' : ''}</div></div>
+    <input class="ticket-title-input" value="${title}">
+    <details class="modal-section" open><summary class="eyebrow">Details</summary><div class="modal-section-body">${select('Status', 'No Workflow', LANE_HINT)}${select('Workflow', 'None')}<label>Description<textarea>Ask about the release date and who owns the docs.</textarea></label></div></details>
+    ${closedSection('Git')}${closedSection('Links &amp; Attachments')}
+    ${running ? '<details class="modal-section" open><summary class="eyebrow">Agent completion</summary><div class="modal-section-body ticket-agent"><div class="ticket-agent-run"><p class="eyebrow">Agent started · In Development · Jan 1, 2027, 4:10 PM</p></div></div></details>' : ''}
+    <div class="modal-actions"><button class="icon-button secondary ticket-delete" aria-label="Delete ticket">${TRASH}</button><p class="ticket-timestamps"><span>Created Jan 1, 2027, 3:02 PM</span></p>
+      <div class="ticket-modal-header-group is-actions">${running ? '<button class="secondary danger kill-agent">Kill agent</button><span class="agent-run-status">Running</span>' : ''}<button class="secondary">Cancel</button><button class="secondary ticket-done">Done</button></div></div></section>`
+  const NEW_TICKET = `<section class="modal ticket-modal"><div class="ticket-modal-header"><p class="eyebrow">New ticket</p></div><input class="ticket-title-input" placeholder="Title">${select('Status', 'No Workflow', LANE_HINT)}
+    <label>Description<textarea placeholder="Details, acceptance criteria, links..."></textarea></label><div class="modal-actions"><button class="secondary">Cancel</button><button disabled>Save</button></div></section>`
+
+  const ADD_LANE = '<div class="lane-add-zone shown" style="width:260px"><button class="lane-add-button" aria-label="Add swim lane"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg></button></div>'
+  const SHORT_BOARD = BOARD_LANES.slice(0, 2).map((each) => ({ ...each, cards: each.cards.slice(0, 2) }))
+  const FRAMES = [
+    { name: '1 · Column shown: first, left of No status. Solid border, no fill, no Auto Run and no ⚙', wide: true, content: board(BOARD_LANES) },
+    { name: '2 · Settings > Display > Swimlane: hidden (default), then shown', content: `<div class="row">${settings(false)}${settings(true)}</div>`, flat: true },
+    { name: '3 · Column menu; Move to lane with the column shown', content: `<div class="row">${COLUMN_MENU}${ticketMenu(['No Workflow', 'No status', 'Idea (current)', 'In Development', 'Done'])}</div>`, height: 260 },
+    { name: '4 · Ticket in the lane: no Run, Full auto, agent fields, waits or Next Lane rules', content: ticketWindow({ number: 31, title: 'Questions for the next planning call' }), flat: true },
+    { name: '5 · Moved in while its agent runs: Go to tab, the last run and Kill agent stay', content: ticketWindow({ number: 52, title: 'Check the old invoices export', running: true }), flat: true },
+    { name: '6 · New ticket: the hint takes the place of the Next Lane field', content: NEW_TICKET, flat: true },
+    { name: '7 · Workflow without lanes, column shown: a lane can still be added', content: board([SHORT_BOARD[0], { name: 'No status', count: 0 }], ADD_LANE.replace('260px', '160px')) },
+    { name: '8 · Solarized Dark', theme: 'solarized-dark', content: board(SHORT_BOARD) },
+    { name: '9 · High contrast, and the minimum lane width of 200px', theme: 'hc-dark', content: board(SHORT_BOARD.map((each) => ({ ...each, width: 200 }))) }
+  ]
+  const frame = ({ name, wide, flat, height, theme = '', content }) => `<div class="${wide ? 'wide' : ''}"><p class="frame-name">${name}</p><div class="stage ${flat ? 'flat' : ''} ${theme}" style="${height ? `min-height:${height}px` : ''}">${content}</div></div>`
+  document.querySelector('main').innerHTML = FRAMES.map(frame).join('')
+  document.body.dataset.headings = [...document.querySelectorAll('.lane-heading')].map((heading) => {
+    const name = heading.querySelector('h2')
+    return `${name.textContent} ${name.clientWidth}/${name.scrollWidth}${heading.scrollWidth > heading.clientWidth ? ' OVERFLOW' : ''}`
+  }).join(' | ')
+  document.body.dataset.pageHeight = document.documentElement.scrollHeight
+</script>
+</body>
+</html>

@@ -104,6 +104,15 @@ func openBoard(ctx context.Context, client client, projectPath, attachmentsRoot 
 		}
 		board.lanes = slices.Insert(board.lanes, 0, unassigned)
 	}
+	if board.laneWithID(adapter.NoWorkflowLaneID) == nil {
+		noWorkflow := lane{ID: adapter.NoWorkflowLaneID, Name: adapter.NoWorkflowLaneName, Position: -2}
+		noWorkflow.fields = adapter.Object{
+			"id":       json.RawMessage(`"` + adapter.NoWorkflowLaneID + `"`),
+			"name":     json.RawMessage(`"` + adapter.NoWorkflowLaneName + `"`),
+			"position": json.RawMessage("-2"),
+		}
+		board.lanes = slices.Insert(board.lanes, 0, noWorkflow)
+	}
 	return board, nil
 }
 
@@ -146,17 +155,21 @@ func (board board) laneNameOf(laneID string) *string {
 }
 
 func (board board) nextLaneIDOf(ticket ticket) string {
+	if ticket.LaneID == adapter.NoWorkflowLaneID {
+		return ""
+	}
 	hasUnconditionalRule := len(ticket.NextLaneRules) == 1 && strings.TrimSpace(ticket.NextLaneRules[0].Rule) == ""
 	candidates := []string{ticket.MoveToLaneID}
 	if hasUnconditionalRule {
 		candidates = append(candidates, ticket.NextLaneRules[0].LaneID)
 	}
+	isUsableTarget := func(laneID string) bool { return laneID != "" && laneID != adapter.NoWorkflowLaneID }
 	for _, laneID := range candidates {
-		if laneID != "" && laneID != ticket.LaneID {
+		if isUsableTarget(laneID) && laneID != ticket.LaneID {
 			return laneID
 		}
 	}
-	if lane := board.laneWithID(ticket.LaneID); lane != nil {
+	if lane := board.laneWithID(ticket.LaneID); lane != nil && isUsableTarget(lane.nextLaneID) {
 		return lane.nextLaneID
 	}
 	return ""

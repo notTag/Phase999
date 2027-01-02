@@ -146,7 +146,7 @@ describe('saveBoardPreferences (#377)', () => {
     ])
 
     expect(saved).toEqual([false, true])
-    expect(store.boardPreferences(PROJECT_PATH)).toMatchObject({ hiddenLaneIds: [], cardFields: ['branch'] })
+    expect(store.boardPreferences(PROJECT_PATH)).toMatchObject({ hiddenLaneIds: ['no-workflow'], cardFields: ['branch'] })
   })
 })
 
@@ -1451,6 +1451,20 @@ describe('Auto Run on a remote machine', () => {
 
     const [, , command] = api.openProjectIn.mock.calls[0]
     expect(command.includes('/opt/cli')).toBe(isTold)
+  })
+
+  it('#482 resumes nothing in No Workflow, also when the caller holds an older copy', async () => {
+    const { store } = storeWithDevTicket()
+    const ticket = getBoard(store.state, PROJECT_PATH).tickets[0]
+    const at = '2026-01-01T00:00:00.000Z'
+    ticket.agentRun = { at, laneId: 'dev', output: '', status: 'interrupted', mode: 'terminal', sessionId: SESSION_ID, agentId: 'claude-code' }
+    const staleCopy = { ...ticket }
+    ticket.laneId = 'no-workflow'
+
+    await store.resumeTicketAgent(PROJECT_PATH, staleCopy)
+
+    expect(api.openProjectIn).not.toHaveBeenCalled()
+    expect(store.agentRunning[ticket.id]).toBeFalsy()
   })
 
   it('resumes nothing while the ticket tracker is unknown (#342)', async () => {

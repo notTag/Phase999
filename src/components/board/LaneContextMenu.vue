@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SwimLane } from '@/shared/projectTypes'
+import { NO_WORKFLOW_LANE_ID, type SwimLane } from '@/shared/projectTypes'
 import FloatingMenu from './FloatingMenu.vue'
 import type { MenuPoint } from './useFloatingMenu'
 
@@ -19,7 +19,13 @@ const hideLabel = `Hide ${props.lane.name}`
     <button type="button" role="menuitem" class="theme-option" @click="emit('newTicket')">
       <span class="theme-name">New ticket</span>
     </button>
-    <button type="button" role="menuitem" class="theme-option" @click="emit('openSettings')">
+    <button
+      v-if="lane.id !== NO_WORKFLOW_LANE_ID"
+      type="button"
+      role="menuitem"
+      class="theme-option"
+      @click="emit('openSettings')"
+    >
       <span class="theme-name">Swimlane settings</span>
     </button>
     <button type="button" role="menuitem" class="theme-option" :title="hideLabel" @click="emit('hide')">

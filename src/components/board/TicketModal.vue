@@ -56,8 +56,7 @@ import {
   isStoryPoints,
   STORY_POINTS,
   TICKET_MODAL_FIELDS,
-  UNASSIGNED_LANE_ID,
-  UNASSIGNED_LANE_NAME,
+  isInNoWorkflow,
   type Ticket,
   type TicketModalField,
   type TicketModalSection,
@@ -70,6 +69,7 @@ import {
   formatDateTime,
   attachmentFilesOf,
   isTextFieldPaste,
+  NO_WORKFLOW_TICKET_HINT,
   trimmedInputValue
 } from './boardFormat'
 import { errorMessage } from '@/shared/errorMessage'
@@ -111,6 +111,7 @@ const {
   savePreferences,
   laneName,
   nextLaneOptionsFor,
+  pickableLanes,
   laneOfTicket
 } = useBoardContext()
 const { notePressTarget, closeIfPressStartedOnBackdrop } = useBackdropPress()
@@ -178,10 +179,16 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', closeModalFields
 const valuesBeforeEdit = new Map<keyof TicketPatch, unknown>()
 
 const FIELDS_CLEARED_BY_LANE_CHANGE: (keyof TicketPatch)[] = ['moveToLaneId', 'nextLaneRules']
+const FIELDS_CLEARED_BY_NO_WORKFLOW: (keyof TicketPatch)[] = [...FIELDS_CLEARED_BY_LANE_CHANGE, 'waitsFor', 'holdLaneId']
+
+const fieldsClearedBy = ({ laneId }: TicketPatch) => {
+  if (!laneId) return []
+  return isInNoWorkflow({ laneId }) ? FIELDS_CLEARED_BY_NO_WORKFLOW : FIELDS_CLEARED_BY_LANE_CHANGE
+}
 
 const rememberValuesBeforeEdit = (ticket: Ticket, patch: TicketPatch) => {
   const editedFields = Object.keys(patch) as (keyof TicketPatch)[]
-  const changedFields = 'laneId' in patch ? [...editedFields, ...FIELDS_CLEARED_BY_LANE_CHANGE] : editedFields
+  const changedFields = [...editedFields, ...fieldsClearedBy(patch)]
   for (const field of changedFields) {
     if (valuesBeforeEdit.has(field)) continue
     const currentValue = toRaw(ticket[field])
@@ -189,11 +196,19 @@ const rememberValuesBeforeEdit = (ticket: Ticket, patch: TicketPatch) => {
   }
 }
 
+const restorableFields = () => {
+  const remembered = [...valuesBeforeEdit]
+  const restoredLaneId = (valuesBeforeEdit.get('laneId') as string | undefined) ?? props.ticket.laneId
+  if (!isInNoWorkflow({ laneId: restoredLaneId })) return remembered
+  return remembered.filter(([field]) => !FIELDS_CLEARED_BY_NO_WORKFLOW.includes(field))
+}
+
 const cancelTicketEdits = () => {
   const ticketId = props.ticket.id
-  const restorePatch: TicketPatch = Object.fromEntries(valuesBeforeEdit)
+  const fieldsToRestore = restorableFields()
+  const restorePatch: TicketPatch = Object.fromEntries(fieldsToRestore)
   emit('close')
-  if (valuesBeforeEdit.size > 0) void store.updateTicket(projectPath.value, ticketId, restorePatch)
+  if (fieldsToRestore.length > 0) void store.updateTicket(projectPath.value, ticketId, restorePatch)
 }
 
 let latestFieldSave: Promise<unknown> = Promise.resolve()
@@ -390,6 +405,14 @@ const editTicketLinks = (ticket: Ticket, change: (links?: string[]) => string[])
   }))
 }
 
+const ticketIsInNoWorkflow = computed(() => isInNoWorkflow(props.ticket))
+const showsLastRun = computed(
+  () => Boolean(props.ticket.agentRun) && !showsLaunchFailure.value && !hidesModalField('lastAgentRun')
+)
+const showsAgentSection = computed(
+  () => showsTicketSection('agent') && (!ticketIsInNoWorkflow.value || showsLastRun.value)
+)
+
 const ticketImageUrl = (imagePath: string) => phase999Api.ticketImageUrl(imagePath)
 
 // A later success must not wipe an error another image action raised meanwhile.
@@ -434,7 +457,9 @@ const openTicketImage = (imagePath: string) =>
 
 
 const showsWhoRunsIt = computed(
-  () => !hidesModalField('agent') || !hidesModalField('model') || !hidesModalField('machine')
+  () =>
+    !ticketIsInNoWorkflow.value &&
+    (!hidesModalField('agent') || !hidesModalField('model') || !hidesModalField('machine'))
 )
 
 const machineOfTicket = (ticket: Ticket) => effectiveMachine(ticket, laneOfTicket(ticket))
@@ -621,13 +646,14 @@ defineExpose({
         </div>
         <div class="ticket-modal-header-group is-actions">
           <FullAutoToggle
-            v-if="!hidesModalField('fullAuto')"
+            v-if="!ticketIsInNoWorkflow && !hidesModalField('fullAuto')"
             :pressed="Boolean(ticket.fullAuto)"
             :overriding-lane-name="overridingLaneName"
             :explanation="TICKET_FULL_AUTO_EXPLANATION"
             @toggle="editTicket(ticket, { fullAuto: !ticket.fullAuto })"
           />
           <button
+            v-if="!ticketIsInNoWorkflow"
             :disabled="isTicketRunning || (!nothingRunsReason && Boolean(openTicketRunBlocker))"
             :aria-disabled="Boolean(nothingRunsReason)"
             :title="runTooltip"
@@ -679,9 +705,9 @@ defineExpose({
               :value="ticket.laneId"
               @change="editTicket(ticket, { laneId: ($event.target as HTMLSelectElement).value })"
             >
-              <option :value="UNASSIGNED_LANE_ID">{{ UNASSIGNED_LANE_NAME }}</option>
-              <option v-for="lane in board.lanes" :key="lane.id" :value="lane.id">{{ lane.name }}</option>
+              <option v-for="lane in pickableLanes(ticket.laneId)" :key="lane.id" :value="lane.id">{{ lane.name }}</option>
             </select>
+            <span v-if="ticketIsInNoWorkflow" class="field-hint">{{ NO_WORKFLOW_TICKET_HINT }}</span>
           </label>
 
           <label>
@@ -947,7 +973,7 @@ defineExpose({
       </details>
 
       <details
-        v-if="showsTicketSection('agent')"
+        v-if="showsAgentSection"
         class="modal-section"
         :open="ticketModalSectionsOpen.agent"
         @toggle="rememberTicketSectionOpen('agent', $event)"
@@ -984,14 +1010,14 @@ defineExpose({
             </label>
           </div>
           <RemotePathField
-            v-if="!hidesModalField('machine') && isRemoteMachine(openTicketMachine)"
+            v-if="!ticketIsInNoWorkflow && !hidesModalField('machine') && isRemoteMachine(openTicketMachine)"
             :project-path="projectPath"
             :machine-ref="openTicketMachine"
           />
 
-          <TicketWaitFields v-if="!hidesModalField('waitsFor')" :ticket="ticket" :save="saveTicketWait" />
+          <TicketWaitFields v-if="!ticketIsInNoWorkflow && !hidesModalField('waitsFor')" :ticket="ticket" :save="saveTicketWait" />
 
-          <div v-if="ticket.agentRun && !showsLaunchFailure && !hidesModalField('lastAgentRun')" class="ticket-agent-run">
+          <div v-if="ticket.agentRun && showsLastRun" class="ticket-agent-run">
             <p class="eyebrow">
               {{ lastRunLabel }} · {{ laneName(ticket.agentRun.laneId) }} · {{ formatDateTime(ticket.agentRun.at) }}
               <template v-if="ticket.agentRun.status === 'blocked'"> · <span class="agent-status-blocked">Blocked</span></template>
@@ -1008,7 +1034,7 @@ defineExpose({
       </details>
 
       <details
-        v-if="showsTicketSection('nextLane')"
+        v-if="!ticketIsInNoWorkflow && showsTicketSection('nextLane')"
         class="modal-section"
         :open="ticketModalSectionsOpen.nextLane"
         @toggle="rememberTicketSectionOpen('nextLane', $event)"
@@ -1061,7 +1087,7 @@ defineExpose({
           <button class="secondary" @click="cancelTicketEdits">Cancel</button>
           <button ref="doneButton" class="secondary ticket-done" @click="emit('close')">Done</button>
           <button
-            v-if="ticketCanResume(ticket)"
+            v-if="!ticketIsInNoWorkflow && ticketCanResume(ticket)"
             class="secondary"
             :disabled="store.agentRunning[ticket.id]"
             title="Resume the interrupted session in a terminal tab, in the directory it started in"

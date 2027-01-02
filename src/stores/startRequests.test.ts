@@ -100,6 +100,14 @@ beforeEach(() => {
 })
 
 describe('#418 a start request', () => {
+  it('#482 starts nothing in No Workflow and says why', async () => {
+    const inNoWorkflow = { laneId: 'no-workflow', startRequest: { id: 'request-1', laneId: 'no-workflow' } }
+    await request([ticket(1, inNoWorkflow)])
+    expect(launchedNumbers()).toEqual([])
+    expect(orchestratorLaunches()).toEqual([])
+    expect(requestStateOf(1)).toEqual([undefined, expect.objectContaining({ laneId: 'no-workflow', reason: 'No Workflow has no agent work.' })])
+  })
+
   it.each([
     ['off on both', false, false],
     ['on for the ticket only', true, false],

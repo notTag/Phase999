@@ -382,6 +382,7 @@ func (board board) saveTicket(ctx context.Context, saved savedTicket) error {
 		return err
 	}
 	changes["project_path"] = board.projectPath
+	clearNextStepsInNoWorkflow(current, changes)
 	return board.tx.Update(ctx, "tickets", Row{"id": saved.id}, changes)
 }
 
@@ -410,6 +411,7 @@ func (board board) insertTicket(ctx context.Context, ticket Object) error {
 			return err
 		}
 	}
+	clearNextStepsInNoWorkflow(Row{}, values)
 	return board.tx.Insert(ctx, "tickets", values)
 }
 

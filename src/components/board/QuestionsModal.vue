@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { phase999Api } from '@/services/phase999Api'
-import { askerTab, askingOrchestratorTabTitle, lanesFurthestFirst, type OpenTab } from '@/shared/openSessions'
+import { askerTab, askingOrchestratorTabTitle, ticketLanes, type OpenTab } from '@/shared/openSessions'
 import type { Question } from '@/shared/projectTypes'
 import { endedAtOf, groupQuestions, isBlankText, isUndelivered, openQuestionCount, questionOutcome } from '@/shared/questions'
 import { relativeAge } from '@/shared/relativeAge'
@@ -47,7 +47,7 @@ const openCount = computed(() => openQuestionCount(questions.value ?? []))
 const isEndedShown = ref(false)
 
 const ticketTitleById = computed(() => new Map(board.value.tickets.map(({ id, title }) => [id, title])))
-const laneNameById = computed(() => new Map(lanesFurthestFirst(board.value).map(({ id, name }) => [id, name])))
+const laneNameById = computed(() => new Map(ticketLanes(board.value).map(({ id, name }) => [id, name])))
 
 const canGoToTabs = phase999Api.canFocusTerminalTab()
 const openOrchestratorTabs = ref<OpenTab[]>([])

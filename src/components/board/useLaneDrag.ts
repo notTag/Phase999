@@ -1,5 +1,5 @@
 import { computed, nextTick, ref, watch, type Ref } from 'vue'
-import { placeLaneInBoard, UNASSIGNED_LANE_ID, type LanePlacement, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
+import { isBuiltInLane, placeLaneInBoard, type LanePlacement, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
 
 type LaneDragSources = {
   boardElement: Ref<HTMLElement | null>
@@ -26,10 +26,10 @@ export const useLaneDrag = ({
   placeLane,
   onNewTicket
 }: LaneDragSources) => {
-  const movableVisibleLanes = computed(() => visibleLanes().filter((lane) => lane.id !== UNASSIGNED_LANE_ID))
+  const movableVisibleLanes = computed(() => visibleLanes().filter((lane) => !isBuiltInLane(lane.id)))
 
   const movableVisibleColumns = computed(() =>
-    visibleColumns.value.filter((column) => column[0].id !== UNASSIGNED_LANE_ID)
+    visibleColumns.value.filter((column) => !isBuiltInLane(column[0].id))
   )
 
   const laneDrag = ref<{
@@ -67,7 +67,7 @@ export const useLaneDrag = ({
   }
 
   const isDropCandidate = (laneId: string | undefined, draggedLaneId: string) =>
-    laneId !== undefined && laneId !== draggedLaneId && laneId !== UNASSIGNED_LANE_ID
+    laneId !== undefined && laneId !== draggedLaneId && !isBuiltInLane(laneId)
 
   const stackTargetAt = (pointerX: number, pointerY: number, draggedLaneId: string) => {
     const laneElements = boardElement.value?.querySelectorAll<HTMLElement>('.lane[data-lane-id]') ?? []

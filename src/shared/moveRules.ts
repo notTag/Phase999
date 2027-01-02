@@ -1,7 +1,7 @@
 import type { StartRequest, SwimLane, Ticket } from './tickets.js'
 import type { LaneMarkdownKind } from './agents.js'
 import { laneRunner } from './laneRunner.js'
-import { type ProjectBoard, boardLaneById, effectiveNextLaneId, unconditionalNextLaneId, UNASSIGNED_LANE_ID } from './board.js'
+import { type ProjectBoard, boardLaneById, effectiveNextLaneId, isInNoWorkflow, unconditionalNextLaneId, UNASSIGNED_LANE_ID } from './board.js'
 
 type FullAutoSetting = Pick<SwimLane, 'fullAuto'>
 
@@ -275,7 +275,7 @@ export const completionMoves = (
     if (ticket !== incomingTicket) ticket = { ...ticket, updatedAt: at }
     const currentLane = boardLaneById(nextBoard, ticket.laneId)
     const hiddenByWorkflow = currentLane === undefined
-    if (hiddenByWorkflow || !isJustCompleted(ticket)) return ticket
+    if (hiddenByWorkflow || isInNoWorkflow(ticket) || !isJustCompleted(ticket)) return ticket
     if (!fullAutoMayStart(ticket, currentLane)) {
       if (ticket.readyLaneId === ticket.laneId) return ticket
       return { ...ticket, readyLaneId: ticket.laneId, updatedAt: at }

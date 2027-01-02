@@ -5,7 +5,13 @@ import { parseArgs } from 'node:util'
 
 import { StateRepository } from '../../electron/storage/stateRepository.ts'
 import { attachmentsRootOf, resolveAttachmentPath } from '../../electron/ticketImages.ts'
-import { effectiveNextLaneId, UNASSIGNED_LANE_ID, UNASSIGNED_LANE_NAME } from '../../src/shared/board.ts'
+import {
+  effectiveNextLaneId,
+  NO_WORKFLOW_LANE_ID,
+  NO_WORKFLOW_LANE_NAME,
+  UNASSIGNED_LANE_ID,
+  UNASSIGNED_LANE_NAME
+} from '../../src/shared/board.ts'
 import { PULL_REQUEST_STATES } from '../../src/shared/github.ts'
 import { conditionalNextLaneRules } from '../../src/shared/moveRules.ts'
 import { QUESTION_ASKERS } from '../../src/shared/questions.ts'
@@ -82,11 +88,15 @@ const readImagePaths = (filePath, attachmentsRoot) => {
   return imagePaths
 }
 
-const lanesWithUnassigned = (positionedLanes) => {
+const BUILT_IN_LANES = [
+  { id: NO_WORKFLOW_LANE_ID, name: NO_WORKFLOW_LANE_NAME, position: -2 },
+  { id: UNASSIGNED_LANE_ID, name: UNASSIGNED_LANE_NAME, position: -1 }
+]
+
+const lanesWithBuiltIn = (positionedLanes) => {
   const lanes = positionedLanes.map(({ lane, position }) => ({ id: lane.id, name: lane.name, position }))
-  const hasUnassigned = lanes.some((lane) => lane.id === UNASSIGNED_LANE_ID)
-  const unassignedLane = { id: UNASSIGNED_LANE_ID, name: UNASSIGNED_LANE_NAME, position: -1 }
-  return hasUnassigned ? lanes : [unassignedLane, ...lanes]
+  const unsavedLanes = BUILT_IN_LANES.filter(({ id }) => !lanes.some((lane) => lane.id === id))
+  return [...unsavedLanes, ...lanes]
 }
 
 const resolveLaneId = (lanes, laneReference) => {
@@ -103,7 +113,7 @@ const resolveLaneId = (lanes, laneReference) => {
 const openBoard = (repository, projectPath, attachmentsRoot) => {
   repository.readProject(projectPath)
   const positionedLanes = repository.lanesOf(projectPath)
-  const lanes = lanesWithUnassigned(positionedLanes)
+  const lanes = lanesWithBuiltIn(positionedLanes)
   const laneById = new Map(positionedLanes.map(({ lane }) => [lane.id, lane]))
   const laneIdOf = (laneReference) => resolveLaneId(lanes, laneReference)
   const laneNameOf = (laneId) => lanes.find((lane) => lane.id === laneId)?.name ?? null

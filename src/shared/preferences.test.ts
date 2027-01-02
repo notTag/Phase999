@@ -33,15 +33,15 @@ describe('board preferences', () => {
 
   it('fills in fields missing from preferences saved before they existed', () => {
     const preferences = getBoardPreferences(stateWith({ hiddenLaneIds: ['github-issues'] }), '/repo')
-    expect(preferences.hiddenLaneIds).toEqual(['github-issues'])
+    expect(preferences.hiddenLaneIds).toEqual(['github-issues', 'no-workflow'])
     expect(preferences.laneWidths).toEqual({})
     expect(preferences.laneHeightWeights).toEqual({})
     expect(preferences.cardFields).toContain('description')
   })
 
-  it('defaults an unknown project to every card field visible and nothing hidden', () => {
+  it('defaults an unknown project to every card field visible and only No Workflow hidden', () => {
     const preferences = getBoardPreferences(createSeedState(), '/never-opened')
-    expect(preferences.hiddenLaneIds).toEqual([])
+    expect(preferences.hiddenLaneIds).toEqual(['no-workflow'])
     expect(preferences.cardFields).toHaveLength(TICKET_CARD_FIELDS.length)
   })
 
@@ -88,10 +88,23 @@ describe('board preferences', () => {
     expect(cardLabel).toBe('Action Item progress')
   })
 
+  it('#482 hides No Workflow until the user shows it, and then keeps it shown', () => {
+    const savedBefore = getBoardPreferences(stateWith({ hiddenLaneIds: ['prd'] }), '/repo')
+    expect(savedBefore.hiddenLaneIds).toEqual(['prd', 'no-workflow'])
+    const savedWithoutLanes = getBoardPreferences(stateWith({ laneFilterChipIds: ['prd'] }), '/repo')
+    expect(savedWithoutLanes.hiddenLaneIds).toEqual(['no-workflow'])
+
+    const shown = toggleHiddenLane(savedBefore, 'no-workflow')
+    const reread = getBoardPreferences(stateWith(shown), '/repo')
+    expect(reread.hiddenLaneIds).toEqual(['prd'])
+    const hiddenAgain = toggleHiddenLane(reread, 'no-workflow')
+    expect(getBoardPreferences(stateWith(hiddenAgain), '/repo').hiddenLaneIds).toEqual(['prd', 'no-workflow'])
+  })
+
   it('toggles a lane out of view and back', () => {
     const hidden = toggleHiddenLane(createDefaultBoardPreferences(), 'github-issues')
-    expect(hidden.hiddenLaneIds).toEqual(['github-issues'])
-    expect(toggleHiddenLane(hidden, 'github-issues').hiddenLaneIds).toEqual([])
+    expect(hidden.hiddenLaneIds).toEqual(['no-workflow', 'github-issues'])
+    expect(toggleHiddenLane(hidden, 'github-issues').hiddenLaneIds).toEqual(['no-workflow'])
   })
 
   it('starts with no lane chips, on new boards and on preferences saved before they existed', () => {
@@ -103,11 +116,11 @@ describe('board preferences', () => {
     const original = toggleHiddenLane(createDefaultBoardPreferences(), 'prd')
     const added = toggleLaneFilterChip(original, 'prd')
     expect(added.laneFilterChipIds).toEqual(['prd'])
-    expect(added.hiddenLaneIds).toEqual(['prd'])
+    expect(added.hiddenLaneIds).toEqual(['no-workflow', 'prd'])
 
     const removed = toggleLaneFilterChip(added, 'prd')
     expect(removed.laneFilterChipIds).toEqual([])
-    expect(removed.hiddenLaneIds).toEqual(['prd'])
+    expect(removed.hiddenLaneIds).toEqual(['no-workflow', 'prd'])
   })
 
   it('toggles a card field off without touching the others', () => {
