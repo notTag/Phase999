@@ -17,7 +17,7 @@ Today every ticket sits in a lane that an agent, script or orchestrator may act 
 - Fixed id `no-workflow`, name "No Workflow". Built in code, never stored: no `swim_lanes` row, no schema change, on existing projects at once
 - It is not in `board.lanes`. So renaming, deleting, reordering, stacking, publishing and workflow changes can't reach it, and the stores already refuse a lane edit for an id without a row
 - Both its runners are `none`, and it has no prompt, Full auto or "closes ticket"
-- Column: first, left of No status, until Design says otherwise
+- Column: first, left of No status
 
 ### Showing it
 - Display settings > Swimlane lists it with its ticket count, unchecked on new and existing boards
@@ -67,7 +67,7 @@ Today every ticket sits in a lane that an agent, script or orchestrator may act 
 | Workflow deleted, cloned, published, updated | Tickets in the lane unchanged |
 | Ticket deleted from the lane, then restored | Back in the lane, also after a workflow switch |
 | Dragging another lane to the far left | It lands right of No status. It can't pass or stack on No Workflow |
-| Graph view, column shown | Node without links. A Next Lane link can't start or end there |
+| Graph view, column shown | The lane is left out, see Design |
 | Board ticket count | Counts these tickets, as it counts other hidden columns |
 | Board copied from SQLite to the API | Tickets keep the lane |
 | Older app version on the same data | Shows them in No status. Not prevented |
@@ -100,7 +100,7 @@ Today every ticket sits in a lane that an agent, script or orchestrator may act 
 	- `BoardFilters.vue` takes `laneColumns[0]` as No status. Look it up by id, or the No status toggle becomes No Workflow
 	- `BoardLanes.vue`: `visibleColumns` adds only No status by id, so the new column would not show. `laneCanMove` and `useLaneDrag.ts` exclude it
 	- `boardContext.ts`: `laneName`, `nextLaneOptionsFor` and `optionalChipLanes`. Add one list of lanes a ticket can be moved to, and use it in `NewTicketModal.vue`, `TicketModal.vue` and `TicketContextMenu.vue`
-	- `LaneContextMenu.vue`, `TicketWaitFields.vue`, `TicketGraph.vue`, and the empty board page in `BoardView.vue`
+	- `LaneContextMenu.vue`, `TicketWaitFields.vue`, and in `BoardView.vue` the empty board page and the lanes passed to `TicketGraph`
 	- `openSessions.ts`: `ticketSessions` must not show these tickets under No status
 9. **Sweep**: search `UNASSIGNED_LANE_ID`, `UnassignedLaneID`, `'unassigned'` and `board.lanes.find` once more, and decide each use
 10. **Docs**: `feature-map.md`. Add new database queries to `docs/dbQueryList.md`
@@ -133,7 +133,41 @@ Test names and windows include the ticket number. Close any window afterwards.
 Same as the ticket. Also: removing leftover values of tickets that agents moved by SQL, and support in older app versions.
 
 ## Design
-Needed: new column, and changes to display settings, pickers, menus and the ticket window. To decide there: column position, how the column looks next to No status, and what the ticket window shows in place of the removed parts.
+Done. Mock: `Design/t482-no-workflow-lane.html`, 9 frames on the app's real CSS, attached to the ticket as "Design 1". Its "NEW CSS" block, two rules, is ready to move into `board.css`. Where this section differs from the rest of the PRD, this section wins.
+
+### Column
+- First, left of No status
+- Solid border, no fill: class `lane-no-workflow`. No status is dashed without fill, workflow lanes are solid with fill
+- The header has only name, count and the open tabs button (`>_`). Auto Run and ⚙ are left out, not disabled. The name has 186px at the default width, 126px at the minimum of 200px, and is never cut
+- Cards look like any other card. A ticket moved in while its agent runs keeps the running mark
+- Width can be changed by dragging, like every column
+
+### Display settings
+- First row of the Swimlane list, with a hint under it: "For notes and ideas. Shown in every workflow, and nothing runs there." The checkbox points to the hint with `aria-describedby`
+- It is the only row with a hint, because this list is the only place where the lane can be found
+
+### Menus and pickers
+- "No Workflow" comes first, above No status, the same order as the columns
+- Column menu: New ticket, Hide No Workflow
+
+### Ticket window and New ticket
+- One hint under Status takes the place of all removed parts: "Nothing runs in this lane, and tickets here have no Next Lane." In New ticket it stands where Next Lane was. Same text in both, so one constant
+- No empty sections: Next Lane rules is gone, and Agent completion shows only when there is a last run
+- No confirmation when a move clears Next Lane, rules and wait. The hint shows at once
+
+### Graph view
+- **The lane is left out**, in place of a node without links. The graph draws one workflow's Next Lanes and lists no tickets, so nothing is lost
+- A node would also do harm: as first lane it takes the start arrow, it moves every lane that was never dragged one place to the right, and its own position can't be saved because the lane has no row
+- Filter it out of both lane lists that `BoardView.vue` passes to `TicketGraph`
+
+### Known limits
+- In Solarized Light and Dark the border is faint, so solid and dashed look alike from a distance. Name, place and the missing buttons tell the two columns apart
+- Muted text and borders have low contrast in Solarized Light, as everywhere in the app (#464)
+
+### Checked
+- In the mock: Solarized Light, Solarized Dark and High Contrast Dark, lanes at 260 and 200px
+- Not checked: the running app, keyboard, focus and dragging. Development checks these
+- The request to Stitch timed out, so the mock was built on the app's own CSS
 
 ## Open questions
 None

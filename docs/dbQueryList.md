@@ -14087,3 +14087,21 @@ UPDATE tickets SET description = CAST(readfile('<file>') AS TEXT), updated_at = 
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, lane_id;
 ```
+
+## 2027-01-01 — ticket #482 Design lane (session a4370b4a)
+```sql
+SELECT sql FROM sqlite_master WHERE name IN ('tickets', 'attachments', 'ticket_attachments', 'ticket_images', 'swim_lanes');
+SELECT name FROM sqlite_master WHERE type = 'table';
+SELECT id, name, position, next_lane_id FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT lane_id, number, length(description) FROM tickets WHERE id = '<ticket>';
+SELECT number, substr(images_json, 1, 400) FROM tickets WHERE project_path LIKE '%Phase999/electron-app' AND images_json LIKE '%Design %' ORDER BY number DESC LIMIT 5;
+SELECT number, substr(description, instr(description, '## Design'), 900) FROM tickets WHERE project_path LIKE '%Phase999/electron-app' AND description LIKE '%titch%' ORDER BY number DESC LIMIT 4;
+SELECT id, images_json FROM tickets WHERE project_path = '<repo>' AND number IN (477, 482);
+SELECT lane_id, full_auto, move_to_lane_id, next_lane_rules_json, length(description) FROM tickets WHERE id = '<ticket>';
+SELECT next_lane_id, next_lane_rules_json FROM swim_lanes WHERE id = '85cbe823-60ff-4ab2-9268-6e025800da00' AND project_path = '<repo>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = CAST(readfile('<file>') AS TEXT), images_json = CAST(readfile('<file>') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' AND length(description) = 8444 AND (images_json IS NULL OR images_json IN ('', '[]')) RETURNING number, lane_id, typeof(description), length(description), images_json;
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+```
