@@ -158,3 +158,12 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 
 - When a save still fails after both retries, does its side effect stay? Criterion 2 runs the side effect right away, but criterion 3 tests that it did not run. Recommended: it stays, the failure is logged and the error banner shows, and criterion 3 becomes "the side effect ran once, the save was tried three times, the failure was logged"
 	- Answer (user): it stays, as recommended
+
+## Ticket #472, Idea lane, 2027-01-01
+
+### Answered
+
+- When another project has unpublished edits to the shared workflow, should a publish replace them? Today they are kept and the row shows **Get update**. Recommended: yes, as the ticket's wording says. The replaced edits can't be recovered
+	- Answer (user): yes
+- Should a publish also update a copy that is locked in another project? Today a lock blocks updates. Recommended: no, the lock keeps holding it back, and it updates once unlocked
+	- Answer (user): no. The other project automatically gets a clone of the locked workflow with its project name added to the end. The original workflow is updated but not selected there

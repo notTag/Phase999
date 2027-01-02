@@ -114,15 +114,15 @@ describe('OpenTabModal', () => {
 
   it('covers the whole project when no lane is given', async () => {
     const modal = await mountModal({ lanes: { sessions: [leadTabSession], isIncomplete: false } })
-    expect(modal.get('h2').text()).toBe('Open Tab')
+    expect(modal.get('h2').text()).toBe('Active Sessions')
     expect(section(modal, 1).get('h3').text()).toBe('Lane orchestrators1')
     expect(vi.mocked(checkOpenSessions).mock.lastCall?.[3]).toBeUndefined()
   })
 
   it('names the lane it is limited to and asks only for that lane', async () => {
     const modal = await mountModal({ laneId: 'dev', lanes: { sessions: [leadTabSession], isIncomplete: false } })
-    expect(modal.get('h2').text()).toBe('Open Tab: In Development')
-    expect(modal.get('h2').attributes('title')).toBe('Open Tab: In Development')
+    expect(modal.get('h2').text()).toBe('Active Sessions: In Development')
+    expect(modal.get('h2').attributes('title')).toBe('Active Sessions: In Development')
     expect(section(modal, 1).get('h3').text()).toBe('Lane orchestrator')
     expect(vi.mocked(checkOpenSessions).mock.lastCall?.[3]).toBe('dev')
   })

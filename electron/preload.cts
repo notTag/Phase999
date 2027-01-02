@@ -238,6 +238,8 @@ contextBridge.exposeInMainWorld('phase999', {
     invokePlain('agent:kill-ticket-run', { projectPath, sessionId, ...remote }),
   stopHeadlessAgentRun: (runId: string) => invokePlain('agent:stop-headless-run', { runId }),
   agentSessionsAlive: (sessionIds: string[]) => invokePlain('agent:sessions-alive', { sessionIds }),
+  orchestratorAlive: (title: string, agentId: string, isOnOtherMachine: boolean) =>
+    invokePlain('agent:orchestrator-alive', { title, agentId, isOnOtherMachine }),
   runningBackgroundAgents: (projectPath: string, agentId: string, remote?: RemoteTarget) =>
     invokePlain('agent:running-background', { projectPath, agentId, ...remote }),
   onAgentRetry: (callback: (notice: AgentRetryEvent) => void) => {

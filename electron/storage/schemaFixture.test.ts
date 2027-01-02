@@ -34,3 +34,7 @@ function schemaOfNewDatabase(): string {
 it('#338: the SQLite schema the Go server tests against matches schema.ts (refresh with bun run test -u)', async () => {
   await expect(schemaOfNewDatabase()).toMatchFileSnapshot(FIXTURE_PATH)
 })
+
+it('#368: stays readable by sqlite3 before 3.38, which cannot parse ->>', () => {
+  expect(schemaOfNewDatabase()).not.toContain('->>')
+})

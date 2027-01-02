@@ -1,48 +1,38 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed } from 'vue'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import PromptViewToggle from '@/components/PromptViewToggle.vue'
+import { useSavedCopy } from '@/components/useSavedCopy'
 import { leadPromptView } from '@/modalWidth'
 import {
   DEFAULT_LEAD_ORCHESTRATOR_PROMPT,
   LEAD_ORCHESTRATOR_RUN_KEY,
-  leadOrchestratorSavedPrompt
+  leadOrchestratorSavedPrompt,
+  promptRules,
+  rulesToPrompt
 } from '@/shared/projectTypes'
 import { useBoardContext } from './boardContext'
 import HeadlessOrchestratorStatus from './HeadlessOrchestratorStatus.vue'
 import LeadOrchestratorLaunchSettings from './LeadOrchestratorLaunchSettings.vue'
 
-const { board, projectPath, store } = useBoardContext()
-
-const savedPrompt = computed(() => leadOrchestratorSavedPrompt(board.value))
-const usesAppDefault = computed(() => !board.value.leadOrchestratorPrompt?.trim())
-const draft = ref(savedPrompt.value)
-let unsavedRulesPrompt: string | null = null
-const holdRulesDraft = (prompt: string) => {
-  unsavedRulesPrompt = prompt
-}
-watch(savedPrompt, (prompt) => {
-  const isOwnSaveLanding = prompt === draft.value
-  if (isOwnSaveLanding) return
-  unsavedRulesPrompt = null
-  draft.value = prompt
-})
+const { projectPath, store } = useBoardContext()
+const editedBoardPath = projectPath.value
+const editedBoard = computed(() => store.board(editedBoardPath))
+const usesAppDefault = computed(() => !editedBoard.value.leadOrchestratorPrompt?.trim())
 
 const isAppDefault = (prompt: string) => !prompt.trim() || prompt.trim() === DEFAULT_LEAD_ORCHESTRATOR_PROMPT
 
-const save = (prompt: string) => {
-  unsavedRulesPrompt = null
-  const followsAppDefault = isAppDefault(prompt)
-  draft.value = followsAppDefault ? DEFAULT_LEAD_ORCHESTRATOR_PROMPT : prompt
-  void store.setLeadOrchestratorPrompt(projectPath.value, followsAppDefault ? '' : prompt)
-}
+const { shown: shownPrompt, typed: typedPrompt, holdTyped, save, finishTyping } = useSavedCopy({
+  readStored: () => leadOrchestratorSavedPrompt(editedBoard.value),
+  writeStored: (prompt) => store.setLeadOrchestratorPrompt(editedBoardPath, isAppDefault(prompt) ? '' : prompt),
+  asStored: (prompt) => (isAppDefault(prompt) ? DEFAULT_LEAD_ORCHESTRATOR_PROMPT : prompt)
+})
 
-const commitDraft = () => {
-  const unsavedPrompt = unsavedRulesPrompt ?? draft.value
-  if (unsavedPrompt !== savedPrompt.value) save(unsavedPrompt)
+const holdRulesDraft = (rulesPrompt: string) => {
+  const shownAsRules = rulesToPrompt(promptRules(shownPrompt.value))
+  const typingWasUndone = rulesPrompt === shownAsRules
+  holdTyped(typingWasUndone ? shownPrompt.value : rulesPrompt)
 }
-
-onBeforeUnmount(commitDraft)
 </script>
 
 <template>
@@ -54,24 +44,26 @@ onBeforeUnmount(commitDraft)
     <div class="lead-orchestrator-prompt">
       <span class="lane-prompt-label-row">
         <span id="lead-orchestrator-prompt-label">Lead orchestrator prompt</span>
-        <PromptViewToggle v-model="leadPromptView" label="Lead orchestrator prompt" @before-switch="commitDraft" />
+        <PromptViewToggle v-model="leadPromptView" label="Lead orchestrator prompt" @before-switch="finishTyping" />
       </span>
       <span class="field-hint">{{ usesAppDefault ? 'Uses the app default' : "This board's own prompt" }}</span>
       <PromptRulesEditor
         v-if="leadPromptView === 'rules'"
-        :prompt="draft"
+        :prompt="shownPrompt"
         label="Lead orchestrator prompt"
         :offers-global-rules="false"
         @save="save"
         @draft="holdRulesDraft"
+        @focusout="finishTyping"
       />
       <textarea
         v-else
-        v-model="draft"
+        :value="typedPrompt ?? shownPrompt"
         aria-labelledby="lead-orchestrator-prompt-label"
         class="agent-prompt orchestrator-prompt"
         spellcheck="false"
-        @blur="commitDraft"
+        @input="holdTyped(($event.target as HTMLTextAreaElement).value)"
+        @blur="finishTyping"
       />
     </div>
     <p class="field-hint">

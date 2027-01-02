@@ -223,7 +223,8 @@ export const projectFromRow = (row: Row): ProjectRecord => ({
   hasReadme: asBool(row.has_readme),
   lastModifiedAt: asText(row.last_modified_at),
   lastScannedAt: String(row.last_scanned_at),
-  archived: asBool(row.archived)
+  archived: asBool(row.archived),
+  statusBeforeHidden: asText(row.status_before_hidden) as ProjectRecord['statusBeforeHidden']
 })
 
 // Column order shared by the ticket INSERT and UPDATE statements in stateRepository.ts.

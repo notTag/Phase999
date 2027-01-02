@@ -115,7 +115,7 @@ onMounted(checkSessions)
 </script>
 
 <template>
-  <OpenTabDialog @close="emit('close')">
+  <OpenTabDialog title="Active Sessions" @close="emit('close')">
     <template #notice>
       <p v-if="hasFailedTerminal" class="open-tab-failure" role="alert">{{ CHECK_FAILED }}</p>
     </template>

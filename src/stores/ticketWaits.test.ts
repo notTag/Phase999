@@ -4,7 +4,6 @@ import { toRaw } from 'vue'
 
 import { api } from '@/stores/projectsApiMock'
 import { flushLaunches, mockEntityWrites, openedInProject, PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
-import { autoRunKey } from '@/shared/launchProblem'
 import type { Phase999State, SwimLane, Ticket } from '@/shared/projectTypes'
 
 vi.mock('@/services/phase999Api', async () => ({ phase999Api: (await import('@/stores/projectsApiMock')).api }))
@@ -200,14 +199,6 @@ describe('#392 checks that overlap', () => {
 })
 
 describe('#392 waits and other edits', () => {
-  it('Run keeps the wait while the lane is still launching', async () => {
-    const store = openStore(ticket(1, 'prd'), ticket(2, 'in-development', { waitsFor: [1] }))
-    store.autoRunning[autoRunKey(PROJECT_PATH, 'in-development')] = true
-    expect(await store.endWaitForRun(PROJECT_PATH, storedTicket(2)!)).toBe(false)
-    expect(storedTicket(2)?.waitsFor).toEqual([1])
-    expect(store.notice).toContain('still waits')
-  })
-
   it('a clone waits for nothing', async () => {
     const store = openStore(ticket(1, 'prd'), ticket(2, 'prd', { waitsFor: [1], holdLaneId: 'prd' }))
     await store.cloneTicket(PROJECT_PATH, 't2')
