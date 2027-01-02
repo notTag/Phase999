@@ -6,6 +6,7 @@ import {
   mergeScannedProjects,
   removeScanDirectory,
   restoreProject,
+  setProjectStatus,
   type ProjectRecord,
   type Phase999State
 } from './projects'
@@ -69,6 +70,23 @@ describe('scan directory removal', () => {
     const merged = mergeScannedProjects(archived, [projectAt('/code/b/app')], [])
     expect(merged.snapshot.projects.map((project) => project.path)).toEqual(['/code/b/app', '/code/a/app'])
     expect(merged.snapshot.projects[1].archived).toBe(true)
+  })
+
+  it.each([
+    { scan: 'skips it', scannedPaths: [] },
+    { scan: 'returns it anyway', scannedPaths: ['/code/a/app'] }
+  ])('#374: a hidden project keeps its earlier status when the scan $scan', ({ scannedPaths }) => {
+    const hidden = setProjectStatus(stateWith(['/code/a'], ['/code/a/app']), '/code/a/app', 'hidden')
+    const merged = mergeScannedProjects(hidden, scannedPaths.map((path) => projectAt(path)), [])
+    expect(merged.hiddenPaths).toContain('/code/a/app')
+    expect(merged.snapshot.projects).toMatchObject([{ status: 'hidden', statusBeforeHidden: 'active' }])
+  })
+
+  it('#374: a hidden project keeps its earlier status while its directory is removed and added back', () => {
+    const hidden = setProjectStatus(stateWith(['/code/a'], ['/code/a/app']), '/code/a/app', 'hidden')
+    const addedBack = addScanDirectory(removeScanDirectory(hidden, '/code/a'), '/code/a')
+    expect(addedBack.hiddenPaths).toContain('/code/a/app')
+    expect(addedBack.snapshot.projects).toMatchObject([{ status: 'hidden', statusBeforeHidden: 'active' }])
   })
 
   const archivedPaths = (state: Phase999State) =>

@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process'
+import path from 'node:path'
 import { promisify } from 'node:util'
 
-import type { AgentSessionKill, TabLiveness } from '../src/shared/projectTypes.js'
+import type { Agent, AgentSessionKill, TabLiveness } from '../src/shared/projectTypes.js'
 import { remoteShell, type SshMachine } from './sshHosts.js'
 
 const execFileAsync = promisify(execFile)
@@ -62,6 +63,72 @@ export const sessionLiveness = async (host: ProcessHost, wordRunsBySession: stri
   })
 }
 
+type NamedAgent = Pick<Agent, 'command' | 'sessionNameArgs' | 'sessionArgs' | 'resumeArgs'>
+
+const wordsOf = (text: string) => text.trim().split(/\s+/)
+
+const firstRunStart = (words: string[], run: string[]) =>
+  words.findIndex((_, start) => run.every((runWord, offset) => words[start + offset] === runWord))
+
+const isOptionList = (words: string[]) => words.every((word, index) => word.startsWith('-') || words[index - 1]?.startsWith('-'))
+
+const withoutShellQuoting = (text: string) => text.replace(/['"\\]/g, '')
+
+const fileNameOf = (word: string) => path.posix.basename(word)
+
+const programNameOf = ({ command }: NamedAgent) => fileNameOf(wordsOf(command)[0])
+
+type NameClaim = 'own' | 'quoted' | 'none'
+
+const argumentsClaimOf = (argumentWords: string[], titleWords: string[], agent: NamedAgent): NameClaim => {
+  const { sessionNameArgs, sessionArgs = [], resumeArgs = [] } = agent
+  if (!sessionNameArgs?.length) return 'none'
+  const titleFlagStart = firstRunStart(argumentWords, [...sessionNameArgs, ...titleWords])
+  if (titleFlagStart === -1) return 'none'
+  const wordsBeforeName = argumentWords.slice(0, titleFlagStart)
+  const ticketAgentFlags = [sessionArgs[0], resumeArgs[0]]
+  if (wordsBeforeName.some((word) => ticketAgentFlags.includes(word))) return 'none'
+  return isOptionList(wordsBeforeName) ? 'own' : 'quoted'
+}
+
+const nameClaimOf = (processLine: string, title: string, agents: NamedAgent[]): NameClaim => {
+  const [, ...processWords] = wordsOf(processLine)
+  const isSsh = fileNameOf(processWords[0] ?? '') === 'ssh'
+  const unquotedWords = wordsOf(withoutShellQuoting(processWords.join(' ')))
+  const remoteCommandWords = unquotedWords.slice(unquotedWords.indexOf('&&') + 1)
+  const commandWords = isSsh ? remoteCommandWords : processWords
+  const titleWords = wordsOf(isSsh ? withoutShellQuoting(title) : title)
+  const programNames = agents.map(programNameOf)
+  const programIndex = commandWords.findIndex((word) => programNames.includes(fileNameOf(word)))
+  if (programIndex === -1) {
+    const quotesName = agents.some(
+      ({ sessionNameArgs }) => sessionNameArgs?.length && containsRun(commandWords, [...sessionNameArgs, ...titleWords])
+    )
+    return quotesName ? 'quoted' : 'none'
+  }
+  const programName = fileNameOf(commandWords[programIndex])
+  const argumentWords = commandWords.slice(programIndex + 1)
+  const programAgents = agents.filter((agent) => programNameOf(agent) === programName)
+  const claims = programAgents.map((agent) => argumentsClaimOf(argumentWords, titleWords, agent))
+  return claims.find((claim) => claim === 'own') ?? claims.find((claim) => claim === 'quoted') ?? 'none'
+}
+
+const INVISIBLE_CHARACTER_PS_ESCAPES = /\p{Cf}/u
+
+export interface OrchestratorSearch {
+  title: string
+  agents: NamedAgent[]
+  showsName: boolean
+}
+
+export const orchestratorLiveness = (psOutput: string, { title, agents, showsName }: OrchestratorSearch): TabLiveness => {
+  if (psOutput.trim() === '') return 'unknown'
+  const nameClaims = new Set(psOutput.split('\n').map((line) => nameClaimOf(line, title, agents)))
+  if (nameClaims.has('own')) return 'alive'
+  const canTellItIsGone = showsName && !nameClaims.has('quoted') && !INVISIBLE_CHARACTER_PS_ESCAPES.test(title)
+  return canTellItIsGone ? 'gone' : 'unknown'
+}
+
 const signalLeavingSurvivorsToRescan = (pid: number, signal: KillSignal) => {
   try {
     process.kill(pid, `SIG${signal}`)
@@ -70,7 +137,11 @@ const signalLeavingSurvivorsToRescan = (pid: number, signal: KillSignal) => {
   }
 }
 
-const localPs = async (args: string[]) => (await execFileAsync('/bin/ps', args, { maxBuffer: PS_MAX_OUTPUT_BYTES })).stdout
+const localPs = async (args: string[]) => {
+  const env = { ...process.env, LC_ALL: 'en_US.UTF-8' }
+  const { stdout } = await execFileAsync('/bin/ps', args, { env, maxBuffer: PS_MAX_OUTPUT_BYTES })
+  return stdout
+}
 
 export const localProcessHost: ProcessHost = {
   listProcesses: () => localPs(PS_ARGS),

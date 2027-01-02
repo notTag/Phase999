@@ -348,7 +348,18 @@ describe('TicketModal run controls', () => {
     expect(updateTicket.mock.calls.at(-1)).toStrictEqual(['/project', 't1', { title: 'Ticket', storyPoints: undefined }])
   })
 
-  it('closes on Cancel without saving when nothing was edited', async () => {
+  it('#368: puts back the next lane that a lane change cleared', async () => {
+  updateTicket.mockClear()
+  const nextLaneRules = [{ rule: '', laneId: 'build' }]
+  const modal = mountTicket({ ...ticketWith(false), moveToLaneId: 'build', nextLaneRules })
+  const laneSelect = modal.findAll('select').find((select) => (select.element as HTMLSelectElement).value === 'build')!
+  await laneSelect.trigger('change')
+  await modal.setProps({ ticket: ticketWith(false) })
+  await modal.findAll('.modal-actions button').find((button) => button.text() === 'Cancel')!.trigger('click')
+  expect(updateTicket.mock.calls.at(-1)).toStrictEqual(['/project', 't1', { laneId: 'build', moveToLaneId: 'build', nextLaneRules }])
+})
+
+it('closes on Cancel without saving when nothing was edited', async () => {
     updateTicket.mockClear()
     const modal = mountTicket(ticketWith(false))
     await modal.findAll('.modal-actions button').find((button) => button.text() === 'Cancel')!.trigger('click')

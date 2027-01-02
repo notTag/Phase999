@@ -14,6 +14,7 @@ const (
 	scanFailuresSetting       = "snapshot_failures"
 	boardPreferencesSetting   = "board_preferences"
 	themeSetting              = "theme"
+	onboardingSkippedSetting  = "onboarding_skipped"
 	orchestratorPromptSetting = "default_agent_orchestrator_prompt"
 
 	scanPathKind       = "scan"
@@ -33,6 +34,7 @@ type State struct {
 	Boards                         map[string]*Board `json:"boards"`
 	BoardPreferences               json.RawMessage   `json:"boardPreferences"`
 	ThemeID                        string            `json:"themeId,omitempty"`
+	OnboardingSkipped              bool              `json:"onboardingSkipped,omitempty"`
 	DefaultAgentOrchestratorPrompt string            `json:"defaultAgentOrchestratorPrompt,omitempty"`
 }
 
@@ -104,13 +106,14 @@ func stateFrom(ctx context.Context, reader Reader, user User) (State, error) {
 		return State{}, err
 	}
 	state := State{
-		UserID:           user.ID,
-		Users:            []NamedUser{},
-		Version:          stateVersion(settings),
-		UpdatedAt:        settings[updatedAtSetting],
-		Boards:           map[string]*Board{},
-		BoardPreferences: jsonOr(settings[boardPreferencesSetting], "{}"),
-		ThemeID:          settings[themeSetting],
+		UserID:            user.ID,
+		Users:             []NamedUser{},
+		Version:           stateVersion(settings),
+		UpdatedAt:         settings[updatedAtSetting],
+		Boards:            map[string]*Board{},
+		BoardPreferences:  jsonOr(settings[boardPreferencesSetting], "{}"),
+		ThemeID:           settings[themeSetting],
+		OnboardingSkipped: settings[onboardingSkippedSetting] == "true",
 		Snapshot: ProjectSnapshot{
 			Projects:  []Object{},
 			ScannedAt: settings[scannedAtSetting],

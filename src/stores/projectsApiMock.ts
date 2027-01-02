@@ -46,6 +46,7 @@ export const api = {
   killTicketAgentRun: vi.fn(),
   stopHeadlessAgentRun: vi.fn(),
   agentSessionsAlive: vi.fn(async (sessionIds: string[]): Promise<TabLiveness[]> => sessionIds.map(() => 'unknown')),
+  orchestratorAlive: vi.fn(async (): Promise<TabLiveness> => 'unknown'),
   runningBackgroundAgents: vi.fn(async (): Promise<string[]> => []),
   prepareTicketWorktrees: vi.fn(),
   laneScriptRefusal: vi.fn(async (): Promise<string | null> => null),

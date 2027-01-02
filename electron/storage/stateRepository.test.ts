@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   CURRENT_ORCHESTRATOR_DEFAULT_PROMPT,
   legacyLaneTemplate,
+  setProjectStatus,
   UNASSIGNED_LANE_ID,
   ticketAgentPrompt,
   updateLaneInBoard
@@ -192,6 +193,49 @@ describe('theme', () => {
     const asBob = new StateRepository(userDataPath, 'bob')
     asBob.addProjectMember(projectPath, 'bob')
     expect(asBob.getState().themeId).toBeUndefined()
+  })
+})
+
+describe('#374 remembered choices', () => {
+  it('keeps Skip over a reopen, for the user who clicked it only', () => {
+    const userDataPath = freshUserDataPath()
+    const asAlice = new StateRepository(userDataPath, 'alice')
+    asAlice.saveState({ ...stateWithBoard(), userId: 'alice' })
+    expect(asAlice.getState().onboardingSkipped).toBeUndefined()
+
+    asAlice.saveState({ ...asAlice.getState(), onboardingSkipped: true })
+
+    expect(new StateRepository(userDataPath, 'alice').getState().onboardingSkipped).toBe(true)
+    expect(new StateRepository(userDataPath, 'bob').getState().onboardingSkipped).toBeUndefined()
+  })
+
+  it('keeps the status a hidden project had over a reopen, and clears it', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const before = repository.getState()
+    const reopened = () => new StateRepository(userDataPath).getState()
+    const earlierStatus = before.snapshot.projects[0].status
+
+    repository.saveState(setProjectStatus(before, projectPath, 'hidden'))
+    expect(reopened().snapshot.projects[0]).toEqual({
+      ...before.snapshot.projects[0],
+      status: 'hidden',
+      statusBeforeHidden: earlierStatus
+    })
+
+    repository.saveState(setProjectStatus(repository.getState(), projectPath, earlierStatus))
+    expect(reopened().snapshot.projects).toEqual(before.snapshot.projects)
+  })
+
+  it('opens an older database without the column and changes nothing in it', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository } = seededRepository(userDataPath)
+    const before = repository.getState()
+    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    olderDatabase.exec('ALTER TABLE projects DROP COLUMN status_before_hidden')
+    olderDatabase.close()
+
+    expect(new StateRepository(userDataPath).getState()).toEqual(before)
   })
 })
 

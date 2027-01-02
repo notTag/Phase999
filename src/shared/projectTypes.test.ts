@@ -160,6 +160,7 @@ const RUNTIME_EXPORTS_BEFORE_SPLIT = [
   'ticketTabTitle',
   'toggleCardField',
   'toggleFilterControl',
+  'setProjectStatus',
   'toggleHiddenLane',
   'toggleLaneModalField',
   'toggleLaneModalFieldInLane',

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!-- #437 Design: the notice a refused Run shows while its lane is still starting agents, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. No new CSS, only text. Ticket data is made up. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#437 Auto Run refuses a busy lane</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Mock layout only */
+  .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-text: #657B83; --color-text-muted: #93A1A1;
+    --color-text-on-accent: #FFFFFF; --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1;
+    --color-destructive: #DC322F;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-text: #839496; --color-text-muted: #657B83;
+    --color-text-on-accent: #FFFFFF; --color-accent: #2AA198; --color-accent-cyan: #2AA198; --color-border: #2b3c41;
+    --color-destructive: #DC322F; color-scheme: dark;
+  }
+  .contrast {
+    --color-surface: #000000; --color-surface-raised: #0a0a0a; --color-text: #FFFFFF; --color-text-muted: #CCCCCC;
+    --color-text-on-accent: #FFFFFF; --color-accent: #FFA500; --color-accent-cyan: #00FFFF; --color-border: #6FC3DF;
+    --color-destructive: #F48771; color-scheme: dark;
+  }
+  html, body { height: auto; }
+  body { width: 1264px; margin: 0; padding: 24px; box-sizing: border-box; background: #fff; }
+  main { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 28px 24px; align-items: start; }
+  .third { grid-column: span 4; } .full { grid-column: 1 / -1; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; line-height: 20px; color: #333; }
+  .stage { padding: 16px; color: var(--color-text); background: var(--color-surface); outline: 1px solid var(--color-border); }
+  .refused-run { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+  .lanes { display: flex; align-items: flex-start; gap: 12px; }
+  .stage .lane { width: 260px; box-sizing: border-box; }
+  .stage .message { width: 100%; max-width: 360px; box-sizing: border-box; }
+  .refused-run .message { flex: 0 0 360px; }
+</style>
+</head>
+<body>
+<main></main>
+<script>
+const refusal = (laneName) => `${laneName} is still starting other agents, so nothing was started. Run it again in a moment.`
+
+const toast = (text, kind = 'notice') => `<div class="message ${kind}" role="${kind === 'error' ? 'alert' : 'status'}">
+  <span class="message-text">${text}</span><button class="icon-button message-dismiss" title="Dismiss">×</button></div>`
+
+const RUNNING = '<span class="agent-status agent-status-running" role="img" aria-label="Agent running"></span>'
+const HELD = '<span class="full-auto-badge waits-badge is-held">held · waits for #341</span>'
+const WAITING = `<div class="launch-problem"><div class="launch-problem-heading">
+  <span class="launch-problem-label"><span class="agent-status launch-problem-waiting" aria-hidden="true">⋯</span>Waiting to start</span>
+  <button type="button" class="secondary">Don't start</button></div></div>`
+
+const card = ({ number, title, badge = '', running = false, waiting = false, checked = false }) => `
+  <article class="ticket ${checked ? 'ticket-selected' : ''}"><input type="checkbox" class="ticket-select" aria-label="Select #${number}" ${checked ? 'checked' : ''}>
+    <h3>${running ? RUNNING : ''} <span class="ticket-number">#${number}</span> ${title} ${badge}</h3>
+    ${waiting ? WAITING : ''}</article>`
+const lane = (name, cards) => `<section class="lane"><header class="lane-heading"><h2>${name}</h2><span class="lane-count">${cards.length}</span></header>
+  ${cards.map(card).join('')}</section>`
+
+const frame = (name, content, width = 'third', theme = 'light') =>
+  `<div class="${theme} ${width}"><p class="frame-name">${name}</p><div class="stage">${content}</div></div>`
+
+document.querySelector('main').innerHTML = [
+  frame('1 · Run refused: the message, and every ticket as it was (checkmark, wait, place in the start queue)', `<div class="refused-run"><div class="lanes">${
+    lane('In Development', [
+      { number: 390, title: 'Release with mixed versions', running: true },
+      { number: 393, title: 'Export the board as CSV', waiting: true },
+      { number: 342, title: 'Move the board to the new API', badge: HELD },
+      { number: 395, title: 'Show export progress', checked: true }
+    ])}${lane('Design', [{ number: 397, title: 'Variables in Settings' }])}</div>${toast(refusal('In Development'))}</div>`, 'full'),
+  frame('2 · Same text: one ticket, whole lane, orchestrator only, terminal, headless', toast(refusal('Design'))),
+  frame('3 · Some tickets would have been skipped anyway', toast(`${refusal('In Development')} Skipped #390: agent already running in In Development`)),
+  frame('4 · Long lane name wraps', toast(refusal('Product Requirements Document'))),
+  frame('5 · Solarized Dark', toast(refusal('In Development')), 'third', 'dark'),
+  frame('6 · Dark High Contrast', toast(refusal('In Development')), 'third', 'contrast'),
+  frame('7 · Not a refusal: preparing the Run failed. Red, stays until dismissed', toast('EACCES: permission denied, open \'.phase999/prompts/design.md\'', 'error'))
+].join('')
+</script>
+</body>
+</html>

@@ -45,7 +45,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', cancelOnEscape, true
       >
         <button type="button" class="secondary republish-option" @click="emit('choose', 'overwrite')">
           <strong>Overwrite existing workflow?</strong>
-          <span>Update the shared entry. Projects linked to it can get the update.</span>
+          <span>Update the shared entry and every project linked to it, except where this workflow is locked.</span>
+          <span class="republish-warning">Unpublished edits to this workflow in those projects are lost.</span>
         </button>
         <button type="button" class="secondary republish-option" @click="emit('choose', 'new')">
           <strong>Publish as a new workflow</strong>
@@ -94,6 +95,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', cancelOnEscape, true
 .republish-option span {
   font-weight: 400;
   opacity: 0.75;
+}
+
+.republish-option .republish-warning {
+  --warning-pole: black;
+  color: color-mix(in srgb, var(--color-text) 75%, var(--warning-pole));
+  opacity: 1;
+}
+
+[data-theme-type='dark'] .republish-option .republish-warning {
+  --warning-pole: white;
 }
 
 .modal-actions {

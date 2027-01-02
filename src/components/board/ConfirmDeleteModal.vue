@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
+import { ignoreHeldKey } from '@/components/ignoreHeldKey'
+
 // The default slot holds the question (with id=questionId) and any detail lines.
 withDefaults(defineProps<{ eyebrow: string; questionId: string; confirmLabel?: string }>(), { confirmLabel: 'Delete' })
 const emit = defineEmits<{ cancel: []; confirm: [] }>()
@@ -17,7 +19,7 @@ onMounted(() => cancelButton.value?.focus())
       <p class="eyebrow">{{ eyebrow }}</p>
       <slot />
       <div class="modal-actions">
-        <button ref="cancelButton" class="secondary" @click="emit('cancel')">Cancel</button>
+        <button ref="cancelButton" class="secondary" @keydown="ignoreHeldKey" @click="emit('cancel')">Cancel</button>
         <button class="secondary danger" @click="emit('confirm')">{{ confirmLabel }}</button>
       </div>
     </section>
