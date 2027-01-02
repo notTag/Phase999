@@ -14178,6 +14178,8 @@ Ticket store, by the In Development agent:
 SELECT id, lane_id, title FROM tickets WHERE id = '<ticket>';
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET lane_id = 'in-pr', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
 
 ## 2027-01-01 — Ticket #459 · Product Requirements Document (session 9ef21750)
 Live database. `<repo>` is the main checkout path, `<ticket>` = `78bb71e4-4a82-4ed0-a6eb-3a7cba84aa70`.
@@ -14247,3 +14249,15 @@ SELECT json_extract(agent_run_json, '$.sessionId'), json_extract(agent_run_json,
 UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #474 · Merge Request Review (session 9c8ae324)
+Live database. `<repo>` is the main checkout path, `<ticket>` = `5c58530a-1336-4c06-a506-07e13dd55830`.
+```sql
+SELECT * FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT json_extract(agent_run_json, '$.sessionId'), json_extract(agent_run_json, '$.startedAt'), lane_id FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+The running-app check used only the app's own calls, on the copy made by `test-app`.

@@ -252,8 +252,8 @@ const heldLaneTextRow = (patch: LaneWritePatch): Row => {
   return Object.fromEntries(columnEntries) as Row
 }
 
-const LANE_STORE_LINK_COLUMNS = ['store_entry_id', 'synced_at', 'synced_fingerprint']
 const UNLINKED_LANE_COLUMNS: Row = { store_entry_id: null, synced_at: null, synced_fingerprint: null }
+const LANE_STORE_LINK_COLUMNS = Object.keys(UNLINKED_LANE_COLUMNS)
 const MACHINE_LANE_COLUMNS = ['auto_run_host', 'auto_run_remote_paths_json', 'orchestrator_host']
 const SCRIPT_PATH_COLUMNS = ['agent_script_path', 'orchestrator_script_path']
 const UNSHARED_LANE_COLUMNS = [...MACHINE_LANE_COLUMNS, ...SCRIPT_PATH_COLUMNS, ...LANE_STORE_LINK_COLUMNS]
