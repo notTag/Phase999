@@ -64,11 +64,42 @@ describe('Trash (#357)', () => {
     await flushPromises()
   }
 
-  it('opens from the filter row in both views, and Escape closes the confirm before the dialog', async () => {
+  it.each(['Graph view', 'Swimlane view', 'Launch queue'])('opens from the header in the %s and takes focus back', async (viewLabel) => {
+    vi.spyOn(phase999Api, 'listTrash').mockResolvedValue([])
+    mounted = await mountBoard()
+    await mounted.get(`[aria-label="${viewLabel}"]`).trigger('click')
+    await trashButton().trigger('click')
+    await flushPromises()
+    expect(mounted.find('.trash-modal').exists()).toBe(true)
+    await pressEscape()
+    expect(mounted.find('.trash-modal').exists()).toBe(false)
+    expect(document.activeElement).toBe(trashButton().element)
+  })
+
+  it('opens on a board with no lanes or tickets', async () => {
+    vi.spyOn(phase999Api, 'listTrash').mockResolvedValue([])
+    const board = useProjectsStore().state.boards![PROJECT_PATH]
+    board.lanes = []
+    board.tickets = []
+    mounted = await mountBoard()
+    await trashButton().trigger('click')
+    await flushPromises()
+    expect(mounted.find('.trash-modal').exists()).toBe(true)
+  })
+
+  it('shows only an icon, directly left of Settings', async () => {
+    mounted = await mountBoard()
+    expect(trashButton().text()).toBe('')
+    expect(trashButton().attributes('aria-label')).toBe('Trash')
+    expect(trashButton().attributes('title')).toBe('See and restore deleted tickets')
+    expect(trashButton().element.nextElementSibling).toBe(mounted.get('.titlebar [aria-label="Settings"]').element)
+    expect(mounted.find('.board-filters .board-trash').exists()).toBe(false)
+  })
+
+  it('closes the confirm before the dialog on Escape', async () => {
     const trashedTicket = { id: 't3', number: 3, title: 'Gone', laneId: 'dev', laneName: 'In Development', deletedAt: '2026-12-30T10:00:00.000Z' }
     vi.spyOn(phase999Api, 'listTrash').mockResolvedValue([trashedTicket])
     mounted = await mountBoard()
-    await mounted.get('[aria-label="Graph view"]').trigger('click')
     await trashButton().trigger('click')
     await flushPromises()
     await mounted.get('.trash-footer button').trigger('click')
