@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import { activeWorkflow, UNASSIGNED_LANE_ID, workflowLockedReason, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
+import { isHeldEnterIgnored } from '@/heldEnterHarness'
 import { lanePromptView } from '@/modalWidth'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import LaneSettingsModal from './LaneSettingsModal.vue'
@@ -142,12 +143,10 @@ describe('LaneSettingsModal header actions', () => {
   it('confirms Get update only on a deliberate click', async () => {
     const pendingLink = { storeEntryId: 'entry', publishedAt: '', updatePending: true }
     shownBoard.value = { ...emptyBoard, laneStoreLinks: { build: pendingLink } }
-    const modal = mountLane(laneWith(false))
+    const modal = mountLane(laneWith(false), document.body)
     await modal.get('[aria-label="Get update for Build"]').trigger('click')
     const confirm = modal.get('[aria-label="Confirm get update for Build"]')
-    const heldEnter = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true })
-    confirm.element.dispatchEvent(heldEnter)
-    expect(heldEnter.defaultPrevented).toBe(true)
+    expect(isHeldEnterIgnored(confirm.element)).toBe(true)
     await confirm.trigger('click', { detail: 2 })
     expect(getLaneUpdate).not.toHaveBeenCalled()
     await confirm.trigger('click', { detail: 1 })
@@ -554,6 +553,15 @@ describe('LaneSettingsModal Cancel', () => {
     await clickFooterButton(modal, 'Cancel')
     expect(modal.emitted('close')).toHaveLength(1)
     expect(editLane.mock.calls).toEqual([[savedLane, savedFields]])
+  })
+
+  it('keeps stepping the poll while Enter is held (#459)', () => {
+    const stepper = mount(OrchestratorPollStepper, {
+      attachTo: document.body,
+      props: { settings: {}, idPrefix: 'lane', poller: 'orchestrator', tooltip: '' }
+    })
+    const ignoredSteps = stepper.findAll('button').map((button) => isHeldEnterIgnored(button.element))
+    expect(ignoredSteps).toEqual([false, false])
   })
 
   it('restores the value from before the first of several edits', async () => {

@@ -7,6 +7,8 @@ import {
   createSeedState,
   FORCE_LOCAL_MACHINE,
   getBoard,
+  type BoardPreferencesUpdate,
+  type HeadlessOrchestratorRun,
   type LaneVisit,
   type ProjectRecord,
   type ProjectStatus,
@@ -78,6 +80,76 @@ describe('markAgentRunSeen', () => {
   })
 })
 
+const hideDevLane: BoardPreferencesUpdate = (current) => ({ ...current, hiddenLaneIds: ['dev'] })
+const showOnlyBranch: BoardPreferencesUpdate = (current) => ({ ...current, cardFields: ['branch'] })
+
+describe('saveBoardPreferences (#377)', () => {
+  const orchestratorRun = { status: 'running', at: '2027-01-01T00:00:00.000Z' } as HeadlessOrchestratorRun
+
+  const storeWithTicket = () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    return store
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.resetAllMocks()
+    api.saveProjectState.mockImplementation(async (state: Phase999State) => state)
+    mockEntityWrites()
+  })
+
+  it('keeps both of two overlapping changes', async () => {
+    const store = storeWithTicket()
+
+    await Promise.all([
+      store.saveBoardPreferences(PROJECT_PATH, hideDevLane),
+      store.saveBoardPreferences(PROJECT_PATH, showOnlyBranch)
+    ])
+
+    expect(store.boardPreferences(PROJECT_PATH)).toMatchObject({ hiddenLaneIds: ['dev'], cardFields: ['branch'] })
+  })
+
+  it.each(['before', 'after'])('keeps an orchestrator record saved just %s a preference', async (order) => {
+    const store = storeWithTicket()
+    const saveRecord = () => store.saveHeadlessOrchestratorRun(PROJECT_PATH, 'dev', orchestratorRun)
+    const savePreference = () => store.saveBoardPreferences(PROJECT_PATH, hideDevLane)
+    const savesInOrder = order === 'before' ? [saveRecord, savePreference] : [savePreference, saveRecord]
+
+    await Promise.all(savesInOrder.map((startSave) => startSave()))
+
+    expect(store.headlessOrchestratorRun(PROJECT_PATH, 'dev')).toEqual(orchestratorRun)
+    expect(store.boardPreferences(PROJECT_PATH).hiddenLaneIds).toEqual(['dev'])
+  })
+
+  it('returns false and shows the error when the save fails', async () => {
+    const store = storeWithTicket()
+    const { expectTriedThriceAndLoggedOnce } = failEverySave()
+
+    expect(await store.saveBoardPreferences(PROJECT_PATH, hideDevLane)).toBe(false)
+
+    expectTriedThriceAndLoggedOnce()
+  })
+
+  it('still saves a change queued behind a failed one, without the failed change', async () => {
+    const store = storeWithTicket()
+    silenceErrorLog()
+    const lockedDatabase = new Error(LOCKED_MESSAGE)
+    api.saveProjectState
+      .mockRejectedValueOnce(lockedDatabase)
+      .mockRejectedValueOnce(lockedDatabase)
+      .mockRejectedValueOnce(lockedDatabase)
+
+    const saved = await Promise.all([
+      store.saveBoardPreferences(PROJECT_PATH, hideDevLane),
+      store.saveBoardPreferences(PROJECT_PATH, showOnlyBranch)
+    ])
+
+    expect(saved).toEqual([false, true])
+    expect(store.boardPreferences(PROJECT_PATH)).toMatchObject({ hiddenLaneIds: [], cardFields: ['branch'] })
+  })
+})
+
 describe('saveSessionWindows (#363)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -89,9 +161,8 @@ describe('saveSessionWindows (#363)', () => {
   it('keeps a preference that is still being saved', async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('dev')
-    const preferences = store.boardPreferences(PROJECT_PATH)
 
-    const savingHiddenLane = store.saveBoardPreferences(PROJECT_PATH, { ...preferences, hiddenLaneIds: ['dev'] })
+    const savingHiddenLane = store.saveBoardPreferences(PROJECT_PATH, hideDevLane)
     const savingWindows = store.saveSessionWindows(PROJECT_PATH, { ticketsSeparate: false })
     await Promise.all([savingHiddenLane, savingWindows])
 
@@ -433,7 +504,7 @@ describe('Move to on completion', () => {
     const { store } = armedStore()
     api.saveProjectState.mockResolvedValueOnce(withChecklistDone(store))
 
-    await store.saveBoardPreferences(PROJECT_PATH, store.boardPreferences(PROJECT_PATH))
+    await store.saveBoardPreferences(PROJECT_PATH, (current) => current)
     await flushLaunches()
 
     expect(api.saveProjectState).toHaveBeenCalledTimes(2)
@@ -726,7 +797,7 @@ describe('per-entity writes', () => {
     api.scanProjectDirectories.mockResolvedValue({ snapshot: { projects: [] }, failures: [] })
     const expectedPreferences = toPlainJson({ ...store.boardPreferences(PROJECT_PATH), hiddenLaneIds: ['idea'] })
 
-    await store.saveBoardPreferences(PROJECT_PATH, { ...expectedPreferences, hiddenLaneIds: ['idea'] })
+    await store.saveBoardPreferences(PROJECT_PATH, (current) => ({ ...current, hiddenLaneIds: ['idea'] }))
     await store.scan('/code')
 
     expect(api.saveProjectState).toHaveBeenCalledTimes(2)

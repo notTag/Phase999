@@ -162,6 +162,28 @@ func TestLanesArePublishedAddedAndUpdated(t *testing.T) {
 	server.refusesPost(update, forced, 409, "This lane is not published.")
 }
 
+func TestAnUnlinkedLaneIsPublishedIntoTheOldestUnlinkedEntry(t *testing.T) {
+	server := newWorkflowServer(t)
+	unlinkDev := func() {
+		server.exec("UPDATE swim_lanes SET store_entry_id = NULL, synced_at = NULL, synced_fingerprint = NULL WHERE project_path = '/repo-a' AND id = 'dev'")
+	}
+	originalID := server.publishDev()
+	server.exec("UPDATE lane_store SET created_at = '2001' WHERE id = $1", originalID)
+	server.exec(`UPDATE workflows SET lanes_json = '[{"id":"dev","name":"D","position":0,"store_entry_id":"' || $1 || '"}]' WHERE id = 'held'`, originalID)
+	unlinkDev()
+	separateID := server.publishDev()
+	if separateID == originalID {
+		t.Fatal("#474: publishing overwrote an entry that a stored workflow is linked to")
+	}
+	server.exec("UPDATE lane_store SET created_at = '2002' WHERE id = $1", separateID)
+	server.exec("UPDATE workflows SET lanes_json = '[]' WHERE id = 'held'")
+	unlinkDev()
+	server.equal("the oldest unlinked entry", server.publishDev(), originalID)
+	server.exec("UPDATE lane_store SET created_at = '2000' WHERE id = $1", separateID)
+	unlinkDev()
+	server.equal("the entry the stale active copy names", server.publishDev(), separateID)
+}
+
 func TestDeletingAStoredLaneUnlinksEveryCopy(t *testing.T) {
 	server := newWorkflowServer(t)
 	entryID := server.publishDev()

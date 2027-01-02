@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { isHeldEnterIgnored } from '@/heldEnterHarness'
 import { selectedSettingsSection } from '@/uiDemo'
 
 import UiSettingsPanel from './UiSettingsPanel.vue'
@@ -74,6 +75,13 @@ describe('agents starting at once setting (#435)', () => {
     await type(panel, '1')
     expect(panel.get('.agent-start-limit [aria-live]').text()).toBe('1 agent')
     expect(bridge.setAgentStartLimit.mock.calls).toEqual([[4], [3], [1]])
+  })
+
+  it('keeps stepping while Enter is held (#459)', async () => {
+    stubBridge()
+    const panel = await openUiSettings()
+    expect(isHeldEnterIgnored(buttonOf(panel, 'Decrease').element)).toBe(false)
+    expect(isHeldEnterIgnored(buttonOf(panel, 'Increase').element)).toBe(false)
   })
 
   it.each([

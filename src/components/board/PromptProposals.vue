@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import { lockedControl } from '@/components/lockedAttributes'
 import {
   dismissPromptProposal,
@@ -8,7 +7,6 @@ import {
   laneUsesAppDefaultPrompt,
   plural,
   restorePromptProposals,
-  type BoardPreferences,
   type LaneMarkdownKind,
   type LaneRunner,
   type SwimLane
@@ -149,16 +147,9 @@ const acceptAll = async (proposal: PromptProposal, event: MouseEvent) => {
   return showResult(`${accepted}${undo}${outdatedSentence(outdatedCount)}`)
 }
 
-let latestPreferencesSave: Promise<unknown> = Promise.resolve()
-const savePreferencesInTurn = (change: (current: BoardPreferences) => BoardPreferences) => {
-  const save = latestPreferencesSave.then(() => savePreferences(change(preferences.value)))
-  latestPreferencesSave = save.catch(() => undefined)
-  return save
-}
-
 const dismiss = (dismissedKey: string, message: string) => {
   const existingKeys = files.value.flatMap(dismissibleKeys)
-  void savePreferencesInTurn((current) => dismissPromptProposal(current, dismissedKey, existingKeys))
+  void savePreferences((current) => dismissPromptProposal(current, dismissedKey, existingKeys))
   return showResult(message)
 }
 
@@ -179,7 +170,7 @@ const dismissFile = (key: string, fileName: string, event: MouseEvent) => {
 const showDismissed = async () => {
   result.value = ''
   const restoredKeys = dismissedProposals.value.map(({ key }) => key)
-  const saved = await savePreferencesInTurn((current) => restorePromptProposals(current, restoredKeys))
+  const saved = await savePreferences((current) => restorePromptProposals(current, restoredKeys))
   if (!saved) return
   await nextTick()
   const firstRestoredIndex = shownProposals.value.findIndex(({ proposal }) => restoredKeys.includes(proposal.key))
@@ -221,7 +212,6 @@ const copyNewText = async (changeKey: string, change: PromptChange) => {
               type="button"
               class="secondary"
               v-bind="lockedControl(lockedReason)"
-              @keydown="ignoreHeldKey"
               @click="acceptChange(proposal, change, $event)"
             >
               Accept
@@ -245,13 +235,12 @@ const copyNewText = async (changeKey: string, change: PromptChange) => {
           </div>
         </div>
         <div class="prompt-proposal-actions">
-          <button type="button" class="secondary" @keydown="ignoreHeldKey" @click="dismissProposal(proposal, $event)">Dismiss</button>
+          <button type="button" class="secondary" @click="dismissProposal(proposal, $event)">Dismiss</button>
           <button
             v-if="readyCount > 1"
             type="button"
             class="secondary"
             v-bind="lockedControl(lockedReason)"
-            @keydown="ignoreHeldKey"
             @click="acceptAll(proposal, $event)"
           >
             Accept all {{ readyCount }}
@@ -272,7 +261,6 @@ const copyNewText = async (changeKey: string, change: PromptChange) => {
             type="button"
             class="secondary"
             :aria-label="`Dismiss ${fileName}`"
-            @keydown="ignoreHeldKey"
             @click="dismissFile(key, fileName, $event)"
           >
             Dismiss

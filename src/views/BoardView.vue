@@ -118,7 +118,7 @@ const {
   autoRunDefaults,
   openInStore,
   laneIsHidden,
-  toggleLaneVisibility,
+  keepLaneHidden,
   editLane,
   preferences,
   autoRunTerminal,
@@ -173,7 +173,7 @@ const trashModalComponent = ref<InstanceType<typeof TrashModal> | null>(null)
 watch(
   trashOpen,
   (isOpen) => {
-    if (!isOpen) filtersComponent.value?.focusTrash()
+    if (!isOpen) titlebarComponent.value?.focusTrash()
   },
   { flush: 'post' }
 )
@@ -357,7 +357,7 @@ const isHeadingOfLane = (laneId: string) => (heading: HTMLElement) =>
 
 const hideLane = (laneId: string) => {
   if (laneIsHidden(laneId)) return
-  void hideThenFocusNeighbour(laneHeadings, isHeadingOfLane(laneId), () => toggleLaneVisibility(laneId))
+  void hideThenFocusNeighbour(laneHeadings, isHeadingOfLane(laneId), () => keepLaneHidden(laneId))
 }
 
 const contextMenuOpen = () => Boolean(ticketMenu.value || laneMenu.value || filtersComponent.value?.contextMenuOpen())
@@ -1025,6 +1025,7 @@ const launchTerminalAutoRun = async (
     @pull-issues="pullIssues"
     @open-tab="showOpenTabs()"
     @questions="questionsOpen = true"
+    @open-trash="trashOpen = true"
   />
 
   <UiSettingsPanel v-if="uiDemoPanelOpen">
@@ -1071,7 +1072,6 @@ const launchTerminalAutoRun = async (
       @clear="clearFilters"
       @switch-view="switchBoardView"
       @open-workflows="openWorkflowsSettings"
-      @open-trash="trashOpen = true"
     />
 
     <TicketGraph

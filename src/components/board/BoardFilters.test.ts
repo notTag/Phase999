@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { createDefaultBoardPreferences, type BoardPreferences } from '@/shared/preferences'
+import { createDefaultBoardPreferences, type BoardPreferences, type BoardPreferencesUpdate } from '@/shared/preferences'
 import { createSeedState } from '@/shared/projects'
 import type { ProjectBoard, SwimLane, Ticket } from '@/shared/projectTypes'
 import { failEverySave } from '@/stores/failingSaves'
@@ -26,7 +26,8 @@ const mountFilters = (preferences: Partial<BoardPreferences>, options: { attachT
     boards: { [PROJECT_PATH]: { lanes, tickets: [ticketInPrd] } as unknown as ProjectBoard },
     boardPreferences: { [PROJECT_PATH]: { ...createDefaultBoardPreferences(), ...preferences } }
   }
-  vi.spyOn(store, 'saveBoardPreferences').mockImplementation(async (projectPath, nextPreferences) => {
+  vi.spyOn(store, 'saveBoardPreferences').mockImplementation(async (projectPath, update) => {
+    const nextPreferences = update(store.boardPreferences(projectPath))
     store.state = { ...store.state, boardPreferences: { [projectPath]: nextPreferences } }
     return true
   })
@@ -163,6 +164,25 @@ describe('BoardFilters right-click menu', () => {
     expectTriedThriceAndLoggedOnce()
   })
 
+  it.each([
+    ['filter control', 'mine', { hiddenFilterControls: ['mine'], laneFilterChipIds: ['prd'] }],
+    ['picked lane chip', 'chip:prd', { hiddenFilterControls: [], laneFilterChipIds: [] }]
+  ])('keeps a %s hidden when Hide is chosen twice before the first save lands (#377)', async (_kind, key, expected) => {
+    const wrapper = mountAllShown({ laneFilterChipIds: ['prd'] })
+    const queuedUpdates: BoardPreferencesUpdate[] = []
+    vi.mocked(useProjectsStore().saveBoardPreferences).mockImplementation(async (_projectPath, update) => {
+      queuedUpdates.push(update)
+      return true
+    })
+
+    await hideFromMenu(wrapper, key)
+    await hideFromMenu(wrapper, key)
+
+    expect(queuedUpdates).toHaveLength(2)
+    const preferencesAfterBoth = queuedUpdates.reduce((current, update) => update(current), savedPreferences())
+    expect(preferencesAfterBoth).toMatchObject(expected)
+  })
+
   it('does not open while a modal blocks context menus', async () => {
     const wrapper = mountAllShown({})
     await wrapper.setProps({ contextMenuBlocked: true })
@@ -235,7 +255,7 @@ describe('BoardFilters right-click menu', () => {
     await openMenuOn(wrapper, 'mine')
     const store = useProjectsStore()
 
-    await store.saveBoardPreferences(PROJECT_PATH, { ...savedPreferences(), hiddenFilterControls: ['mine'] })
+    await store.saveBoardPreferences(PROJECT_PATH, (current) => ({ ...current, hiddenFilterControls: ['mine'] }))
     await nextTick()
 
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
