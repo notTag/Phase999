@@ -13297,3 +13297,42 @@ SELECT id, name FROM swim_lanes WHERE id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now') WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes(); SELECT lane_id FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — ticket #471, Ticket Points lane (session 680c494c)
+`<repo>` = `/Users/nicktag/Code/Projects/Phase999/electron-app`, `<ticket>` = `86744afc-9e82-40ee-87fe-9619a1e66503`.
+```sql
+SELECT number, lane_id, title, story_points, length(description), updated_at FROM tickets WHERE project_path = '<repo>' AND number IN (471, 472, 400, 313, 323, 295);
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT sql FROM sqlite_master WHERE name IN ('tickets', 'swim_lanes', 'workflows', 'workflow_lanes', 'ticket_links');
+SELECT name, sql FROM sqlite_master WHERE type IN ('table', 'trigger');
+SELECT description FROM tickets WHERE project_path = '<repo>' AND number = 472; -- also 463
+SELECT number, lane_id, story_points, title, substr(description, -500) FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL ORDER BY updated_at DESC LIMIT 6;
+SELECT number, lane_id, story_points, title, description FROM tickets WHERE project_path = '<repo>' AND number IN (474, 475);
+SELECT number, lane_id, title, substr(description, 1, 300) FROM tickets WHERE project_path = '<repo>' AND number > 471;
+SELECT next_lane_id, next_lane_rules_json, full_auto, agent_prompt FROM swim_lanes WHERE project_path = '<repo>' AND id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT move_to_lane_id, move_rules, next_lane_rules_json, waits_for_json, hold_lane_id FROM tickets WHERE id = '<ticket>';
+SELECT path, name FROM projects;
+SELECT name, lanes_json FROM workflows WHERE project_path = '<each project>';
+SELECT w.name, w.lanes_json, w.store_entry_id IS NOT NULL, w.locked, p.active_workflow_id = w.id FROM workflows w JOIN projects p ON p.path = w.project_path WHERE project_path = '<each project>';
+SELECT count(*) FROM tickets WHERE project_path = '<each project>' AND lane_id = 'unassigned';
+SELECT lanes_json FROM workflows;
+SELECT max(number) FROM tickets WHERE project_path = '<repo>';
+SELECT number FROM trashed_tickets WHERE project_path = '<repo>' AND number > 477;
+SELECT description FROM tickets WHERE id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at) VALUES ('<uuid>', '<repo>', 'idea', <478 to 481>, CAST(readfile('<title file>') AS TEXT), CAST(readfile('<description file>') AS TEXT), '<now>'); -- four times
+UPDATE tickets SET description = CAST(readfile('<new>') AS TEXT), story_points = 3, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' AND description = '<old description>'; -- matched no row, run again below
+COMMIT;
+PRAGMA integrity_check;
+SELECT number, lane_id, story_points, title, typeof(description), length(description) FROM tickets WHERE project_path = '<repo>' AND (number = 471 OR number > 477);
+SELECT length(description), hex(substr(description, -3)), updated_at FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = CAST(readfile('<new>') AS TEXT), story_points = 3, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' AND description || char(10) = '<old description>';
+SELECT changes();
+SELECT lane_id, story_points, instr(description, '## Split') > 0, typeof(description), length(description) FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT changes();
+SELECT lane_id FROM tickets WHERE id = '<ticket>';
+PRAGMA integrity_check;
+```
