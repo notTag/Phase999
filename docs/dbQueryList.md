@@ -13271,7 +13271,7 @@ UPDATE tickets SET description = description || char(10) || char(10) || '<combin
 COMMIT;
 SELECT number, lane_id, title, typeof(description), length(description), substr(description,-110) FROM tickets WHERE id IN ('<ticket>','<ticket467>');
 PRAGMA integrity_check;
-UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
+UPDATE tickets SET title = '<title>', lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes();
 SELECT lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
