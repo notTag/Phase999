@@ -14045,3 +14045,18 @@ UPDATE tickets SET description = CAST(readfile('<scratchpad>/new.md') AS TEXT), 
 UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## #475 Ticket Points (2027-01-01)
+```sql
+SELECT id, number, lane_id, title, story_points, updated_at FROM tickets WHERE project_path = '<repo>' AND number IN (471, 472, 474, 475, 481);
+SELECT position, id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.schema tickets
+SELECT number, story_points, lane_id, waits_for_json, description FROM tickets WHERE project_path = '<repo>' AND number IN (474, 481);
+SELECT waits_for_json, move_rules, next_lane_rules_json, move_to_lane_id, move_on_complete, full_auto, updated_at FROM tickets WHERE id = '<ticket>';
+SELECT number, story_points, lane_id, substr(description, max(1, instr(lower(description), 'tokens') - 300), 500) FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL AND description LIKE '%tokens%' ORDER BY updated_at DESC LIMIT 6;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT writefile('<scratchpad>/old.md', description) FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/new.md') AS TEXT), story_points = 3, updated_at = '<now>' WHERE id = '<ticket>' AND description = CAST(readfile('<scratchpad>/old.md') AS TEXT) RETURNING number, lane_id, story_points, typeof(description), length(description);
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
