@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRoute } from 'vue-router'
 import AutoRunConfirmModal from '@/components/board/AutoRunConfirmModal.vue'
+import LaneContextMenu from '@/components/board/LaneContextMenu.vue'
 import NewTicketModal from '@/components/board/NewTicketModal.vue'
 import TicketModal from '@/components/board/TicketModal.vue'
 import TicketCard from '@/components/TicketCard.vue'
@@ -11,7 +12,7 @@ import OpenTabModal from '@/components/board/OpenTabModal.vue'
 import { phase999Api } from '@/services/phase999Api'
 import { HEADLESS_AUTO_RUN_ID } from '@/shared/autoRun'
 import { autoRunKey, launchKey } from '@/shared/launchProblem'
-import { UNASSIGNED_LANE_ID } from '@/shared/projectTypes'
+import { UNASSIGNED_LANE_ID, type BoardPreferencesUpdate } from '@/shared/projectTypes'
 import { failEverySave } from '@/stores/failingSaves'
 import { useProjectsStore } from '@/stores/projects'
 import { PROJECT_PATH, stateWithTicketIn } from '@/stores/projectsStoreHarness'
@@ -153,6 +154,31 @@ describe('#470 board menus', () => {
     const reason = mounted.get('.add-menu-reason')
     expect(reason.text()).toBe(createLane.attributes('title'))
     expect(reason.attributes('id')).toBe(createLane.attributes('aria-describedby'))
+  })
+})
+
+describe('lane right-click menu', () => {
+  const hideFromMenu = async (laneId: string) => {
+    await mounted.get(`[data-lane-id="${laneId}"] .lane-heading`).trigger('contextmenu')
+    mounted.getComponent(LaneContextMenu).vm.$emit('hide')
+    await flushPromises()
+  }
+
+  it('keeps a lane hidden when Hide is chosen twice before the first save lands (#377)', async () => {
+    const store = useProjectsStore()
+    const queuedUpdates: BoardPreferencesUpdate[] = []
+    vi.spyOn(store, 'saveBoardPreferences').mockImplementation(async (_projectPath, update) => {
+      queuedUpdates.push(update)
+      return true
+    })
+    mounted = await mountBoard()
+
+    await hideFromMenu('dev')
+    await hideFromMenu('dev')
+
+    expect(queuedUpdates).toHaveLength(2)
+    const preferencesAfterBoth = queuedUpdates.reduce((current, update) => update(current), store.boardPreferences(PROJECT_PATH))
+    expect(preferencesAfterBoth.hiddenLaneIds).toEqual(['dev'])
   })
 })
 

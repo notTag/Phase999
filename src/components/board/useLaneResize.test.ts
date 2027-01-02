@@ -5,7 +5,7 @@ import { phase999Api } from '@/services/phase999Api'
 import { useLaneResize } from './useLaneResize'
 import { useUnsavedLaneSizes } from './useUnsavedLaneSizes'
 import { uiDemoValues } from '@/uiDemo'
-import type { BoardPreferences, SwimLane } from '@/shared/projectTypes'
+import type { BoardPreferences, BoardPreferencesUpdate, SwimLane } from '@/shared/projectTypes'
 import { failEverySave } from '@/stores/failingSaves'
 import { useProjectsStore } from '@/stores/projects'
 
@@ -18,7 +18,7 @@ describe('useLaneResize', () => {
     const preferences = ref({ laneWidths: { todo: 300 } } as unknown as BoardPreferences)
     let finishSave = (_saved: boolean) => {}
     const savePreferences = vi.fn(
-      (_next: BoardPreferences) => new Promise<boolean>((resolve) => (finishSave = resolve))
+      (_update: BoardPreferencesUpdate) => new Promise<boolean>((resolve) => (finishSave = resolve))
     )
     const { laneResize, laneWidth, startLaneResize, trackLaneResize, endLaneResize } = useLaneResize({
       projectPath: ref('/project'),
@@ -39,12 +39,13 @@ describe('useLaneResize', () => {
     finishSave(true)
     await ending
     expect(laneWidth('todo')).toBe(300)
-    expect(savePreferences).toHaveBeenCalledWith(expect.objectContaining({ laneWidths: { todo: 400 } }))
+    const [[update]] = savePreferences.mock.calls
+    expect(update(preferences.value).laneWidths).toEqual({ todo: 400 })
   })
 
   const resizeFrom300 = () => {
     uiDemoValues.laneHoverGrow = 0
-    const savePreferences = vi.fn(async (_next: BoardPreferences) => true)
+    const savePreferences = vi.fn(async (_update: BoardPreferencesUpdate) => true)
     const preferences = ref({ laneWidths: { todo: 300 } } as unknown as BoardPreferences)
     const resize = useLaneResize({ projectPath: ref('/project'), unsavedWidths: shallowRef({}), preferences, savePreferences, columnTopId: (laneId) => laneId })
     return { ...resize, savePreferences }
@@ -86,7 +87,7 @@ describe('useLaneResize', () => {
         projectPath,
         unsavedWidths: useUnsavedLaneSizes(projectPath).widths,
         preferences: computed(() => store.boardPreferences(projectPath.value)),
-        savePreferences: (next) => store.saveBoardPreferences(projectPath.value, next),
+        savePreferences: (update) => store.saveBoardPreferences(projectPath.value, update),
         columnTopId: (laneId) => laneId
       })
       const drag = (laneId: string, travel: number) => {

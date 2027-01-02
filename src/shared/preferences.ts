@@ -118,6 +118,8 @@ export interface BoardPreferences {
   dismissedPromptProposals?: string[]
 }
 
+export type BoardPreferencesUpdate = (current: BoardPreferences) => BoardPreferences
+
 const ALL_CARD_FIELDS = TICKET_CARD_FIELDS.map((field) => field.id)
 
 const ALL_MODAL_FIELDS = TICKET_MODAL_FIELDS.map((field) => field.id)

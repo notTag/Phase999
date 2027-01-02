@@ -8,7 +8,6 @@ import {
   laneUsesAppDefaultPrompt,
   plural,
   restorePromptProposals,
-  type BoardPreferences,
   type LaneMarkdownKind,
   type LaneRunner,
   type SwimLane
@@ -149,16 +148,9 @@ const acceptAll = async (proposal: PromptProposal, event: MouseEvent) => {
   return showResult(`${accepted}${undo}${outdatedSentence(outdatedCount)}`)
 }
 
-let latestPreferencesSave: Promise<unknown> = Promise.resolve()
-const savePreferencesInTurn = (change: (current: BoardPreferences) => BoardPreferences) => {
-  const save = latestPreferencesSave.then(() => savePreferences(change(preferences.value)))
-  latestPreferencesSave = save.catch(() => undefined)
-  return save
-}
-
 const dismiss = (dismissedKey: string, message: string) => {
   const existingKeys = files.value.flatMap(dismissibleKeys)
-  void savePreferencesInTurn((current) => dismissPromptProposal(current, dismissedKey, existingKeys))
+  void savePreferences((current) => dismissPromptProposal(current, dismissedKey, existingKeys))
   return showResult(message)
 }
 
@@ -179,7 +171,7 @@ const dismissFile = (key: string, fileName: string, event: MouseEvent) => {
 const showDismissed = async () => {
   result.value = ''
   const restoredKeys = dismissedProposals.value.map(({ key }) => key)
-  const saved = await savePreferencesInTurn((current) => restorePromptProposals(current, restoredKeys))
+  const saved = await savePreferences((current) => restorePromptProposals(current, restoredKeys))
   if (!saved) return
   await nextTick()
   const firstRestoredIndex = shownProposals.value.findIndex(({ proposal }) => restoredKeys.includes(proposal.key))

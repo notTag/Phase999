@@ -118,7 +118,7 @@ const {
   autoRunDefaults,
   openInStore,
   laneIsHidden,
-  toggleLaneVisibility,
+  keepLaneHidden,
   editLane,
   preferences,
   autoRunTerminal,
@@ -357,7 +357,7 @@ const isHeadingOfLane = (laneId: string) => (heading: HTMLElement) =>
 
 const hideLane = (laneId: string) => {
   if (laneIsHidden(laneId)) return
-  void hideThenFocusNeighbour(laneHeadings, isHeadingOfLane(laneId), () => toggleLaneVisibility(laneId))
+  void hideThenFocusNeighbour(laneHeadings, isHeadingOfLane(laneId), () => keepLaneHidden(laneId))
 }
 
 const contextMenuOpen = () => Boolean(ticketMenu.value || laneMenu.value || filtersComponent.value?.contextMenuOpen())

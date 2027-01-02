@@ -3,7 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
-import { createDefaultBoardPreferences, type BoardPreferences, type SwimLane } from '@/shared/projectTypes'
+import { createDefaultBoardPreferences, type BoardPreferences, type BoardPreferencesUpdate, type SwimLane } from '@/shared/projectTypes'
 import type { PromptProposalFile } from '@/shared/promptProposals'
 import { failEverySave } from '@/stores/failingSaves'
 import { useProjectsStore } from '@/stores/projects'
@@ -11,8 +11,8 @@ import { usePromptProposalsStore } from '@/stores/promptProposals'
 import PromptProposals from './PromptProposals.vue'
 
 const preferences = ref<BoardPreferences>(createDefaultBoardPreferences())
-const savePreferences = vi.fn(async (next: BoardPreferences) => {
-  preferences.value = next
+const savePreferences = vi.fn(async (update: BoardPreferencesUpdate) => {
+  preferences.value = update(preferences.value)
   return true
 })
 vi.mock('./boardContext', () => ({
@@ -211,7 +211,7 @@ describe('PromptProposals', () => {
 
   const saveThroughFailingStore = () => {
     const store = useProjectsStore()
-    savePreferences.mockImplementationOnce((next) => store.saveBoardPreferences('/project', next))
+    savePreferences.mockImplementationOnce((update) => store.saveBoardPreferences('/project', update))
     return failEverySave()
   }
 
@@ -240,10 +240,10 @@ describe('PromptProposals', () => {
   it('keeps both of two quick dismissals', async () => {
     await mountWith([proposalFile('broken', { ticket: 1 }), proposalFile('broken', { ticket: 2 })])
     const finishSaves: (() => void)[] = []
-    const saveWhenTold = (next: BoardPreferences) =>
+    const saveWhenTold = (update: BoardPreferencesUpdate) =>
       new Promise<true>((resolve) => {
         finishSaves.push(() => {
-          preferences.value = next
+          preferences.value = update(preferences.value)
           resolve(true)
         })
       })
@@ -251,6 +251,7 @@ describe('PromptProposals', () => {
     const dismissals = ['t1.md', 't2.md'].map((name) => wrapper.get(`[aria-label="Dismiss ${name}"]`).trigger('click', { detail: 1 }))
     await Promise.all(dismissals)
     expect(resultText()).toBe("Dismissed t2.md. It's reported again if the file changes.")
+    expect(finishSaves).toHaveLength(2)
     finishSaves[0]()
     await flushPromises()
     finishSaves[1]()
