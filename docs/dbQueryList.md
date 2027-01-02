@@ -14060,3 +14060,16 @@ UPDATE tickets SET description = CAST(readfile('<scratchpad>/new.md') AS TEXT), 
 UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## #475 Product Requirements Document (2027-01-01)
+```sql
+SELECT number, lane_id, title, description FROM tickets WHERE project_path = '<repo>' AND number IN (474, 481);
+SELECT move_to_lane_id, next_lane_rules_json, worktree_path, branch_name, updated_at FROM tickets WHERE id = '<ticket>';
+SELECT position, id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT writefile('<scratchpad>/old.md', description) FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/new.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND description = CAST(readfile('<scratchpad>/old.md') AS TEXT) RETURNING number, lane_id, typeof(description), length(description);
+UPDATE tickets SET move_to_lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, move_to_lane_id;
+UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
