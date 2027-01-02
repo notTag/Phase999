@@ -304,6 +304,7 @@ func TestAClonePointsAtItsOwnLanes(t *testing.T) {
 		{`,"laneIds":{"prd":"a","dev":"b","pr":"dev"}`, 409, "already used on this board"},
 		{`,"laneIds":{"prd":"a","dev":"b","pr":"ship"}`, 409, "already used on this board"},
 		{`,"laneIds":{"prd":"a","dev":"b","pr":"unassigned"}`, 409, "already used on this board"},
+		{`,"laneIds":{"prd":"a","dev":"b","pr":"no-workflow"}`, 409, "already used on this board"},
 	}
 	for _, refusal := range refusals {
 		server.rejects("POST", "/v1/workflows", clone(refusal.laneIDs), refusal.status, refusal.message)

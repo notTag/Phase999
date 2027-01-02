@@ -4,6 +4,7 @@ import { ticketTabTitle } from './autoRun.js'
 import {
   activeWorkflow,
   boardWorkflows,
+  createNoWorkflowLane,
   currentLaneOf,
   getUnassignedLane,
   workflowLanes,
@@ -123,8 +124,10 @@ const lastMovedAt = (ticket: Ticket): number => {
 const byLastMovedFirst = (first: Ticket, second: Ticket): number =>
   lastMovedAt(second) - lastMovedAt(first) || second.number - first.number
 
+export const ticketLanes = (board: ProjectBoard): WorkflowLane[] => [...lanesFurthestFirst(board), createNoWorkflowLane()]
+
 export const ticketSessions = (board: ProjectBoard, projectPath: string, openTabs: OpenTab[], onlyLaneId?: string): OpenSession[] => {
-  const laneById = new Map(lanesFurthestFirst(board).map((lane) => [lane.id, lane]))
+  const laneById = new Map(ticketLanes(board).map((lane) => [lane.id, lane]))
   const unassignedLane = getUnassignedLane(board)
   const shownLaneOf = (ticket: Ticket): WorkflowLane => laneById.get(ticket.laneId) ?? unassignedLane
   const tickets = board.tickets.filter((ticket) => !onlyLaneId || shownLaneOf(ticket).id === onlyLaneId)

@@ -12,14 +12,14 @@ import {
   boardLaneById,
   boardLaneColumns,
   currentLaneOf,
-  getUnassignedLane,
   boardLanesWithUnassigned,
   orchestratorPromptContext,
   toggleHiddenLane,
   type BoardFilterControl,
   type BoardPreferencesUpdate,
+  isBuiltInLane,
   isGithubImportLane,
-  UNASSIGNED_LANE_ID,
+  NO_WORKFLOW_LANE_ID,
   workflowLockedReason,
   type Agent,
   type LaneMarkdownKind,
@@ -56,7 +56,7 @@ export const useBoardContext = () => {
   // so it carries its own agent prompt without ever becoming deletable.
   const laneColumns = computed(() => boardLaneColumns(board.value))
   const optionalChipLanes = computed(() =>
-    laneColumns.value.filter((lane) => lane.id !== UNASSIGNED_LANE_ID && !isGithubImportLane(lane))
+    laneColumns.value.filter((lane) => !isBuiltInLane(lane.id) && !isGithubImportLane(lane))
   )
 
   const users = computed<User[]>(() => store.state.users ?? [])
@@ -96,17 +96,17 @@ export const useBoardContext = () => {
     void store.updateLane(projectPath.value, lane.id, patch)
   }
 
-  const laneName = (laneId: string) => {
-    if (laneId === UNASSIGNED_LANE_ID) return getUnassignedLane(board.value).name
-    return board.value.lanes.find((lane) => lane.id === laneId)?.name ?? laneId
-  }
+  const laneName = (laneId: string) => boardLaneById(board.value, laneId)?.name ?? laneId
 
   const laneNextLaneId = (laneId: string) => boardLaneById(board.value, laneId)?.nextLaneId ?? ''
 
-  // Next Lane targets for a ticket: No status and every lane, minus the lane the
-  // ticket is in (moving to it is a no-op).
   const nextLaneOptionsFor = (currentLaneId: string) =>
-    laneColumns.value.filter((lane) => lane.id !== currentLaneId)
+    laneColumns.value.filter((lane) => lane.id !== currentLaneId && lane.id !== NO_WORKFLOW_LANE_ID)
+
+  const pickableLanes = (currentLaneId?: string) => {
+    const offersNoWorkflow = currentLaneId === NO_WORKFLOW_LANE_ID || !laneIsHidden(NO_WORKFLOW_LANE_ID)
+    return laneColumns.value.filter((lane) => lane.id !== NO_WORKFLOW_LANE_ID || offersNoWorkflow)
+  }
 
   // A ticket's prompt is built from its own lane, so the same ticket produces a
   // different instruction once it moves column.
@@ -160,6 +160,7 @@ export const useBoardContext = () => {
     laneName,
     laneNextLaneId,
     nextLaneOptionsFor,
+    pickableLanes,
     laneOfTicket,
     promptContext,
     autoRunTerminal,

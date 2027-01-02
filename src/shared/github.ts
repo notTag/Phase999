@@ -3,6 +3,7 @@ import {
   activeWorkflow,
   type ProjectBoard,
   insertForPlacement,
+  isInNoWorkflow,
   lanesOnlyInInactiveWorkflows,
   nextTicketNumber,
   UNASSIGNED_LANE_ID
@@ -73,7 +74,7 @@ export const syncGithubIssuesToBoard = (board: ProjectBoard, issues: GithubIssue
   const syncedTickets: Ticket[] = []
   for (const ticket of board.tickets) {
     const closedIssue = ticket.externalId ? closedById.get(ticket.externalId) : undefined
-    if (!closedIssue) {
+    if (!closedIssue || isInNoWorkflow(ticket)) {
       syncedTickets.push(ticket)
       continue
     }

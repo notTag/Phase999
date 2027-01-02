@@ -33,6 +33,7 @@ vi.mock('./boardContext', () => ({
     laneName: () => 'Build',
     laneNextLaneId: () => undefined,
     nextLaneOptionsFor: () => [],
+    pickableLanes: () => board.lanes,
     laneOfTicket: () => buildLane,
     promptContext: () => ({ lanes: board.lanes })
   })

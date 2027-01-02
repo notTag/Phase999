@@ -188,10 +188,11 @@ describe('readSeed', () => {
     ['a bad run status', ticket({ agentRun: { status: 'busy' } }), 'tickets[0].agentRun.status must be one of running'],
     ['a bad start time', ticket({ agentRun: { status: 'running', startedAt: 'soon' } }), 'startedAt must be a date'],
     ['tickets that are no list', { tickets: {} }, 'tickets must be a list'],
-    ['an unknown lane', { lanes: [{ name: 'Dev' }], tickets: [{ title: 'T', lane: 'QA' }] }, 'tickets[0].lane names an unknown lane "QA". Lanes: No status, Dev.'],
+    ['an unknown lane', { lanes: [{ name: 'Dev' }], tickets: [{ title: 'T', lane: 'QA' }] }, 'tickets[0].lane names an unknown lane "QA". Lanes: No Workflow, No status, Dev.'],
     ['lanes that give one id', { lanes: [{ name: 'In Dev' }, { name: 'in-dev' }] }, 'gives the same lane id as "In Dev"'],
     ['a lane name with no letters', { lanes: [{ name: '!!!' }] }, 'needs a letter a-z or a digit'],
     ['a No status lane', { lanes: [{ name: 'no STATUS' }] }, 'built-in No status lane'],
+    ['a No Workflow lane', { lanes: [{ name: 'no workflow' }] }, 'built-in No Workflow lane'],
     ['an unassigned lane', { lanes: [{ name: 'Unassigned' }] }, 'built-in No status lane']
   ])('refuses %s', (_case, content, message) => {
     expect(() => readSeed(seedFile(content))).toThrow(message)

@@ -287,7 +287,7 @@ When nothing matches: "No projects match the current view. Adjust filters or add
 
 ## 3. Board view (`/board/:projectPath`)
 
-Source: `src/views/BoardView.vue` (orchestration), `src/components/board/` (titlebar, filters, lanes, modals) and `src/components/TicketGraph.vue`. The board files are split by job: `board/LaneSettingsModal.vue` (3.9), `board/TicketModal.vue` and `board/NewTicketModal.vue` with shared attachment logic in `board/ticketImages.ts` (3.8, 3.6), `board/ConfirmDeleteModal.vue`, and the composables `board/useLaneDrag.ts`, `board/useLaneResize.ts`, `board/useLaneHeightResize.ts`, `board/useTicketDrag.ts` and `board/useBoardFilters.ts`; shared state reaches them through `board/boardContext.ts`. There is one board per project. A new board starts with lanes **Idea, PRD, In Development, In PR, In Dev, In QA, In Production**, plus a virtual **No status** column that always exists.
+Source: `src/views/BoardView.vue` (orchestration), `src/components/board/` (titlebar, filters, lanes, modals) and `src/components/TicketGraph.vue`. The board files are split by job: `board/LaneSettingsModal.vue` (3.9), `board/TicketModal.vue` and `board/NewTicketModal.vue` with shared attachment logic in `board/ticketImages.ts` (3.8, 3.6), `board/ConfirmDeleteModal.vue`, and the composables `board/useLaneDrag.ts`, `board/useLaneResize.ts`, `board/useLaneHeightResize.ts`, `board/useTicketDrag.ts` and `board/useBoardFilters.ts`; shared state reaches them through `board/boardContext.ts`. There is one board per project. A new board starts with lanes **Idea, PRD, In Development, In PR, In Dev, In QA, In Production**, plus a virtual **No status** column that always exists and a hidden **No Workflow** column (3.4b).
 
 The board loads on demand as its own bundle chunk, so the Dashboard starts without it. The current page stays on screen until the board is ready. If the chunk can't be loaded, the Dashboard stays up with an error banner asking you to reload; the banner clears once a page opens. Opening the app directly on a board whose chunk is missing shows the same banner on an otherwise empty page (`src/navigationErrors.ts`, `src/App.vue`).
 
@@ -449,8 +449,24 @@ From left to right:
 ### 3.4 Swimlane view
 
 - When the board has no lanes: "No swim lanes yet." with a **Create swim lane** button.
-- Otherwise the columns are No status followed by the board's lanes in order. Hidden columns and the lane filter apply.
+- Otherwise the columns are No Workflow (only when shown, 3.4b), No status, then the board's lanes in order. With No Workflow shown, a board without lanes shows its columns too. Hidden columns and the lane filter apply.
 - **"+" add zone** after the last lane, one lane wide (260 px). Invisible until hovered: a bordered **+** slides in from the right, and stays 3 s after the pointer leaves (re-entering cancels the hide). Clicking it opens the New swim lane modal (3.7). Reachable by Tab (shown on focus). Opacity-only under Reduce Motion. Hidden while any lane filter is set, and inert (but keeps its space, so lanes don't jump) during a lane drag. (`.lane-add-zone` in `board/BoardLanes.vue` / `styles/board.css`)
+
+#### 3.4b No Workflow lane (#482)
+
+A built-in lane for notes and ideas on every project. Its tickets are in no workflow, show whichever workflow is active or locked, and nothing ever runs there.
+
+- **Showing it**: hidden by default, on new and existing boards. Only the first row of Display → Swimlane shows it, with its ticket count. The choice is saved per board. It has no chip in the filter bar
+- **While hidden** no picker offers it: Status, New ticket, Move to lane, the lane filter and the "Waits for" list. Tickets in it stay there, and the Status field of such a ticket still reads "No Workflow"
+- **Column**: first, left of No status, with a solid border and no fill. Name, count and **>_** only: no Auto Run, no ⚙, can't be dragged or stacked. Right-click offers New ticket and Hide. It can't be renamed, deleted or published
+- **Ticket window**: no Run, Resume, Full auto, Waits for, Next Lane rules, or agent, model and machine fields; a hint under Status says why. Go to tab, Kill agent and the last run's output stay. New ticket shows the hint in place of Next Lane
+- **Moving in** clears Next Lane, its rules, the wait and the hold lane. The ticket keeps its Full auto setting, which does nothing here. Moved out, it follows the rules of the lane it lands in
+- **Nothing starts or moves it**: full auto, start requests ("No Workflow has no agent work."), retries, scripts, orchestrators, a finished checklist, a merged PR and the GitHub sync all leave it alone. An agent already running is not stopped
+- **Never a Next Lane**: no picker offers it, the stores and the CLI refuse it, and a value written by SQL is ignored
+- **Workflows**: deleting, cloning, publishing or switching one doesn't change its tickets. Graph view leaves the lane out. A ticket deleted from it is restored to it
+- **CLI**: `ticket move --to no-workflow` and `ticket create --lane no-workflow` work, shown or not. Setting a Next Lane or a wait on a ticket in it is refused
+
+Never stored as a row: fixed id `no-workflow`, built in `src/shared/board.ts` and `server/internal/adapter/noworkflow.go`. The stores clear the fields on every write of a ticket in the lane. Shown or hidden is in `hiddenLaneIds`, with `knownDefaultHiddenLaneIds` recording that the default was applied (`src/shared/preferences.ts`).
 
 #### Lane column
 

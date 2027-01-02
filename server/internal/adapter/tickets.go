@@ -180,6 +180,7 @@ func (adapter *Adapter) CreateTicket(ctx context.Context, body Object) (Object, 
 		if isInTrash {
 			return Refuse(ErrGuardFailed, "Ticket %s is in the trash.", id)
 		}
+		clearNextStepsInNoWorkflow(Row{}, values)
 		values["number"], err = tx.NextTicketNumber(ctx, projectPath)
 		if err != nil {
 			return err
@@ -247,7 +248,8 @@ func laneOnBoard(ctx context.Context, tx Transaction, projectPath, laneID string
 	if err != nil {
 		return nil, err
 	}
-	if lane == nil && laneID != UnassignedLaneID {
+	isBuiltIn := laneID == UnassignedLaneID || laneID == NoWorkflowLaneID
+	if lane == nil && !isBuiltIn {
 		return nil, noLane(laneID)
 	}
 	return lane, nil
@@ -301,6 +303,10 @@ func (adapter *Adapter) changeTicket(ctx context.Context, id string, change tick
 		if err != nil {
 			return err
 		}
+		if err := requireAllowedNextSteps(current, changes); err != nil {
+			return err
+		}
+		clearNextStepsInNoWorkflow(current, changes)
 		clearRefusalOnNewRequest(changes)
 		if err := requireAllowedWait(ctx, tx, current["project_path"].(string), current, changes); err != nil {
 			return err
@@ -404,6 +410,11 @@ func (adapter *Adapter) MoveTicket(ctx context.Context, id string, body Object) 
 		changes, err := edit.changesTo(current)
 		if err != nil {
 			return nil, err
+		}
+		if toLaneID == NoWorkflowLaneID {
+			if err := refuseNextSteps(current, changes); err != nil {
+				return nil, err
+			}
 		}
 		landInLane(current, changes, toLaneID)
 		return changes, nil

@@ -26,7 +26,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { store, board, laneColumns } = useBoardContext()
+const { store, board, pickableLanes } = useBoardContext()
 
 const menuElement = ref<HTMLElement | null>(null)
 const placement = useFloatingMenu(menuElement, props.position, () => emit('close'))
@@ -40,7 +40,7 @@ const header = computed(() => {
 })
 
 const laneItems = computed(() =>
-  laneColumns.value.map((lane) => ({
+  pickableLanes().map((lane) => ({
     lane,
     isCurrent: props.tickets.every((ticket) => ticket.laneId === lane.id)
   }))

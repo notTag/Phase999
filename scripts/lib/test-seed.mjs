@@ -4,7 +4,14 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 import { StateRepository } from '../../electron/storage/stateRepository.ts'
-import { createDefaultBoard, laneIdFromName, UNASSIGNED_LANE_ID, UNASSIGNED_LANE_NAME } from '../../src/shared/board.ts'
+import {
+  createDefaultBoard,
+  laneIdFromName,
+  NO_WORKFLOW_LANE_ID,
+  NO_WORKFLOW_LANE_NAME,
+  UNASSIGNED_LANE_ID,
+  UNASSIGNED_LANE_NAME
+} from '../../src/shared/board.ts'
 import { PULL_REQUEST_STATES } from '../../src/shared/github.ts'
 import { AGENT_RUN_STATUSES, isWebUrl } from '../../src/shared/tickets.ts'
 import { assertNotLiveUserData } from './isolated-app.mjs'
@@ -88,12 +95,17 @@ const checkSeed = objectOf({
 
 const isSameName = (first, second) => first.toLowerCase() === second.toLowerCase()
 
+const BUILT_IN_LANES = [
+  { id: NO_WORKFLOW_LANE_ID, name: NO_WORKFLOW_LANE_NAME },
+  { id: UNASSIGNED_LANE_ID, name: UNASSIGNED_LANE_NAME }
+]
+
 const seededLane = ({ name, prompt = '', fullAuto = false }, index, seedLanes) => {
   const namePath = `lanes[${index}].name`
   const id = laneIdFromName(name)
   if (!/[a-z0-9]/.test(id)) refuse(namePath, `"${name}" needs a letter a-z or a digit.`)
-  const isNoStatus = id === UNASSIGNED_LANE_ID || isSameName(name, UNASSIGNED_LANE_NAME)
-  if (isNoStatus) refuse(namePath, `"${name}" is the built-in ${UNASSIGNED_LANE_NAME} lane.`)
+  const builtInLane = BUILT_IN_LANES.find((lane) => id === lane.id || isSameName(name, lane.name))
+  if (builtInLane) refuse(namePath, `"${name}" is the built-in ${builtInLane.name} lane.`)
   const earlierLane = seedLanes.slice(0, index).find((lane) => laneIdFromName(lane.name) === id)
   if (earlierLane) refuse(namePath, `"${name}" gives the same lane id as "${earlierLane.name}": ${id}.`)
   return { id, name, agentPrompt: prompt.trim() ? prompt : HARMLESS_PROMPT, agentFilePath: '', fullAuto }
@@ -102,7 +114,7 @@ const seededLane = ({ name, prompt = '', fullAuto = false }, index, seedLanes) =
 const defaultLanes = () => createDefaultBoard().lanes.map((lane) => ({ ...lane, agentPrompt: HARMLESS_PROMPT }))
 
 const laneIdOf = (laneReference, lanes, fieldPath) => {
-  const knownLanes = [{ id: UNASSIGNED_LANE_ID, name: UNASSIGNED_LANE_NAME }, ...lanes]
+  const knownLanes = [...BUILT_IN_LANES, ...lanes]
   const laneWithId = knownLanes.find(({ id }) => id === laneReference)
   const lane = laneWithId ?? knownLanes.find(({ name }) => isSameName(name, laneReference))
   const knownNames = knownLanes.map(({ name }) => name).join(', ')
