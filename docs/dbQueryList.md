@@ -14259,6 +14259,8 @@ PRAGMA table_info(tickets);
 SELECT lane_id, agent_run_json, pull_request_url, pull_request_state, move_to_lane_id, move_rules, updated_at FROM tickets WHERE id = '<ticket>';
 SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
 SELECT lane_id, json_extract(agent_run_json, '$.sessionId'), json_extract(agent_run_json, '$.startedAt') FROM tickets WHERE id = '<ticket>';
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND (description LIKE '%55432%' OR title LIKE '%postgres%' OR title LIKE '%CI %') ORDER BY number;
+-- pt ticket create --title "CI fails at random when Postgres can't bind port 55432" --lane <backlog> --description-file <file>
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, pull_request_state = 'merged', pull_request_merged_at = '<merged-at>', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
