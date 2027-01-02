@@ -2,6 +2,7 @@
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
+import { isHeldEnterIgnored } from '@/heldEnterHarness'
 import type { PageFindResult } from '@/shared/bridgeApi'
 import PageFind from './PageFind.vue'
 
@@ -100,6 +101,13 @@ describe('PageFind keyboard stepping', () => {
       expect(document.activeElement).toBe(findInput())
     }
     expect(seenOrdinals).toEqual(['2 of 4', '3 of 4', '4 of 4', '1 of 4'])
+  })
+
+  it('keeps stepping with ↑ and ↓ while Enter is held, but not with × (#459)', async () => {
+    await openAndSearch('git')
+    const findButtons = wrapper.findAll('button')
+    const ignoredByLabel = findButtons.map((button) => [button.text(), isHeldEnterIgnored(button.element)])
+    expect(ignoredByLabel).toEqual([['↑', false], ['↓', false], ['×', true]])
   })
 
   it('steps backward with Shift+Enter and wraps at the start', async () => {

@@ -268,8 +268,7 @@ func (board board) saveLaneStoreEntry(ctx context.Context, lane, linkedEntry, pa
 	entry := linkedEntry
 	if entry == nil {
 		var err error
-		savedBeforeLinking := Row{"origin_project_path": board.projectPath, "lane_id": lane["id"]}
-		if entry, err = onlyRow(ctx, board, Selection{Table: laneStoreTable, Match: savedBeforeLinking}); err != nil {
+		if entry, err = board.entrySavedBeforeLinking(ctx, lane["id"]); err != nil {
 			return "", err
 		}
 	}
@@ -286,6 +285,54 @@ func (board board) saveLaneStoreEntry(ctx context.Context, lane, linkedEntry, pa
 		"created_at":          publishedAt,
 		"updated_at":          publishedAt,
 	}))
+}
+
+func (board boardReader) entrySavedBeforeLinking(ctx context.Context, laneID any) (Row, error) {
+	entriesOfSameLane, err := board.Rows(ctx, Selection{
+		Table:   laneStoreTable,
+		Match:   Row{"origin_project_path": board.projectPath, "lane_id": laneID},
+		OrderBy: []string{"created_at", "id"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	linkedEntryIDs, err := board.linkedEntryIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entriesOfSameLane {
+		if !linkedEntryIDs[textOf(entry["id"])] {
+			return entry, nil
+		}
+	}
+	return nil, nil
+}
+
+func (board boardReader) linkedEntryIDs(ctx context.Context) (map[string]bool, error) {
+	boardLanes, err := board.lanes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	workflows, err := board.workflows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	activeID, err := board.activeWorkflowID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, workflow := range workflows {
+		if workflow["id"] != activeID {
+			boardLanes = append(boardLanes, readableStoredLanes(workflow["lanes_json"])...)
+		}
+	}
+	linkedEntryIDs := map[string]bool{}
+	for _, lane := range boardLanes {
+		if entryID := textOf(lane["store_entry_id"]); entryID != "" {
+			linkedEntryIDs[entryID] = true
+		}
+	}
+	return linkedEntryIDs, nil
 }
 
 func (board board) updateLaneStoreEntry(ctx context.Context, entryID string, payload Row, updatedAt string) error {

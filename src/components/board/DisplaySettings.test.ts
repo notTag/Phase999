@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { computed } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BoardPreferences } from '@/shared/projectTypes'
+import { createDefaultBoardPreferences, type BoardPreferencesUpdate } from '@/shared/projectTypes'
 import { failEverySave } from '@/stores/failingSaves'
 import { useProjectsStore } from '@/stores/projects'
 import DisplaySettings from './DisplaySettings.vue'
@@ -11,14 +11,17 @@ import DisplaySettings from './DisplaySettings.vue'
 const context = vi.hoisted(() => ({
   optionalChipLanes: [] as { id: string; name: string }[],
   filterControlShown: true,
-  savePreferences: vi.fn()
+  savePreferences: vi.fn<(update: BoardPreferencesUpdate) => Promise<boolean>>()
 }))
+
+const preferences = { ...createDefaultBoardPreferences(), cardFields: [], hiddenLaneModalFields: [], hiddenFilterControls: [] }
+const savedPreferences = () => context.savePreferences.mock.calls.map(([update]) => update(preferences))
 
 vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
     laneColumns: computed(() => []),
     optionalChipLanes: computed(() => context.optionalChipLanes),
-    preferences: computed(() => ({ cardFields: [], hiddenLaneModalFields: [], hiddenFilterControls: [], laneFilterChipIds: [] })),
+    preferences: computed(() => preferences),
     savePreferences: context.savePreferences,
     laneIsHidden: () => false,
     toggleLaneVisibility: vi.fn(),
@@ -88,7 +91,7 @@ describe('Swim lane chips', () => {
 
     await prdCheckbox.trigger('change')
 
-    expect(context.savePreferences).toHaveBeenCalledWith(expect.objectContaining({ laneFilterChipIds: ['prd'] }))
+    expect(savedPreferences()).toEqual([expect.objectContaining({ laneFilterChipIds: ['prd'] })])
   })
 
   it('shows no heading or list without lanes', () => {
@@ -117,14 +120,14 @@ describe('DisplaySettings checkboxes', () => {
     context.savePreferences.mockReturnValue(new Promise(() => undefined))
     const wrapper = mount(DisplaySettings)
     await checkboxLabelled(wrapper, 0, 'Ticket filter box').trigger('change')
-    expect(context.savePreferences).toHaveBeenCalledWith(expect.objectContaining({ hiddenFilterControls: ['query'] }))
+    expect(savedPreferences()).toEqual([expect.objectContaining({ hiddenFilterControls: ['query'] })])
     expect(wrapper.emitted('filterControlHidden')).toEqual(reported)
   })
 
   it('reports a hidden filter control once when every save fails (#350)', async () => {
     setActivePinia(createPinia())
     const store = useProjectsStore()
-    context.savePreferences.mockImplementation((next: BoardPreferences) => store.saveBoardPreferences('/project', next))
+    context.savePreferences.mockImplementation((update: BoardPreferencesUpdate) => store.saveBoardPreferences('/project', update))
     const { expectTriedThriceAndLoggedOnce } = failEverySave()
     const wrapper = mount(DisplaySettings)
     await checkboxLabelled(wrapper, 0, 'Ticket filter box').trigger('change')
@@ -138,6 +141,6 @@ describe('DisplaySettings checkboxes', () => {
     ['lane settings', 3, 'Agent prompt', { cardFields: [], hiddenLaneModalFields: ['agentPrompt'] }]
   ])('saves a toggled %s field', async (_section, sectionIndex, label, saved) => {
     await checkboxLabelled(mount(DisplaySettings), sectionIndex, label).trigger('change')
-    expect(context.savePreferences.mock.calls).toEqual([[expect.objectContaining(saved)]])
+    expect(savedPreferences()).toEqual([expect.objectContaining(saved)])
   })
 })

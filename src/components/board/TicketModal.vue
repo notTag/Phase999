@@ -128,7 +128,7 @@ const modalFieldsMenuOpen = ref(false)
 // Display-only: ticketAgentPrompt never reads preferences, so hidden fields still reach the agent.
 const hidesModalField = (field: TicketModalField) => preferences.value.hiddenModalFields.includes(field)
 const toggleModalFieldVisibility = (field: TicketModalField) =>
-  savePreferences(toggleModalField(preferences.value, field))
+  savePreferences((current) => toggleModalField(current, field))
 const showsTicketSection = (section: TicketModalSection) =>
   TICKET_MODAL_FIELDS.some((field) => field.section === section && !hidesModalField(field.id))
 const showsLinksSection = computed(

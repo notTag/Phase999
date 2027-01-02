@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 
 import { focusIsUnclaimed } from '@/arrowNavigation'
 import ConfirmDeleteModal from '@/components/board/ConfirmDeleteModal.vue'
-import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import OpenTabDialog from '@/components/OpenTabDialog.vue'
 import ScanProgress from '@/components/ScanProgress.vue'
 import { useProjectsStore } from '@/stores/projects'
@@ -95,7 +94,6 @@ const addTypedDirectory = () => {
           class="path-remove"
           :title="`Remove ${directory}`"
           :aria-label="`Remove ${directory}`"
-          @keydown="ignoreHeldKey"
           @click="pendingRemoval = directory"
         >
           ×
@@ -124,7 +122,6 @@ const addTypedDirectory = () => {
             :disabled="store.scanning"
             :title="store.scanning ? 'Scanning…' : undefined"
             :aria-label="`Restore ${project.name}`"
-            @keydown="ignoreHeldKey"
             @click="restoreArchivedProject(project.path, rowIndex)"
           >
             {{ restoringPath === project.path ? 'Restoring…' : 'Restore' }}

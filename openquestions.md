@@ -166,6 +166,13 @@ Orchestrators keep their questions outside the repo, in `~/Library/Application S
 - Should tickets in No status also belong to one workflow? Every workflow has that column, so its tickets show in all of them today. Recommended: yes, a No status ticket belongs to the workflow it was created in or moved from, and existing ones or ones added from outside the app go to the active workflow. Otherwise No status stays a shared inbox for the whole board and only tickets in lanes are separated
 	- Answer (user): yes, as recommended
 
+## Ticket #459, Idea lane, 2027-01-01
+
+### Answered
+
+- Combine #459 (holding Enter reopens the Open Tab dialog) into #467 (one app-wide rule for held keys), or build #459 on its own first? Recommended: combine, with #459's openers and tests moved into #467, because #467's single rule would replace the fix #459 builds
+	- Answer (user, relayed by the Lead Orchestrator): "yes but in the other direction. Combine 467 into 459". #459 stays and takes over #467's scope
+
 ## Ticket #472, Idea lane, 2027-01-01
 
 ### Answered

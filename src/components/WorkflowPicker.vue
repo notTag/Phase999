@@ -2,7 +2,6 @@
 import { computed, nextTick, ref, watch } from 'vue'
 
 import DefaultWorkflowStar from '@/components/DefaultWorkflowStar.vue'
-import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import { useDropdownMenu } from '@/components/useDropdownMenu'
 import { activeWorkflow, boardWorkflows, workflowNameProblem } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
@@ -64,7 +63,6 @@ const manage = () => {
       :aria-label="`Workflow: ${active.name}`"
       aria-haspopup="true"
       :aria-expanded="isMenuOpen"
-      @keydown="ignoreHeldKey"
       @click="toggleMenu"
     >
       <strong>{{ active.name }}</strong>
@@ -80,7 +78,6 @@ const manage = () => {
         class="theme-option"
         :class="{ selected: workflow.id === active.id }"
         :aria-checked="workflow.id === active.id"
-        @keydown="ignoreHeldKey"
         @click="select(workflow.id)"
       >
         <span class="theme-name">
@@ -102,10 +99,10 @@ const manage = () => {
           Clone
         </button>
       </form>
-      <button v-else type="button" role="menuitem" data-menu-item class="theme-option" @keydown="ignoreHeldKey" @click="startDraft">
+      <button v-else type="button" role="menuitem" data-menu-item class="theme-option" @click="startDraft">
         <span class="theme-name">Clone workflow</span>
       </button>
-      <button type="button" role="menuitem" data-menu-item class="theme-option" @keydown="ignoreHeldKey" @click="manage">
+      <button type="button" role="menuitem" data-menu-item class="theme-option" @click="manage">
         <span class="theme-name">Manage workflows</span>
       </button>
     </div>

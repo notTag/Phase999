@@ -11,7 +11,6 @@ export interface AddMenuItem {
 <script setup lang="ts">
 import { useId } from 'vue'
 
-import { ignoreHeldKey } from '@/components/ignoreHeldKey'
 import InfoTip from '@/components/InfoTip.vue'
 import { useDropdownMenu } from '@/components/useDropdownMenu'
 
@@ -37,7 +36,6 @@ const choose = (item: AddMenuItem) => {
       :aria-label="name"
       aria-haspopup="true"
       :aria-expanded="isMenuOpen"
-      @keydown="ignoreHeldKey"
       @click="toggleMenu"
     >
       +
@@ -51,7 +49,6 @@ const choose = (item: AddMenuItem) => {
             :disabled="Boolean(item.disabledReason)"
             :title="item.disabledReason || item.title"
             :aria-describedby="item.disabledReason ? reasonId(itemIndex) : undefined"
-            @keydown="ignoreHeldKey"
             @click="choose(item)"
           >
             {{ item.label }}

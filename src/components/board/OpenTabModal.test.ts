@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
+import { isHeldEnterIgnored } from '@/heldEnterHarness'
 import { phase999Api } from '@/services/phase999Api'
 import type { BoardAutoRunDefaults } from '@/shared/autoRun'
 import type { OpenSession } from '@/shared/openSessions'
@@ -339,6 +340,15 @@ describe('OpenTabModal', () => {
       expect(document.activeElement).toBe(closeButtons(modal, 2)[0].element)
       expect(closeConfirmOnEscape()).toBe(false)
       expect(modal.emitted('close')).toBeUndefined()
+    })
+
+    it('ignores a held Enter on × after Cancel (#459)', async () => {
+      const modal = await mountModal({ tickets: listOf(ticketSession) })
+      await press(closeButtons(modal, 2)[0])
+      await dialog(modal).get('button').trigger('click')
+      expect(modal.find('[role="alertdialog"]').exists()).toBe(false)
+      expect(document.activeElement).toBe(closeButtons(modal, 2)[0].element)
+      expect(isHeldEnterIgnored(document.activeElement!)).toBe(true)
     })
 
     it('shows the row closing, keeps others usable, then removes it and moves focus on', async () => {

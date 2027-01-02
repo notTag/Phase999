@@ -64,6 +64,7 @@ import {
   type CompletionMove,
   type LaneHandoff,
   type BoardPreferences,
+  type BoardPreferencesUpdate,
   type SessionWindowChoice,
   type LanePlacement,
   type LaneScriptLaunch,
@@ -508,22 +509,18 @@ export const useProjectsStore = defineStore('projects', {
       return getBoardPreferences(this.state, projectPath)
     },
 
-    // Takes the whole next preferences object rather than a patch: callers build
-    // it with the toggle/setLaneWidth helpers, which already read the current
-    // value, so a patch would just be a second way to say the same thing.
-    async saveBoardPreferences(projectPath: string, preferences: BoardPreferences) {
-      return this.save((currentState) => ({
-        ...currentState,
-        boardPreferences: { ...currentState.boardPreferences, [projectPath]: preferences }
-      }))
+    async saveBoardPreferences(projectPath: string, update: BoardPreferencesUpdate) {
+      return this.save((currentState) => {
+        const currentPreferences = getBoardPreferences(currentState, projectPath)
+        const nextPreferences = update(currentPreferences)
+        return { ...currentState, boardPreferences: { ...currentState.boardPreferences, [projectPath]: nextPreferences } }
+      })
     },
 
     async saveSessionWindows(projectPath: string, changedSessionWindows: SessionWindowChoice) {
-      return this.save((currentState) => {
-        const preferences = getBoardPreferences(currentState, projectPath)
-        const sessionWindows = { ...knownSessionWindows(preferences.sessionWindows), ...changedSessionWindows }
-        const nextPreferences = { ...preferences, sessionWindows }
-        return { ...currentState, boardPreferences: { ...currentState.boardPreferences, [projectPath]: nextPreferences } }
+      return this.saveBoardPreferences(projectPath, (current) => {
+        const sessionWindows = { ...knownSessionWindows(current.sessionWindows), ...changedSessionWindows }
+        return { ...current, sessionWindows }
       })
     },
 
@@ -532,12 +529,10 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async saveHeadlessOrchestratorRun(projectPath: string, laneId: string, run: HeadlessOrchestratorRun | undefined) {
-      await this.save((currentState) => {
-        const preferences = getBoardPreferences(currentState, projectPath)
-        const { [laneId]: _replaced, ...otherLaneRuns } = preferences.headlessOrchestrators ?? {}
+      await this.saveBoardPreferences(projectPath, (current) => {
+        const { [laneId]: _replaced, ...otherLaneRuns } = current.headlessOrchestrators ?? {}
         const headlessOrchestrators = run ? { ...otherLaneRuns, [laneId]: run } : otherLaneRuns
-        const nextPreferences = { ...preferences, headlessOrchestrators }
-        return { ...currentState, boardPreferences: { ...currentState.boardPreferences, [projectPath]: nextPreferences } }
+        return { ...current, headlessOrchestrators }
       })
     },
 
