@@ -14563,3 +14563,17 @@ SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
 UPDATE tickets SET lane_id = 'in-dev', pull_request_state = 'merged', pull_request_merged_at = '<merged-at>', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2027-01-01 — Ticket #471 · In Development (session 4b2650ca)
+Live database. `<repo>` is the main checkout path, `<ticket>` = `86744afc-9e82-40ee-87fe-9619a1e66503`.
+```sql
+SELECT number, lane_id, move_to_lane_id, pull_request_url FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' AND id = 'in-pr';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', move_to_lane_id = NULL, pull_request_url = '<pr-url>', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+The running-app check used only the app's own calls, on the copy made by `test-app`. In the code, the release of a ticket now reads its lane first:
+```sql
+SELECT lane_id FROM tickets WHERE id = ? AND project_path = ?
+```
