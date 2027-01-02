@@ -73,6 +73,17 @@ describe('Trash (#357)', () => {
     expect(document.activeElement).toBe(trashButton().element)
   })
 
+  it('opens on a board with no lanes or tickets', async () => {
+    vi.spyOn(phase999Api, 'listTrash').mockResolvedValue([])
+    const board = useProjectsStore().state.boards![PROJECT_PATH]
+    board.lanes = []
+    board.tickets = []
+    mounted = await mountBoard()
+    await trashButton().trigger('click')
+    await flushPromises()
+    expect(mounted.find('.trash-modal').exists()).toBe(true)
+  })
+
   it('shows only an icon, directly left of Settings', async () => {
     mounted = await mountBoard()
     expect(trashButton().text()).toBe('')
