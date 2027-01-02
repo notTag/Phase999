@@ -14035,7 +14035,7 @@ SELECT path FROM projects WHERE path LIKE '<scratch>%';
 ```sql
 SELECT * FROM tickets WHERE id = '<ticket>';
 SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
-.backup '<scratchpad>/db-backup.sqlite'
+VACUUM INTO '<scratchpad>/db-backup.sqlite';
 UPDATE tickets SET description = CAST(readfile('<scratchpad>/t474.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' RETURNING number, lane_id, typeof(description), length(description);
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id;
