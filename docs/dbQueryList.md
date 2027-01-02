@@ -14030,3 +14030,18 @@ INSERT OR IGNORE INTO projects SELECT * FROM projects WHERE 0;
 SELECT sql FROM sqlite_master WHERE name = 'projects';
 SELECT path FROM projects WHERE path LIKE '<scratch>%';
 ```
+
+## #475 Idea (2027-01-01)
+```sql
+SELECT number, lane_id, title FROM tickets WHERE project_path = '<repo>' AND number IN (471, 472, 474, 475);
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, waits_for_json, title FROM tickets WHERE project_path = '<repo>' AND number >= 471;
+SELECT number, description FROM tickets WHERE project_path = '<repo>' AND number IN (474, 481);
+SELECT branch_name, worktree_path, labels_json, checklist_json, story_points, waits_for_json, updated_at FROM tickets WHERE id = '<ticket>';
+SELECT number, labels_json FROM tickets WHERE project_path = '<repo>' AND labels_json IS NOT NULL AND labels_json <> '[]' ORDER BY number DESC LIMIT 5;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT writefile('<scratchpad>/old.md', description) FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/new.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND description = CAST(readfile('<scratchpad>/old.md') AS TEXT) RETURNING number, lane_id, typeof(description), length(description);
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
