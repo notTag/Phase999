@@ -14043,3 +14043,22 @@ UPDATE tickets SET description = CAST(readfile('<file>') AS TEXT), updated_at = 
 UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## #477 Ticket Points (2027-01-01)
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT number, lane_id, story_points, length(description) AS description_length, updated_at FROM tickets WHERE id = '<ticket>';
+SELECT name FROM pragma_table_info('tickets');
+SELECT full_auto, move_to_lane_id, move_on_complete, move_rules, ready_lane_id, next_lane_rules_json, hold_lane_id, waits_for_json FROM tickets WHERE id = '<ticket>';
+SELECT number, story_points, lane_id, substr(title,1,70) AS title FROM tickets WHERE project_path = '<repo>' AND story_points IS NOT NULL ORDER BY updated_at DESC LIMIT 12;
+SELECT name FROM pragma_table_info('swim_lanes');
+SELECT next_lane_id, next_lane_rules_json, agent_prompt FROM swim_lanes WHERE project_path = '<repo>' AND id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0';
+SELECT number, substr(description, max(instr(lower(description),'estimated tokens')-500,1), 1000) AS estimate FROM tickets WHERE project_path = '<repo>' AND number IN (470,374,459,472);
+SELECT t.number, v.lane_id, v.entered_at FROM ticket_lane_visits v JOIN tickets t ON t.id = v.ticket_id WHERE t.project_path = '<repo>' AND t.number IN (470,374,459,472) ORDER BY t.number, v.entered_at;
+SELECT number, story_points, substr(description, instr(description, '## Estimate'), 600) FROM tickets WHERE project_path = '<repo>' AND number IN (459,472,470,377) AND instr(description,'## Estimate') > 0;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || rtrim(CAST(readfile('<scratchpad>/t477-estimate.md') AS TEXT), char(10)), story_points = 1, updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' AND instr(description, '## Estimate') = 0 RETURNING number, story_points, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
