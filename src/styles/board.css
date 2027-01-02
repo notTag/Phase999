@@ -510,6 +510,10 @@ button.workflow-lock[aria-pressed='true'] {
   background: transparent;
 }
 
+.lane-no-workflow {
+  background: transparent;
+}
+
 .lane-body {
   display: flex;
   flex-direction: column;
@@ -1073,6 +1077,11 @@ button.launch-queue-ticket:focus-visible::after, .launch-queue-leave:focus-visib
   gap: 8px;
   color: var(--color-text);
   cursor: pointer;
+}
+
+.card-field-list .field-hint {
+  display: block;
+  margin: 2px 0 4px 28px;
 }
 
 .filter-popover.ticket-context-menu {

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import WorkflowPicker from '@/components/WorkflowPicker.vue'
 import {
   activeWorkflowTickets,
+  getUnassignedLane,
   GITHUB_IMPORT_LANE_ID,
   UNASSIGNED_LANE_ID,
   type BoardFilterControl,
@@ -35,7 +36,6 @@ const filterLaneIds = defineModel<string[]>('filterLaneIds', { required: true })
 
 const {
   board,
-  laneColumns,
   optionalChipLanes,
   preferences,
   savePreferences,
@@ -54,7 +54,7 @@ const githubImportLane = computed(
   () => board.value.lanes.find((lane) => lane.id === GITHUB_IMPORT_LANE_ID) ?? null
 )
 const builtInChipLanes = computed(() =>
-  [laneColumns.value[0], githubImportLane.value].filter((lane): lane is SwimLane => Boolean(lane))
+  [getUnassignedLane(board.value), githubImportLane.value].filter((lane): lane is SwimLane => Boolean(lane))
 )
 
 const columnToggleControl = (laneId: string): BoardFilterControl =>

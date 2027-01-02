@@ -1,5 +1,5 @@
 import type { SwimLane, Ticket } from './tickets.js'
-import { activeWorkflow, type ProjectBoard, insertForPlacement, nextTicketNumber, UNASSIGNED_LANE_ID } from './board.js'
+import { activeWorkflow, type ProjectBoard, insertForPlacement, isInNoWorkflow, nextTicketNumber, UNASSIGNED_LANE_ID } from './board.js'
 import { errorMessage } from './errorMessage.js'
 
 export interface GithubIssue {
@@ -58,7 +58,7 @@ export const syncGithubIssuesToBoard = (board: ProjectBoard, issues: GithubIssue
   const syncedTickets: Ticket[] = []
   for (const ticket of board.tickets) {
     const closedIssue = ticket.externalId ? closedById.get(ticket.externalId) : undefined
-    if (!closedIssue) {
+    if (!closedIssue || isInNoWorkflow(ticket)) {
       syncedTickets.push(ticket)
       continue
     }

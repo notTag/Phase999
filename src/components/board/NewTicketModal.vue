@@ -25,11 +25,11 @@ export type TicketDraftSave = {
 import { computed, ref } from 'vue'
 import { ticketModalExpanded, vEdgeResize } from '@/modalWidth'
 import ExpandToggle from '@/components/ExpandToggle.vue'
-import { TICKET_DESCRIPTION_TEMPLATE, UNASSIGNED_LANE_ID, UNASSIGNED_LANE_NAME } from '@/shared/projectTypes'
+import { isInNoWorkflow, TICKET_DESCRIPTION_TEMPLATE } from '@/shared/projectTypes'
 import { useBackdropPress } from './backdropPress'
 import { useBoardContext } from './boardContext'
 import { ATTACHMENT_INPUT_ACCEPT } from '@/shared/attachments'
-import { attachmentFilesOf, isTextFieldPaste } from './boardFormat'
+import { attachmentFilesOf, isTextFieldPaste, NO_WORKFLOW_TICKET_HINT } from './boardFormat'
 import AttachmentThumb from './AttachmentThumb.vue'
 
 // The draft object is owned by BoardView (its presence is the open flag); this
@@ -37,7 +37,7 @@ import AttachmentThumb from './AttachmentThumb.vue'
 const props = defineProps<{ draft: TicketDraft }>()
 const emit = defineEmits<{ close: []; save: [save: TicketDraftSave] }>()
 
-const { board, laneNextLaneId, nextLaneOptionsFor } = useBoardContext()
+const { laneNextLaneId, nextLaneOptionsFor, pickableLanes } = useBoardContext()
 const { notePressTarget, closeIfPressStartedOnBackdrop } = useBackdropPress()
 
 const draftImageInput = ref<HTMLInputElement | null>(null)
@@ -71,8 +71,11 @@ const unstageDraftImage = (index: number) => {
   removed.forEach((stagedImage) => URL.revokeObjectURL(stagedImage.previewUrl))
 }
 
+const draftIsInNoWorkflow = computed(() => isInNoWorkflow(props.draft))
+
 const draftNextLaneId = computed(() => {
   const draft = props.draft
+  if (draftIsInNoWorkflow.value) return ''
   // A pick made before Status changed to that same lane would be a no-op target.
   const pickIsStatusLane = draft.nextLaneId === draft.laneId
   if (draft.nextLaneId === null || pickIsStatusLane) return laneNextLaneId(draft.laneId)
@@ -116,12 +119,12 @@ const saveTicketDraft = () => {
       <label>
         Status
         <select v-model="draft.laneId">
-          <option :value="UNASSIGNED_LANE_ID">{{ UNASSIGNED_LANE_NAME }}</option>
-          <option v-for="lane in board.lanes" :key="lane.id" :value="lane.id">{{ lane.name }}</option>
+          <option v-for="lane in pickableLanes(draft.laneId)" :key="lane.id" :value="lane.id">{{ lane.name }}</option>
         </select>
       </label>
 
-      <label>
+      <span v-if="draftIsInNoWorkflow" class="field-hint">{{ NO_WORKFLOW_TICKET_HINT }}</span>
+      <label v-else>
         Next Lane
         <select :value="draftNextLaneId" @change="draft.nextLaneId = ($event.target as HTMLSelectElement).value">
           <option value="">None</option>

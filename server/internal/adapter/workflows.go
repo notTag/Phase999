@@ -577,6 +577,7 @@ func (board boardReader) laneNames(ctx context.Context) (map[string]string, erro
 		names[textOf(lane["id"])] = textOf(lane["name"])
 	}
 	names[UnassignedLaneID] = unassignedLaneName
+	names[NoWorkflowLaneID] = NoWorkflowLaneName
 	return names, nil
 }
 
@@ -598,7 +599,7 @@ func (adapter *Adapter) EditWorkflowLane(ctx context.Context, workflowID, laneID
 	if err != nil {
 		return nil, err
 	}
-	changes, err := sentColumns(laneEditFields, fields)
+	changes, err := laneEditColumns(fields)
 	if err != nil {
 		return nil, err
 	}

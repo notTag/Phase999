@@ -19,6 +19,7 @@ import {
   laneColumns,
   lanePlacementIn,
   nextTicketNumber,
+  NO_WORKFLOW_LANE_ID,
   normalizeBoard,
   placeLaneInBoard,
   removeLaneFromBoard,
@@ -534,10 +535,10 @@ describe('ticket numbering', () => {
 describe('boardLaneColumns', () => {
   const columnIds = (board: ProjectBoard) => boardLaneColumns(board).map((lane) => lane.id)
 
-  it('lists No status first, then every lane in board order', () => {
+  it('lists No Workflow and No status first, then every lane in board order', () => {
     const board = boardWithTickets()
     const laneIds = board.lanes.map((lane) => lane.id)
-    expect(columnIds(board)).toEqual([UNASSIGNED_LANE_ID, ...laneIds])
+    expect(columnIds(board)).toEqual([NO_WORKFLOW_LANE_ID, UNASSIGNED_LANE_ID, ...laneIds])
   })
 })
 

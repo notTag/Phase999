@@ -52,7 +52,15 @@ func newLaneColumns(lane Object) (Row, error) {
 	if columns["id"] == "" {
 		return nil, Refuse(ErrInvalid, "id %v", errNeedsFilledText)
 	}
-	return columns, nil
+	return columns, requireLaneNextLaneTargets(columns)
+}
+
+func laneEditColumns(fields Object) (Row, error) {
+	changes, err := sentColumns(laneEditFields, fields)
+	if err != nil {
+		return nil, err
+	}
+	return changes, requireLaneNextLaneTargets(changes)
 }
 
 func (adapter *Adapter) editLane(ctx context.Context, projectPath, laneID string, edit func(board) error) (Object, error) {
@@ -76,7 +84,7 @@ func (adapter *Adapter) EditLane(ctx context.Context, laneID string, body Object
 	if err != nil {
 		return nil, err
 	}
-	changes, err := sentColumns(laneEditFields, fields)
+	changes, err := laneEditColumns(fields)
 	if err != nil {
 		return nil, err
 	}

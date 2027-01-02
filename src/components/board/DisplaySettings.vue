@@ -8,6 +8,7 @@ import {
   toggleLaneFilterChip,
   toggleLaneModalField,
   LANE_MODAL_FIELDS,
+  NO_WORKFLOW_LANE_ID,
   TICKET_CARD_FIELDS,
   type BoardFilterControl,
   type LaneModalField,
@@ -126,10 +127,14 @@ const toggleLaneFieldOnBoard = (field: LaneModalField) =>
             <input
               type="checkbox"
               :checked="!laneIsHidden(lane.id)"
+              :aria-describedby="lane.id === NO_WORKFLOW_LANE_ID ? 'no-workflow-lane-hint' : undefined"
               @change="toggleLaneVisibility(lane.id)"
             />
             {{ lane.name }} ({{ laneTicketTotal(lane.id) }})
           </label>
+          <span v-if="lane.id === NO_WORKFLOW_LANE_ID" id="no-workflow-lane-hint" class="field-hint">
+            For notes and ideas. Shown in every workflow, and nothing runs there.
+          </span>
         </li>
       </ul>
     </div>

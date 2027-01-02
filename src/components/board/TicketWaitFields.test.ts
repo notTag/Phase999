@@ -25,6 +25,7 @@ vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
     store,
     board: computed(() => board.value),
+    pickableLanes: () => board.value.lanes,
     laneName: (laneId: string) => board.value.lanes.find((boardLane) => boardLane.id === laneId)?.name ?? laneId
   })
 }))

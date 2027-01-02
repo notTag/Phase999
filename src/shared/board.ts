@@ -1,8 +1,11 @@
 import type { Phase999State } from './projects.js'
 import type { NextLaneRule, SwimLane, Ticket } from './tickets.js'
 
-export const boardLaneById = (board: ProjectBoard, laneId: string): SwimLane | undefined =>
-  laneId === UNASSIGNED_LANE_ID ? getUnassignedLane(board) : board.lanes.find((lane) => lane.id === laneId)
+export const boardLaneById = (board: ProjectBoard, laneId: string): SwimLane | undefined => {
+  if (laneId === UNASSIGNED_LANE_ID) return getUnassignedLane(board)
+  if (laneId === NO_WORKFLOW_LANE_ID) return createNoWorkflowLane()
+  return board.lanes.find((lane) => lane.id === laneId)
+}
 
 // A laneId naming no lane shows in the unassigned column, so it is that lane.
 export const currentLaneOf = (board: ProjectBoard, ticket: Pick<Ticket, 'laneId'>): SwimLane =>
@@ -19,9 +22,12 @@ export const effectiveNextLaneId = (
   ticket: Pick<Ticket, 'moveToLaneId' | 'laneId' | 'nextLaneRules'>,
   lane: SwimLane | undefined
 ): string | undefined => {
+  if (isInNoWorkflow(ticket)) return undefined
   const ticketTargets = [ticket.moveToLaneId, unconditionalNextLaneId(ticket.nextLaneRules)]
-  const override = ticketTargets.find((laneId) => laneId && laneId !== ticket.laneId)
-  return override ?? lane?.nextLaneId
+  const isUsableTarget = (laneId: string | undefined) => Boolean(laneId) && laneId !== NO_WORKFLOW_LANE_ID
+  const override = ticketTargets.find((laneId) => isUsableTarget(laneId) && laneId !== ticket.laneId)
+  const laneTarget = isUsableTarget(lane?.nextLaneId) ? lane?.nextLaneId : undefined
+  return override ?? laneTarget
 }
 
 const isLaneOnBoard = (board: ProjectBoard, laneId: string): boolean =>
@@ -31,10 +37,12 @@ export const usableNextLaneRules = (
   rules: NextLaneRule[] | undefined,
   board: ProjectBoard,
   currentLaneId: string
-): NextLaneRule[] =>
-  (rules ?? []).filter(
+): NextLaneRule[] => {
+  if (currentLaneId === NO_WORKFLOW_LANE_ID) return []
+  return (rules ?? []).filter(
     ({ rule, laneId }) => rule.trim() !== '' && laneId !== currentLaneId && isLaneOnBoard(board, laneId)
   )
+}
 
 const isPlaceholderRule = ({ rule, laneId }: NextLaneRule) => rule.trim() === '' && laneId === ''
 
@@ -274,7 +282,9 @@ export const lanesOnlyInInactiveWorkflows = (board: ProjectBoard): Set<string> =
 }
 
 export const isTicketOnActiveWorkflow = (board: ProjectBoard, ticket: Pick<Ticket, 'laneId'>): boolean =>
-  ticket.laneId === UNASSIGNED_LANE_ID || board.lanes.some((lane) => lane.id === ticket.laneId)
+  ticket.laneId === UNASSIGNED_LANE_ID ||
+  isInNoWorkflow(ticket) ||
+  board.lanes.some((lane) => lane.id === ticket.laneId)
 
 export const activeWorkflowTickets = (board: ProjectBoard): Ticket[] =>
   board.tickets.filter((ticket) => isTicketOnActiveWorkflow(board, ticket))
@@ -320,6 +330,54 @@ export const UNASSIGNED_LANE_ID = 'unassigned'
 
 export const UNASSIGNED_LANE_NAME = 'No status'
 
+export const NO_WORKFLOW_LANE_ID = 'no-workflow'
+
+export const NO_WORKFLOW_LANE_NAME = 'No Workflow'
+
+export const isInNoWorkflow = ({ laneId }: Pick<Ticket, 'laneId'>): boolean => laneId === NO_WORKFLOW_LANE_ID
+
+export const isBuiltInLane = (laneId: string): boolean => laneId === UNASSIGNED_LANE_ID || laneId === NO_WORKFLOW_LANE_ID
+
+export const createNoWorkflowLane = (): SwimLane => ({
+  id: NO_WORKFLOW_LANE_ID,
+  name: NO_WORKFLOW_LANE_NAME,
+  agentPrompt: '',
+  agentFilePath: '',
+  agentRunner: 'none',
+  orchestratorRunner: 'none'
+})
+
+type NextStepFields = Pick<Ticket, 'moveToLaneId' | 'nextLaneRules' | 'waitsFor' | 'holdLaneId'>
+
+export const withoutNextStepsInNoWorkflow = (ticket: Ticket): Ticket => {
+  if (!isInNoWorkflow(ticket)) return ticket
+  return {
+    ...ticket,
+    moveToLaneId: undefined,
+    nextLaneRules: undefined,
+    waitsFor: undefined,
+    holdLaneId: undefined,
+    readyLaneId: undefined
+  }
+}
+
+export const nextLaneTargetRefusal = ({ moveToLaneId, nextLaneRules }: Partial<NextStepFields>): string | undefined => {
+  const targetLaneIds = [moveToLaneId, ...(nextLaneRules ?? []).map(({ laneId }) => laneId)]
+  return targetLaneIds.includes(NO_WORKFLOW_LANE_ID) ? `${NO_WORKFLOW_LANE_NAME} can't be a Next Lane.` : undefined
+}
+
+export const noWorkflowNextStepRefusal = ({
+  moveToLaneId,
+  nextLaneRules,
+  waitsFor,
+  holdLaneId
+}: Partial<NextStepFields>): string | undefined => {
+  const setsNextLane = Boolean(moveToLaneId || nextLaneRules?.length)
+  if (setsNextLane) return `Tickets in ${NO_WORKFLOW_LANE_NAME} can't have a Next Lane.`
+  const setsWait = Boolean(waitsFor?.length || holdLaneId)
+  return setsWait ? `Tickets in ${NO_WORKFLOW_LANE_NAME} can't wait for other tickets.` : undefined
+}
+
 // Ids are derived from the lane name, never random: a board that has not been
 // saved yet is rebuilt on every read, and random ids would hand out a different
 // id each time — tickets written against one read would point at lanes that no
@@ -334,9 +392,11 @@ export const createUnassignedLane = (): SwimLane => ({
 export const getUnassignedLane = (board: ProjectBoard): SwimLane =>
   board.unassignedLane ?? createUnassignedLane()
 
-// Every column the board renders, in render order: No status is stored apart
-// from `lanes` but always shows first.
-export const boardLaneColumns = (board: ProjectBoard): SwimLane[] => [getUnassignedLane(board), ...board.lanes]
+export const boardLaneColumns = (board: ProjectBoard): SwimLane[] => [
+  createNoWorkflowLane(),
+  getUnassignedLane(board),
+  ...board.lanes
+]
 
 // Routes a lane edit to wherever that lane lives: the unassigned column is
 // stored on its own field, every other lane in `lanes`.
@@ -467,7 +527,7 @@ export const nextTicketNumber = (board: ProjectBoard) => highestTicketNumber(boa
 // Saving afterwards persists the number repair; the lane fallback is
 // display-only (see keepParkedLaneIds).
 export const normalizeBoard = (board: ProjectBoard): ProjectBoard => {
-  const knownLaneIds = new Set([...board.lanes.map((lane) => lane.id), UNASSIGNED_LANE_ID])
+  const knownLaneIds = new Set([...board.lanes.map((lane) => lane.id), UNASSIGNED_LANE_ID, NO_WORKFLOW_LANE_ID])
   for (const hiddenLaneId of lanesOnlyInInactiveWorkflows(board)) knownLaneIds.add(hiddenLaneId)
   const hasOrphans = board.tickets.some((ticket) => !knownLaneIds.has(ticket.laneId))
   const hasUnnumbered = board.tickets.some((ticket) => !(ticket.number > 0))
@@ -489,7 +549,7 @@ export const normalizeBoard = (board: ProjectBoard): ProjectBoard => {
 // before it is written, for every ticket the edit itself left in No status.
 export const keepParkedLaneIds = (stored: ProjectBoard | undefined, edited: ProjectBoard): ProjectBoard => {
   if (!stored) return edited
-  const storedLaneIds = new Set([...stored.lanes.map((lane) => lane.id), UNASSIGNED_LANE_ID])
+  const storedLaneIds = new Set([...stored.lanes.map((lane) => lane.id), UNASSIGNED_LANE_ID, NO_WORKFLOW_LANE_ID])
   const parkedTickets = stored.tickets.filter((ticket) => !storedLaneIds.has(ticket.laneId))
   const parkedLaneById = new Map(parkedTickets.map((ticket) => [ticket.id, ticket.laneId]))
   if (parkedLaneById.size === 0) return edited

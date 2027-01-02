@@ -2,8 +2,6 @@
 import { computed, ref, watch } from 'vue'
 import {
   DEFAULT_HOLD_LANE_ID,
-  UNASSIGNED_LANE_ID,
-  UNASSIGNED_LANE_NAME,
   effectiveHoldLaneId,
   isFinishedFor,
   isHeld,
@@ -21,7 +19,7 @@ const props = defineProps<{
   save: (patch: TicketPatch) => Promise<boolean>
 }>()
 
-const { store, board, laneName } = useBoardContext()
+const { store, board, laneName, pickableLanes } = useBoardContext()
 
 const saveError = ref<string | null>(null)
 const laneIdPickedFirst = ref('')
@@ -68,9 +66,8 @@ const waitsForThisTicket = (candidate: Ticket) =>
   isWaiting(candidate) && waitChain(board.value.tickets, candidate.number, props.ticket.number) !== undefined
 
 const pickableTicketsByLane = computed(() => {
-  const lanes = [{ id: UNASSIGNED_LANE_ID, name: UNASSIGNED_LANE_NAME }, ...board.value.lanes]
   const pickableTickets = board.value.tickets.filter(isPickable)
-  return lanes
+  return pickableLanes()
     .map(({ id, name }) => ({ id, name, tickets: pickableTickets.filter((ticket) => ticket.laneId === id) }))
     .filter(({ tickets }) => tickets.length > 0)
 })

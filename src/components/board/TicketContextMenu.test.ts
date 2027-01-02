@@ -10,7 +10,7 @@ const board = ref(emptyBoard)
 const laneColumns = ref<SwimLane[]>([])
 const store = { agentRunning: {} as Record<string, boolean>, agentKilling: {} as Record<string, boolean> }
 
-vi.mock('./boardContext', () => ({ useBoardContext: () => ({ store, board, laneColumns }) }))
+vi.mock('./boardContext', () => ({ useBoardContext: () => ({ store, board, pickableLanes: () => laneColumns.value }) }))
 
 const ticket = { id: 't1', number: 1, title: 'Card', laneId: 'todo' } as Ticket
 

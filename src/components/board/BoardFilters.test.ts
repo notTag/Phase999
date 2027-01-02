@@ -74,12 +74,12 @@ describe('BoardFilters lane chips', () => {
     expect(prdChip.attributes('title')).toBe('Hide the PRD column')
 
     await prdChip.trigger('click')
-    expect(useProjectsStore().boardPreferences(PROJECT_PATH).hiddenLaneIds).toEqual(['prd'])
+    expect(useProjectsStore().boardPreferences(PROJECT_PATH).hiddenLaneIds).toEqual(['no-workflow', 'prd'])
     expect(prdChip.classes()).not.toContain('active')
     expect(prdChip.attributes('title')).toBe('Show the PRD column')
 
     await prdChip.trigger('click')
-    expect(useProjectsStore().boardPreferences(PROJECT_PATH).hiddenLaneIds).toEqual([])
+    expect(useProjectsStore().boardPreferences(PROJECT_PATH).hiddenLaneIds).toEqual(['no-workflow'])
   })
 
   it('keeps lane chips when the built-in chips are hidden', () => {
@@ -149,7 +149,7 @@ describe('BoardFilters right-click menu', () => {
     await hideFromMenu(wrapper, `chip:${laneId}`)
 
     expect(savedPreferences().hiddenFilterControls).toEqual([control])
-    expect(savedPreferences().hiddenLaneIds).toEqual([])
+    expect(savedPreferences().hiddenLaneIds).toEqual(['no-workflow'])
   })
 
   it('reports the hidden control once and keeps it shown when every save fails (#350)', async () => {
@@ -201,7 +201,7 @@ describe('BoardFilters right-click menu', () => {
 
     expect(savedPreferences().laneFilterChipIds).toEqual(['qa'])
     expect(wrapper.emitted('filterControlHidden')).toBeUndefined()
-    expect(savedPreferences().hiddenLaneIds).toEqual([])
+    expect(savedPreferences().hiddenLaneIds).toEqual(['no-workflow'])
     expect(chipLabels(wrapper)).toEqual(['No status (0)', 'GitHub Issues (0)', 'In QA (0)'])
   })
 

@@ -115,8 +115,9 @@ describe('#339 Go CLI additions', () => {
   it('reads one lane and chosen lane fields', async () => {
     expect(await run('lanes', 'list', '--lane', 'prd')).toEqual([{ id: 'prd', name: 'PRD', position: 0 }])
     const lanes = await run('lanes', 'list', '--fields', 'id,nextLaneId,agentPrompt')
-    expect(lanes[0]).toEqual({ id: 'unassigned', nextLaneId: null, agentPrompt: null })
-    expect(lanes[1]).toEqual({ id: 'prd', nextLaneId: 'dev', agentPrompt: '' })
+    expect(lanes[0]).toEqual({ id: 'no-workflow', nextLaneId: null, agentPrompt: null })
+    expect(lanes[1]).toEqual({ id: 'unassigned', nextLaneId: null, agentPrompt: null })
+    expect(lanes[2]).toEqual({ id: 'prd', nextLaneId: 'dev', agentPrompt: '' })
     await expectRefusal(['lanes', 'list', '--fields', 'prompt'], /Unknown field prompt.*agentPrompt/)
   })
 

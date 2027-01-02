@@ -242,6 +242,13 @@ describe('QuestionsModal (#402)', () => {
     expect(card('a').find('b').exists()).toBe(false)
   })
 
+  it('names the No Workflow lane for a question asked from it (#482)', async () => {
+    stored = [ask('a', { asker: 'ticket-agent', laneId: 'no-workflow' })]
+    await show()
+    expect(card('a').text()).toContain('No Workflow')
+    expect(card('a').text()).not.toContain('deleted lane')
+  })
+
   it('goes to the tab of the Lead that asked, and says on that question when it is gone', async () => {
     vi.mocked(phase999Api.canFocusTerminalTab).mockReturnValue(true)
     vi.spyOn(phase999Api, 'terminalTabsAlive').mockImplementation(async (terminalId, titles) =>
