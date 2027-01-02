@@ -13288,3 +13288,12 @@ UPDATE tickets SET description = replace(description, '<old text>', '<new text>'
 SELECT changes(), instr(description, '<new text>') > 0, lane_id FROM tickets WHERE id = '<ticket>';
 PRAGMA integrity_check;
 ```
+After the user answered the No status question, same `<repo>` and `<ticket>`:
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = replace(description, '<old text>', '<new text>'), updated_at = strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now') WHERE id = '<ticket>' AND lane_id = 'idea'; -- nested replaces: criteria 1, 11 and 12, open questions, decisions
+SELECT changes(), lane_id, instr(description, 'open question'), description FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' AND project_path = '<repo>';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0', updated_at = strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now') WHERE id = '<ticket>' AND lane_id = 'idea'; SELECT changes(); SELECT lane_id FROM tickets WHERE id = '<ticket>'; PRAGMA integrity_check;
+```
