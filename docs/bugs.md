@@ -36,7 +36,7 @@
 
 ## #459 — Holding Enter reopened the dialog it had just closed (2027-01-01)
 
-- Holding Enter on × in Active Sessions, Questions or Trash closed the window and opened it again, over and over. Holding it on Cancel in an Active Sessions close question asked the question again. Cause: closing puts focus back on the button that opened the window, and the held key then pressed that button. Fix: a held Enter activates a button or section heading once, anywhere in the app. − and + steppers and ↑ and ↓ in page find still repeat. The separate handlers on single buttons are gone.
+- Holding Enter on × in Active Sessions, Questions or Trash closed the window and opened it again, over and over. Holding it on Cancel in an Active Sessions close question asked the question again. Cause: closing puts focus back on the button that opened the window, and the held key then pressed that button. Fix: a held Enter activates a button or section heading once, anywhere in the app. − and + steppers still repeat. The separate handlers on single buttons are gone.
 - Tests: `src/heldEnter.test.ts`, `src/views/BoardView.test.ts`, `src/views/DashboardView.test.ts`, `src/components/board/OpenTabModal.test.ts`, and a held Enter in the running app
 
 ## #472 — Workflow update review findings (2027-01-01, never released)

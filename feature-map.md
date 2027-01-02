@@ -33,7 +33,7 @@ Features that are present in every view. Sources: `electron/main.ts`, `src/App.v
 ### 1.1a Holding Enter — `src/heldEnter.ts`
 
 - Holding Enter activates a button or a collapsible section heading once, in every view. If focus moves to another button while the key is down, that button isn't pressed, so a window closed with a held Enter stays closed.
-- Exceptions, marked `data-repeats-while-held`: the − and + steppers (agents starting at once, poll minutes) and ↑ and ↓ in page find.
+- Exceptions, marked `data-repeats-while-held`: the − and + steppers (agents starting at once, poll minutes) and ↑ and ↓ in page find. Chromium takes focus off ↑ and ↓ when it jumps to a match, so holding Enter on them still moves one match.
 - Text fields, links, Space and mouse clicks are not affected.
 
 ### 1.2 Application menu

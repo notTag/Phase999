@@ -61,6 +61,7 @@ A held Enter presses whatever button the focus lands on next. Closing a dialog p
 - **The exception is an attribute in the markup**, so the rule needs no list of components. On the steppers it goes on the `.poll-stepper` group. In page find it goes on ↑ and ↓ themselves, because × sits in the same section
 - **No tracking of which button was pressed first.** A held Enter could repeat on a marked button only if focus moved there mid-hold. No code focuses one of them
 - **Enter only.** `ignoreHeldKey` also cancelled other held keys, such as Tab, on its buttons. That was a side effect, and no other held key presses a button
+- **↑ and ↓ stay marked, though they move one match per hold** (checked in the running app). The rule lets the repeats through, but Chromium takes focus off the button when it jumps to a match, so they land on the page. That was so before this ticket, and holding Enter in the find field is the way to step through matches
 - **Tests turn the rule on themselves.** A shared setup file would also run for the many tests without a `window`
 
 ## Execution plan
