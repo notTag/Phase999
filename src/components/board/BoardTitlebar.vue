@@ -10,7 +10,7 @@ import { phase999Api } from '@/services/phase999Api'
 import { useBoardContext } from './boardContext'
 
 const props = defineProps<{ projectTitle: string; githubUrl?: string; pullingIssues: boolean; openQuestionCount: number }>()
-const emit = defineEmits<{ newTicket: []; newLane: []; toggleSettings: []; pullIssues: []; openTab: []; questions: [] }>()
+const emit = defineEmits<{ newTicket: []; newLane: []; toggleSettings: []; pullIssues: []; openTab: []; questions: []; openTrash: [] }>()
 
 const router = useRouter()
 const { store, openInStore, projectPath, activeWorkflowLockedReason } = useBoardContext()
@@ -22,12 +22,14 @@ const overflowMenu = ref<InstanceType<typeof TitlebarOverflow> | null>(null)
 const focusOpenTab = () => (actionsCollapsed.value ? overflowMenu.value?.focus() : openTabButton.value?.focus())
 const questionsButton = ref<HTMLButtonElement | null>(null)
 const focusQuestions = () => questionsButton.value?.focus()
+const trashButton = ref<HTMLButtonElement | null>(null)
+const focusTrash = () => trashButton.value?.focus()
 const questionsLabel = computed(() => (props.openQuestionCount > 0 ? `Questions, ${props.openQuestionCount} open` : 'Questions'))
 const createItems = computed<AddMenuItem[]>(() => [
   { label: 'Create Ticket', title: 'What you want to build', run: () => emit('newTicket') },
   { label: 'Create Lane', disabledReason: activeWorkflowLockedReason.value, run: () => emit('newLane') }
 ])
-defineExpose({ focusOpenTab, focusQuestions })
+defineExpose({ focusOpenTab, focusQuestions, focusTrash })
 </script>
 
 <template>
@@ -86,6 +88,15 @@ defineExpose({ focusOpenTab, focusQuestions })
         </button>
         <SupportButton />
       </Teleport>
+      <button
+        ref="trashButton"
+        class="secondary titlebar-icon-button board-trash"
+        title="See and restore deleted tickets"
+        aria-label="Trash"
+        @click="emit('openTrash')"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/></svg>
+      </button>
       <button class="secondary titlebar-icon-button" title="Settings" aria-label="Settings" @click="emit('toggleSettings')">⚙</button>
       <TitlebarOverflow ref="overflowMenu" v-model:collapsed="actionsCollapsed" />
     </div>

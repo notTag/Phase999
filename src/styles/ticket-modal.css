@@ -967,7 +967,6 @@ span.ticket-image-thumb {
 }
 
 .board-filters-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.board-trash { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
 .board-view-switch {
   position: relative;
   display: flex;

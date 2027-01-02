@@ -175,7 +175,7 @@ const trashModalComponent = ref<InstanceType<typeof TrashModal> | null>(null)
 watch(
   trashOpen,
   (isOpen) => {
-    if (!isOpen) filtersComponent.value?.focusTrash()
+    if (!isOpen) titlebarComponent.value?.focusTrash()
   },
   { flush: 'post' }
 )
@@ -1031,6 +1031,7 @@ const launchTerminalAutoRun = async (
     @pull-issues="pullIssues"
     @open-tab="showOpenTabs()"
     @questions="questionsOpen = true"
+    @open-trash="trashOpen = true"
   />
 
   <UiSettingsPanel v-if="uiDemoPanelOpen">
@@ -1077,7 +1078,6 @@ const launchTerminalAutoRun = async (
       @clear="clearFilters"
       @switch-view="switchBoardView"
       @open-workflows="openWorkflowsSettings"
-      @open-trash="trashOpen = true"
     />
 
     <TicketGraph

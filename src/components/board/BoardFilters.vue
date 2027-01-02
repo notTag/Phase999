@@ -29,7 +29,7 @@ const props = defineProps<{
   boardView: BoardViewMode
   contextMenuBlocked?: boolean
 }>()
-const emit = defineEmits<{ clear: []; switchView: [view: BoardViewMode]; openWorkflows: []; openTrash: []; contextMenu: []; filterControlHidden: [control: BoardFilterControl] }>()
+const emit = defineEmits<{ clear: []; switchView: [view: BoardViewMode]; openWorkflows: []; contextMenu: []; filterControlHidden: [control: BoardFilterControl] }>()
 const query = defineModel<string>('query', { required: true })
 const onlyMine = defineModel<boolean>('onlyMine', { required: true })
 const filterLaneIds = defineModel<string[]>('filterLaneIds', { required: true })
@@ -48,7 +48,6 @@ const {
 
 const activeWorkflowTicketTotal = computed(() => activeWorkflowTickets(board.value).length)
 const filterQueryInput = ref<HTMLInputElement | null>(null)
-const trashButton = ref<HTMLButtonElement | null>(null)
 const laneFilterMenuOpen = ref(false)
 
 const githubImportLane = computed(
@@ -208,7 +207,6 @@ defineExpose({
     filterQueryInput.value?.focus()
     filterQueryInput.value?.select()
   },
-  focusTrash: () => trashButton.value?.focus(),
   contextMenuOpen: () => Boolean(contextMenu.value),
   closeContextMenu: () => {
     contextMenu.value = null
@@ -291,10 +289,6 @@ defineExpose({
     <span class="filter-count">{{ visibleTicketCount }} of {{ activeWorkflowTicketTotal }}</span>
     <button v-if="filtersActive" class="secondary" @click="emit('clear')">Clear</button>
     <div class="board-filters-end">
-      <button ref="trashButton" type="button" class="secondary board-trash" title="See and restore deleted tickets" @click="emit('openTrash')">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/></svg>
-        Trash
-      </button>
       <div class="board-view-switch" role="group" aria-label="Ticket view" :class="`is-${boardView}`">
         <span class="view-switch-slider" aria-hidden="true" />
         <button title="Graph view" aria-label="Graph view" :aria-pressed="boardView === 'graph'" @click="emit('switchView', 'graph')">
