@@ -26,7 +26,8 @@ export const effectiveNextLaneId = (
   const ticketTargets = [ticket.moveToLaneId, unconditionalNextLaneId(ticket.nextLaneRules)]
   const isUsableTarget = (laneId: string | undefined) => Boolean(laneId) && laneId !== NO_WORKFLOW_LANE_ID
   const override = ticketTargets.find((laneId) => isUsableTarget(laneId) && laneId !== ticket.laneId)
-  return override ?? [lane?.nextLaneId].find(isUsableTarget)
+  const laneTarget = isUsableTarget(lane?.nextLaneId) ? lane?.nextLaneId : undefined
+  return override ?? laneTarget
 }
 
 const isLaneOnBoard = (board: ProjectBoard, laneId: string): boolean =>

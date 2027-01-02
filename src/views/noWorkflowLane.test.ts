@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DisplaySettings from '@/components/board/DisplaySettings.vue'
 import LaneContextMenu from '@/components/board/LaneContextMenu.vue'
 import NewTicketModal from '@/components/board/NewTicketModal.vue'
+import NextLaneRulesTable from '@/components/board/NextLaneRulesTable.vue'
 import TicketContextMenu from '@/components/board/TicketContextMenu.vue'
 import TicketModal from '@/components/board/TicketModal.vue'
 import TicketCard from '@/components/TicketCard.vue'
@@ -186,6 +187,19 @@ describe('#482 a ticket in No Workflow', () => {
     const ticketWindow = await openTicketWindow()
     expect(ticketWindow.find('.ticket-agent-run').exists()).toBe(true)
     expect(ticketWindow.findAll('button').map((button) => button.text())).not.toContain('Resume')
+  })
+
+  it('cancels the other edits of a ticket that was moved in from outside', async () => {
+    const store = await openBoard({ laneId: 'dev', ticket: { nextLaneRules: [{ rule: '', laneId: 'prd' }] } })
+    const update = vi.spyOn(store, 'updateTicket').mockResolvedValue(true as never)
+    const ticketWindow = await openTicketWindow()
+    await ticketWindow.get('.ticket-title-input').setValue('Changed')
+    ticketWindow.getComponent(NextLaneRulesTable).vm.$emit('update:rules', [])
+    const ticket = store.state.boards![PROJECT_PATH].tickets[0]
+    ticket.laneId = NO_WORKFLOW_LANE_ID
+    await flushPromises()
+    await ticketWindow.findAll('button').find((button) => button.text() === 'Cancel')!.trigger('click')
+    expect(update).toHaveBeenLastCalledWith(PROJECT_PATH, 'ticket-1', { title: 'Add the thing' })
   })
 
   it('goes back out with the same controls as before', async () => {

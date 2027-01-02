@@ -196,11 +196,19 @@ const rememberValuesBeforeEdit = (ticket: Ticket, patch: TicketPatch) => {
   }
 }
 
+const restorableFields = () => {
+  const remembered = [...valuesBeforeEdit]
+  const restoredLaneId = (valuesBeforeEdit.get('laneId') as string | undefined) ?? props.ticket.laneId
+  if (!isInNoWorkflow({ laneId: restoredLaneId })) return remembered
+  return remembered.filter(([field]) => !FIELDS_CLEARED_BY_NO_WORKFLOW.includes(field))
+}
+
 const cancelTicketEdits = () => {
   const ticketId = props.ticket.id
-  const restorePatch: TicketPatch = Object.fromEntries(valuesBeforeEdit)
+  const fieldsToRestore = restorableFields()
+  const restorePatch: TicketPatch = Object.fromEntries(fieldsToRestore)
   emit('close')
-  if (valuesBeforeEdit.size > 0) void store.updateTicket(projectPath.value, ticketId, restorePatch)
+  if (fieldsToRestore.length > 0) void store.updateTicket(projectPath.value, ticketId, restorePatch)
 }
 
 let latestFieldSave: Promise<unknown> = Promise.resolve()

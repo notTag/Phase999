@@ -14135,6 +14135,7 @@ SELECT number, lane_id, title, substr(description, 1, 7000) FROM tickets WHERE p
 SELECT ticket_number, state, question, recommendation, answer FROM questions WHERE ticket_number IN (471, 480, 482);
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET description = CAST(readfile('<file>') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'idea' AND length(description) = <length read> RETURNING number, lane_id, typeof(description), length(description);
+```
 ## #474 Idea (2027-01-01)
 ```sql
 SELECT * FROM tickets WHERE id = '<ticket>';
@@ -14263,6 +14264,7 @@ SELECT description FROM tickets WHERE id = '<ticket>';
 UPDATE tickets SET description = CAST(readfile('<file>') AS TEXT), images_json = CAST(readfile('<file>') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' AND length(description) = 8444 AND (images_json IS NULL OR images_json IN ('', '[]')) RETURNING number, lane_id, typeof(description), length(description), images_json;
 PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+```
 ## #477 Ticket Points (2027-01-01)
 ```sql
 SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
@@ -14436,3 +14438,14 @@ On the copy made by `test-app`:
 SELECT number, lane_id, move_to_lane_id, next_lane_rules_json, waits_for_json FROM tickets WHERE project_path LIKE '%/test-board' ORDER BY number;
 ```
 New in the app: no new statements. `tickets.lane_id` can now hold `no-workflow`, which has no `swim_lanes` row.
+
+## 2027-01-01 — Ticket #482 · Merge Request Review (session d4757447)
+Live database. `<repo>` is the main checkout path, `<ticket>` = `7ba5f24f-9ce5-4e5a-b401-d1f604541703`.
+```sql
+PRAGMA table_info(tickets);
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), pull_request_url, pull_request_state FROM tickets WHERE id = '<ticket>';
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', pull_request_state = 'merged', pull_request_merged_at = '<merged-at>', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
