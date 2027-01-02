@@ -14062,3 +14062,15 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id = 'prd', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '8e949f73-f138-4fe9-a3a2-586eec8bc9e0' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## #477 Product Requirements Document (2027-01-01)
+```sql
+SELECT lane_id, move_to_lane_id, project_path, length(description), description FROM tickets WHERE id = '<ticket>';
+SELECT id, name, position, next_lane_id FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || rtrim(CAST(readfile('<scratchpad>/t477-prd.md') AS TEXT), char(10)), updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' AND instr(description, '## PRD') = 0 RETURNING number, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET move_to_lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd';
+UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
