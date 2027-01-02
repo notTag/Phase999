@@ -177,9 +177,12 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', closeModalFields
 // A field that was unset keeps its key as undefined, which clears it on restore.
 const valuesBeforeEdit = new Map<keyof TicketPatch, unknown>()
 
+const FIELDS_CLEARED_BY_LANE_CHANGE: (keyof TicketPatch)[] = ['moveToLaneId', 'nextLaneRules']
+
 const rememberValuesBeforeEdit = (ticket: Ticket, patch: TicketPatch) => {
   const editedFields = Object.keys(patch) as (keyof TicketPatch)[]
-  for (const field of editedFields) {
+  const changedFields = 'laneId' in patch ? [...editedFields, ...FIELDS_CLEARED_BY_LANE_CHANGE] : editedFields
+  for (const field of changedFields) {
     if (valuesBeforeEdit.has(field)) continue
     const currentValue = toRaw(ticket[field])
     valuesBeforeEdit.set(field, structuredClone(currentValue))

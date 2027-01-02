@@ -481,14 +481,17 @@ export class ApiStorage implements StateStorage {
     return Object.keys(await this.read<UpdatesByProject>('/v1/workflow-store/updates'))
   }
 
-  pullWorkflowUpdates(projectPath: string, promptFiles: WorkflowPromptFiles) {
+  async outdatedLinkedWorkflowIds(projectPath: string) {
+    const updates = await this.read<UpdatesByProject>('/v1/workflow-store/updates')
+    return updates[projectPath] ?? []
+  }
+
+  pullWorkflowUpdate(projectPath: string, workflowId: string, promptFiles: WorkflowPromptFiles) {
+    const updatePath = pathOf('workflows', workflowId, 'store-update')
     return this.write(async () => {
       const updates = await this.client.get<UpdatesByProject>('/v1/workflow-store/updates')
-      for (const workflowId of updates[projectPath] ?? []) {
-        const currentPrompts = await this.workflowPrompts(projectPath, workflowId, promptFiles)
-        const body = { project: projectPath, currentPrompts }
-        await this.writePrompts(pathOf('workflows', workflowId, 'store-update'), body, promptFiles)
-      }
+      const isStillBehind = updates[projectPath]?.includes(workflowId)
+      if (isStillBehind) await this.writePrompts(updatePath, { project: projectPath, force: true }, promptFiles)
     })
   }
 

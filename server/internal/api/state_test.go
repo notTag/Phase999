@@ -131,7 +131,7 @@ func TestStateOfAnEmptyDatabase(t *testing.T) {
 	}
 }
 
-const newProject = `{"path":"/new","name":"New","status":"active","priority":"none","notes":"","source":"scan","hasGit":true,"hasPackageJson":false,"hasReadme":true,"lastScannedAt":"now"}`
+const newProject = `{"path":"/new","name":"New","status":"hidden","statusBeforeHidden":"paused","priority":"none","notes":"","source":"scan","hasGit":true,"hasPackageJson":false,"hasReadme":true,"lastScannedAt":"now"}`
 
 func TestChangeStateSavesEveryKindOfRow(t *testing.T) {
 	server := newMemberServer(t)
@@ -153,7 +153,7 @@ func TestChangeStateSavesEveryKindOfRow(t *testing.T) {
 		"scanDirectories": {"added": ["/scan"], "removed": ["/old"]},
 		"hiddenPaths": {"added": ["/hide", "/hide"]},
 		"thirdPartyPaths": {"added": ["/vendor"]},
-		"settings": {"theme": "dark"}
+		"settings": {"theme": "dark", "onboarding_skipped": "true"}
 	}`)
 	checks := map[string]string{
 		"SELECT string_agg(path, ',' ORDER BY path) FROM projects":                                       "/new,/repo-a",
@@ -170,6 +170,12 @@ func TestChangeStateSavesEveryKindOfRow(t *testing.T) {
 	}
 	for query, expected := range checks {
 		server.equal(query, server.text(query), expected)
+	}
+	state := server.send("GET", "/v1/state", "").Body.String()
+	for _, expected := range []string{`"status":"hidden"`, `"statusBeforeHidden":"paused"`, `"onboardingSkipped":true`} {
+		if !strings.Contains(state, expected) {
+			t.Errorf("#374: %s is missing from %s", expected, state)
+		}
 	}
 }
 

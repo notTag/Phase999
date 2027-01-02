@@ -350,6 +350,8 @@ describe('#418 a request that has to wait', () => {
     store.handleStartQueueEvent({ kind: 'removed', ticketId: 't2', laneId: 'dev' })
     await settle()
     expect([reasonOf(1), reasonOf(2)]).toEqual(['The user took #1 out of the start queue.', 'The user took #2 out of the start queue.'])
+    expect([stored(1).startRefusal?.id, stored(2).startRefusal?.id]).toEqual(['request-1', 'request-2'])
+    expect(api.saveStartRefusal).toHaveBeenCalledTimes(2)
   })
 
   it('is not refused when another window runs the ticket by hand', async () => {
@@ -395,5 +397,87 @@ describe('#418 a request that has to wait', () => {
     await giveTurn(1)
     expect(launchedNumbers()).toEqual([])
     expect(api.saveStartRefusal).not.toHaveBeenCalled()
+  })
+})
+
+describe('#457 the orchestrator of a requested start', () => {
+  const ORCHESTRATOR_TITLE = 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94'
+  const OPENED = 'plus an orchestrator tab in'
+  const HANDED_OVER = '(handed to the lane orchestrator already open)'
+  const UNCHECKED = "(no orchestrator tab opened: couldn't check for an open one)"
+
+  it.each([
+    ['unknown', 'gone', 1, OPENED],
+    ['unknown', 'alive', 0, HANDED_OVER],
+    ['unknown', 'unknown', 0, UNCHECKED],
+    ['gone', 'gone', 1, OPENED],
+    ['gone', 'alive', 0, HANDED_OVER],
+    ['gone', 'unknown', 1, OPENED]
+  ] as const)('with its title %s and its process %s opens %i', async (titleLiveness, processLiveness, openedCount, note) => {
+    api.terminalTabsAlive.mockResolvedValue([titleLiveness])
+    api.orchestratorAlive.mockResolvedValue(processLiveness)
+    const store = await request([requested(1)])
+    expect(orchestratorLaunches()).toHaveLength(openedCount)
+    expect(launchedNumbers()).toEqual([1])
+    expect(store.notice).toContain(note)
+    expect(api.orchestratorAlive).toHaveBeenCalledWith(ORCHESTRATOR_TITLE, 'claude-code', false)
+  })
+
+  it('keeps the answer of the titles when the process check fails', async () => {
+    api.terminalTabsAlive.mockResolvedValue(['unknown'])
+    api.orchestratorAlive.mockRejectedValue(new Error('bridge closed'))
+    const store = await request([requested(1)])
+    expect(orchestratorLaunches()).toEqual([])
+    expect(store.notice).toContain(UNCHECKED)
+  })
+
+  it('skips the process check when the title is open', async () => {
+    await request([requested(1)])
+    expect(api.orchestratorAlive).not.toHaveBeenCalled()
+  })
+
+  it('says when the lane orchestrator belongs on another machine', async () => {
+    api.terminalTabsAlive.mockResolvedValue(['unknown'])
+    await request([requested(1)], { orchestratorHost: 'box', orchestratorAgentId: 'codex' })
+    expect(api.orchestratorAlive).toHaveBeenCalledWith(ORCHESTRATOR_TITLE, 'codex', true)
+  })
+
+  it.each([
+    ['runs', async () => ['8ac806af'], 0, HANDED_OVER],
+    ['cannot be checked', async () => Promise.reject(new Error('claude missing')), 0, UNCHECKED],
+    ['has ended', async () => [], 1, OPENED]
+  ] as const)('with a headless orchestrator that %s', async (_name, runningBackgroundAgents, openedCount, note) => {
+    api.terminalTabsAlive.mockResolvedValue(['unknown'])
+    api.orchestratorAlive.mockResolvedValue('gone')
+    api.runningBackgroundAgents.mockImplementation(runningBackgroundAgents as () => Promise<string[]>)
+    const store = useProjectsStore()
+    const headlessRun = { agentId: 'claude-code', sessionName: ORCHESTRATOR_TITLE, backgroundId: '8ac806af', startedAt: 'then', at: 'then', status: 'running' as const, output: '' }
+    const boardPreferences = { [PROJECT_PATH]: { ...store.boardPreferences(PROJECT_PATH), headlessOrchestrators: { dev: headlessRun } } }
+    store.state = { ...stateWith([ticket(1)]), boardPreferences }
+    await refreshTo({ ...stateWith([requested(1)]), boardPreferences })
+    expect(orchestratorLaunches()).toHaveLength(openedCount)
+    expect(store.notice).toContain(note)
+  })
+
+  it('does not take a headless script for the orchestrator', async () => {
+    api.terminalTabsAlive.mockResolvedValue(['unknown'])
+    api.orchestratorAlive.mockResolvedValue('gone')
+    api.scriptOutcomes.mockResolvedValue(['running'])
+    const startedAt = new Date().toISOString()
+    const scriptRun = { agentId: '', sessionName: 'script', startedAt, at: startedAt, status: 'running' as const, output: '', runner: 'script' as const, runId: '9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f' }
+    const store = useProjectsStore()
+    const boardPreferences = { [PROJECT_PATH]: { ...store.boardPreferences(PROJECT_PATH), headlessOrchestrators: { dev: scriptRun } } }
+    store.state = { ...stateWith([ticket(1)]), boardPreferences }
+    await refreshTo({ ...stateWith([requested(1)]), boardPreferences })
+    expect(orchestratorLaunches()).toHaveLength(1)
+  })
+
+  it('leaves a Full auto move to the title check', async () => {
+    api.terminalTabsAlive.mockResolvedValue(['unknown'])
+    const store = useProjectsStore()
+    store.state = stateWith([ticket(1, { laneId: 'prd', fullAuto: true })], { fullAuto: true })
+    await refreshTo(stateWith([ticket(1, { fullAuto: true })], { fullAuto: true }))
+    expect(orchestratorLaunches()).toHaveLength(1)
+    expect(api.orchestratorAlive).not.toHaveBeenCalled()
   })
 })

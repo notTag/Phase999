@@ -9,6 +9,7 @@ import {
   getBoard,
   type LaneVisit,
   type ProjectRecord,
+  type ProjectStatus,
   type Phase999State,
   type ScanProgress,
   type TicketAgentRun
@@ -988,7 +989,67 @@ describe('project cards', () => {
     await store.toggleHidden(path)
     expect(hiddenAndStatus()).toEqual([[path], 'hidden'])
     await store.toggleHidden(path)
-    expect(hiddenAndStatus()).toEqual([[], 'unknown'])
+    expect(hiddenAndStatus()).toEqual([[], 'paused'])
+  })
+
+  const visibleStatuses: ProjectStatus[] = ['active', 'ongoing', 'paused', 'completed', 'archived', 'unknown']
+  const hidingControls = [
+    { control: 'the Hidden checkbox', hide: () => useProjectsStore().toggleHidden(path) },
+    { control: 'the Status select', hide: () => useProjectsStore().setStatus(path, 'hidden') }
+  ]
+  const hiddenWays = visibleStatuses.flatMap((status) => hidingControls.map((way) => ({ status, ...way })))
+
+  it.each(hiddenWays)('#374: un-hiding restores $status after $control hid the project', async ({ status, hide }) => {
+    const store = useProjectsStore()
+    await store.setStatus(path, status)
+    await hide()
+    await store.setStatus(path, 'hidden')
+    expect(store.projects[0]).toMatchObject({ status: 'hidden', statusBeforeHidden: status })
+
+    await store.toggleHidden(path)
+
+    expect(store.projects[0]).toEqual({ ...project, status, statusBeforeHidden: undefined })
+    expect(store.state.hiddenPaths).toEqual([])
+  })
+
+  it('#374: choosing another status on a hidden project drops the saved one', async () => {
+    const store = useProjectsStore()
+    await store.toggleHidden(path)
+    await store.setStatus(path, 'paused')
+    expect(store.projects[0]).toEqual({ ...project, status: 'paused', statusBeforeHidden: undefined })
+    await store.toggleHidden(path)
+    await store.toggleHidden(path)
+    expect(store.projects[0].status).toBe('paused')
+  })
+
+  it.each([
+    { from: 'hidden', to: 'unknown', case: 'a project hidden before statuses were saved' },
+    { from: 'active', to: 'active', case: 'a project that is only on the hidden list' },
+    { from: 'paused', saved: 'active', to: 'paused', case: 'a hidden project whose status was changed through the API' }
+  ] as { from: ProjectStatus; saved?: ProjectStatus; to: ProjectStatus; case: string }[])('#374: un-hides $case as $to', async ({ from, saved, to }) => {
+    const store = useProjectsStore()
+    store.state.snapshot.projects = [{ ...project, status: from, statusBeforeHidden: saved }]
+    store.state.hiddenPaths = [path]
+    await store.toggleHidden(path)
+    expect(store.projects[0].status).toBe(to)
+    expect(store.state.hiddenPaths).toEqual([])
+  })
+
+  it('#374: puts the status and the hidden list back when the save fails', async () => {
+    const store = useProjectsStore()
+    const { expectTriedThriceAndLoggedOnce } = failEverySave()
+    await store.toggleHidden(path)
+    expect(store.projects[0]).toEqual(project)
+    expect(store.state.hiddenPaths).toEqual([])
+    expectTriedThriceAndLoggedOnce()
+  })
+
+  it('#374: is a first launch until Skip is saved', async () => {
+    const store = useProjectsStore()
+    expect(store.isFirstLaunch).toBe(true)
+    await store.skipOnboarding()
+    expect(api.saveProjectState.mock.lastCall![0].onboardingSkipped).toBe(true)
+    expect(store.isFirstLaunch).toBe(false)
   })
 
   it('marks a project third-party and back', async () => {

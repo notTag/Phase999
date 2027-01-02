@@ -175,7 +175,7 @@ body {
   text-overflow: ellipsis;
 }
 
-/* Match the picker triggers: Add/Dirs get the same 1px border so the whole
+/* Match the picker triggers: Dirs and the rest get the same 1px border so the whole
    action cluster reads as one bordered control group. The lane modal's prompt
    buttons share the modal's fill, so they need the same edge to read as buttons. */
 .titlebar-actions button.secondary,
@@ -227,7 +227,7 @@ button,
 /* Hover affordances for controls that previously had none. Secondary buttons
    and the metric filter cards render with border: 0, so they use a hover wash
    plus an inset accent ring; bordered controls (sort, search) get an accent
-   border like .filter-trigger; the primary accent button (Scan) just darkens. */
+   border like .filter-trigger; other titlebar buttons just darken. */
 button.secondary:not(:disabled):hover,
 .metric:not(.selected):hover {
   background: var(--color-hover);
@@ -238,6 +238,18 @@ button.secondary:not(:disabled):hover,
   filter: brightness(0.88);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
+
+.titlebar-actions .titlebar-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; min-width: 36px; padding: 0; font-size: 1.25rem; line-height: 1; }
+.titlebar-actions .titlebar-icon-button[aria-expanded='true'] { border-color: var(--color-accent); background: var(--color-hover); }
+
+.add-menu-popover { width: max-content; min-width: 200px; max-width: min(280px, 100vw - 24px); }
+.add-menu-row { display: flex; align-items: center; gap: 2px; }
+.titlebar-actions .add-menu-row > button { flex: 1; min-width: 0; height: 34px; padding: 0 8px; border-radius: 6px; color: var(--color-text); background: transparent; font-size: 0.9rem; text-align: left; white-space: nowrap; }
+.titlebar-actions .add-menu-row > button:not(:disabled):hover { background: var(--color-hover); box-shadow: none; filter: none; }
+.titlebar-actions .add-menu-row > button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.titlebar-actions .add-menu-row .info-tip-button { width: 28px; min-width: 28px; height: 28px; padding: 0; font-size: 1rem; }
+.add-menu-reason { margin: -6px 8px 6px; color: var(--color-text); font-size: 0.75rem; overflow-wrap: anywhere; }
+.titlebar-actions .add-menu-row .info-tip-button:not(:disabled):hover { box-shadow: none; filter: none; }
 
 /* Bordered secondaries highlight the border on hover (like the triggers),
    so the generic inset-ring wash from button.secondary:hover is dropped. */
@@ -296,7 +308,6 @@ button.secondary:not(:disabled):hover,
 }
 
 .metric,
-.scan-paths,
 .failures,
 .empty-state,
 .project-card,
@@ -418,7 +429,6 @@ button.secondary:not(:disabled):hover,
   line-height: normal;
 }
 
-.titlebar.is-collapsed .workflow-picker .filter-trigger strong { max-width: 6rem; }
 .questions-button { --questions-pole: black; display: inline-flex; align-items: center; gap: 6px; }
 [data-theme-type='dark'] .questions-button { --questions-pole: white; }
 .questions-count { min-width: 18px; border-radius: 999px; padding: 0 5px; color: var(--color-surface); background: color-mix(in srgb, var(--color-text) 75%, var(--questions-pole)); font-size: 0.75rem; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
@@ -629,13 +639,11 @@ textarea {
   resize: vertical;
 }
 
-.scan-paths,
 .failures {
   margin: 0 0 18px;
   padding: 16px;
 }
 
-.scan-paths h2,
 .failures h2 {
   margin: 0 0 10px;
   font-size: 1rem;
@@ -695,10 +703,6 @@ textarea {
   margin-top: 16px;
   border-top: 1px solid var(--color-border);
   padding-top: 16px;
-}
-
-.scan-paths .archived-projects h2 {
-  margin-bottom: 2px;
 }
 
 .archived-projects p {

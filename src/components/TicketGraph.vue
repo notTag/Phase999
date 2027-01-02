@@ -22,7 +22,7 @@ import { useBoardContext } from '@/components/board/boardContext'
 
 type LaneGraphPatch = Partial<Pick<SwimLane, 'agentPrompt' | 'currentAgentOrchestratorPrompt' | 'orchestratorPrompt' | 'nextLaneId' | 'graphPosition'>>
 
-const { store, projectPath, board, activeWorkflowLockedReason, appDefaultOrchestratorPromptFor } = useBoardContext()
+const { projectPath, board, activeWorkflowLockedReason, globalRulesSavers, appDefaultOrchestratorPromptFor } = useBoardContext()
 
 const props = defineProps<{ projectName: string; lanes: SwimLane[]; boardLanes: SwimLane[]; tickets: Ticket[]; ticketOpen: boolean }>()
 const emit = defineEmits<{ selection: []; editLane: [lane: SwimLane, patch: LaneGraphPatch]; addLane: [position: GraphPosition] }>()
@@ -386,13 +386,13 @@ function selectLane(id: string | null) {
           <h3 class="graph-details-heading">{{ section.title }}</h3>
           <p v-if="section.additionalContextFile" class="field-hint">Additional context: {{ section.additionalContextFile }}</p>
           <PromptRulesEditor
-            :key="`${selectedLane.id}:${activeWorkflowLockedReason}`"
+            :key="`${projectPath}:${selectedLane.id}:${activeWorkflowLockedReason}`"
             :prompt="section.prompt"
             :label="section.title"
             :global-rules="boardGlobalRules(board, section.kind)"
             :locked-reason="activeWorkflowLockedReason"
             @save="saveLanePrompt(selectedLane, section, $event)"
-            @save-global="store.setGlobalRules(projectPath, section.kind, $event)"
+            :save-global-rules="globalRulesSavers[section.kind]"
           />
           <p v-if="rulesEditRewritesPrompt(section.prompt)" class="field-hint">Editing here rewrites the prompt as a bullet list.</p>
           <p v-if="section.missingTokens.length" class="field-hint field-error">

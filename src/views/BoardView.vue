@@ -47,7 +47,6 @@ import { selectedSettingsSection, uiDemoPanelOpen } from '@/uiDemo'
 import { phase999Api } from '@/services/phase999Api'
 import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import { errorMessage } from '@/shared/errorMessage'
-import { autoRunKey } from '@/shared/launchProblem'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import { RELEASE_LANE_ID } from '@/shared/release'
 import { useMachinesStore } from '@/stores/machines'
@@ -740,28 +739,26 @@ const autoRunConfirmSplit = (lane: SwimLane) => {
   return { ...splitRunnable(requestedTickets, lane.id), held: [], waiting: [] }
 }
 
-const endWaitsOf = async (tickets: Ticket[]) => {
-  for (const ticket of tickets.filter((candidate) => isHeld(candidate, board.value))) {
-    const ended = await store.endWaitForRun(projectPath.value, ticket)
+const endWaitsOf = async (boardPath: string, tickets: Ticket[]) => {
+  for (const ticket of tickets.filter((candidate) => isHeld(candidate, store.board(boardPath)))) {
+    const ended = await store.endWaitForRun(boardPath, ticket)
     if (!ended) return false
   }
   return true
 }
 
-const leaveStartQueueToRun = async (tickets: Ticket[]) => {
+const leaveStartQueueToRun = async (boardPath: string, tickets: Ticket[]) => {
   for (const ticket of tickets) {
-    if (isWaitingToStart(store, ticket) && store.autoRunning[autoRunKey(projectPath.value, ticket.laneId)]) {
-      store.notice = `This lane is still starting other agents, so #${ticket.number} keeps its place in the start queue. Run it again in a moment.`
-      return false
-    }
-    const hasLeft = await store.leaveStartQueueToRun(projectPath.value, ticket)
+    const hasLeft = await store.leaveStartQueueToRun(boardPath, ticket)
     if (!hasLeft) return false
   }
   return true
 }
 
-const currentTickets = (tickets: Ticket[]) =>
-  tickets.map((ticket) => board.value.tickets.find((candidate) => candidate.id === ticket.id) ?? ticket)
+const currentTickets = (boardPath: string, tickets: Ticket[]) => {
+  const boardTickets = store.board(boardPath).tickets
+  return tickets.map((ticket) => boardTickets.find((candidate) => candidate.id === ticket.id) ?? ticket)
+}
 
 const confirmAutoRunForLane = (lane: SwimLane) => {
   const plan = autoRunPlan(lane)
@@ -802,6 +799,7 @@ const watchedTicketsHost = (launchedMachineRefs: string[], picks: AutoRunPicks) 
 }
 
 const confirmAutoRunLane = async (picks: AutoRunChoice) => {
+  const boardPath = projectPath.value
   const lane = autoRunConfirmLane.value
   const split = lane && autoRunConfirmSplit(lane)
   const startsOrchestratorOnly = autoRunConfirmRequest.value?.startsOrchestratorOnly ?? false
@@ -823,7 +821,7 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
   const { orchestrator } = laneLaunchPlan(lane, requestedTickets.length)
   const plan: LaneLaunchPlan = { orchestrator, tickets: startsOrchestratorOnly ? 'none' : laneRunner(lane, 'agent') }
   const scriptRefusal = await laneScriptRefusal({
-    projectPath: projectPath.value,
+    projectPath: boardPath,
     lane,
     plan,
     tickets: requestedTickets,
@@ -840,25 +838,28 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
     store.error = trackerProblem
     return
   }
-  const hasLeftQueue = !startsNow || (await leaveStartQueueToRun(requestedTickets))
-  if (!hasLeftQueue) return
-  const waitsEnded = await endWaitsOf(requestedTickets)
-  if (!waitsEnded) return
-  const runnable = currentTickets(requestedTickets)
-  const scripts = scriptLaunchOf(lane.id, plan, startsOrchestratorOnly ? split.runnable : runnable)
-  // Launched tickets are unchecked so the next Auto Run doesn't relaunch them.
-  deselectTickets(runnable.map((ticket) => ticket.id))
-  const launch =
-    picks.terminalId === HEADLESS_AUTO_RUN_ID
-      ? launchHeadlessAutoRun(lane, agent, picks, runnable, useWorktrees, scripts, startsNow)
-      : launchTerminalAutoRun(lane, agent, picks, runnable, useWorktrees, sessionWindows, scripts, startsNow)
-  // Shown whether or not the launch went ahead: a refused second Auto Run is the case this notice is for.
-  void launch.then(() => {
-    if (skippedNotice) store.notice = joinNotices(store.notice, skippedNotice)
-  })
+  const launchRequestedTickets = async () => {
+    const hasLeftQueue = !startsNow || (await leaveStartQueueToRun(boardPath, requestedTickets))
+    if (!hasLeftQueue) return false
+    const waitsEnded = await endWaitsOf(boardPath, requestedTickets)
+    if (!waitsEnded) return false
+    const runnable = currentTickets(boardPath, requestedTickets)
+    const scripts = scriptLaunchOf(lane.id, plan, startsOrchestratorOnly ? split.runnable : runnable)
+    deselectTickets(runnable.map((ticket) => ticket.id))
+    return picks.terminalId === HEADLESS_AUTO_RUN_ID
+      ? launchHeadlessAutoRun(boardPath, lane, agent, picks, runnable, useWorktrees, scripts, startsNow)
+      : launchTerminalAutoRun(boardPath, lane, agent, picks, runnable, useWorktrees, sessionWindows, scripts, startsNow)
+  }
+  try {
+    await store.withClaimedLane(boardPath, lane.id, launchRequestedTickets)
+  } catch (error) {
+    store.error = errorMessage(error)
+  }
+  if (skippedNotice) store.notice = joinNotices(store.notice, skippedNotice)
 }
 
 const launchHeadlessAutoRun = async (
+  boardPath: string,
   lane: SwimLane,
   agent: Agent,
   picks: AutoRunChoice,
@@ -868,7 +869,6 @@ const launchHeadlessAutoRun = async (
   startsNow: boolean
 ) => {
   const launchedAt = new Date().toISOString()
-  const boardPath = projectPath.value
   const startsOrchestratorAgent = laneRunner(lane, 'orchestrator') === 'agent'
   const orchestratorChoice = startsOrchestratorAgent ? headlessOrchestratorChoice(agent, picks) : undefined
   const orchestratorName = orchestratorChoice && orchestratorSessionName(orchestratorChoice.agent, lane, boardPath)
@@ -888,7 +888,7 @@ const launchHeadlessAutoRun = async (
     const rebuiltFor = async (ticketAtTurn: Ticket) => headlessEntryFor(ticketAtTurn, await undeliveredTicketAgentAnswers(boardPath), entry)
     return { ...entry, rebuiltFor }
   })
-  const launchedContext = orchestratorChoice && (await headlessOrchestratorContext(lane, entries, picks))
+  const launchedContext = orchestratorChoice && (await headlessOrchestratorContext(boardPath, lane, entries, picks))
   const ticketsRunScripts = scripts?.runsTickets ?? false
   const orchestratorContext = launchedContext && { ...launchedContext, ticketsRunScripts, launchedAt }
   const orchestrator =
@@ -910,9 +910,8 @@ const headlessOrchestratorChoice = (agent: Agent, picks: AutoRunPicks) => {
   return canRunInBackground(choice.agent) ? choice : undefined
 }
 
-const headlessOrchestratorContext = async (lane: SwimLane, entries: HeadlessAutoRunEntry[], picks: AutoRunPicks) => {
-  const boardPath = projectPath.value
-  const generatedContext = orchestratorContextFor({ id: HEADLESS_AUTO_RUN_ID, label: 'Headless' })
+const headlessOrchestratorContext = async (boardPath: string, lane: SwimLane, entries: HeadlessAutoRunEntry[], picks: AutoRunPicks) => {
+  const generatedContext = orchestratorContextFor({ id: HEADLESS_AUTO_RUN_ID, label: 'Headless' }, boardPath)
   const [additionalContext, lanesWithAgentFileText] = await Promise.all([
     store.readLaneMarkdownContext(boardPath, lane, 'orchestrator'),
     store.lanesWithAgentFileText(boardPath, generatedContext.lanes)
@@ -924,6 +923,7 @@ const headlessOrchestratorContext = async (lane: SwimLane, entries: HeadlessAuto
 }
 
 const launchTerminalAutoRun = async (
+  boardPath: string,
   lane: SwimLane,
   agent: Agent,
   picks: AutoRunChoice,
@@ -936,8 +936,7 @@ const launchTerminalAutoRun = async (
   const model = picks.model
   const chosenTerminal = TERMINAL_TARGETS.find((target) => target.id === picks.terminalId)
   const terminal = chosenTerminal ?? autoRunTerminal(lane)
-  const boardPath = projectPath.value
-  const generatedContext = orchestratorContextFor(terminal)
+  const generatedContext = orchestratorContextFor(terminal, boardPath)
   const ticketsRunScripts = scripts?.runsTickets ?? false
   const startsOrchestratorAgent = laneRunner(lane, 'orchestrator') === 'agent'
   const orchestratorMachine = startsOrchestratorAgent ? picks.orchestratorMachine : LOCAL_MACHINE
@@ -1039,7 +1038,7 @@ const launchTerminalAutoRun = async (
       <AutoRunDefaultsSettings />
     </template>
     <template #leadOrchestrator>
-      <LeadOrchestratorSettings />
+      <LeadOrchestratorSettings :key="projectPath" />
     </template>
     <template #standingAnswers>
       <StandingAnswersSettings :key="projectPath" />

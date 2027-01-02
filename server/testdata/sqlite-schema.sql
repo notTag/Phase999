@@ -23,7 +23,8 @@ CREATE TABLE projects (
   has_readme INTEGER NOT NULL,
   last_modified_at TEXT,
   last_scanned_at TEXT NOT NULL,
-  archived INTEGER NOT NULL DEFAULT 0
+  archived INTEGER NOT NULL DEFAULT 0,
+  status_before_hidden TEXT
 , active_workflow_id TEXT, default_workflow_id TEXT, global_agent_rules_json TEXT, global_orchestrator_rules_json TEXT, standing_answers_json TEXT, variables_json TEXT, lead_orchestrator_prompt TEXT, lead_orchestrator_file_path TEXT NOT NULL DEFAULT '', lead_orchestrator_poll_minutes INTEGER NOT NULL DEFAULT 2, lead_orchestrator_poll_active INTEGER NOT NULL DEFAULT 1, lead_orchestrator_agent_id TEXT, lead_orchestrator_model TEXT NOT NULL DEFAULT '');
 
 CREATE TABLE project_members (
@@ -303,6 +304,24 @@ BEGIN
   UPDATE tickets SET lane_position = NULL, lane_position_lane_id = NULL WHERE id = NEW.id;
 END;
 
+CREATE TRIGGER tickets_next_lane_on_move
+AFTER UPDATE OF lane_id ON tickets
+WHEN NEW.lane_id IS NOT OLD.lane_id
+BEGIN
+  UPDATE tickets SET move_to_lane_id = NULL
+  WHERE id = NEW.id AND NEW.move_to_lane_id IS OLD.move_to_lane_id;
+  UPDATE tickets SET next_lane_rules_json = NULL
+  WHERE id = NEW.id AND CASE WHEN json_valid(NEW.next_lane_rules_json) THEN
+    CASE WHEN json_array_length(NEW.next_lane_rules_json) = 1 THEN
+      CASE WHEN trim(json_extract(NEW.next_lane_rules_json, '$[0].rule'), ' ' || char(9) || char(10) || char(13)) = '' THEN nullif(json_extract(NEW.next_lane_rules_json, '$[0].laneId'), '') END
+    END
+  END = CASE WHEN json_valid(OLD.next_lane_rules_json) THEN
+    CASE WHEN json_array_length(OLD.next_lane_rules_json) = 1 THEN
+      CASE WHEN trim(json_extract(OLD.next_lane_rules_json, '$[0].rule'), ' ' || char(9) || char(10) || char(13)) = '' THEN nullif(json_extract(OLD.next_lane_rules_json, '$[0].laneId'), '') END
+    END
+  END;
+END;
+
 CREATE TRIGGER tickets_lane_visit_on_insert
 AFTER INSERT ON tickets
 BEGIN
@@ -348,4 +367,4 @@ BEGIN
   WHERE project_path = NEW.project_path AND lane_id = NEW.id;
 END;
 
-INSERT INTO schema_meta (version) VALUES (16);
+INSERT INTO schema_meta (version) VALUES (17);

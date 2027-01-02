@@ -6,7 +6,7 @@
  * the few platform pieces arrive through HandlerDependencies.
  */
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import {
@@ -15,7 +15,7 @@ import {
   resolveAgentMarkdownPath
 } from './agentMarkdown.js'
 import { killHeadlessRun, runAgentHeadlessWithRetry, stopHeadlessAgentRun } from './agentRun.js'
-import { killAgentSession, localProcessHost, remoteProcessHost, sessionLiveness, sessionPids } from './agentSessionKill.js'
+import { killAgentSession, localProcessHost, remoteProcessHost, orchestratorLiveness, sessionLiveness, sessionPids } from './agentSessionKill.js'
 import { isBackgroundId, runningBackgroundIds, startBackgroundAgent, stopBackgroundAgent } from './backgroundAgent.js'
 import { parseGithubRepo, resolveGithubToken } from './github.js'
 import {
@@ -151,6 +151,7 @@ import {
   AGENT_PROMPT_FILE_NAME,
   ORCHESTRATOR_PROMPT_FILE_NAME,
   agentResumeWords,
+  agentSessionNameWords,
   agentSessionWords,
   availableAgents,
   canRunInBackground,
@@ -187,6 +188,7 @@ import {
   type ScanProgress,
   type LaneMarkdownKind,
   type WorkflowAction,
+  type Phase999State,
   isPublishMode,
   laneFolderName,
   workflowBlockedTitle
@@ -198,6 +200,13 @@ const realPathOrSelf = (directory: string) => {
   } catch {
     return directory
   }
+}
+
+const realPathOfNewFile = (filePath: string): string => {
+  if (existsSync(filePath)) return realpathSync(filePath)
+  const isBrokenLink = lstatSync(filePath, { throwIfNoEntry: false }) !== undefined
+  if (isBrokenLink) throw new Error(`${filePath} is a broken link.`)
+  return path.join(realPathOfNewFile(path.dirname(filePath)), path.basename(filePath))
 }
 
 export const APP_NAME = 'Phase999'
@@ -253,7 +262,7 @@ export const normalizePath = (value: string) => path.resolve(value).split(path.s
 
 const WARP_CONFIG_LIFETIME_MS = 60_000
 
-const SCRIPT_TAB_START_MS = 30_000
+const TAB_START_MS = 30_000
 
 const requestGithub = createGithubRequest(fetch, resolveGithubToken, APP_NAME)
 
@@ -382,8 +391,11 @@ const freePromptCopyFolder = (
   return defaultLaneFolderPath(projectPath, folderName)
 }
 
-const workflowPromptFiles = async (repository: StateStorage, projectPath: string) => {
+type SharedPrompts = 'overwrite-shared' | 'keep-shared'
+
+const workflowPromptFiles = async (repository: StateStorage, projectPath: string, sharedPrompts: SharedPrompts) => {
   const scanDirectories = await scanDirectoriesOf(repository)
+  const realScanDirectories = scanDirectories.map(realPathOrSelf)
   const folderLanes = await loadFolderLanes(repository, projectPath)
   const reservedFolderNames = new Set<string>()
   const contentBeforeWrite = new Map<string, string | null>()
@@ -392,11 +404,39 @@ const workflowPromptFiles = async (repository: StateStorage, projectPath: string
   const promptPathOf = (lane: SwimLane, kind: LaneMarkdownKind) =>
     resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath: promptFilePathOf(lane, kind) })
 
+  const assertStaysInsideScanDirectories = (promptPath: string) => {
+    if (isInsideAny(realPathOfNewFile(promptPath), realScanDirectories)) return
+    throw new Error(`Prompt file links outside the scan directories (${promptPath}).`)
+  }
+
+  const usesPromptPath = (lanes: SwimLane[], promptPath: string) =>
+    lanes.some((lane) =>
+      PROMPT_KINDS.some((kind) => {
+        try {
+          return promptPathOf(lane, kind).toLowerCase() === promptPath.toLowerCase()
+        } catch {
+          return false
+        }
+      })
+    )
+
+  const isUsedByAnotherWorkflow = (promptPath: string, replacedLanes: SwimLane[]) => {
+    const lanesByWorkflow = [folderLanes.liveLanes, ...folderLanes.inactiveWorkflows.map(({ lanes }) => lanes)]
+    const workflowsUsingPrompt = lanesByWorkflow.filter((lanes) => usesPromptPath(lanes, promptPath))
+    const ownUses = usesPromptPath(replacedLanes, promptPath) ? 1 : 0
+    return workflowsUsingPrompt.length > ownUses
+  }
+
+  const wouldChangePrompt = (lane: SwimLane, kind: LaneMarkdownKind, content: string) => {
+    const currentPrompt = readLanePrompts(scanDirectories, projectPath, lane)[kind]
+    if (currentPrompt === content) return false
+    return content !== '' || !wasDroppedByPreVerbatimPublish(kind, currentPrompt, lane)
+  }
+
   const writePrompt = (lane: SwimLane, kind: LaneMarkdownKind, content: string) => {
     const promptPath = promptPathOf(lane, kind)
-    const currentPrompt = readLanePrompts(scanDirectories, projectPath, lane)[kind]
-    if (currentPrompt === content) return
-    if (content === '' && wasDroppedByPreVerbatimPublish(kind, currentPrompt, lane)) return
+    if (!wouldChangePrompt(lane, kind, content)) return
+    assertStaysInsideScanDirectories(promptPath)
     const existingContent = existsSync(promptPath) ? readFileSync(promptPath, 'utf8') : null
     if (!contentBeforeWrite.has(promptPath)) contentBeforeWrite.set(promptPath, existingContent)
     const createdFolder = mkdirSync(path.dirname(promptPath), { recursive: true })
@@ -422,6 +462,7 @@ const workflowPromptFiles = async (repository: StateStorage, projectPath: string
     const folderPath = freePromptCopyFolder(folderLanes, projectPath, lane.name, workflowName, reservedFolderNames)
     const separatePathOf = (kind: LaneMarkdownKind) => path.join(folderPath, PROMPT_FILE_NAMES[kind])
     const kindsWithText = PROMPT_KINDS.filter((kind) => prompts[kind] !== '')
+    for (const kind of kindsWithText) assertStaysInsideScanDirectories(separatePathOf(kind))
     if (kindsWithText.length > 0) {
       const createdFolder = mkdirSync(folderPath, { recursive: true })
       if (createdFolder) createdFolders.push(createdFolder)
@@ -445,7 +486,10 @@ const workflowPromptFiles = async (repository: StateStorage, projectPath: string
     }
     const clashes = (lane: SwimLane, kind: LaneMarkdownKind) => {
       const content = publishedPromptsOf(lane)[kind]
-      const claimedContent = claimedContentByPath.get(promptPathOf(lane, kind))
+      const promptPath = promptPathOf(lane, kind)
+      const isKept = sharedPrompts === 'keep-shared' && isUsedByAnotherWorkflow(promptPath, replacedLanes)
+      if (isKept && wouldChangePrompt(lane, kind, content)) return true
+      const claimedContent = claimedContentByPath.get(promptPath)
       if (claimedContent !== undefined) return claimedContent !== content
       return wouldReplaceExistingPrompt(lane, kind, content)
     }
@@ -488,8 +532,12 @@ const workflowPromptFiles = async (repository: StateStorage, projectPath: string
 
   const restore = () => {
     for (const [promptPath, previousContent] of contentBeforeWrite) {
-      if (previousContent === null) rmSync(promptPath, { force: true })
-      else writeFileSync(promptPath, previousContent, 'utf8')
+      if (previousContent === null) {
+        rmSync(promptPath, { force: true })
+        continue
+      }
+      const currentContent = existsSync(promptPath) ? readFileSync(promptPath, 'utf8') : null
+      if (currentContent !== previousContent) writeFileSync(promptPath, previousContent, 'utf8')
     }
     for (const folder of createdFolders) rmSync(folder, { recursive: true, force: true })
   }
@@ -500,9 +548,10 @@ const workflowPromptFiles = async (repository: StateStorage, projectPath: string
 const withPromptFiles = async <Result>(
   repository: StateStorage,
   projectPath: string,
-  apply: (promptFiles: WorkflowPromptFiles) => Promise<Result>
+  apply: (promptFiles: WorkflowPromptFiles) => Promise<Result>,
+  sharedPrompts: SharedPrompts = 'overwrite-shared'
 ): Promise<Result> => {
-  const { promptFiles, restore } = await workflowPromptFiles(repository, projectPath)
+  const { promptFiles, restore } = await workflowPromptFiles(repository, projectPath, sharedPrompts)
   try {
     return await apply(promptFiles)
   } catch (error) {
@@ -554,45 +603,66 @@ const lanePromptCopier = async (repository: StateStorage, projectPath: string) =
   return { copyPrompts, keepCopies, removeCopies }
 }
 
-const pullSharedWorkflowUpdates = (repository: StateStorage, projectPaths: string[]) =>
-  pullSharedUpdates(repository, projectPaths, (projectPath) =>
-    withPromptFiles(repository, projectPath, (promptFiles) => repository.pullWorkflowUpdates(projectPath, promptFiles))
-  )
-
-const pullEachLaneUpdate = async (repository: StateStorage, projectPath: string) => {
-  for (const laneId of await repository.outdatedLinkedLaneIds(projectPath)) {
+const updateEach = async (ids: string[], update: (id: string) => Promise<unknown>) => {
+  for (const id of ids) {
     try {
-      await withPromptFiles(repository, projectPath, (promptFiles) => repository.pullLaneUpdate(projectPath, laneId, promptFiles))
+      await update(id)
     } catch {
       continue
     }
   }
 }
 
-const pullSharedLaneUpdates = (repository: StateStorage, projectPaths: string[]) =>
-  pullSharedUpdates(repository, projectPaths, (projectPath) => pullEachLaneUpdate(repository, projectPath))
+const reachableProjects = async (repository: StateStorage, projectPaths: string[]) => {
+  const scanDirectories = await scanDirectoriesOf(repository)
+  return projectPaths.filter((projectPath) => isInsideAny(projectPath, scanDirectories) && existsSync(projectPath))
+}
+
+const withoutRunningAgents = async (projectPaths: string[]) => {
+  if (projectPaths.length === 0) return []
+  const runningAgents = await runningAgentsByProject(projectPaths).catch(() => undefined)
+  if (!runningAgents) return []
+  return projectPaths.filter((projectPath) => !runningAgents[projectPath])
+}
+
+const pullEachWorkflowUpdate = async (repository: StateStorage, projectPath: string) => {
+  const workflowIds = await repository.outdatedLinkedWorkflowIds(projectPath)
+  await updateEach(workflowIds, (workflowId) => {
+    const pullUpdate = (promptFiles: WorkflowPromptFiles) => repository.pullWorkflowUpdate(projectPath, workflowId, promptFiles)
+    return withPromptFiles(repository, projectPath, pullUpdate, 'keep-shared')
+  })
+}
+
+const pullEachLaneUpdate = async (repository: StateStorage, projectPath: string) => {
+  const laneIds = await repository.outdatedLinkedLaneIds(projectPath)
+  await updateEach(laneIds, (laneId) =>
+    withPromptFiles(repository, projectPath, (promptFiles) => repository.pullLaneUpdate(projectPath, laneId, promptFiles))
+  )
+}
+
+const pullSharedWorkflowUpdates = async (repository: StateStorage, projectPaths: string[]) => {
+  const reachablePaths = await reachableProjects(repository, projectPaths)
+  await updateEach(reachablePaths, (projectPath) => pullEachWorkflowUpdate(repository, projectPath))
+}
+
+const pullSharedLaneUpdates = async (repository: StateStorage, projectPaths: string[]) => {
+  const reachablePaths = await reachableProjects(repository, projectPaths)
+  const idlePaths = await withoutRunningAgents(reachablePaths)
+  await updateEach(idlePaths, (projectPath) => pullEachLaneUpdate(repository, projectPath))
+}
+
+const stateAfterUpdatingLinkedCopies = async (repository: StateStorage, savedState: Phase999State) => {
+  try {
+    await pullSharedWorkflowUpdates(repository, await repository.boardsWithWorkflowUpdates())
+    return await repository.getState()
+  } catch {
+    return savedState
+  }
+}
 
 const assertNoAgentsRunning = async (projectPath: string, action: WorkflowAction) => {
   const runningAgents = await runningAgentsByProject([projectPath])
   if (runningAgents[projectPath]) throw new Error(workflowBlockedTitle(action, []))
-}
-
-type SharedUpdatePull = (projectPath: string) => Promise<unknown>
-
-const pullSharedUpdates = async (repository: StateStorage, projectPaths: string[], pull: SharedUpdatePull) => {
-  const scanDirectories = await scanDirectoriesOf(repository)
-  const scannedPaths = projectPaths.filter((projectPath) => isInsideAny(projectPath, scanDirectories))
-  if (scannedPaths.length === 0) return
-  const runningAgents = await runningAgentsByProject(scannedPaths).catch(() => undefined)
-  if (!runningAgents) return
-  const idlePaths = scannedPaths.filter((projectPath) => !runningAgents[projectPath])
-  for (const projectPath of idlePaths) {
-    try {
-      await pull(projectPath)
-    } catch {
-      continue
-    }
-  }
 }
 
 const withDefaultLaneMarkdownPaths = async (repository: StateStorage, projectPath: string, lane: SwimLane): Promise<SwimLane> => {
@@ -774,6 +844,11 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
   }
 
   const scriptTabOpenedAt = new Map<string, number>()
+  const orchestratorTabOpenedAt = new Map<string, number>()
+  const openedOrchestratorCommands = new Map<string, string>()
+
+  const isJustOpened = (openedAtByTitle: Map<string, number>, title: string) =>
+    Date.now() - (openedAtByTitle.get(title) ?? 0) < TAB_START_MS
 
   const closeFinishedScriptTab = async (targetId: string, title: string) => {
     if (markedExitCode(tabExitMarkerDirectory, title) === undefined) return
@@ -791,9 +866,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     const exitCode = markedExitCode(tabExitMarkerDirectory, tabTitle)
     if (exitCode !== undefined) return { exitCode, output: '', stopped: false }
     const isListed = processList.includes(markerNameOf(tabExitMarkerDirectory, tabTitle))
-    const openedAt = scriptTabOpenedAt.get(tabTitle) ?? 0
-    const isStillStarting = Date.now() - openedAt < SCRIPT_TAB_START_MS
-    return isListed || isStillStarting ? 'running' : 'gone'
+    return isListed || isJustOpened(scriptTabOpenedAt, tabTitle) ? 'running' : 'gone'
   }
 
   const isEntryUp = ({ sessionId, scriptTabTitle, scriptRunId }: StartQueueEntry, processList: string): boolean => {
@@ -1230,7 +1303,8 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (!validPayload) throw new Error('Invalid workflow publish payload.')
       const normalized = await assertScannedProjectPath(repository, projectPath)
       const promptFiles = await publishPromptFiles(repository, normalized)
-      return toPlainJson(await repository.publishWorkflow(normalized, workflowId, promptFiles, mode))
+      const publishedState = await repository.publishWorkflow(normalized, workflowId, promptFiles, mode)
+      return toPlainJson(await stateAfterUpdatingLinkedCopies(repository, publishedState))
     },
 
     'workflow-store:delete': async (payload, { repository }) => {
@@ -1275,11 +1349,10 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       }
       const normalized = await assertScannedProjectPath(repository, projectPath)
       await assertNoAgentsRunning(normalized, 'Restore')
-      return toPlainJson(
-        await withPromptFiles(repository, normalized, (promptFiles) =>
-          repository.restoreWorkflowStoreVersion(normalized, workflowId, versionId, promptFiles)
-        )
+      const restoredState = await withPromptFiles(repository, normalized, (promptFiles) =>
+        repository.restoreWorkflowStoreVersion(normalized, workflowId, versionId, promptFiles)
       )
+      return toPlainJson(await stateAfterUpdatingLinkedCopies(repository, restoredState))
     },
 
     'workflow-store:get-update': async (payload, { repository }) => {
@@ -1530,6 +1603,10 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       await launchInFrontOf(caller, targetId, () => runCommands(normalized, windowGroups, isHandoff === true))
       const scriptTabs = [...(runsTicketScripts ? ticketTabs : []), ...(runsOrchestratorScript ? sessionTabs.orchestratorTabs : [])]
       for (const { title } of scriptTabs) if (title) scriptTabOpenedAt.set(title, Date.now())
+      if (orchestratorLaunch?.title) {
+        orchestratorTabOpenedAt.set(orchestratorLaunch.title, Date.now())
+        openedOrchestratorCommands.set(orchestratorLaunch.title, orchestratorLaunch.command)
+      }
       return { runDirectories }
     },
 
@@ -1735,6 +1812,24 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const { sessionIds } = (payload ?? {}) as { sessionIds?: unknown }
       if (!Array.isArray(sessionIds) || !sessionIds.every(isUuid)) throw new Error('Invalid agent session ids.')
       return sessionLiveness(localProcessHost, sessionIds.map(sessionWordRunsOf))
+    },
+
+    'agent:orchestrator-alive': async (payload, { repository }) => {
+      const { title, agentId, isOnOtherMachine } = (payload ?? {}) as { title?: unknown; agentId?: unknown; isOnOtherMachine?: unknown }
+      const tabTitle = usableTabTitle(title)
+      if (!tabTitle || typeof isOnOtherMachine !== 'boolean') throw new Error('Invalid orchestrator check.')
+      const agents = availableAgents(await repository.peekState())
+      const orchestratorAgent = agents.find((agent) => agent.id === agentId)
+      if (!orchestratorAgent) throw new Error(`Unknown agent: ${String(agentId)}`)
+      if (isJustOpened(orchestratorTabOpenedAt, tabTitle)) return 'alive'
+      const processList = await localProcessHost.listProcesses().catch(() => '')
+      const openedCommand = openedOrchestratorCommands.get(tabTitle)
+      const namesSession = (agent: Agent) => {
+        const nameWords = agentSessionNameWords(agent, tabTitle, shellQuote)
+        return nameWords.length > 0 && (openedCommand === undefined || openedCommand.includes(nameWords.join(' ')))
+      }
+      const isNamed = openedCommand === undefined ? namesSession(orchestratorAgent) : agents.some(namesSession)
+      return orchestratorLiveness(processList, { title: tabTitle, agents, showsName: isNamed && !isOnOtherMachine })
     },
 
     'agent:running-background': async (payload, { repository }) => {

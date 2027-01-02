@@ -13,6 +13,7 @@ import {
 import {
   SETTING_BOARD_PREFERENCES,
   SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT,
+  SETTING_ONBOARDING_SKIPPED,
   SETTING_SCAN_FAILURES,
   SETTING_SCANNED_AT,
   SETTING_THEME,
@@ -47,6 +48,7 @@ export const settingsOf = (state: Phase999State): Record<string, string | undefi
   [SETTING_BOARD_PREFERENCES]: JSON.stringify(state.boardPreferences ?? {}),
   [SETTING_SCANNED_AT]: state.snapshot.scannedAt,
   [SETTING_THEME]: state.themeId,
+  [SETTING_ONBOARDING_SKIPPED]: state.onboardingSkipped ? 'true' : undefined,
   [SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT]: state.defaultAgentOrchestratorPrompt
 })
 
