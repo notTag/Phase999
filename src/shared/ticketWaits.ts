@@ -30,12 +30,18 @@ const heldLaneIds = (wait: Wait, lanes: LaneList): Set<string> => {
 export const isHeld = (ticket: Ticket, board: ProjectBoard): boolean =>
   isWaiting(ticket) && heldLaneIds(ticket, board.lanes).has(ticket.laneId)
 
-const isInClosedLane = (ticket: Ticket, board: ProjectBoard): boolean =>
-  Boolean(boardLaneById(board, ticket.laneId)?.closesTicket)
+const laneMatchingOtherWorkflow = (board: ProjectBoard, laneId: string): SwimLane | undefined =>
+  lanesOnlyInInactiveWorkflows(board).has(laneId) ? laneWithBaseId(board.lanes, baseLaneId(laneId)) : undefined
+
+const isInClosedLane = ({ laneId }: Ticket, board: ProjectBoard): boolean => {
+  const lane = boardLaneById(board, laneId) ?? laneMatchingOtherWorkflow(board, laneId)
+  return Boolean(lane?.closesTicket)
+}
 
 const isMergedAfterEntering = (ticket: Ticket, laneIds: Set<string>): boolean => {
   if (ticket.pullRequestState !== 'merged' || !ticket.pullRequestMergedAt) return false
-  const visits = (ticket.laneVisits ?? []).filter((visit) => laneIds.has(visit.laneId))
+  const baseLaneIds = new Set([...laneIds].map(baseLaneId))
+  const visits = (ticket.laneVisits ?? []).filter((visit) => baseLaneIds.has(baseLaneId(visit.laneId)))
   if (visits.length === 0) return false
   const firstEnteredAt = Math.min(...visits.map((visit) => Date.parse(visit.enteredAt)))
   return Date.parse(ticket.pullRequestMergedAt) > firstEnteredAt

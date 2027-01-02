@@ -681,7 +681,7 @@ describe('workflow-store:* handlers (#204)', () => {
 
       it.each(['active', 'inactive'] as const)('keeps an %s locked copy as a clone beside the updated original', async (kind) => {
         const boards = await lockedBoards(kind)
-        const { call, repository, targetPath, workflowId, targetWorkflowId, entry } = boards
+        const { call, repository, targetPath, workflowId, targetWorkflowId, entry, reviewId } = boards
         const before = await repository.getState()
         const numberBefore = reviewFlowOf(before, targetPath)?.displayNumber
         await addFirstLane(boards, workflowId)
@@ -693,10 +693,10 @@ describe('workflow-store:* handlers (#204)', () => {
         expect(workflowNamesOf(published, targetPath)).toEqual(['Development Workflow', 'Review Flow', CLONE_NAME])
         expect(clone).toMatchObject({ id: targetWorkflowId, locked: true })
         expect(clone?.storeEntryId).toBeUndefined()
-        expect(clone?.lanes.map((lane) => lane.id)).toEqual(['review'])
+        expect(clone?.lanes.map((lane) => lane.id)).toEqual([reviewId])
         expect(original).toMatchObject({ storeEntryId: entry.id, updatePending: false, displayNumber: numberBefore })
         expect(original?.locked).toBeUndefined()
-        expect(original?.lanes.map((lane) => lane.id)).toEqual(['first', 'review'])
+        expect(original?.lanes.map((lane) => lane.id)).toEqual(['first', reviewId])
         expect(clone?.displayNumber).not.toBe(numberBefore)
         expect(clonePromptOf(targetPath)).toBe('# Review agent')
         expect(originalPromptOf(targetPath)).toBe('# Review agent v2')
@@ -704,23 +704,23 @@ describe('workflow-store:* handlers (#204)', () => {
         expect(published.boards?.[targetPath].lanes).toEqual(before.boards?.[targetPath].lanes)
 
         const switched = (await call('workflow:activate', { projectPath: targetPath, workflowId: original?.id })) as State
-        expect(switched.boards?.[targetPath].lanes.map((lane) => lane.id)).toEqual(['first', 'review'])
+        expect(switched.boards?.[targetPath].lanes.map((lane) => lane.id)).toEqual(['first', reviewId])
         expect(reviewFlowOf(switched, targetPath)?.updatePending).toBe(false)
       })
 
       it('keeps the tickets and closed dates of an active locked copy', async () => {
         const boards = await linkedBoards('active')
-        const { repository, targetPath, userDataPath, workflowId, targetWorkflowId } = boards
+        const { repository, targetPath, userDataPath, workflowId, targetWorkflowId, reviewId } = boards
         const ticketRows = () => queryRows(userDataPath, 'SELECT id, lane_id, closed_at FROM tickets')
         const state = await repository.getState()
-        const ticket = { id: 't1', number: 1, laneId: 'review', title: 'T', description: '', createdAt: '2026-01-01T00:00:00.000Z' }
+        const ticket = { id: 't1', number: 1, laneId: reviewId, title: 'T', description: '', createdAt: '2026-01-01T00:00:00.000Z' }
         const targetBoard = { ...state.boards![targetPath], tickets: [ticket] }
         await repository.saveState({ ...state, boards: { ...state.boards, [targetPath]: targetBoard } })
-        await repository.updateSwimLane(targetPath, 'review', { closesTicket: true })
+        await repository.updateSwimLane(targetPath, reviewId, { closesTicket: true })
         await setTargetLocked(boards, targetWorkflowId, true)
         const before = (await repository.getState()).boards![targetPath]
         const ticketRowsBefore = await ticketRows()
-        expect(ticketRowsBefore).toEqual([{ id: 't1', lane_id: 'review', closed_at: expect.any(String) }])
+        expect(ticketRowsBefore).toEqual([{ id: 't1', lane_id: reviewId, closed_at: expect.any(String) }])
 
         const published = await publishPrompt(boards, workflowId, '# Review agent v2')
 
@@ -732,9 +732,9 @@ describe('workflow-store:* handlers (#204)', () => {
 
       it('keeps unpublished lane and prompt edits in the clone, and board-only settings in both', async () => {
         const boards = await linkedBoards('active')
-        const { call, repository, targetPath, workflowId, targetWorkflowId } = boards
+        const { call, repository, targetPath, workflowId, targetWorkflowId, reviewId } = boards
         const boardOnly = { agentScriptPath: 'scripts/mine.sh', autoRunHost: 'box' }
-        await call('lane:update', { projectPath: targetPath, laneId: 'review', patch: { autoRunModel: 'haiku', ...boardOnly } })
+        await call('lane:update', { projectPath: targetPath, laneId: reviewId, patch: { autoRunModel: 'haiku', ...boardOnly } })
         writeTargetPrompt(targetPath, '# Target edit')
         await setTargetLocked(boards, targetWorkflowId, true)
 
@@ -742,10 +742,10 @@ describe('workflow-store:* handlers (#204)', () => {
 
         expect(clonePromptOf(targetPath)).toBe('# Target edit')
         expect(originalPromptOf(targetPath)).toBe('# Review agent v2')
-        expect(await repository.lane(targetPath, 'review')).toMatchObject({ autoRunModel: 'haiku', ...boardOnly })
+        expect(await repository.lane(targetPath, reviewId)).toMatchObject({ autoRunModel: 'haiku', ...boardOnly })
         const originalId = reviewFlowOf(published, targetPath)?.id
         await call('workflow:activate', { projectPath: targetPath, workflowId: originalId })
-        expect(await repository.lane(targetPath, 'review')).toMatchObject({ autoRunModel: 'opus', ...boardOnly })
+        expect(await repository.lane(targetPath, reviewId)).toMatchObject({ autoRunModel: 'opus', ...boardOnly })
       })
 
       it('gives each workflow its own file, also when the prompt text is the same', async () => {
@@ -878,8 +878,8 @@ describe('workflow-store:* handlers (#204)', () => {
 
       it('leaves the copy waiting when a lane points at a prompt outside the scan directories', async () => {
         const boards = await linkedBoards('active')
-        const { repository, targetPath, workflowId, targetWorkflowId } = boards
-        await repository.updateSwimLane(targetPath, 'review', { agentFilePath: '/elsewhere/AgentPrompt.md' })
+        const { repository, targetPath, workflowId, targetWorkflowId, reviewId } = boards
+        await repository.updateSwimLane(targetPath, reviewId, { agentFilePath: '/elsewhere/AgentPrompt.md' })
         await setTargetLocked(boards, targetWorkflowId, true)
 
         const published = await publishPrompt(boards, workflowId, '# Review agent v2')
@@ -904,7 +904,7 @@ describe('workflow-store:* handlers (#204)', () => {
 
       it('opens the clone when the user switches to a locked copy that is behind', async () => {
         const boards = await lockedBoards()
-        const { call, repository, sourcePath, targetPath, workflowId, targetWorkflowId } = boards
+        const { call, repository, sourcePath, targetPath, workflowId, targetWorkflowId, reviewId } = boards
         await addFirstLane(boards, workflowId)
         vi.spyOn(repository, 'boardsWithWorkflowUpdates').mockRejectedValueOnce(new Error('unreadable'))
         const published = await publishPrompt(boards, workflowId, '# Review agent v2')
@@ -915,7 +915,7 @@ describe('workflow-store:* handlers (#204)', () => {
 
         expect(targetWorkflowNamed(switched, targetPath, CLONE_NAME)?.id).toBe(targetWorkflowId)
         expect(switched.boards?.[targetPath].activeWorkflowId).toBe(targetWorkflowId)
-        expect(switched.boards?.[targetPath].lanes.map((lane) => lane.id)).toEqual(['review'])
+        expect(switched.boards?.[targetPath].lanes.map((lane) => lane.id)).toEqual([reviewId])
       })
 
       it('updates without a clone when the copy is unlocked before the catch-up', async () => {

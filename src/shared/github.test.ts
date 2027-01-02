@@ -133,6 +133,16 @@ describe('syncing imported tickets with closed GitHub issues', () => {
     expect(result.board.tickets[0].updatedAt).toBe('2030-01-01T00:00:00.000Z')
   })
 
+  it('leaves a completed ticket in the lane of a workflow that is not active (#471)', () => {
+    const cloneLanes = lanes.map((lane) => ({ ...lane, id: `${lane.id}--3f9a1c2e` }))
+    const workflows = [{ id: 'source', name: 'Source', lanes }, { id: 'clone', name: 'Clone', lanes: cloneLanes }]
+    const tickets = [importedTicket(1, { laneId: 'in-production' }), importedTicket(2, { laneId: 'in-dev--3f9a1c2e' })]
+    const board = { lanes: cloneLanes, tickets, workflows, activeWorkflowId: 'clone' }
+    const result = syncGithubIssuesToBoard(board, { open: [], closed: [closed(1, 'completed'), closed(2, 'completed')] })
+    expect(result.moved).toBe(1)
+    expect(result.board.tickets.map((ticket) => ticket.laneId)).toEqual(['in-production', 'in-production--3f9a1c2e'])
+  })
+
   it('removes tickets closed as not planned, duplicate, or with no reason', () => {
     const board = boardOf(importedTicket(1), importedTicket(2), importedTicket(3))
     const closedIssues = [closed(1, 'not_planned'), closed(2, 'duplicate'), closed(3, null)]

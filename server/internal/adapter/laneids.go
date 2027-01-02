@@ -11,15 +11,17 @@ import (
 )
 
 var (
-	workflowSuffix   = regexp.MustCompile(`--[0-9a-f]{8}$`)
-	distinctID       = regexp.MustCompile(`[-\p{N}]`)
-	laneWordFollows  = regexp.MustCompile(`^[ \t]+(?:[sS]wim[ -]?)?[lL]ane(?:[^\p{L}\p{N}_]|$)`)
-	laneWordPrecedes = regexp.MustCompile(`(?:(?:^|[^\p{L}\p{N}])(?:[sS]wim[ -]?)?lane|Lane|LANE)(?:[ _]?(?:id|Id|ID))?(?:[ \t]*[:=][ \t]*|[ \t]+)$`)
-	laneFlagPrecedes = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_-])--(?:to|from|lane|watch-lane|next-lane|hold-lane)(?:[ \t]+|=)$`)
-	moveWord         = regexp.MustCompile(`(?:^|[^\p{L}\p{N}])[mM]ov(?:e|es|ed|ing)(?:[^\p{L}\p{N}]|$)`)
-	toPrecedes       = regexp.MustCompile(`(?:^|[^\p{L}\p{N}])to[ \t]+$`)
-	mentionEnds      = regexp.MustCompile(`^(?:\p{P}|[ \t\r]*$)`)
-	enclosingPairs   = []string{"''", `""`, "``", "()", "‘’", "“”"}
+	workflowSuffix      = regexp.MustCompile(`--[0-9a-f]{8}$`)
+	distinctID          = regexp.MustCompile(`[-\p{N}]`)
+	laneWordFollows     = regexp.MustCompile(`^[ \t]+(?:[sS]wim[ -]?)?[lL]ane(?:[^\p{L}\p{N}_]|$)`)
+	laneIDFieldPrecedes = regexp.MustCompile(`(?:(?:^|[^\p{L}\p{N}])(?:[sS]wim[ -]?)?lane|Lane|LANE)(?:[ _]?(?:id|Id|ID)(?:[ \t]*[:=][ \t]*|[ \t]+)|[ \t]*=[ \t]*)$`)
+	lanePlacePrecedes   = regexp.MustCompile(`(?:^|[^\p{L}\p{N}])(?:[tT]o|[iI]n|[iI]nto|[fF]rom)[ \t]+(?:[sS]wim[ -]?)?[lL]ane[ \t]+$`)
+	laneWordPrecedes    = regexp.MustCompile(`(?:(?:^|[^\p{L}\p{N}])(?:[sS]wim[ -]?)?lane|Lane|LANE)(?:[ \t]*:[ \t]*|[ \t]+)$`)
+	laneFlagPrecedes    = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_-])--(?:to|from|lane|watch-lane|next-lane|hold-lane)(?:[ \t]+|=)$`)
+	moveWord            = regexp.MustCompile(`(?:^|[^\p{L}\p{N}])[mM]ov(?:e|es|ed|ing)(?:[^\p{L}\p{N}]|$)`)
+	toPrecedes          = regexp.MustCompile(`(?:^|[^\p{L}\p{N}])to[ \t]+$`)
+	mentionEnds         = regexp.MustCompile(`^(?:\p{P}|[ \t\r]*$)`)
+	enclosingPairs      = []string{"''", `""`, "``", "()", "‘’", "“”"}
 )
 
 func baseLaneID(laneID string) string {
@@ -66,11 +68,18 @@ func isLaneMention(lineBefore, lineAfter string) bool {
 	if isBetweenCharacters && slices.Contains(enclosingPairs, string(previous)+string(next)) {
 		return true
 	}
-	if laneWordFollows.MatchString(lineAfter) || laneWordPrecedes.MatchString(lineBefore) || laneFlagPrecedes.MatchString(lineBefore) {
+	if laneWordFollows.MatchString(lineAfter) {
 		return true
 	}
+	alwaysNamesLane := []*regexp.Regexp{laneIDFieldPrecedes, lanePlacePrecedes, laneFlagPrecedes}
+	if slices.ContainsFunc(alwaysNamesLane, func(pattern *regexp.Regexp) bool { return pattern.MatchString(lineBefore) }) {
+		return true
+	}
+	if !mentionEnds.MatchString(lineAfter) {
+		return false
+	}
 	saysMove := moveWord.MatchString(lineBefore) || moveWord.MatchString(lineAfter)
-	return saysMove && toPrecedes.MatchString(lineBefore) && mentionEnds.MatchString(lineAfter)
+	return laneWordPrecedes.MatchString(lineBefore) || (saysMove && toPrecedes.MatchString(lineBefore))
 }
 
 func isReplaceableMention(laneID, before, after string) bool {

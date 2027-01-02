@@ -42,7 +42,8 @@ Applies to the copied agent and orchestrator prompt files, every prompt column o
 3. **Ids that are one plain word** (`idea`, `prd`): replaced only where the text means a lane:
 	- alone in quotes, backticks or parentheses: `'prd'`, `` `prd` ``, `(prd)`
 	- before "lane", "swimlane" or "swim lane": "the prd lane"
-	- after "lane", "lane id", `lane_id =` or `laneId:`
+	- after "lane id", `lane_id =`, `laneId:` or `lane =`, and after "to", "in", "into" or "from lane"
+	- after any other "lane" only when punctuation or the end of the line follows, so "in this lane review the diff" stays as it is
 	- after a CLI flag that takes a lane: `--to`, `--from`, `--lane`, `--watch-lane`, `--next-lane`, `--hold-lane`
 	- after "to", on a line that also says "move", when punctuation or the end of the line follows: "move the ticket to prd."
 4. Replace in one pass over the original text, so a new id is never matched again
@@ -73,7 +74,8 @@ The source workflow, its tickets, its prompt files and its lane ids. The clone s
 | Locked source | Can be cloned, as today |
 | GitHub import, clone active | New issues go to the clone's GitHub Issues lane. Issues already on the board, in any workflow, are not imported again |
 | GitHub import, active workflow has no such lane, another workflow has `github-issues` | The new lane gets `github-issues--<suffix>`, so the two don't share it. If the id is free on the board, it is `github-issues` as today |
-| GitHub issue closed as completed | Its ticket moves as today. #471 doesn't change which lane that is |
+| GitHub issue closed as completed | Its ticket moves as today. One in a workflow that isn't active stays there until a pull with that workflow active |
+| Ticket waits for one in another workflow | That one counts as finished when its lane's match in the active workflow, by base id, closes tickets, or when its PR merged after it entered such a lane from the hold lane on |
 | Release, clone active | Lists and moves only tickets of the clone's `in-dev` lane, to the clone's `in-production` lane |
 | Workflow switched during a release | Tickets still go to the `in-production` lane of their own workflow: the target takes its suffix from the ticket's lane |
 | "Waits for" in the clone, no hold lane picked | Held from the clone's `in-development` lane on |

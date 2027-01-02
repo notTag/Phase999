@@ -66,6 +66,7 @@ export const githubSyncChangeCount = (result: GithubSyncResult) => result.added 
 export const syncGithubIssuesToBoard = (board: ProjectBoard, issues: GithubIssueLists): GithubSyncResult => {
   const closedById = new Map(issues.closed.map((issue) => [githubIssueExternalId(issue), issue]))
   const targetLane = productionLane(board)
+  const otherWorkflowsLaneIds = lanesOnlyInInactiveWorkflows(board)
   const movedAt = new Date().toISOString()
   let moved = 0
   let removed = 0
@@ -80,7 +81,8 @@ export const syncGithubIssuesToBoard = (board: ProjectBoard, issues: GithubIssue
     }
     const isCompleted = closedIssue.stateReason === 'completed'
     if (isCompleted) {
-      const shouldMove = targetLane !== undefined && ticket.laneId !== targetLane.id
+      const isInOtherWorkflow = otherWorkflowsLaneIds.has(ticket.laneId)
+      const shouldMove = targetLane !== undefined && ticket.laneId !== targetLane.id && !isInOtherWorkflow
       if (shouldMove) moved += 1
       syncedTickets.push(shouldMove ? { ...ticket, laneId: targetLane.id, updatedAt: movedAt } : ticket)
       continue

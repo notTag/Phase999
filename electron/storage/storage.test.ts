@@ -2817,13 +2817,13 @@ describe('workflow store (#204)', () => {
 
   it('clears the swimlane links of the clone and keeps them on the original (#475)', async () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherFiles } = await sharedBoards(userDataPath)
+    const { repository, sourcePath, otherPath, releaseId, prdId, sourceFiles, otherFiles } = await sharedBoards(userDataPath)
     await repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
     const [entry] = await repository.listWorkflowStore()
     await repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
     const lockedId = summaryOf(await repository.getState(), otherPath, 'Release Flow')!.id
     await repository.activateWorkflow(otherPath, lockedId)
-    await repository.publishLane(otherPath, 'prd', otherFiles)
+    await repository.publishLane(otherPath, prdId, otherFiles)
     await repository.setWorkflowLocked(otherPath, lockedId, true)
     await new Promise((resolve) => setTimeout(resolve, 2))
     await repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
@@ -2834,7 +2834,7 @@ describe('workflow store (#204)', () => {
     expect(cloned.boards![otherPath].laneStoreLinks ?? {}).toEqual({})
     const originalId = summaryOf(cloned, otherPath, 'Release Flow')!.id
     const switched = await repository.activateWorkflow(otherPath, originalId)
-    expect(Object.keys(switched.boards![otherPath].laneStoreLinks ?? {})).toEqual(['prd'])
+    expect(Object.keys(switched.boards![otherPath].laneStoreLinks ?? {})).toEqual([prdId])
     const switchedBack = await repository.activateWorkflow(otherPath, lockedId)
     expect(switchedBack.boards![otherPath].laneStoreLinks ?? {}).toEqual({})
   })

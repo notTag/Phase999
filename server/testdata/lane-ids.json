@@ -156,6 +156,24 @@
     "expected": "lane prd--3f9a1c2e; lane id prd--3f9a1c2e; lane_id = prd--3f9a1c2e; laneId: prd--3f9a1c2e; next_lane_id=idea--3f9a1c2e; toLaneId: idea--3f9a1c2e; swimlane idea--3f9a1c2e"
   },
   {
+    "name": "a plain word after lane that goes on as a sentence",
+    "laneIds": {
+      "review": "review--3f9a1c2e",
+      "prd": "prd--3f9a1c2e"
+    },
+    "text": "In this lane review the diff.\nWhen it enters the lane: review the code.",
+    "expected": "In this lane review the diff.\nWhen it enters the lane: review the code."
+  },
+  {
+    "name": "a plain word after to, in or from lane",
+    "laneIds": {
+      "review": "review--3f9a1c2e",
+      "prd": "prd--3f9a1c2e"
+    },
+    "text": "Move it to lane prd when done. Tickets in lane prd wait. Take it from swimlane review first. lane = prd now",
+    "expected": "Move it to lane prd--3f9a1c2e when done. Tickets in lane prd--3f9a1c2e wait. Take it from swimlane review--3f9a1c2e first. lane = prd--3f9a1c2e now"
+  },
+  {
     "name": "a plain word after a word that ends in lane",
     "laneIds": {
       "idea": "idea--3f9a1c2e",

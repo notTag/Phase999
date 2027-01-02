@@ -14668,3 +14668,23 @@ UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, pull_request_stat
 PRAGMA integrity_check;
 ```
 The running-app check used a new, empty profile with made-up data, and only the app's own queries.
+
+## 2027-01-01 — Ticket #471 · Merge Request Review (session 970180d5)
+Live database. `<repo>` is the main checkout path, `<ticket>` = `86744afc-9e82-40ee-87fe-9619a1e66503`.
+```sql
+PRAGMA table_info(tickets);
+SELECT lane_id, json_extract(agent_run_json, '$.sessionId'), json_extract(agent_run_json, '$.startedAt'), pull_request_url, move_to_lane_id, hold_lane_id, waits_for_json FROM tickets WHERE id = '<ticket>';
+SELECT number, lane_id, title, description LIKE '%#475%' FROM tickets WHERE project_path = '<repo>' AND number IN (481, 313, 323, 478, 479);
+SELECT number, lane_id, closed_at, title, substr(description, 1, 900) FROM tickets WHERE project_path = '<repo>' AND number = 400;
+SELECT id, name FROM swim_lanes WHERE project_path = '<repo>' AND id = 'in-dev';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', move_to_lane_id = NULL, pull_request_state = 'merged', pull_request_merged_at = '<merged-at>', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+Throwaway profile of the running-app check, made-up data. Its other queries were the app's own.
+```sql
+SELECT project_path, id, position, next_lane_id, next_lane_rules_json, agent_file_path FROM swim_lanes WHERE project_path LIKE '%test-board';
+UPDATE swim_lanes SET next_lane_id = 'in-development', next_lane_rules_json = '[{"rule":"If small, go to in-dev","laneId":"in-dev"}]' WHERE project_path LIKE '%test-board' AND id = 'prd';
+SELECT changes();
+SELECT w.name, json_extract(l.value, '$.id'), json_extract(l.value, '$.next_lane_id'), json_extract(l.value, '$.next_lane_rules_json'), json_extract(l.value, '$.agent_prompt'), json_extract(l.value, '$.agent_file_path') FROM workflows w, json_each(w.lanes_json) l WHERE w.project_path LIKE '%test-board' AND w.name = 'T471 Clone';
+```

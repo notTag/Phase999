@@ -54,6 +54,12 @@ describe('#392 held tickets', () => {
     expect(settledNumbers(board)).toEqual([{ number: 2, finished: [1], remaining: [] }])
     const change = { ticketNumber: 2, previous: {}, next: { waitsFor: [1] }, tickets: [awaited, waiting], projectPath: '/code/app' }
     expect(waitRefusal({ ...change, lanes: cloneLanes })).toBeUndefined()
+
+    const settledWith = (awaitedInSource: Ticket) => settledNumbers({ ...board, tickets: [awaitedInSource, waiting] })
+    const isFinished = [{ number: 2, finished: [1], remaining: [] }]
+    expect(settledWith(ticket(1, 'done'))).toEqual(isFinished)
+    expect(settledWith(ticket(1, 'review', { laneVisits: VISITS, ...mergedOn(6) }))).toEqual(isFinished)
+    expect(settledWith(ticket(1, 'review', { laneVisits: VISITS }))).toEqual([])
   })
 
   it('are labelled with what they wait for', () => {

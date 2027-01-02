@@ -34,8 +34,10 @@ export const clonedLaneIds = (laneIds: string[]): LaneIdMap => {
 const DISTINCT_ID = /[-\p{N}]/u
 const ENCLOSING_PAIRS = new Set(["''", '""', '``', '()', '‘’', '“”'])
 const LANE_WORD_FOLLOWS = /^[ \t]+(?:[sS]wim[ -]?)?[lL]ane(?:[^\p{L}\p{N}_]|$)/u
-const LANE_WORD_PRECEDES =
-  /(?:(?:^|[^\p{L}\p{N}])(?:[sS]wim[ -]?)?lane|Lane|LANE)(?:[ _]?(?:id|Id|ID))?(?:[ \t]*[:=][ \t]*|[ \t]+)$/u
+const LANE_ID_FIELD_PRECEDES =
+  /(?:(?:^|[^\p{L}\p{N}])(?:[sS]wim[ -]?)?lane|Lane|LANE)(?:[ _]?(?:id|Id|ID)(?:[ \t]*[:=][ \t]*|[ \t]+)|[ \t]*=[ \t]*)$/u
+const LANE_PLACE_PRECEDES = /(?:^|[^\p{L}\p{N}])(?:[tT]o|[iI]n|[iI]nto|[fF]rom)[ \t]+(?:[sS]wim[ -]?)?[lL]ane[ \t]+$/u
+const LANE_WORD_PRECEDES = /(?:(?:^|[^\p{L}\p{N}])(?:[sS]wim[ -]?)?lane|Lane|LANE)(?:[ \t]*:[ \t]*|[ \t]+)$/u
 const LANE_FLAG_PRECEDES = /(?:^|[^\p{L}\p{N}_-])--(?:to|from|lane|watch-lane|next-lane|hold-lane)(?:[ \t]+|=)$/u
 const MOVE_WORD = /(?:^|[^\p{L}\p{N}])[mM]ov(?:e|es|ed|ing)(?:[^\p{L}\p{N}]|$)/u
 const TO_PRECEDES = /(?:^|[^\p{L}\p{N}])to[ \t]+$/u
@@ -44,9 +46,11 @@ const MENTION_ENDS = /^(?:\p{P}|[ \t\r]*$)/u
 const isLaneMention = (lineBefore: string, lineAfter: string): boolean => {
   const isEnclosed = ENCLOSING_PAIRS.has(`${lineBefore.slice(-1)}${lineAfter.slice(0, 1)}`)
   if (isEnclosed || LANE_WORD_FOLLOWS.test(lineAfter)) return true
-  if (LANE_WORD_PRECEDES.test(lineBefore) || LANE_FLAG_PRECEDES.test(lineBefore)) return true
+  const alwaysNamesLane = [LANE_ID_FIELD_PRECEDES, LANE_PLACE_PRECEDES, LANE_FLAG_PRECEDES]
+  if (alwaysNamesLane.some((pattern) => pattern.test(lineBefore))) return true
+  if (!MENTION_ENDS.test(lineAfter)) return false
   const saysMove = MOVE_WORD.test(lineBefore) || MOVE_WORD.test(lineAfter)
-  return saysMove && TO_PRECEDES.test(lineBefore) && MENTION_ENDS.test(lineAfter)
+  return LANE_WORD_PRECEDES.test(lineBefore) || (saysMove && TO_PRECEDES.test(lineBefore))
 }
 
 const REGEX_SYNTAX = /[\\^$.*+?()[\]{}|/]/g
