@@ -14073,3 +14073,21 @@ UPDATE tickets SET move_to_lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', upd
 UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = 'prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## #475 Design (2027-01-01)
+```sql
+SELECT id, name, position FROM swim_lanes WHERE project_path = '<repo>' ORDER BY position;
+SELECT lane_id, title, length(description) FROM tickets WHERE id = '<ticket>';
+SELECT name, sql FROM sqlite_master WHERE name LIKE '%attach%' OR name = 'tickets';
+SELECT move_to_lane_id, move_on_complete, move_rules, next_lane_rules_json, images_json, waits_for_json, full_auto FROM tickets WHERE id = '<ticket>';
+SELECT number, lane_id, substr(images_json, 1, 900) FROM tickets WHERE project_path = '<repo>' AND (number = 472 OR images_json LIKE '%Design 1%') ORDER BY number DESC LIMIT 4;
+SELECT substr(description, instr(description, '## Design'), 2500) FROM tickets WHERE number = 472 AND project_path = '<repo>';
+SELECT updated_at, lane_id, images_json, move_to_lane_id FROM tickets WHERE id = '<ticket>';
+SELECT id, state FROM questions WHERE ticket_id = '<ticket>';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT writefile('<scratchpad>/old.md', description) FROM tickets WHERE id = '<ticket>';
+UPDATE tickets SET images_json = json_insert(COALESCE(NULLIF(images_json, ''), '[]'), '$[#]', '<attachments>/<ticket>/<uuid>/Design 1.png'), description = CAST(readfile('<scratchpad>/new.md') AS TEXT), updated_at = '<now>' WHERE id = '<ticket>' AND description = CAST(readfile('<scratchpad>/old.md') AS TEXT) RETURNING number, lane_id, images_json, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', move_to_lane_id = 'in-development', updated_at = '<now>' WHERE id = '<ticket>' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

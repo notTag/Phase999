@@ -90,13 +90,16 @@ Why:
 - **No schema change**, so the app and server versions stay compatible
 
 ## Design
-Needed: two visible texts change. No layout change.
+Done. Two visible texts change. No layout change and no new CSS. Mock: `Design/t475-locked-copy-texts.html`. Screenshot: Design 1 on the ticket.
 
-Only the part "except where this workflow is locked" changes, in:
-- `RepublishChoiceDialog.vue`, Overwrite option: "Update the shared entry and every project linked to it, except where this workflow is locked."
-- `WorkflowHistoryList.vue`, `RESTORE_TITLE`: "…Other linked boards are updated too, except where this workflow is locked, and lose their unpublished edits to it."
+**`RepublishChoiceDialog.vue`, Overwrite option**: three lines, each its own `span`, in this order:
+1. "Update the shared entry and every project linked to it."
+2. "Unpublished edits to this workflow in those projects are lost." (unchanged, keeps `republish-warning`)
+3. "A project where this workflow is locked also keeps its current version, edits included, as a locked clone." (plain `span`, no warning color)
 
-The new wording must say that a project where the workflow is locked keeps its version as a locked clone. The warning about lost edits must not read as if it covered that clone. Suggested for the option: "Update the shared entry and every project linked to it. Where this workflow is locked, that project also keeps its current version as a locked clone."
+**`WorkflowHistoryList.vue`, `RESTORE_TITLE`**: "Make this the current store version. Replaces this board's lanes and prompt files now. Other linked boards are updated too and lose their unpublished edits to it. A board where this workflow is locked also keeps its current version, edits included, as a locked clone."
+
+The sentence about locked copies comes after the warning, and says "edits included", so the warning doesn't read as if it covered the clone.
 
 ## Execution plan
 1. **Merge `main`**, with #474 in it. Reuse its code that clears a lane's swimlane links.
